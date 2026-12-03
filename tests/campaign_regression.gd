@@ -264,10 +264,10 @@ func run_regression() -> void:
 		var old_volume := GameSettings.ambient_volume
 		GameSettings.ambient_volume = 0.0
 		ambience.call("refresh_volume")
-		check(voice.stream_paused, "ambient zero mutes playback")
+		check(not voice.playing, "ambient zero stops playback")
 		GameSettings.ambient_volume = old_volume
 		ambience.call("refresh_volume")
-		check(voice.stream_paused == (old_volume <= 0.0), "ambient volume restored")
+		check(voice.playing == (old_volume > 0.0), "ambient volume restored")
 	var station_lights: Array = safehouse.get("station_lights")
 	check(station_lights.size() == 3, "safehouse has three station indicators")
 	if station_lights.size() == 3:

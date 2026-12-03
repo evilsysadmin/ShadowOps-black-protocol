@@ -75,10 +75,10 @@ func build_visual_details() -> void:
 	# Archive shelves remain solid; thin face panels and labels are decorative only.
 	for x in [-4.4, 4.4]:
 		for z in [-1.8, 1.8]:
-			var front := x - signf(x) * 0.51
+			var front: float = x - signf(x) * 0.51
 			for y in [0.4, 1.0, 1.6]:
 				for i in range(5):
-					var file_z := z - 0.96 + float(i) * 0.48
+					var file_z: float = z - 0.96 + float(i) * 0.48
 					var tint := PAPER if i % 2 == 0 else FOLDER
 					block(Vector3(front, y + 0.23, file_z), Vector3(0.035, 0.35, 0.39), tint, false)
 					block(Vector3(front - signf(x) * 0.024, y + 0.27, file_z), Vector3(0.012, 0.055, 0.22), BRONZE, false)

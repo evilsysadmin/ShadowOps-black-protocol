@@ -27,6 +27,8 @@ var cover_requested := false
 var cover_normal := Vector3.ZERO
 var cover_body: StaticBody3D
 var cover_label: Label
+var cover_feedback_remaining := 0.0
+const COVER_FEEDBACK_SECONDS := 1.5
 var distraction_available := true
 var distraction_requested := false
 var distraction_label: Label
@@ -169,6 +171,7 @@ func _physics_process(delta: float) -> void:
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 		).limit_length()
 	advance_distraction_feedback(delta)
+	advance_cover_feedback(delta)
 	if distraction_requested:
 		distraction_requested = false
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -242,13 +245,28 @@ func update_cover() -> void:
 					cover_normal = normal.normalized()
 					cover_body = obstacle
 					cover_active = true
+			if not cover_active:
+				show_cover_feedback()
 	if cover_active:
 		if not cover_contact():
 			leave_cover()
 		else:
 			cover_label.text = "IN COVER | C exit · RMB aim"
-	else:
+	elif cover_feedback_remaining <= 0.0:
 		cover_label.text = ""
+
+func show_cover_feedback() -> void:
+	cover_feedback_remaining = COVER_FEEDBACK_SECONDS
+	cover_label.text = "NO COVER NEARBY"
+	cover_label.modulate = Color(1.0, 0.78, 0.40)
+
+func advance_cover_feedback(delta: float) -> void:
+	if cover_feedback_remaining <= 0.0:
+		return
+	cover_feedback_remaining = maxf(0.0, cover_feedback_remaining - delta)
+	if cover_feedback_remaining <= 0.0 and not cover_active:
+		cover_label.text = ""
+		cover_label.modulate = Color.WHITE
 
 func cover_contact() -> bool:
 	if not is_instance_valid(cover_body):
@@ -265,6 +283,7 @@ func leave_cover() -> void:
 	cover_normal = Vector3.ZERO
 	if is_instance_valid(cover_label):
 		cover_label.text = ""
+		cover_label.modulate = Color.WHITE
 
 func update_stance(want_crouch: bool, delta: float) -> void:
 	if want_crouch:

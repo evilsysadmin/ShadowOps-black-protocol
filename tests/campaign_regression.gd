@@ -244,6 +244,12 @@ func run_regression() -> void:
 		await get_tree().physics_frame
 		field_agent.call("update_cover")
 		check(not bool(field_agent.get("cover_active")), "leave cover at edge")
+		field_agent.set("cover_requested", true)
+		field_agent.call("update_cover")
+		var cover_hint: Label = field_agent.get("cover_label")
+		check(not bool(field_agent.get("cover_active")) and cover_hint.text == "NO COVER NEARBY", "cover request explains a missing nearby barrier")
+		field_agent.call("advance_cover_feedback", 2.0)
+		check(cover_hint.text.is_empty(), "missing-cover feedback expires without leaving stale HUD text")
 	hotel.queue_free()
 	await get_tree().process_frame
 	await check_archive_route("retain", Vector3(5.5, 0.05, 7.0))

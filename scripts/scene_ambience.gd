@@ -71,8 +71,16 @@ func _process(_delta: float) -> void:
 func refresh_volume() -> void:
 	var volume := GameSettings.ambient_volume
 	if is_equal_approx(volume, applied_volume):
+		if volume <= 0.0 and voice.playing:
+			voice.stop()
+		elif volume > 0.0 and not voice.playing:
+			voice.play()
 		return
 	applied_volume = volume
 	voice.volume_db = linear_to_db(maxf(volume, 0.0001))
-	# A zero setting must be silent, not merely very quiet.
-	voice.stream_paused = volume <= 0.0
+	# A zero setting must be silent, not merely very quiet. Stopping rather
+	# than relying on stream_paused also survives audio-device lifecycle changes.
+	if volume <= 0.0:
+		voice.stop()
+	elif not voice.playing:
+		voice.play()

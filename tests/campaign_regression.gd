@@ -18,6 +18,12 @@ func check(condition: bool, message: String) -> void:
 		printerr("REGRESSION FAIL: " + message)
 
 func run_regression() -> void:
+	var agent_script := preload("res://scripts/agent.gd")
+	check(agent_script.camera_framing(false, true, 0.0, 5.6).is_equal_approx(Vector2(2.65, 70.0)), "blocked sprint keeps walking framing")
+	check(agent_script.camera_framing(false, true, 5.6, 5.6).is_equal_approx(Vector2(2.85, 74.0)), "full sprint opens framing")
+	check(agent_script.camera_framing(true, true, 5.6, 5.6).is_equal_approx(Vector2(1.9, 55.0)), "aim framing takes precedence")
+	check(agent_script.camera_framing(false, true, 4.6, 5.6).is_equal_approx(Vector2(2.75, 72.0)), "sprint framing interpolates")
+	check(agent_script.camera_framing(false, false, 5.6, 5.6).is_equal_approx(Vector2(2.65, 70.0)), "movement without sprint stays neutral")
 	var operations := preload("res://scripts/operation_catalog.gd")
 	var handler := preload("res://scripts/handler_dialogue.gd")
 	check(handler.relationship("share") != handler.relationship("retain"), "handler remembers decision")

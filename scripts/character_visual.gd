@@ -10,6 +10,8 @@ var elbows: Array[Node3D] = []
 var phase := 0.0
 var idle_phase := 0.0
 var stride := 0.0
+# Local visual-space travel: X is right, negative Y is forward.
+var gait_direction := Vector2(0.0, -1.0)
 var stance := 0.0
 var aim_blend := 0.0
 var shot_pose := 0.0
@@ -98,9 +100,11 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "") 
 func trigger_shot() -> void:
 	shot_pose = 1.0
 
-func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false) -> void:
+func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0)) -> void:
 	var blend := 1.0 - exp(-12.0 * delta)
 	stride = lerpf(stride, clampf(speed / 3.6, 0.0, 1.25), blend)
+	if speed > 0.05 and travel.length_squared() > 0.0001:
+		gait_direction = gait_direction.lerp(travel.normalized(), blend)
 	stance = lerpf(stance, 1.0 if crouched else 0.0, blend)
 	aim_blend = lerpf(aim_blend, 1.0 if aiming and not reloading else 0.0, blend)
 	shot_pose = move_toward(shot_pose, 0.0, delta * 7.0)
@@ -116,10 +120,15 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	for i in range(2):
 		var cycle := phase + float(i) * PI
 		var swing := sin(cycle) * stride
-		thighs[i].rotation.x = lerpf(0.0, 1.0, stance) + swing * lerpf(0.55, 0.24, stance)
-		knees[i].rotation.x = lerpf(0.0, -1.9, stance) - maxf(0.0, sin(cycle)) * stride * 0.5
+		var forward_swing := -gait_direction.y * swing
+		var side_swing := gait_direction.x * swing
+		thighs[i].rotation.x = lerpf(0.0, 1.0, stance) + forward_swing * lerpf(0.55, 0.24, stance)
+		# Small lateral steps keep feet separated even in crouched cover.
+		thighs[i].rotation.z = clampf(side_swing * lerpf(0.18, 0.12, stance), -0.22, 0.22)
+		knees[i].rotation.x = lerpf(0.0, -1.9, stance) - maxf(0.0, sin(cycle)) * stride * (0.25 + 0.25 * absf(gait_direction.y))
 		# Counter-rotate the foot against the lower leg for a less rigid silhouette.
 		ankles[i].rotation.x = clampf(-(thighs[i].rotation.x + knees[i].rotation.x) * 0.55, -0.45, 0.55)
+		ankles[i].rotation.z = -thighs[i].rotation.z * 0.65
 		shoulders[i].rotation.x = lerpf(-swing * 0.32, 0.95, aim_blend)
 		elbows[i].rotation.x = lerpf(0.12 + maxf(0.0, -swing) * 0.32, 0.62, aim_blend)
 		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.40

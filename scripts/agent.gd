@@ -204,9 +204,13 @@ func _physics_process(delta: float) -> void:
 	update_camera_shoulder(delta)
 	boom.spring_length = lerpf(boom.spring_length, 1.9 if aiming else 2.65, 1.0 - exp(-10.0 * delta))
 	camera.fov = lerpf(camera.fov, 55.0 if aiming else 70.0, 1.0 - exp(-10.0 * delta))
-	var actual_speed := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+	var actual_motion := get_real_velocity()
+	var planar_motion := Vector3(actual_motion.x, 0.0, actual_motion.z)
+	var actual_speed := planar_motion.length()
+	# Use the model's orientation, not the camera or requested input.
+	var local_motion := model.global_transform.basis.inverse() * planar_motion
 	var reloading := is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0 and controls_enabled
-	model.animate_pose(delta, actual_speed, crouched, aiming, reloading)
+	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z))
 
 func update_camera_shoulder(delta: float) -> void:
 	# The spring arm handles rear clearance; independently check the lateral pivot.

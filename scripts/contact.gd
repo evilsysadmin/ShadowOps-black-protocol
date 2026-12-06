@@ -11,6 +11,8 @@ var choices: VBoxContainer
 var return_button: Button
 var transitioning := false
 var pending_choice := ""
+var selected_attitude := ""
+var pending_attitude := ""
 var confirmation: ConfirmationDialog
 var contract_button: Button
 var contract_confirmation: ConfirmationDialog
@@ -174,11 +176,13 @@ func build_attitudes() -> void:
 func select_attitude(index: int) -> void:
 	if transitioning or not attitude_panel.visible or index < 0 or index > Handler.ATTITUDES.size():
 		return
+	selected_attitude = "" if index == 0 else Handler.ATTITUDES[index - 1]
 	if index == 0:
 		attitude_exchange.text = "Optional exchange · no campaign changes"
 		return
-	var attitude: String = Handler.ATTITUDES[index - 1]
-	attitude_exchange.text = "AGENT / " + Handler.attitude_prompt(attitude) + "\nHANDLER / " + Handler.attitude_reply(attitude, Campaign.intel_choice, Campaign.field_report("unexpected_guest"))
+	attitude_exchange.text = "AGENT / " + Handler.attitude_prompt(selected_attitude) + "\nHANDLER / " + Handler.attitude_reply(selected_attitude, Campaign.intel_choice, Campaign.field_report("unexpected_guest"))
+	if Campaign.can_negotiate_handler():
+		attitude_exchange.text += "\nIf used in agreement: trust %+d" % Handler.attitude_trust(selected_attitude)
 
 func refresh() -> void:
 	attitude_panel.visible = not Campaign.save_blocked and Campaign.operation_completed("unexpected_guest")
@@ -195,21 +199,29 @@ func refresh() -> void:
 	else:
 		message.text = Handler.negotiation_reply(Campaign.handler_agreement)
 		status.text += "   ·   Agreement recorded"
+		if not Campaign.handler_agreement_attitude.is_empty():
+			status.text += " (" + Campaign.handler_agreement_attitude.capitalize() + ")"
 
 func request_choice(choice: String) -> void:
 	if transitioning or not Campaign.can_negotiate_handler() or not Campaign.HANDLER_AGREEMENTS.has(choice):
 		return
 	pending_choice = choice
-	confirmation.dialog_text = "Confirm coordination (+1 trust)?" if choice == "coordinate" else "Confirm autonomy (-1 trust, +1 leverage)?"
+	pending_attitude = selected_attitude
+	var base_trust := 1 if choice == "coordinate" else -1
+	var attitude_name := "Neutral" if pending_attitude.is_empty() else pending_attitude.capitalize()
+	var trust_delta := base_trust + Handler.attitude_trust(pending_attitude)
+	confirmation.dialog_text = "Confirm %s?\nAttitude: %s (%+d trust)\nTotal: %+d trust, %+d leverage.\nThis agreement and its attitude are permanent." % [choice, attitude_name, Handler.attitude_trust(pending_attitude), trust_delta, 0 if choice == "coordinate" else 1]
 	confirmation.popup_centered()
 
 func clear_pending() -> void:
 	pending_choice = ""
+	pending_attitude = ""
 
 func commit_choice() -> void:
 	var choice := pending_choice
+	var attitude := pending_attitude
 	clear_pending()
-	if not Campaign.negotiate_handler(choice):
+	if not Campaign.negotiate_handler(choice, attitude):
 		refresh()
 		status.text += "   ·   Unable to save agreement"
 		return

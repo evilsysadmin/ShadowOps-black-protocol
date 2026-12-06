@@ -14,6 +14,9 @@ var pending_choice := ""
 var confirmation: ConfirmationDialog
 var contract_button: Button
 var contract_confirmation: ConfirmationDialog
+var attitude_panel: VBoxContainer
+var attitude_picker: OptionButton
+var attitude_exchange: Label
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -37,6 +40,7 @@ func _ready() -> void:
 	add_line("HANDLER", 34, Color(0.94, 0.94, 0.90))
 	message = add_line("", 22, Color(0.85, 0.89, 0.89))
 	status = add_line("", 18, Color(0.66, 0.83, 0.80))
+	build_attitudes()
 	choices = VBoxContainer.new()
 	choices.add_theme_constant_override("separation", 10)
 	panel.add_child(choices)
@@ -144,7 +148,40 @@ func add_choice(content: String, choice: String) -> void:
 	button.pressed.connect(request_choice.bind(choice))
 	choices.add_child(button)
 
+func build_attitudes() -> void:
+	attitude_panel = VBoxContainer.new()
+	attitude_panel.add_theme_constant_override("separation", 6)
+	panel.add_child(attitude_panel)
+	var row := HBoxContainer.new()
+	attitude_panel.add_child(row)
+	var title := Label.new()
+	title.text = "Review hotel operation"
+	row.add_child(title)
+	attitude_picker = OptionButton.new()
+	attitude_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	attitude_picker.add_item("Choose an attitude…")
+	for attitude in Handler.ATTITUDES:
+		attitude_picker.add_item(attitude.capitalize())
+	attitude_picker.item_selected.connect(select_attitude)
+	row.add_child(attitude_picker)
+	attitude_exchange = Label.new()
+	attitude_exchange.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	attitude_exchange.add_theme_font_size_override("font_size", 17)
+	attitude_exchange.add_theme_color_override("font_color", Color(0.75, 0.87, 0.88))
+	attitude_exchange.text = "Optional exchange · no campaign changes"
+	attitude_panel.add_child(attitude_exchange)
+
+func select_attitude(index: int) -> void:
+	if transitioning or not attitude_panel.visible or index < 0 or index > Handler.ATTITUDES.size():
+		return
+	if index == 0:
+		attitude_exchange.text = "Optional exchange · no campaign changes"
+		return
+	var attitude: String = Handler.ATTITUDES[index - 1]
+	attitude_exchange.text = "AGENT / " + Handler.attitude_prompt(attitude) + "\nHANDLER / " + Handler.attitude_reply(attitude, Campaign.intel_choice, Campaign.field_report("unexpected_guest"))
+
 func refresh() -> void:
+	attitude_panel.visible = not Campaign.save_blocked and Campaign.operation_completed("unexpected_guest")
 	choices.visible = Campaign.can_negotiate_handler()
 	contract_button.text = Campaign.handler_contract_status()
 	contract_button.disabled = not Campaign.can_accept_handler_contract()

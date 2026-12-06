@@ -46,3 +46,36 @@ static func negotiation_reply(agreement: String) -> String:
 		"autonomy":
 			return "You want autonomy? Fine. But don't mistake independence for a blank cheque."
 	return "No agreement recorded."
+
+# Optional conversation, not an agreement or a reputation transaction.
+const ATTITUDES := ["professional", "diplomatic", "sarcastic", "aggressive"]
+
+static func attitude_prompt(attitude: String) -> String:
+	match attitude:
+		"professional":
+			return "Give me your assessment of the hotel operation."
+		"diplomatic":
+			return "How do you think we can work better together?"
+		"sarcastic":
+			return "So, did I pass your charming little performance review?"
+		"aggressive":
+			return "Spare me the lecture. Tell me where we stand."
+	return ""
+
+static func attitude_reply(attitude: String, choice: String, report: Dictionary) -> String:
+	if not ATTITUDES.has(attitude):
+		return ""
+	if choice not in ["share", "retain"]:
+		return "We have no field history yet."
+	var shared := choice == "share"
+	var response := ""
+	match attitude:
+		"professional":
+			response = "The file you shared established a working channel." if shared else "You retained the file. That complicates coordination."
+		"diplomatic":
+			response = "Sharing the file was a useful first step. Keep the channel open." if shared else "We can still work together, but we need clear terms on the file you retained."
+		"sarcastic":
+			response = "A medal? No. You did share the file, which is a promising departure from office politics." if shared else "You kept the file. Shall I send you a congratulatory invoice for the paperwork?"
+		"aggressive":
+			response = "You shared the file. That gives us common ground, not a licence to issue orders." if shared else "You kept the file. Don't confuse leverage with authority."
+	return response + " " + assessment(report)

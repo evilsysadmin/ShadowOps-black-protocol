@@ -16,6 +16,10 @@ var stance := 0.0
 var aim_blend := 0.0
 var shot_pose := 0.0
 var reload_pose := 0.0
+var impact_pose := 0.0
+const COLLAPSE_DURATION := 0.55
+var collapsing := false
+var collapse_elapsed := 0.0
 var held_prop: Node3D
 var outfit: Node3D
 
@@ -100,6 +104,50 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "") 
 func trigger_shot() -> void:
 	shot_pose = 1.0
 
+func trigger_impact() -> void:
+	if not collapsing:
+		impact_pose = 1.0
+
+func begin_collapse() -> void:
+	if collapsing:
+		return
+	collapsing = true
+	collapse_elapsed = 0.0
+	shot_pose = 0.0
+	impact_pose = 0.0
+
+# Presentation only: the owning guard has already stopped acting.
+func advance_collapse(delta: float) -> void:
+	if not collapsing or collapse_elapsed >= COLLAPSE_DURATION:
+		return
+	collapse_elapsed = minf(COLLAPSE_DURATION, collapse_elapsed + maxf(delta, 0.0))
+	var progress := collapse_elapsed / COLLAPSE_DURATION
+	var eased := progress * progress * (3.0 - 2.0 * progress)
+	animate_pose(delta, 0.0, false, false)
+	held_prop.hide()
+	rotation.z = PI * 0.5 * eased
+	position.y = 0.30 * eased
+	var tuck := sin(progress * PI)
+	for i in range(2):
+		thighs[i].rotation.x += 0.22 * tuck
+		knees[i].rotation.x -= 0.55 * tuck
+		shoulders[i].rotation.x += 0.25 * eased
+		elbows[i].rotation.x += 0.18 * eased
+	if collapse_elapsed >= COLLAPSE_DURATION:
+		# Freeze a settled pose independent of the preceding stride or aim.
+		stride = 0.0
+		stance = 0.0
+		aim_blend = 0.0
+		reload_pose = 0.0
+		hips.position.y = 0.89
+		torso.rotation = Vector3.ZERO
+		for i in range(2):
+			thighs[i].rotation = Vector3.ZERO
+			knees[i].rotation = Vector3.ZERO
+			ankles[i].rotation = Vector3.ZERO
+			shoulders[i].rotation.x = 0.25
+			elbows[i].rotation.x = 0.30
+
 func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0)) -> void:
 	var blend := 1.0 - exp(-12.0 * delta)
 	stride = lerpf(stride, clampf(speed / 3.6, 0.0, 1.25), blend)
@@ -108,6 +156,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	stance = lerpf(stance, 1.0 if crouched else 0.0, blend)
 	aim_blend = lerpf(aim_blend, 1.0 if aiming and not reloading else 0.0, blend)
 	shot_pose = move_toward(shot_pose, 0.0, delta * 7.0)
+	impact_pose = move_toward(impact_pose, 0.0, delta * 3.8)
 	reload_pose = lerpf(reload_pose, 1.0 if reloading else 0.0, blend)
 	held_prop.visible = aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
 	phase = fmod(phase + delta * speed * 2.1, TAU)
@@ -117,6 +166,10 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	torso.rotation.x = lerpf(0.0, -0.72, stance) - stride * 0.035 + sin(idle_phase) * idle_weight * 0.012
 	torso.rotation.z = sin(phase) * stride * 0.025 * (1.0 - aim_blend)
 	torso.rotation.y = sin(phase) * stride * 0.045 * (1.0 - aim_blend)
+	# Short, non-stacking recoil of the visual torso; no movement or aim penalty.
+	var flinch := impact_pose * impact_pose
+	torso.rotation.x += 0.16 * flinch
+	torso.rotation.z += 0.12 * flinch
 	for i in range(2):
 		var cycle := phase + float(i) * PI
 		var swing := sin(cycle) * stride

@@ -4,6 +4,12 @@ const WALK_SPEED := 3.6
 const RUN_SPEED := 5.6
 const ACCELERATION := 16.0
 const SENSITIVITY := 0.003
+const CAMERA_WALK_DISTANCE := 2.65
+const CAMERA_AIM_DISTANCE := 1.9
+const CAMERA_SPRINT_DISTANCE := 2.85
+const CAMERA_WALK_FOV := 70.0
+const CAMERA_AIM_FOV := 55.0
+const CAMERA_SPRINT_FOV := 74.0
 const SUIT := Color(0.105, 0.135, 0.16)
 const TROUSERS := Color(0.085, 0.105, 0.12)
 const VisualRig = preload("res://scripts/character_visual.gd")
@@ -75,7 +81,7 @@ func _ready() -> void:
 	pivot.rotation.x = -0.10
 	add_child(pivot)
 	boom = SpringArm3D.new()
-	boom.spring_length = 2.65
+	boom.spring_length = CAMERA_WALK_DISTANCE
 	boom.margin = 0.15
 	boom.add_excluded_object(get_rid())
 	var camera_shape := SphereShape3D.new()
@@ -83,7 +89,7 @@ func _ready() -> void:
 	boom.shape = camera_shape
 	pivot.add_child(boom)
 	camera = Camera3D.new()
-	camera.fov = 70.0
+	camera.fov = CAMERA_WALK_FOV
 	camera.current = true
 	boom.add_child(camera)
 	if field_mode:
@@ -201,16 +207,28 @@ func _physics_process(delta: float) -> void:
 	elif direction.length_squared() > 0.01:
 		var local_direction := transform.basis.inverse() * direction
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-local_direction.x, -local_direction.z), 1.0 - exp(-12.0 * delta))
-	update_camera_shoulder(delta)
-	boom.spring_length = lerpf(boom.spring_length, 1.9 if aiming else 2.65, 1.0 - exp(-10.0 * delta))
-	camera.fov = lerpf(camera.fov, 55.0 if aiming else 70.0, 1.0 - exp(-10.0 * delta))
 	var actual_motion := get_real_velocity()
 	var planar_motion := Vector3(actual_motion.x, 0.0, actual_motion.z)
 	var actual_speed := planar_motion.length()
+	update_camera_shoulder(delta)
+	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, actual_speed, sprint_speed)
+	var camera_blend := 1.0 - exp(-10.0 * delta)
+	boom.spring_length = lerpf(boom.spring_length, framing.x, camera_blend)
+	camera.fov = lerpf(camera.fov, framing.y, camera_blend)
 	# Use the model's orientation, not the camera or requested input.
 	var local_motion := model.global_transform.basis.inverse() * planar_motion
 	var reloading := is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0 and controls_enabled
 	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z))
+
+# The camera opens up slightly only during actual sprint movement.
+# Aim always wins, and a blocked sprint does not widen the camera.
+static func camera_framing(is_aiming: bool, is_sprinting: bool, actual_speed: float, top_speed: float) -> Vector2:
+	if is_aiming:
+		return Vector2(CAMERA_AIM_DISTANCE, CAMERA_AIM_FOV)
+	var weight := 0.0
+	if is_sprinting:
+		weight = clampf((actual_speed - WALK_SPEED) / maxf(top_speed - WALK_SPEED, 0.01), 0.0, 1.0)
+	return Vector2(lerpf(CAMERA_WALK_DISTANCE, CAMERA_SPRINT_DISTANCE, weight), lerpf(CAMERA_WALK_FOV, CAMERA_SPRINT_FOV, weight))
 
 func update_camera_shoulder(delta: float) -> void:
 	# The spring arm handles rear clearance; independently check the lateral pivot.
@@ -218,12 +236,25 @@ func update_camera_shoulder(delta: float) -> void:
 	var origin := global_position + Vector3(0, pivot.position.y, 0)
 	var offset := global_transform.basis.x * desired
 	if offset.length_squared() > 0.0001:
+		var space := get_world_3d().direct_space_state
 		var query := PhysicsRayQueryParameters3D.create(origin, origin + offset)
 		query.exclude = [get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		var hit := space.intersect_ray(query)
 		if not hit.is_empty():
 			var point: Vector3 = hit.get("position")
 			desired = signf(desired) * maxf(0.0, origin.distance_to(point) - 0.15)
+		# A center ray can miss a nearby corner that clips the camera sphere.
+		var sweep := PhysicsShapeQueryParameters3D.new()
+		sweep.shape = boom.shape
+		sweep.transform = Transform3D(Basis.IDENTITY, origin)
+		sweep.motion = global_transform.basis.x * desired
+		sweep.exclude = [get_rid()]
+		sweep.collision_mask = query.collision_mask
+		sweep.margin = 0.02
+		if sweep.motion.length_squared() > 0.0001:
+			var fractions := space.cast_motion(sweep)
+			if fractions.size() == 2:
+				desired *= clampf(fractions[0], 0.0, 1.0)
 	pivot.position.x = desired
 
 func update_cover() -> void:

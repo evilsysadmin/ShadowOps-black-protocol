@@ -11,6 +11,7 @@ var handler_agreement_attitude := ""
 const HandlerDialogue = preload("res://scripts/handler_dialogue.gd")
 var archive_intel_cost := 0
 var rook_contract_accepted := false
+var rook_contract_attitude := ""
 var rook_trust_penalty_enabled := false
 var handler_contract_accepted := false
 const HANDLER_CONTRACT_REWARD := 30
@@ -84,6 +85,10 @@ func load_campaign() -> void:
 	if not contract is bool or (contract and (saved == "" or (saved != "retain" and agreement != "autonomy"))):
 		save_blocked = true
 		return
+	var rook_attitude: Variant = config.get_value("contacts", "rook_contract_attitude", "")
+	if not rook_attitude is String or (rook_attitude != "" and (not contract or not HandlerDialogue.ATTITUDES.has(rook_attitude))):
+		save_blocked = true
+		return
 	var penalty: Variant = config.get_value("contacts", "rook_trust_penalty_enabled", false)
 	if not penalty is bool or (penalty and not contract):
 		save_blocked = true
@@ -100,6 +105,7 @@ func load_campaign() -> void:
 		save_blocked = true
 		return
 	rook_contract_accepted = contract
+	rook_contract_attitude = rook_attitude
 	rook_trust_penalty_enabled = penalty
 	handler_contract_accepted = official_contract
 	equipment_owned = validated
@@ -129,12 +135,15 @@ func choose_specialization(value: String) -> bool:
 		return false
 	return write_campaign(intel_choice, value, archive_completed, field_reports, handler_agreement)
 
-func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null) -> bool:
+func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null, new_rook_attitude: Variant = null) -> bool:
 	var attitude: String = handler_agreement_attitude if new_attitude == null else str(new_attitude)
 	if attitude != "" and (agreement == "" or not HandlerDialogue.ATTITUDES.has(attitude)):
 		return false
 	var official_accepted := handler_contract_accepted if official_contract == null else bool(official_contract)
 	var accepted := rook_contract_accepted if contract == null else bool(contract)
+	var rook_attitude: String = rook_contract_attitude if new_rook_attitude == null else str(new_rook_attitude)
+	if rook_attitude != "" and (not accepted or not HandlerDialogue.ATTITUDES.has(rook_attitude)):
+		return false
 	var penalty := rook_trust_penalty_enabled or (accepted and not rook_contract_accepted)
 	var paid := archive_intel_cost if intel_cost == -1 else intel_cost
 	var owned: Array[String] = equipment_owned.duplicate()
@@ -149,6 +158,7 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	config.set_value("contacts", "handler_agreement", agreement)
 	config.set_value("contacts", "handler_agreement_attitude", attitude)
 	config.set_value("contacts", "rook_contract_accepted", accepted)
+	config.set_value("contacts", "rook_contract_attitude", rook_attitude)
 	config.set_value("contacts", "rook_trust_penalty_enabled", penalty)
 	config.set_value("contacts", "handler_contract_accepted", official_accepted)
 	config.set_value("economy", "archive_intel_cost", paid)
@@ -161,6 +171,7 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	specialization = skill
 	archive_completed = completed_archive
 	rook_contract_accepted = accepted
+	rook_contract_attitude = rook_attitude
 	rook_trust_penalty_enabled = penalty
 	handler_contract_accepted = official_accepted
 	equipment_owned = owned
@@ -321,8 +332,28 @@ func buy_equipment(item: String) -> bool:
 	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, next_owned)
 
 # Rook's standing derives from recorded dealings, not general leverage.
+static func rook_attitude_reputation(attitude: String) -> int:
+	match attitude:
+		"sarcastic":
+			return 1
+		"aggressive":
+			return -1
+	return 0
+
+static func rook_attitude_reply(attitude: String) -> String:
+	match attitude:
+		"professional":
+			return "Straight to business. Fine by me."
+		"diplomatic":
+			return "Save the charm for the embassy. Let's talk terms."
+		"sarcastic":
+			return "A sense of humour. Finally, someone worth dealing with."
+		"aggressive":
+			return "Try that tone elsewhere. I don't work for you."
+	return ""
+
 func rook_reputation() -> int:
-	return (1 if owns_equipment("quiet_kit") else 0) + (1 if archive_intel_cost == INTEL_ROOK_COST else 0) + (1 if rook_contract_reward() > 0 else 0)
+	return rook_attitude_reputation(rook_contract_attitude) + (1 if owns_equipment("quiet_kit") else 0) + (1 if archive_intel_cost == INTEL_ROOK_COST else 0) + (1 if rook_contract_reward() > 0 else 0)
 
 func rook_relationship() -> String:
 	if not independent_supplier_available():
@@ -330,29 +361,35 @@ func rook_relationship() -> String:
 	if rook_reputation() >= 2:
 		return "Established client"
 	if rook_reputation() == 1:
-		return "Known client"
+		return "Known client" if owns_equipment("quiet_kit") or archive_intel_cost == INTEL_ROOK_COST or rook_contract_reward() > 0 else "Known contact"
+	if rook_reputation() < 0:
+		return "Wary contact"
 	return "New contact"
 
 func rook_message() -> String:
 	if not independent_supplier_available():
 		return "Bring something to the table before we talk business."
 	if rook_reputation() >= 2:
-		return "You have a record of keeping your end of the deal. That matters."
+		return "We have an established relationship. That matters."
+	if rook_reputation() < 0:
+		return "I remember your attitude. Business only."
 	if rook_contract_reward() > 0:
 		return "The archive stayed quiet. You delivered on our agreement."
 	if owns_equipment("quiet_kit"):
 		return "You bought my movement kit. I hope it earns its keep."
 	if archive_intel_cost == INTEL_ROOK_COST:
 		return "You bought my reconnaissance. The information is yours."
+	if not rook_contract_attitude.is_empty():
+		return rook_attitude_reply(rook_contract_attitude)
 	return "I trade in access, not loyalty. My reconnaissance offers are in the briefing."
 
 func can_accept_rook_contract() -> bool:
 	return independent_supplier_available() and not intel_choice.is_empty() and not archive_completed and not rook_contract_accepted and not handler_contract_accepted
 
-func accept_rook_contract() -> bool:
-	if not can_accept_rook_contract():
+func accept_rook_contract(attitude := "") -> bool:
+	if not can_accept_rook_contract() or (attitude != "" and not HandlerDialogue.ATTITUDES.has(attitude)):
 		return false
-	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, true)
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, true, null, null, attitude)
 
 func contract_reward_for(accepted: bool, completed: bool, report: Dictionary) -> int:
 	if not accepted or not completed or report.is_empty():

@@ -7,6 +7,8 @@ const MISSION_ID := "unexpected_guest"
 var intel_choice := ""
 var archive_completed := false
 var handler_agreement := ""
+var handler_agreement_attitude := ""
+const HandlerDialogue = preload("res://scripts/handler_dialogue.gd")
 var archive_intel_cost := 0
 var rook_contract_accepted := false
 var rook_trust_penalty_enabled := false
@@ -58,6 +60,10 @@ func load_campaign() -> void:
 	if not agreement is String or (agreement != "" and (saved == "" or not HANDLER_AGREEMENTS.has(agreement))):
 		save_blocked = true
 		return
+	var attitude: Variant = config.get_value("contacts", "handler_agreement_attitude", "")
+	if not attitude is String or (attitude != "" and (agreement == "" or not HandlerDialogue.ATTITUDES.has(attitude))):
+		save_blocked = true
+		return
 	var paid: Variant = config.get_value("economy", "archive_intel_cost", 0)
 	if not paid is int or not paid in [0, INTEL_STANDARD_COST, INTEL_COORDINATED_COST, INTEL_ROOK_COST] or (paid != 0 and saved == "") or (paid == INTEL_COORDINATED_COST and agreement != "coordinate") or (paid == INTEL_ROOK_COST and saved != "retain" and agreement != "autonomy"):
 		save_blocked = true
@@ -99,6 +105,7 @@ func load_campaign() -> void:
 	equipment_owned = validated
 	archive_intel_cost = paid
 	handler_agreement = agreement
+	handler_agreement_attitude = attitude
 	field_reports = reports.duplicate(true)
 	archive_completed = archive
 	intel_choice = saved
@@ -122,7 +129,10 @@ func choose_specialization(value: String) -> bool:
 		return false
 	return write_campaign(intel_choice, value, archive_completed, field_reports, handler_agreement)
 
-func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null) -> bool:
+func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null) -> bool:
+	var attitude: String = handler_agreement_attitude if new_attitude == null else str(new_attitude)
+	if attitude != "" and (agreement == "" or not HandlerDialogue.ATTITUDES.has(attitude)):
+		return false
 	var official_accepted := handler_contract_accepted if official_contract == null else bool(official_contract)
 	var accepted := rook_contract_accepted if contract == null else bool(contract)
 	var penalty := rook_trust_penalty_enabled or (accepted and not rook_contract_accepted)
@@ -137,6 +147,7 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	config.set_value("missions", "field_reports", reports)
 	config.set_value("progression", "specialization", skill)
 	config.set_value("contacts", "handler_agreement", agreement)
+	config.set_value("contacts", "handler_agreement_attitude", attitude)
 	config.set_value("contacts", "rook_contract_accepted", accepted)
 	config.set_value("contacts", "rook_trust_penalty_enabled", penalty)
 	config.set_value("contacts", "handler_contract_accepted", official_accepted)
@@ -155,6 +166,7 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	equipment_owned = owned
 	archive_intel_cost = paid
 	handler_agreement = agreement
+	handler_agreement_attitude = attitude
 	field_reports = reports.duplicate(true)
 	return true
 
@@ -194,14 +206,14 @@ func field_report(operation: String) -> Dictionary:
 func can_negotiate_handler() -> bool:
 	return not save_blocked and not intel_choice.is_empty() and handler_agreement.is_empty()
 
-func negotiate_handler(choice: String) -> bool:
-	if not can_negotiate_handler() or not HANDLER_AGREEMENTS.has(choice):
+func negotiate_handler(choice: String, attitude := "") -> bool:
+	if not can_negotiate_handler() or not HANDLER_AGREEMENTS.has(choice) or (attitude != "" and not HandlerDialogue.ATTITUDES.has(attitude)):
 		return false
-	return write_campaign(intel_choice, specialization, archive_completed, field_reports, choice)
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, choice, -1, null, null, null, attitude)
 
 func handler_trust() -> int:
 	var trust := 1 if intel_choice == "share" else (-1 if intel_choice == "retain" else 0)
-	return trust + (1 if handler_agreement == "coordinate" else (-1 if handler_agreement == "autonomy" else 0)) + (1 if handler_contract_reward() > 0 else 0) - (1 if rook_trust_penalty_enabled and rook_contract_reward() > 0 else 0)
+	return trust + HandlerDialogue.attitude_trust(handler_agreement_attitude) + (1 if handler_agreement == "coordinate" else (-1 if handler_agreement == "autonomy" else 0)) + (1 if handler_contract_reward() > 0 else 0) - (1 if rook_trust_penalty_enabled and rook_contract_reward() > 0 else 0)
 
 func independent_leverage() -> int:
 	return (1 if intel_choice == "retain" else 0) + (1 if handler_agreement == "autonomy" else 0)

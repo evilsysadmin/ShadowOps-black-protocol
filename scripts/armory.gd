@@ -1,5 +1,6 @@
 extends Control
 
+const HandlerDialogue = preload("res://scripts/handler_dialogue.gd")
 const ITEMS := ["light_armor", "utility_rig", "quiet_kit"]
 const NAMES := {"light_armor": "Light armor", "utility_rig": "Utility rig", "quiet_kit": "Independent movement kit"}
 const EFFECTS := {"light_armor": "+15 maximum field health", "utility_rig": "+8 reserve rounds per deployment", "quiet_kit": "+0.25 crouch speed in the field"}
@@ -9,6 +10,9 @@ var status: Label
 var rook_status: Label
 var contract_button: Button
 var contract_confirmation: ConfirmationDialog
+var rook_attitude_picker: OptionButton
+var rook_attitude_preview: Label
+var pending_contract_attitude := ""
 var buttons: Dictionary = {}
 var pending := ""
 var confirmation: ConfirmationDialog
@@ -40,13 +44,20 @@ func _ready() -> void:
 		button.pressed.connect(request_purchase.bind(item))
 		panel.add_child(button)
 		buttons[item] = button
+	rook_attitude_picker = OptionButton.new()
+	rook_attitude_picker.add_item("Contract approach: Neutral")
+	for attitude in HandlerDialogue.ATTITUDES:
+		rook_attitude_picker.add_item(attitude.capitalize())
+	rook_attitude_picker.item_selected.connect(preview_rook_attitude)
+	panel.add_child(rook_attitude_picker)
+	rook_attitude_preview = line("", 16)
 	contract_button = Button.new()
 	contract_button.custom_minimum_size.y = 40
 	contract_button.pressed.connect(request_contract)
 	panel.add_child(contract_button)
 	contract_confirmation = ConfirmationDialog.new()
 	contract_confirmation.title = "Rook / Silent Archive"
-	contract_confirmation.dialog_text = "Accept the one-time contract? Avoid full alert on the first successful archive completion to earn 35 credits and +1 Rook reputation, at the cost of -1 handler trust. This permanently excludes the official contract. Replays cannot change the outcome."
+	contract_confirmation.canceled.connect(clear_contract_attitude)
 	contract_confirmation.confirmed.connect(accept_contract)
 	add_child(contract_confirmation)
 	status = line("", 17)
@@ -73,7 +84,12 @@ func line(content: String, size: int) -> Label:
 
 func refresh() -> void:
 	balance.text = "Available credits: %d" % Campaign.available_credits()
-	rook_status.text = "Rook · %s (+%d)\n%s" % [Campaign.rook_relationship(), Campaign.rook_reputation(), Campaign.rook_message()]
+	rook_status.text = "Rook · %s (%+d)\n%s" % [Campaign.rook_relationship(), Campaign.rook_reputation(), Campaign.rook_message()]
+	if not Campaign.rook_contract_attitude.is_empty():
+		rook_status.text += "\nRecorded approach: " + Campaign.rook_contract_attitude.capitalize()
+	rook_attitude_picker.visible = Campaign.can_accept_rook_contract()
+	rook_attitude_preview.visible = rook_attitude_picker.visible
+	preview_rook_attitude(rook_attitude_picker.selected)
 	contract_button.text = Campaign.rook_contract_status()
 	contract_button.disabled = not Campaign.can_accept_rook_contract()
 	for item in ITEMS:
@@ -113,12 +129,31 @@ func commit_purchase() -> void:
 	status.text = "Equipment acquired."
 	refresh()
 
+func selected_rook_attitude(index: int) -> String:
+	if index <= 0 or index > HandlerDialogue.ATTITUDES.size():
+		return ""
+	return HandlerDialogue.ATTITUDES[index - 1]
+
+func preview_rook_attitude(index: int) -> void:
+	var attitude := selected_rook_attitude(index)
+	rook_attitude_preview.text = "On acceptance: Rook reputation %+d" % Campaign.rook_attitude_reputation(attitude)
+	if not attitude.is_empty():
+		rook_attitude_preview.text += " · " + Campaign.rook_attitude_reply(attitude)
+
 func request_contract() -> void:
 	if not transitioning and Campaign.can_accept_rook_contract():
+		pending_contract_attitude = selected_rook_attitude(rook_attitude_picker.selected)
+		var approach := "Neutral" if pending_contract_attitude.is_empty() else pending_contract_attitude.capitalize()
+		contract_confirmation.dialog_text = "Accept the one-time contract?\nApproach: %s (%+d Rook reputation immediately).\nAvoid full alert on the first successful archive completion to earn 35 credits and +1 Rook reputation, at the cost of -1 handler trust.\nThis permanently excludes the official contract. Replays cannot change the outcome." % [approach, Campaign.rook_attitude_reputation(pending_contract_attitude)]
 		contract_confirmation.popup_centered()
 
+func clear_contract_attitude() -> void:
+	pending_contract_attitude = ""
+
 func accept_contract() -> void:
-	if not Campaign.accept_rook_contract():
+	var attitude := pending_contract_attitude
+	clear_contract_attitude()
+	if not Campaign.accept_rook_contract(attitude):
 		status.text = "Unable to accept contract."
 		return
 	status.text = "Rook contract accepted."

@@ -50,10 +50,14 @@ func _ready() -> void:
 	update_status()
 
 func _physics_process(delta: float) -> void:
-	if health <= 0 or not bool(player.get("controls_enabled")):
+	if health <= 0:
 		velocity = Vector3.ZERO
-		if health > 0:
-			body.animate_pose(delta, 0.0, false, false)
+		body.advance_collapse(delta)
+		status.position.y = lerpf(2.05, 0.65, body.collapse_elapsed / body.COLLAPSE_DURATION)
+		return
+	if not bool(player.get("controls_enabled")):
+		velocity = Vector3.ZERO
+		body.animate_pose(delta, 0.0, false, false)
 		return
 	attack_timer = maxf(0.0, attack_timer - delta)
 	var visible := sees_player()
@@ -237,10 +241,11 @@ func receive_hit(amount: int) -> void:
 		state = GuardState.DOWN
 		collision_layer = 0
 		collision_mask = 0
-		body.rotation.z = PI * 0.5
-		body.position.y = 0.3
+		velocity = Vector3.ZERO
+		body.begin_collapse()
 		update_status()
 	else:
+		body.trigger_impact()
 		# A surviving hit is an actual alert, even before the next physics tick.
 		if state != GuardState.ALERT:
 			enter_alert(true)

@@ -347,6 +347,7 @@ func receive_damage(amount: int) -> void:
 	if not field_mode or not controls_enabled or amount <= 0:
 		return
 	health = maxi(0, health - amount)
+	model.trigger_impact()
 	play_cue("damage")
 	damage_flash = 0.30
 	refresh_health()

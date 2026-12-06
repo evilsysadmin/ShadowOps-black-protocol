@@ -361,6 +361,7 @@ func run_regression() -> void:
 		check(not GameSettings.save_audio_volumes(NAN, 0.5), "nonfinite audio setting rejected")
 	safehouse.queue_free()
 	await get_tree().process_frame
+	await check_contact_portrait()
 	check(Campaign.select_deployment_equipment("quiet_kit") and Campaign.equipment_active("quiet_kit"), "switch to owned movement kit")
 	await check_relay_scene()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
@@ -370,6 +371,24 @@ func run_regression() -> void:
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
 	get_tree().quit(0 if failures == 0 else 1)
+
+func check_contact_portrait() -> void:
+	var previous_balance := Campaign.available_credits()
+	var previous_agreement := Campaign.handler_agreement
+	var contact: Control = preload("res://scenes/contact.tscn").instantiate()
+	add_child(contact)
+	var viewport: SubViewport = contact.get("portrait_viewport")
+	var portrait: Node3D = contact.get("portrait_rig")
+	check(is_instance_valid(viewport) and viewport.own_world_3d and viewport.gui_disable_input, "contact feed isolates world and input")
+	check(is_instance_valid(portrait) and portrait.get("thighs").size() == 2, "contact uses original procedural rig")
+	if is_instance_valid(viewport):
+		check(is_instance_valid(viewport.get_camera_3d()), "contact has dedicated portrait camera")
+	var choices: VBoxContainer = contact.get("choices")
+	var message: Label = contact.get("message")
+	check(not choices.visible and not message.text.is_empty(), "existing agreement is read only")
+	check(Campaign.available_credits() == previous_balance and Campaign.handler_agreement == previous_agreement, "opening contact does not mutate campaign")
+	contact.queue_free()
+	await get_tree().process_frame
 
 func check_archive_route(choice: String, expected: Vector3) -> void:
 	# Only the isolated test changes the in-memory choice; never write it.

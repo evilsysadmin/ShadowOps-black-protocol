@@ -1,6 +1,9 @@
 extends Control
 
 const Handler = preload("res://scripts/handler_dialogue.gd")
+const VisualRig = preload("res://scripts/character_visual.gd")
+var portrait_viewport: SubViewport
+var portrait_rig: VisualRig
 var panel: VBoxContainer
 var message: Label
 var status: Label
@@ -21,10 +24,15 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shell := HBoxContainer.new()
+	shell.add_theme_constant_override("separation", 32)
+	center.add_child(shell)
+	build_portrait(shell)
 	panel = VBoxContainer.new()
 	panel.custom_minimum_size.x = 620
 	panel.add_theme_constant_override("separation", 14)
-	center.add_child(panel)
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	shell.add_child(panel)
 	add_line("SHADOWOPS / ENCRYPTED CHANNEL", 18, Color(0.50, 0.80, 0.75))
 	add_line("HANDLER", 34, Color(0.94, 0.94, 0.90))
 	message = add_line("", 22, Color(0.85, 0.89, 0.89))
@@ -55,6 +63,70 @@ func _ready() -> void:
 	add_child(confirmation)
 	refresh()
 	return_button.grab_focus()
+
+# An isolated, presentation-only camera feed. No field agent, physics or save writes.
+func build_portrait(parent: HBoxContainer) -> void:
+	var frame := VBoxContainer.new()
+	frame.custom_minimum_size.x = 300
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.add_theme_constant_override("separation", 8)
+	parent.add_child(frame)
+	var channel := Label.new()
+	channel.text = "SECURE CHANNEL  /  01"
+	channel.add_theme_color_override("font_color", Color(0.50, 0.80, 0.75))
+	frame.add_child(channel)
+	var display := SubViewportContainer.new()
+	display.custom_minimum_size = Vector2(300, 330)
+	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	display.stretch = true
+	frame.add_child(display)
+	portrait_viewport = SubViewport.new()
+	portrait_viewport.size = Vector2i(300, 330)
+	portrait_viewport.own_world_3d = true
+	portrait_viewport.gui_disable_input = true
+	portrait_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	display.add_child(portrait_viewport)
+	var stage := Node3D.new()
+	portrait_viewport.add_child(stage)
+	var environment_node := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.025, 0.05, 0.065)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.40, 0.53, 0.59)
+	env.ambient_light_energy = 0.32
+	environment_node.environment = env
+	stage.add_child(environment_node)
+	portrait_rig = VisualRig.new()
+	stage.add_child(portrait_rig)
+	portrait_rig.build(Color(0.12, 0.17, 0.21), Color(0.08, 0.11, 0.13))
+	portrait_rig.rotation.y = -0.18
+	var key := OmniLight3D.new()
+	key.position = Vector3(-1.0, 2.3, -1.6)
+	key.light_color = Color(0.73, 0.87, 0.98)
+	key.light_energy = 1.8
+	key.omni_range = 4.0
+	stage.add_child(key)
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(1.0, 1.8, 0.7)
+	rim.light_color = Color(0.26, 0.80, 0.73)
+	rim.light_energy = 1.3
+	rim.omni_range = 3.0
+	stage.add_child(rim)
+	var portrait_camera := Camera3D.new()
+	portrait_camera.position = Vector3(0.12, 1.58, -1.95)
+	portrait_camera.fov = 27.0
+	stage.add_child(portrait_camera)
+	portrait_camera.look_at(Vector3(0.0, 1.40, 0.0))
+	portrait_camera.current = true
+	var footer := Label.new()
+	footer.text = "HANDLER  /  REMOTE CONTACT"
+	footer.add_theme_color_override("font_color", Color(0.66, 0.83, 0.80))
+	frame.add_child(footer)
+
+func _process(delta: float) -> void:
+	if is_instance_valid(portrait_rig) and is_visible_in_tree() and not transitioning:
+		portrait_rig.animate_pose(delta, 0.0, false, false)
 
 func add_line(content: String, size: int, tint: Color) -> Label:
 	var label := Label.new()

@@ -79,3 +79,12 @@ static func attitude_reply(attitude: String, choice: String, report: Dictionary)
 		"aggressive":
 			response = "You shared the file. That gives us common ground, not a licence to issue orders." if shared else "You kept the file. Don't confuse leverage with authority."
 	return response + " " + assessment(report)
+
+# Only a confirmed permanent agreement applies this one-time modifier.
+static func attitude_trust(attitude: String) -> int:
+	match attitude:
+		"professional", "diplomatic":
+			return 1
+		"aggressive":
+			return -1
+	return 0

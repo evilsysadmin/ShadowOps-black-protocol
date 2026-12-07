@@ -22,14 +22,22 @@ var collapsing := false
 var collapse_elapsed := 0.0
 var held_prop: Node3D
 var outfit: Node3D
+var head: Node3D
+var tailoring: Node3D
+var visual_profile := "agent"
 
-func build(uniform: Color, trousers: Color, security := false, equipment := "") -> void:
+func build(uniform: Color, trousers: Color, security := false, equipment := "", profile := "agent") -> void:
+	visual_profile = "security" if security else ("handler" if profile == "handler" else "agent")
 	var cloth := make_material(uniform)
 	var pants := make_material(trousers)
-	var skin := make_material(Color(0.58, 0.39, 0.29))
+	var skin := make_material(Color(0.65, 0.46, 0.35) if visual_profile == "handler" else Color(0.58, 0.39, 0.29))
+	var hair := make_material(Color(0.25, 0.25, 0.24) if visual_profile == "handler" else Color(0.075, 0.060, 0.048))
 	var leather := make_material(Color(0.055, 0.065, 0.07))
 	var trim := make_material(Color(0.28, 0.32, 0.34))
 	var shirt := make_material(Color(0.55, 0.57, 0.56))
+	leather.roughness = 0.48
+	trim.metallic = 0.30
+	trim.roughness = 0.55
 	hips = joint(self, Vector3(0, 0.89, 0))
 	torso = joint(hips, Vector3.ZERO)
 	ellipsoid(torso, Vector3(0, 0.08, 0), Vector3(0.39, 0.26, 0.28), pants)
@@ -38,21 +46,23 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "") 
 	cuboid(torso, Vector3(0, 0.13, 0), Vector3(0.39, 0.055, 0.29), leather)
 	cuboid(torso, Vector3(0, 0.13, -0.15), Vector3(0.075, 0.047, 0.025), trim)
 	ellipsoid(torso, Vector3(0, 0.62, 0), Vector3(0.14, 0.19, 0.14), skin)
-	ellipsoid(torso, Vector3(0, 0.76, 0), Vector3(0.235, 0.29, 0.235), skin)
-	ellipsoid(torso, Vector3(0, 0.83, 0.025), Vector3(0.24, 0.16, 0.23), leather)
-	ellipsoid(torso, Vector3(0, 0.74, -0.111), Vector3(0.055, 0.07, 0.065), skin)
-	# Low-poly facial and clothing accents, readable from close camera views.
 	var dark := make_material(Color(0.12, 0.10, 0.09))
+	head = joint(torso, Vector3(0, 0.76, 0))
+	head.name = "Head"
+	build_face(skin, hair, dark)
+	tailoring = joint(torso, Vector3.ZERO)
+	tailoring.name = "Tailoring"
 	for side in [-1.0, 1.0]:
-		ellipsoid(torso, Vector3(side * 0.116, 0.755, 0.006), Vector3(0.035, 0.073, 0.04), skin)
-		ellipsoid(torso, Vector3(side * 0.047, 0.779, -0.112), Vector3(0.035, 0.015, 0.017), dark)
 		ellipsoid(torso, Vector3(side * 0.19, 0.43, 0), Vector3(0.09, 0.19, 0.29), cloth)
-	cuboid(torso, Vector3(0, 0.699, -0.111), Vector3(0.055, 0.009, 0.012), dark)
+		# Subtle fitted shoulder panel and seam; attached to torso, not collider.
+		cuboid(tailoring, Vector3(side * 0.18, 0.32, 0.147), Vector3(0.015, 0.24, 0.012), dark)
 	if security:
 		cuboid(torso, Vector3(-0.13, 0.45, -0.157), Vector3(0.075, 0.09, 0.02), trim)
 		cuboid(torso, Vector3(0, 0.37, 0.17), Vector3(0.29, 0.28, 0.08), leather)
 		cuboid(torso, Vector3(0, 0.832, -0.14), Vector3(0.22, 0.025, 0.13), leather)
 		ellipsoid(torso, Vector3(0, 0.85, 0), Vector3(0.29, 0.11, 0.29), cloth)
+		cuboid(tailoring, Vector3(0.13, 0.46, -0.158), Vector3(0.065, 0.035, 0.018), trim)
+		cuboid(tailoring, Vector3(-0.15, 0.25, -0.147), Vector3(0.085, 0.052, 0.025), leather)
 	else:
 		cuboid(torso, Vector3(0, 0.49, -0.155), Vector3(0.115, 0.20, 0.025), shirt)
 		for side in [-1.0, 1.0]:
@@ -60,6 +70,10 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "") 
 			lapel.rotation.z = side * 0.28
 			cuboid(lapel, Vector3.ZERO, Vector3(0.065, 0.21, 0.025), leather)
 		cuboid(torso, Vector3(0, 0.43, -0.178), Vector3(0.036, 0.17, 0.025), dark)
+		for y in [0.23, 0.30]:
+			ellipsoid(tailoring, Vector3(0.028, y, -0.162), Vector3(0.020, 0.020, 0.012), trim)
+		for side in [-1.0, 1.0]:
+			cuboid(tailoring, Vector3(side * 0.128, 0.245, -0.149), Vector3(0.105, 0.026, 0.020), leather)
 	for side in [-1.0, 1.0]:
 		var thigh := joint(hips, Vector3(side * 0.125, 0, 0))
 		thighs.append(thigh)
@@ -69,7 +83,8 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "") 
 		ellipsoid(knee, Vector3(0, -0.15, 0), Vector3(0.17, 0.36, 0.18), pants)
 		var ankle := joint(knee, Vector3(0, -0.365, 0))
 		ankles.append(ankle)
-		cuboid(ankle, Vector3(0, 0, -0.055), Vector3(0.18, 0.16, 0.30), leather)
+		ellipsoid(ankle, Vector3(0, -0.015, -0.06), Vector3(0.18, 0.15, 0.30), leather)
+		cuboid(ankle, Vector3(0, -0.047, 0.018), Vector3(0.14, 0.10, 0.11), leather)
 		cuboid(ankle, Vector3(0, -0.07, -0.055), Vector3(0.19, 0.035, 0.31), trim)
 		var shoulder := joint(torso, Vector3(side * 0.265, 0.49, 0))
 		shoulders.append(shoulder)
@@ -78,7 +93,9 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "") 
 		elbows.append(elbow)
 		ellipsoid(elbow, Vector3(0, -0.115, 0), Vector3(0.15, 0.27, 0.17), cloth)
 		cuboid(elbow, Vector3(0, -0.235, 0), Vector3(0.14, 0.045, 0.16), shirt)
-		ellipsoid(elbow, Vector3(0, -0.30, 0), Vector3(0.12, 0.16, 0.12), skin)
+		ellipsoid(elbow, Vector3(0, -0.30, 0), Vector3(0.105, 0.15, 0.115), skin)
+		ellipsoid(elbow, Vector3(-side * 0.043, -0.28, -0.027), Vector3(0.038, 0.075, 0.054), skin)
+		cuboid(elbow, Vector3(side * 0.061, -0.228, 0.014), Vector3(0.014, 0.024, 0.024), trim)
 	# Stylized presentation-only prop, attached to the hand rig.
 	held_prop = joint(elbows[1], Vector3(0, -0.33, -0.035))
 	cuboid(held_prop, Vector3(0, -0.075, 0), Vector3(0.065, 0.22, 0.10), trim)
@@ -100,6 +117,31 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "") 
 			for side in [-1.0, 1.0]:
 				cuboid(outfit, Vector3(side * 0.19, 0.24, 0.04), Vector3(0.075, 0.14, 0.19), trim)
 			cuboid(outfit, Vector3(0, 0.50, 0.18), Vector3(0.18, 0.10, 0.07), leather)
+
+# Sculpted layered forms within the original head envelope. Original stylized art.
+func build_face(skin: StandardMaterial3D, hair: StandardMaterial3D, dark: StandardMaterial3D) -> void:
+	var shadow := make_material(skin.albedo_color.darkened(0.14))
+	var highlight := make_material(skin.albedo_color.lightened(0.08))
+	var iris := make_material(Color(0.22, 0.27, 0.26))
+	var sclera := make_material(Color(0.65, 0.63, 0.57))
+	ellipsoid(head, Vector3(0, 0.018, 0.012), Vector3(0.225, 0.255, 0.219), skin)
+	ellipsoid(head, Vector3(0, -0.065, -0.016), Vector3(0.175, 0.15, 0.18), skin)
+	ellipsoid(head, Vector3(0, -0.102, -0.043), Vector3(0.105, 0.065, 0.112), highlight)
+	ellipsoid(head, Vector3(0, 0.088, 0.025), Vector3(0.229, 0.135, 0.225), hair)
+	ellipsoid(head, Vector3(0, 0.005, 0.078), Vector3(0.21, 0.19, 0.095), hair)
+	ellipsoid(head, Vector3(0, -0.020, -0.112), Vector3(0.049, 0.078, 0.067), highlight)
+	ellipsoid(head, Vector3(0, -0.049, -0.117), Vector3(0.065, 0.025, 0.041), skin)
+	ellipsoid(head, Vector3(0, -0.082, -0.104), Vector3(0.072, 0.011, 0.012), dark)
+	for side in [-1.0, 1.0]:
+		ellipsoid(head, Vector3(side * 0.111, -0.004, 0.005), Vector3(0.034, 0.067, 0.042), skin)
+		ellipsoid(head, Vector3(side * 0.116, -0.004, -0.010), Vector3(0.014, 0.037, 0.018), shadow)
+		ellipsoid(head, Vector3(side * 0.046, 0.024, -0.091), Vector3(0.059, 0.036, 0.034), shadow)
+		ellipsoid(head, Vector3(side * 0.046, 0.023, -0.109), Vector3(0.035, 0.013, 0.013), sclera)
+		ellipsoid(head, Vector3(side * 0.046, 0.023, -0.118), Vector3(0.012, 0.012, 0.008), iris)
+		ellipsoid(head, Vector3(side * 0.046, 0.045, -0.106), Vector3(0.047, 0.012, 0.018), hair)
+		ellipsoid(head, Vector3(side * 0.070, -0.033, -0.065), Vector3(0.072, 0.06, 0.085), skin)
+		if visual_profile == "handler":
+			ellipsoid(head, Vector3(side * 0.095, 0.067, 0.020), Vector3(0.037, 0.078, 0.12), hair)
 
 func trigger_shot() -> void:
 	shot_pose = 1.0
@@ -141,6 +183,7 @@ func advance_collapse(delta: float) -> void:
 		reload_pose = 0.0
 		hips.position.y = 0.89
 		torso.rotation = Vector3.ZERO
+		head.rotation = Vector3.ZERO
 		for i in range(2):
 			thighs[i].rotation = Vector3.ZERO
 			knees[i].rotation = Vector3.ZERO
@@ -167,6 +210,8 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	torso.rotation.z = sin(phase) * stride * 0.025 * (1.0 - aim_blend)
 	torso.rotation.y = sin(phase) * stride * 0.045 * (1.0 - aim_blend)
 	# Short, non-stacking recoil of the visual torso; no movement or aim penalty.
+	head.rotation.y = sin(idle_phase * 0.52) * idle_weight * 0.045
+	head.rotation.x = sin(idle_phase * 0.7) * idle_weight * 0.018
 	var flinch := impact_pose * impact_pose
 	torso.rotation.x += 0.16 * flinch
 	torso.rotation.z += 0.12 * flinch

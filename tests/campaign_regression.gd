@@ -321,6 +321,21 @@ func run_regression() -> void:
 		GameSettings.ambient_volume = old_volume
 		ambience.call("refresh_volume")
 		check(voice.playing == (old_volume > 0.0), "ambient volume restored")
+	var nocturnal := safehouse.get_node_or_null("NocturnalDetails")
+	check(is_instance_valid(nocturnal), "safehouse art pass exists")
+	if is_instance_valid(nocturnal):
+		var parquet := nocturnal.get_node_or_null("Parquet") as MeshInstance3D
+		check(is_instance_valid(parquet), "parquet visual exists")
+		if is_instance_valid(parquet):
+			var wood := parquet.material_override as StandardMaterial3D
+			check(is_instance_valid(wood.albedo_texture) and wood.albedo_texture.get_width() == 128, "generated parquet texture")
+		check(nocturnal.find_children("*", "CollisionObject3D", true, false).is_empty(), "art pass does not change collisions")
+		check(nocturnal.find_children("*", "CollisionShape3D", true, false).is_empty(), "art pass has no collision shapes")
+		var moon := nocturnal.get_node_or_null("WindowBlueFill") as OmniLight3D
+		var lamp := nocturnal.get_node_or_null("DeskLamp") as OmniLight3D
+		check(is_instance_valid(moon) and is_instance_valid(lamp), "warm and cool accent lights exist")
+		if is_instance_valid(moon) and is_instance_valid(lamp):
+			check(not moon.shadow_enabled and not lamp.shadow_enabled, "extra accents avoid additional shadow passes")
 	var station_lights: Array = safehouse.get("station_lights")
 	check(station_lights.size() == 3, "safehouse has three station indicators")
 	if station_lights.size() == 3:

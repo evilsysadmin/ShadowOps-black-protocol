@@ -13,6 +13,7 @@ const CAMERA_SPRINT_FOV := 74.0
 const SUIT := Color(0.105, 0.135, 0.16)
 const TROUSERS := Color(0.085, 0.105, 0.12)
 const VisualRig = preload("res://scripts/character_visual.gd")
+const FieldHud = preload("res://scripts/field_hud_style.gd")
 var pivot: Node3D
 var model: VisualRig
 var camera: Camera3D
@@ -46,6 +47,7 @@ var health := MAX_HEALTH
 var crouch_speed := 1.25
 var sprint_speed := RUN_SPEED
 var health_label: Label
+var health_meter: ProgressBar
 var damage_overlay: ColorRect
 var damage_flash := 0.0
 const STAND_HEIGHT := 1.8
@@ -101,29 +103,45 @@ func _ready() -> void:
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	var label := Label.new()
-	label.position = Vector2(24, 22)
-	label.text = "BLACK PROTOCOL | FIELD TEST\nWASD · Shift sprint · Ctrl crouch · C cover · Q shoulder · E interact\nRMB aim · LMB fire · R reload · F distraction · Esc pause"
+	label.position = Vector2(24, 18)
+	label.text = "BLACK PROTOCOL  /  FIELD OPERATIONS"
 	if not field_mode:
-		label.text = "BLACK PROTOCOL | SAFEHOUSE\nWASD · Mouse · E interact · Esc pause"
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.text = "BLACK PROTOCOL  /  SAFEHOUSE"
+	FieldHud.dress(label, 15, FieldHud.ACCENT)
+	var controls := Label.new()
+	controls.name = "ControlsHint"
+	controls.position = Vector2(24, 42)
+	controls.text = "WASD · Shift sprint · Ctrl crouch · C cover · Q shoulder · E interact\nRMB aim · LMB fire · R reload · F distraction · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	FieldHud.dress(controls, 13, FieldHud.MUTED)
+	hud.add_child(controls)
 	hud.add_child(label)
 	health_label = Label.new()
 	health_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(health_label)
 	health_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	health_label.offset_left = 24
-	health_label.offset_top = -55
-	health_label.offset_bottom = -20
-	health_label.offset_right = 220
-	health_label.add_theme_font_size_override("font_size", 22)
+	health_label.offset_top = -76
+	health_label.offset_bottom = -32
+	health_label.offset_right = 244
+	FieldHud.dress(health_label, 20, FieldHud.TEXT, true)
+	health_meter = FieldHud.health_bar()
+	health_meter.name = "HealthMeter"
+	hud.add_child(health_meter)
+	health_meter.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	health_meter.offset_left = 24
+	health_meter.offset_right = 244
+	health_meter.offset_top = -26
+	health_meter.offset_bottom = -18
+	health_meter.max_value = maximum_health
+	health_meter.visible = field_mode
 	refresh_health()
 	cover_label = Label.new()
-	cover_label.position = Vector2(24, 185)
-	cover_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover_label.position = Vector2(24, 210)
+	FieldHud.dress(cover_label, 14, FieldHud.TEXT)
 	hud.add_child(cover_label)
 	distraction_label = Label.new()
-	distraction_label.position = Vector2(24, 215)
-	distraction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	distraction_label.position = Vector2(24, 232)
+	FieldHud.dress(distraction_label, 14, FieldHud.TEXT)
 	hud.add_child(distraction_label)
 	distraction_label.visible = field_mode
 	refresh_distraction()
@@ -362,7 +380,12 @@ func play_cue(key: String) -> void:
 
 func refresh_health() -> void:
 	health_label.text = "HEALTH %d / %d" % [health, maximum_health]
-	health_label.modulate = Color(1.0, 0.38, 0.30) if health <= 30 else Color(0.85, 0.95, 0.90)
+	health_label.modulate = FieldHud.CRITICAL if health <= 30 else Color.WHITE
+	if is_instance_valid(health_meter):
+		health_meter.max_value = maximum_health
+		health_meter.value = health
+		var fill := health_meter.get_theme_stylebox("fill") as StyleBoxFlat
+		fill.bg_color = FieldHud.CRITICAL if health <= 30 else FieldHud.ACCENT
 
 func eye_height() -> float:
 	return 0.88 if crouched else 1.45

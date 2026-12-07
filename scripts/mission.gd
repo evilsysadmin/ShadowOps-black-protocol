@@ -3,6 +3,7 @@ extends Node3D
 const SceneAmbience = preload("res://scripts/scene_ambience.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
+const FieldHud = preload("res://scripts/field_hud_style.gd")
 var radio_label: Label
 var radio_remaining := 0.0
 const RADIO_DURATION := 5.0
@@ -50,13 +51,14 @@ func _ready() -> void:
 	hud.layer = 2
 	add_child(hud)
 	objective = Label.new()
-	objective.position = Vector2(24, 108)
-	objective.add_theme_color_override("font_color", Color(0.66, 0.94, 0.90))
+	objective.position = Vector2(24, 88)
+	objective.size.x = 480
+	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	FieldHud.dress(objective, 17, FieldHud.ACCENT, true)
 	hud.add_child(objective)
 	security_label = Label.new()
-	security_label.position = Vector2(24, 130)
-	security_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	security_label.add_theme_color_override("font_color", Color(0.75, 0.89, 0.85))
+	security_label.position = Vector2(24, 147)
+	FieldHud.dress(security_label, 14, FieldHud.MUTED)
 	security_label.text = "SECURITY | No full alert recorded"
 	hud.add_child(security_label)
 	prompt = Label.new()
@@ -67,7 +69,7 @@ func _ready() -> void:
 	prompt.offset_top = -75
 	prompt.offset_bottom = -25
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.add_theme_font_size_override("font_size", 22)
+	FieldHud.dress(prompt, 20, FieldHud.TEXT)
 	prompt.add_theme_color_override("font_shadow_color", Color.BLACK)
 	prompt.add_theme_constant_override("shadow_offset_x", 2)
 	prompt.add_theme_constant_override("shadow_offset_y", 2)
@@ -75,13 +77,14 @@ func _ready() -> void:
 	decision_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(decision_label)
 	decision_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	decision_label.offset_left = -320
-	decision_label.offset_right = 320
-	decision_label.offset_top = -65
-	decision_label.offset_bottom = 65
+	decision_label.offset_left = -420
+	decision_label.offset_right = 420
+	decision_label.offset_top = -122
+	decision_label.offset_bottom = 122
+	decision_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	decision_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	decision_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	decision_label.add_theme_font_size_override("font_size", 23)
+	FieldHud.dress(decision_label, 20, FieldHud.TEXT, true)
 	decision_label.add_theme_color_override("font_shadow_color", Color.BLACK)
 	decision_label.add_theme_constant_override("shadow_offset_x", 2)
 	decision_label.add_theme_constant_override("shadow_offset_y", 2)
@@ -94,9 +97,9 @@ func _ready() -> void:
 	report_label.offset_right = -24
 	report_label.offset_top = 24
 	report_label.offset_bottom = 160
-	report_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	report_label.add_theme_font_size_override("font_size", 18)
-	report_label.add_theme_color_override("font_color", Color(0.75, 0.89, 0.85))
+	report_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	FieldHud.dress(report_label, 16, FieldHud.TEXT, true)
 	report_label.hide()
 	radio_label = Label.new()
 	radio_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -107,9 +110,8 @@ func _ready() -> void:
 	radio_label.offset_top = 24
 	radio_label.offset_bottom = 120
 	radio_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	radio_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	radio_label.add_theme_font_size_override("font_size", 18)
-	radio_label.add_theme_color_override("font_color", Color(0.75, 0.89, 0.85))
+	radio_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	FieldHud.dress(radio_label, 17, FieldHud.ACCENT, true)
 	radio_label.add_theme_color_override("font_shadow_color", Color.BLACK)
 	radio_label.add_theme_constant_override("shadow_offset_x", 2)
 	radio_label.add_theme_constant_override("shadow_offset_y", 2)

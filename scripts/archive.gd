@@ -11,6 +11,10 @@ const LIGHT := Color(0.57, 0.82, 0.87)
 const PAPER := Color(0.63, 0.59, 0.47)
 const FOLDER := Color(0.35, 0.30, 0.23)
 const BRONZE := Color(0.61, 0.47, 0.29)
+const GRAPHITE := Color(0.075, 0.10, 0.12)
+const CONDUIT := Color(0.34, 0.38, 0.39)
+const SAFETY_AMBER := Color(0.90, 0.59, 0.20)
+var archive_art: Node3D
 const ASSISTED_SPAWN := Vector3(-5.5, 0.05, -3.5)
 const INDEPENDENT_SPAWN := Vector3(5.5, 0.05, 7.0)
 const LEDGER_POINT := Vector3(-3.0, 1.10, -5.75)
@@ -22,7 +26,7 @@ func _ready() -> void:
 	world.environment.background_color = Color(0.04, 0.06, 0.08)
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = LIGHT
-	world.environment.ambient_light_energy = 0.65
+	world.environment.ambient_light_energy = 0.47
 	add_child(world)
 	block(Vector3(0, -0.15, 0), Vector3(14, 0.3, 18), STONE)
 	block(Vector3(0, 3.5, 0), Vector3(14, 0.2, 18), STEEL)
@@ -48,6 +52,7 @@ func _ready() -> void:
 		add_child(light)
 		block(Vector3(0, 3.32, z), Vector3(3.0, 0.07, 0.17), LIGHT, false, true)
 	build_visual_details()
+	build_restricted_facility_art()
 	var assisted := Campaign.intel_choice == "share"
 	var spawn := ASSISTED_SPAWN if assisted else INDEPENDENT_SPAWN
 	add_wayfinding(assisted)
@@ -99,6 +104,94 @@ func build_visual_details() -> void:
 	accent.omni_range = 3.8
 	add_child(accent)
 
+# Deterministic concrete surface with panel joints, aggregate and scuffing.
+static func concrete_image() -> Image:
+	var image := Image.create(192, 256, false, Image.FORMAT_RGB8)
+	for y in range(256):
+		for x in range(192):
+			var aggregate := float((x * 73 + y * 151 + x * y * 17) % 37) / 37.0
+			var cloud := sin(float(x) * 0.071 + float(y) * 0.023) * sin(float(y) * 0.043) * 0.025
+			var tone := 0.25 + aggregate * 0.045 + cloud
+			if x % 48 == 0 or y % 64 == 0:
+				tone *= 0.64
+			image.set_pixel(x, y, Color(tone * 0.91, tone, tone * 1.04))
+	image.generate_mipmaps()
+	return image
+
+func art_block(at: Vector3, dimensions: Vector3, tint: Color, glow := false) -> Node3D:
+	return block(at, dimensions, tint, false, glow, archive_art)
+
+func art_sign(message: String, at: Vector3, yaw: float, size: int = 36) -> void:
+	var label := Label3D.new()
+	label.text = message
+	label.position = at
+	label.rotation.y = yaw
+	label.font_size = size
+	label.pixel_size = 0.004
+	label.modulate = Color(0.74, 0.81, 0.82)
+	label.outline_size = 0
+	archive_art.add_child(label)
+
+func build_restricted_facility_art() -> void:
+	archive_art = Node3D.new()
+	archive_art.name = "RestrictedFacilityArt"
+	add_child(archive_art)
+	var floor_visual := MeshInstance3D.new()
+	floor_visual.name = "ConcreteSurface"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(13.72, 17.72)
+	floor_visual.mesh = plane
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_texture = ImageTexture.create_from_image(concrete_image())
+	concrete.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	concrete.roughness = 0.94
+	floor_visual.material_override = concrete
+	floor_visual.position.y = 0.002
+	floor_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	archive_art.add_child(floor_visual)
+	# Overhead cable trays and cross braces remain above the playable volume.
+	for side in [-1.0, 1.0]:
+		art_block(Vector3(side * 2.7, 3.21, 0), Vector3(0.33, 0.12, 17.5), GRAPHITE)
+		for edge in [-1.0, 1.0]:
+			art_block(Vector3(side * 2.7 + edge * 0.125, 3.12, 0), Vector3(0.035, 0.07, 17.5), CONDUIT)
+		for z in [-6.0, -3.0, 0.0, 3.0, 6.0]:
+			art_block(Vector3(side * 2.7, 3.36, z), Vector3(0.55, 0.13, 0.12), STEEL)
+		# Wall expansion joints, electrical conduits and ventilation panels.
+		art_block(Vector3(side * 6.79, 2.94, 0), Vector3(0.08, 0.09, 17.4), CONDUIT)
+		for z in [-6.0, 0.0, 6.0]:
+			art_block(Vector3(side * 6.80, 1.95, z), Vector3(0.06, 1.22, 1.05), GRAPHITE)
+			for i in range(7):
+				art_block(Vector3(side * 6.755, 1.52 + float(i) * 0.14, z), Vector3(0.025, 0.045, 0.88), CONDUIT)
+		# Continuous edge guides are decorative, not stealth cues.
+		art_block(Vector3(side * 1.42, 0.009, 0), Vector3(0.045, 0.008, 16.8), SAFETY_AMBER)
+	# Recessed-looking shelf end plates distinguish each storage bank.
+	for side in [-1.0, 1.0]:
+		for z in [-1.8, 1.8]:
+			var x := side * 4.4
+			var end_z := z + 1.268
+			art_block(Vector3(x, 1.08, end_z), Vector3(0.88, 1.96, 0.025), GRAPHITE)
+			art_block(Vector3(x, 1.76, end_z + 0.019), Vector3(0.67, 0.27, 0.018), CONDUIT)
+			var bank := "A" if side < 0.0 else "B"
+			art_sign(bank + ("-01" if z < 0.0 else "-02"), Vector3(x, 1.76, end_z + 0.033), 0.0, 34)
+			for i in range(5):
+				art_block(Vector3(x - 0.27 + float(i) * 0.135, 0.45, end_z + 0.020), Vector3(0.05, 0.31, 0.015), BRONZE)
+	# Restricted records wall: plaque, filing drawers and amber task light fixture.
+	art_block(Vector3(-3.0, 2.25, -8.83), Vector3(3.1, 0.68, 0.055), GRAPHITE)
+	art_sign("RESTRICTED  /  RECORDS DIVISION", Vector3(-3.0, 2.25, -8.79), 0.0, 38)
+	for x in [-3.66, -3.0, -2.34]:
+		art_block(Vector3(x, 0.53, -5.937), Vector3(0.57, 0.65, 0.026), GRAPHITE)
+		art_block(Vector3(x, 0.65, -5.915), Vector3(0.23, 0.045, 0.023), CONDUIT)
+	art_block(Vector3(-3.0, 3.16, -6.4), Vector3(1.15, 0.08, 0.25), GRAPHITE)
+	art_block(Vector3(-3.0, 3.105, -6.4), Vector3(0.92, 0.025, 0.12), SAFETY_AMBER, true)
+	var fill := OmniLight3D.new()
+	fill.name = "ArchiveServiceFill"
+	fill.position = Vector3(5.9, 2.65, 5.7)
+	fill.light_color = Color(0.38, 0.59, 0.78)
+	fill.light_energy = 0.72
+	fill.omni_range = 4.4
+	fill.shadow_enabled = false
+	archive_art.add_child(fill)
+
 func add_wayfinding(assisted: bool) -> void:
 	var entry := Label3D.new()
 	entry.text = "SERVICE ACCESS" if assisted else "MAIN ACCESS"
@@ -114,12 +207,15 @@ func add_wayfinding(assisted: bool) -> void:
 	records.pixel_size = 0.006
 	add_child(records)
 
-func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow := false) -> Node3D:
+func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow := false, parent: Node3D = null) -> Node3D:
 	var root := Node3D.new()
 	if solid:
 		root = StaticBody3D.new()
 	root.position = at
-	add_child(root)
+	if parent == null:
+		add_child(root)
+	else:
+		parent.add_child(root)
 	var mesh := MeshInstance3D.new()
 	if not box_mesh_cache.has(dimensions):
 		var geometry := BoxMesh.new()
@@ -127,6 +223,8 @@ func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow :=
 		box_mesh_cache[dimensions] = geometry
 	mesh.mesh = box_mesh_cache[dimensions]
 	mesh.material_override = block_material(tint, glow)
+	if not solid:
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mesh)
 	if solid:
 		var collider := CollisionShape3D.new()

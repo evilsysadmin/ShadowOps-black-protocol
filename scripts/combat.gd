@@ -1,5 +1,7 @@
 extends Node
 
+const FieldHud = preload("res://scripts/field_hud_style.gd")
+
 var agent: CharacterBody3D
 var reticle: Label
 var feedback: Label
@@ -41,19 +43,20 @@ func _ready() -> void:
 	reticle.add_theme_font_size_override("font_size", 23)
 	reticle.hide()
 	feedback = Label.new()
-	feedback.position = Vector2(24, 150)
-	feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	feedback.position = Vector2(24, 180)
+	FieldHud.dress(feedback, 15, FieldHud.AMBER)
 	hud.add_child(feedback)
 	ammo_label = Label.new()
 	ammo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(ammo_label)
 	ammo_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	ammo_label.offset_left = -240
+	ammo_label.offset_left = -280
 	ammo_label.offset_right = -24
-	ammo_label.offset_top = -55
-	ammo_label.offset_bottom = -20
+	ammo_label.offset_top = -76
+	ammo_label.offset_bottom = -18
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ammo_label.add_theme_font_size_override("font_size", 22)
+	ammo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	FieldHud.dress(ammo_label, 20, FieldHud.TEXT, true)
 	update_ammo()
 	impact_mark = MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -75,9 +78,10 @@ func request_reload() -> void:
 	reload_requested = true
 
 func update_ammo() -> void:
-	ammo_label.text = "%02d / %02d" % [rounds, reserve]
+	ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]
 	if reload_remaining > 0.0:
 		ammo_label.text += "  RELOADING"
+	ammo_label.modulate = FieldHud.AMBER if reload_remaining > 0.0 or rounds == 0 else Color.WHITE
 
 func _physics_process(delta: float) -> void:
 	hit_flash = maxf(0.0, hit_flash - delta)

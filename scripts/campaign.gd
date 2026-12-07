@@ -483,10 +483,51 @@ func archive_contract_summary() -> String:
 		return "Handler: " + handler_contract_status()
 	return ""
 
-func relay_route() -> String:
+# Session-only deployment choice, never changes a canonical field report.
+var selected_relay_route := ""
+
+func available_relay_routes() -> Array[String]:
+	var routes: Array[String] = []
+	if save_blocked or not archive_completed:
+		return routes
+	routes.append("independent")
 	if handler_contract_reward() > 0:
+		routes.append("handler")
+	elif rook_contract_reward() > 0:
+		routes.append("rook")
+	elif not handler_contract_accepted and not rook_contract_accepted:
+		# Relationship favours are an alternative to signing a contract, not
+		# a way to bypass failed or mutually exclusive contract outcomes.
+		if handler_agreement == "coordinate" and handler_trust() >= 3:
+			routes.append("handler")
+		if independent_supplier_available() and rook_reputation() >= 2:
+			routes.append("rook")
+	return routes
+
+func relay_route_reason(route: String) -> String:
+	if not available_relay_routes().has(route):
+		return "Unavailable"
+	match route:
+		"handler":
+			return "Fulfilled official contract" if handler_contract_reward() > 0 else "Handler favour: trusted relationship"
+		"rook":
+			return "Fulfilled Rook contract" if rook_contract_reward() > 0 else "Rook favour: established client"
+	return "No sponsor required"
+
+func select_relay_route(route: String) -> bool:
+	if not available_relay_routes().has(route):
+		return false
+	selected_relay_route = route
+	return true
+
+func relay_route() -> String:
+	var routes := available_relay_routes()
+	if routes.has(selected_relay_route):
+		return selected_relay_route
+	# Keep the original default for completed sponsor contracts.
+	if handler_contract_reward() > 0 and routes.has("handler"):
 		return "handler"
-	if rook_contract_reward() > 0:
+	if rook_contract_reward() > 0 and routes.has("rook"):
 		return "rook"
 	return "independent"
 

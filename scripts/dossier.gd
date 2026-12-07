@@ -11,6 +11,7 @@ var relationship_summary: Label
 var economy_summary: Label
 var favour_pay: Button
 var favour_refuse: Button
+var favour_assignment_button: Button
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -78,6 +79,10 @@ func build_favour_panel(parent: VBoxContainer) -> void:
 	favour_pay.text = "Settle favour (%d credits)" % Campaign.RELAY_FAVOUR_COST
 	favour_pay.pressed.connect(request_favour.bind(true))
 	parent.add_child(favour_pay)
+	favour_assignment_button = Button.new()
+	favour_assignment_button.text = "Return favour in the field · " + Campaign.favour_assignment_condition()
+	favour_assignment_button.pressed.connect(launch_favour_assignment)
+	parent.add_child(favour_assignment_button)
 	favour_refuse = Button.new()
 	favour_refuse.text = "Refuse repayment (-1 relationship)"
 	favour_refuse.pressed.connect(request_favour.bind(false))
@@ -96,9 +101,18 @@ func refresh_favour() -> void:
 	refresh_summary()
 	favour_status.text = Campaign.relay_favour_message()
 	var owed := Campaign.relay_favour_state == "owed" and not Campaign.save_blocked
+	favour_assignment_button.visible = Campaign.can_attempt_favour_assignment()
 	favour_pay.visible = owed
 	favour_refuse.visible = owed
 	favour_pay.disabled = Campaign.available_credits() < Campaign.RELAY_FAVOUR_COST
+
+func launch_favour_assignment() -> void:
+	if transitioning or not Campaign.can_attempt_favour_assignment():
+		return
+	transitioning = true
+	if get_tree().change_scene_to_file("res://scenes/return_favour.tscn") != OK:
+		transitioning = false
+		favour_status.text += "\nUnable to load assignment."
 
 func request_favour(pay: bool) -> void:
 	if transitioning or Campaign.relay_favour_state != "owed" or Campaign.save_blocked:

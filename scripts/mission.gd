@@ -11,6 +11,8 @@ enum Stage { RECOVER, EXTRACT, COMPLETE, FAILED, DEBRIEF }
 enum IntelDecision { UNDECIDED, SHARE, RETAIN }
 var intel_decision: IntelDecision = IntelDecision.UNDECIDED
 var campaign_replay := false
+var favour_assignment := false
+var favour_condition_met := false
 var relay_entry_route := ""
 var record_failed := false
 var specialization_save_failed := false
@@ -40,8 +42,8 @@ func _ready() -> void:
 	ambience.profile = SceneAmbience.profile_for(operation_id)
 	ambience.position = Vector3(0, 2.4, -3.0)
 	add_child(ambience)
-	campaign_replay = Campaign.operation_completed(operation_id)
-	intel = marker(intel_point, "DRIVE" if operation_id == Operations.RELAY else ("LEDGER" if operation_id == Operations.ARCHIVE else "INTEL"), Color(0.28, 0.85, 0.78), false)
+	campaign_replay = not favour_assignment and Campaign.operation_completed(operation_id)
+	intel = marker(intel_point, "PACKAGE" if favour_assignment else ("DRIVE" if operation_id == Operations.RELAY else ("LEDGER" if operation_id == Operations.ARCHIVE else "INTEL")), Color(0.28, 0.85, 0.78), false)
 	exit = marker(exit_point, "EXTRACTION", Color(0.93, 0.72, 0.31), true)
 	exit.hide()
 	var hud := CanvasLayer.new()
@@ -111,7 +113,9 @@ func _ready() -> void:
 	radio_label.add_theme_color_override("font_shadow_color", Color.BLACK)
 	radio_label.add_theme_constant_override("shadow_offset_x", 2)
 	radio_label.add_theme_constant_override("shadow_offset_y", 2)
-	if operation_id == Operations.RELAY:
+	if favour_assignment:
+		show_radio(Campaign.relay_recorded_route.to_upper() + " / Recover my package. " + Campaign.favour_assignment_condition())
+	elif operation_id == Operations.RELAY:
 		relay_entry_route = Campaign.relay_route()
 		var route := relay_entry_route
 		var sender := "HANDLER" if route == "handler" else ("ROOK" if route == "rook" else "AGENT")
@@ -182,17 +186,22 @@ func _physics_process(delta: float) -> void:
 	var reachable := can_reach(target)
 	prompt.text = ""
 	if reachable:
-		prompt.text = ("[E] Recover drive" if operation_id == Operations.RELAY else ("[E] Recover ledger" if operation_id == Operations.ARCHIVE else "[E] Recover intel")) if stage == Stage.RECOVER else "[E] Extract"
+		prompt.text = ("[E] Recover package" if favour_assignment else ("[E] Recover drive" if operation_id == Operations.RELAY else ("[E] Recover ledger" if operation_id == Operations.ARCHIVE else "[E] Recover intel"))) if stage == Stage.RECOVER else "[E] Extract"
 	if interact_requested and reachable and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
-			show_radio("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))
+			show_radio("AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice)))
 			intel.hide()
 			exit.show()
 		else:
 			final_field_report = measure_field_report()
-			if operation_id == Operations.RELAY:
+			if favour_assignment:
+				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
+				if favour_condition_met:
+					record_failed = not Campaign.complete_favour_assignment(final_field_report)
+				stage = Stage.COMPLETE
+			elif operation_id == Operations.RELAY:
 				record_failed = not Campaign.record_relay(final_field_report, relay_entry_route)
 				stage = Stage.COMPLETE
 			elif operation_id == Operations.ARCHIVE:
@@ -251,9 +260,9 @@ func refresh_objective() -> void:
 		refresh_report()
 	match stage:
 		Stage.RECOVER:
-			objective.text = "OPERATION: NIGHT RELAY | Recover the drive" if operation_id == Operations.RELAY else ("OPERATION: SILENT ARCHIVE | Recover the ledger" if operation_id == Operations.ARCHIVE else "OPERATION: UNEXPECTED GUEST | Recover the intel at reception")
+			objective.text = ("RETURN FAVOUR | Recover the package. " + Campaign.favour_assignment_condition()) if favour_assignment else ("OPERATION: NIGHT RELAY | Recover the drive" if operation_id == Operations.RELAY else ("OPERATION: SILENT ARCHIVE | Recover the ledger" if operation_id == Operations.ARCHIVE else "OPERATION: UNEXPECTED GUEST | Recover the intel at reception"))
 		Stage.EXTRACT:
-			objective.text = "DRIVE SECURED | Return to extraction" if operation_id == Operations.RELAY else ("LEDGER SECURED | Return to extraction" if operation_id == Operations.ARCHIVE else "INTEL SECURED | Return to the starting area")
+			objective.text = "PACKAGE SECURED | Return to extraction" if favour_assignment else ("DRIVE SECURED | Return to extraction" if operation_id == Operations.RELAY else ("LEDGER SECURED | Return to extraction" if operation_id == Operations.ARCHIVE else "INTEL SECURED | Return to the starting area"))
 		Stage.DEBRIEF:
 			objective.text = "EXTRACTION COMPLETE | Incoming secure transmission"
 			prompt.text = "Choose who controls the information"
@@ -262,6 +271,14 @@ func refresh_objective() -> void:
 				decision_label.text += "\nReplay — campaign decision will not change"
 			decision_label.show()
 		Stage.COMPLETE:
+			if favour_assignment:
+				objective.text = "RETURN FAVOUR | Extraction complete"
+				decision_label.text = "Conditions not met. Debt remains outstanding."
+				if favour_condition_met:
+					decision_label.text = "Unable to save. Debt remains outstanding." if record_failed else "Favour returned. Debt settled. No credit reward."
+				decision_label.show()
+				prompt.text = "Press R to return to safehouse"
+				return
 			objective.text = "OPERATION COMPLETE | Relay drive recovered" if operation_id == Operations.RELAY else ("OPERATION COMPLETE | Ledger recovered" if operation_id == Operations.ARCHIVE else "OPERATION COMPLETE | Intel recovered and agent extracted")
 			if record_failed:
 				decision_label.text = "Operation complete locally — campaign save unavailable"

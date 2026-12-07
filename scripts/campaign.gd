@@ -109,7 +109,7 @@ func load_campaign() -> void:
 		return
 	var recorded_route: Variant = config.get_value("missions", "relay_recorded_route", "")
 	var favour_state: Variant = config.get_value("contacts", "relay_favour_state", "")
-	if not recorded_route is String or not recorded_route in ["", "independent", "handler", "rook"] or not favour_state is String or not favour_state in ["", "owed", "paid", "refused"]:
+	if not recorded_route is String or not recorded_route in ["", "independent", "handler", "rook"] or not favour_state is String or not favour_state in ["", "owed", "paid", "refused", "served"]:
 		save_blocked = true
 		return
 	if (recorded_route != "" and not reports.has("night_relay")) or (favour_state != "" and (recorded_route not in ["handler", "rook"] or contract or official_contract)):
@@ -584,7 +584,25 @@ func relay_favour_message() -> String:
 			return contact + ": Account settled. We can do business again."
 		"refused":
 			return contact + ": I will remember that you refused to return the favour."
+		"served":
+			return contact + ": You delivered the package. We are even."
 	return ""
+
+func can_attempt_favour_assignment() -> bool:
+	return not save_blocked and relay_favour_state == "owed" and operation_completed(Operations.RELAY) and relay_recorded_route in ["handler", "rook"]
+
+func favour_assignment_condition() -> String:
+	return "Extract without taking damage." if relay_recorded_route == "handler" else "Extract without triggering full alert."
+
+func favour_assignment_qualifies(report: Dictionary) -> bool:
+	if not can_attempt_favour_assignment() or not valid_field_report(report):
+		return false
+	return int(report["damage"]) == 0 if relay_recorded_route == "handler" else not bool(report["alerted"])
+
+func complete_favour_assignment(report: Dictionary) -> bool:
+	if not favour_assignment_qualifies(report):
+		return false
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, "served")
 
 func resolve_relay_favour(pay: bool) -> bool:
 	if save_blocked or relay_favour_state != "owed":

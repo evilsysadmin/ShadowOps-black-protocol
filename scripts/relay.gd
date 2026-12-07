@@ -10,6 +10,8 @@ const FLOOR := Color(0.27, 0.28, 0.29)
 const RACK := Color(0.12, 0.16, 0.19)
 const LIGHT := Color(0.65, 0.82, 0.75)
 const DRIVE_POINT := Vector3(0, 1.15, -8.0)
+@export var favour_assignment := false
+const FAVOUR_PACKAGE := Vector3(0, 1.15, 5.5)
 const AMBER := Color(0.92, 0.58, 0.23)
 const PANEL := Color(0.075, 0.10, 0.12)
 const TRIM := Color(0.29, 0.34, 0.35)
@@ -23,6 +25,9 @@ static func spawn_for(route: String) -> Vector3:
 	return Vector3(0, 0.05, 8.0)
 
 func _ready() -> void:
+	if favour_assignment and not Campaign.can_attempt_favour_assignment():
+		get_tree().change_scene_to_file.call_deferred("res://scenes/safehouse.tscn")
+		return
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
 	world.environment.background_mode = Environment.BG_COLOR
@@ -53,7 +58,7 @@ func _ready() -> void:
 		add_child(lamp)
 		block(Vector3(0, 3.53, z), Vector3(4, 0.08, 0.18), LIGHT, false, true)
 	build_visual_details()
-	var route := Campaign.relay_route()
+	var route := Campaign.relay_recorded_route if favour_assignment else Campaign.relay_route()
 	var spawn := spawn_for(route)
 	signage("RELAY CONTROL", Vector3(0, 2.3, -9.7))
 	signage("WEST ACCESS" if route == "handler" else ("EAST ACCESS" if route == "rook" else "SOUTH ACCESS"), spawn + Vector3(0, 2.1, 0))
@@ -66,7 +71,8 @@ func _ready() -> void:
 	mission.name = "Mission"
 	mission.set_script(preload("res://scripts/mission.gd"))
 	mission.set("operation_id", "night_relay")
-	mission.set("intel_point", DRIVE_POINT)
+	mission.set("favour_assignment", favour_assignment)
+	mission.set("intel_point", FAVOUR_PACKAGE if favour_assignment else DRIVE_POINT)
 	mission.set("exit_point", Vector3(spawn.x, 0.65, spawn.z))
 	add_child(mission)
 	var guard := CharacterBody3D.new()

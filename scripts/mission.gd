@@ -11,6 +11,7 @@ enum Stage { RECOVER, EXTRACT, COMPLETE, FAILED, DEBRIEF }
 enum IntelDecision { UNDECIDED, SHARE, RETAIN }
 var intel_decision: IntelDecision = IntelDecision.UNDECIDED
 var campaign_replay := false
+var relay_entry_route := ""
 var record_failed := false
 var specialization_save_failed := false
 var decision_label: Label
@@ -111,7 +112,8 @@ func _ready() -> void:
 	radio_label.add_theme_constant_override("shadow_offset_x", 2)
 	radio_label.add_theme_constant_override("shadow_offset_y", 2)
 	if operation_id == Operations.RELAY:
-		var route := Campaign.relay_route()
+		relay_entry_route = Campaign.relay_route()
+		var route := relay_entry_route
 		var sender := "HANDLER" if route == "handler" else ("ROOK" if route == "rook" else "AGENT")
 		show_radio(sender + " / Locate the relay drive and return to the entry point.")
 	else:
@@ -191,7 +193,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			final_field_report = measure_field_report()
 			if operation_id == Operations.RELAY:
-				record_failed = not Campaign.record_relay(final_field_report)
+				record_failed = not Campaign.record_relay(final_field_report, relay_entry_route)
 				stage = Stage.COMPLETE
 			elif operation_id == Operations.ARCHIVE:
 				record_failed = not Campaign.record_archive(final_field_report)

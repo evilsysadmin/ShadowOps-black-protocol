@@ -13,6 +13,7 @@ var operation_description: Label
 var operation_status: Label
 var intel_button: Button
 var intel_confirmation: ConfirmationDialog
+var pending_intel_price := -1
 var kit_selection: OptionButton
 var equipment_selection: OptionButton
 var equipment_ids: Array[String] = [""]
@@ -49,6 +50,7 @@ func _ready() -> void:
 	panel.add_child(intel_button)
 	intel_confirmation = ConfirmationDialog.new()
 	intel_confirmation.confirmed.connect(purchase_intel)
+	intel_confirmation.canceled.connect(clear_intel_quote)
 	add_child(intel_confirmation)
 	operation_selection.item_selected.connect(update_operation)
 	var initial := operation_ids.size() - 1
@@ -120,22 +122,30 @@ func update_operation(index: int) -> void:
 			operation_status.text += "\nHandler: " + Campaign.handler_contract_status()
 		if Campaign.owns_archive_intel():
 			operation_description.text += "\nRecon: records at the far end, guard patrols the central aisle."
-			intel_button.text = "Recon acquired from %s · %d credits remaining" % [Campaign.archive_intel_source(), Campaign.available_credits()]
+			intel_button.text = "Recon acquired from %s for %d · balance %d" % [Campaign.archive_intel_source(), Campaign.archive_intel_price(), Campaign.available_credits()]
+			intel_button.tooltip_text = Campaign.archive_intel_quote_note()
 			intel_button.disabled = true
 		else:
 			intel_button.text = "%s recon (%d credits) · balance %d" % [Campaign.archive_intel_source(), Campaign.archive_intel_price(), Campaign.available_credits()]
+			intel_button.tooltip_text = Campaign.archive_intel_quote_note()
 			intel_button.disabled = Campaign.save_blocked or Campaign.available_credits() < Campaign.archive_intel_price()
 
 func request_intel() -> void:
 	if transitioning or operation_ids[operation_selection.selected] != Operations.ARCHIVE or Campaign.owns_archive_intel():
 		return
-	intel_confirmation.dialog_text = "Buy permanent archive reconnaissance from %s for %d credits?" % [Campaign.archive_intel_source(), Campaign.archive_intel_price()]
+	pending_intel_price = Campaign.archive_intel_price()
+	intel_confirmation.dialog_text = "Buy permanent archive reconnaissance from %s for %d credits?\n%s" % [Campaign.archive_intel_source(), pending_intel_price, Campaign.archive_intel_quote_note()]
 	intel_confirmation.popup_centered()
 
+func clear_intel_quote() -> void:
+	pending_intel_price = -1
+
 func purchase_intel() -> void:
-	if transitioning or operation_ids[operation_selection.selected] != Operations.ARCHIVE:
+	var quoted := pending_intel_price
+	clear_intel_quote()
+	if transitioning or quoted < 0 or operation_ids[operation_selection.selected] != Operations.ARCHIVE:
 		return
-	if not Campaign.buy_archive_intel():
+	if not Campaign.buy_archive_intel(quoted):
 		error_label.text = "Unable to purchase reconnaissance."
 		return
 	error_label.text = ""

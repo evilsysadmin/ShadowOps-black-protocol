@@ -743,6 +743,24 @@ func check_relay_scene() -> void:
 	check(relay_script.spawn_for("independent") != relay_script.spawn_for("rook"), "independent entrance differs")
 	var relay: Node = preload("res://scenes/relay.tscn").instantiate()
 	add_child(relay)
+	var infrastructure := relay.get_node_or_null("LiveInfrastructure")
+	check(is_instance_valid(infrastructure), "relay infrastructure art exists")
+	if is_instance_valid(infrastructure):
+		check(infrastructure.find_children("*", "CollisionObject3D", true, false).is_empty() and infrastructure.find_children("*", "CollisionShape3D", true, false).is_empty(), "relay art is collision free")
+		var fill := infrastructure.get_node_or_null("InfrastructureFill") as OmniLight3D
+		check(is_instance_valid(fill) and not fill.shadow_enabled, "relay extra fill has no shadow pass")
+	var activity: Array = relay.get("activity_materials")
+	check(activity.size() == 3, "relay activity uses three bounded material groups")
+	if activity.size() == 3:
+		relay.set("activity_tick", 0)
+		relay.set("activity_elapsed", 0.0)
+		var first := activity[0] as StandardMaterial3D
+		first.emission_energy_multiplier = relay_script.activity_strength(0, 0)
+		var cached: StandardMaterial3D = relay.call("block_material", relay_script.ACTIVITY, true)
+		var cached_energy := cached.emission_energy_multiplier
+		relay.call("advance_activity", 0.50)
+		check(int(relay.get("activity_tick")) == 2 and is_equal_approx(first.emission_energy_multiplier, 0.22), "relay activity advances at bounded cadence")
+		check(is_equal_approx(cached.emission_energy_multiplier, cached_energy), "activity does not mutate shared materials")
 	var agent := relay.get_node_or_null("Agent") as CharacterBody3D
 	var mission := relay.get_node_or_null("Mission")
 	var guard := relay.get_node_or_null("Guard")

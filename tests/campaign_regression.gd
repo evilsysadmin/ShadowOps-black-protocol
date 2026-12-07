@@ -170,6 +170,25 @@ func run_regression() -> void:
 		check(noir.find_children("*", "CollisionObject3D", true, false).is_empty() and noir.find_children("*", "CollisionShape3D", true, false).is_empty(), "hotel decor has no colliders")
 		var window_light := noir.get_node_or_null("NoirWindowFill") as OmniLight3D
 		check(is_instance_valid(window_light) and not window_light.shadow_enabled, "hotel cool accent adds no shadow pass")
+	var rain: Array = hotel.get("rain_streaks")
+	check(rain.size() == 28, "two windows have bounded decorative rain")
+	if rain.size() == 28:
+		hotel.set("rain_time", 0.0)
+		hotel.call("advance_window_rain", 0.0)
+		var first_streak := rain[0] as Node3D
+		var initial_y := first_streak.position.y
+		hotel.call("advance_window_rain", 0.50)
+		check(first_streak.position.y < initial_y, "rain travels downward")
+		hotel.call("advance_window_rain", 120.0)
+		for streak in rain:
+			var drop := streak as Node3D
+			check(drop.position.y >= 1.53 - 0.001 and drop.position.y <= 3.32 + 0.001, "rain wraps within glass")
+			check(drop.scale.y > 0.0 and drop.scale.y <= 1.0, "rain taper bounded")
+		check(absf(float(hotel.get("rain_time")) - 0.5) < 0.001, "rain wraps at continuous period")
+	var hotel_script = preload("res://scripts/hotel.gd")
+	var warm_tint: Color = hotel_script.floor_light_tint(0.5, 0.54)
+	var cool_tint: Color = hotel_script.floor_light_tint(0.83, 0.75)
+	check(warm_tint.r > warm_tint.b and cool_tint.b > cool_tint.r, "baked floor accents preserve warm and cool contrast")
 	var agent := hotel.get_node_or_null("Agent")
 	check(is_instance_valid(agent), "hotel agent exists")
 	if is_instance_valid(agent):

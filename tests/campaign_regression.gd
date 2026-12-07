@@ -450,6 +450,17 @@ func check_archive_route(choice: String, expected: Vector3) -> void:
 	Campaign.intel_choice = choice
 	var archive: Node = preload("res://scenes/archive.tscn").instantiate()
 	add_child(archive)
+	var archive_art := archive.get_node_or_null("RestrictedFacilityArt")
+	check(is_instance_valid(archive_art), "restricted facility visual pass exists")
+	if is_instance_valid(archive_art):
+		var concrete := archive_art.get_node_or_null("ConcreteSurface") as MeshInstance3D
+		check(is_instance_valid(concrete), "archive concrete surface exists")
+		if is_instance_valid(concrete):
+			var surface := concrete.material_override as StandardMaterial3D
+			check(is_instance_valid(surface.albedo_texture) and surface.albedo_texture.get_width() == 192 and surface.albedo_texture.get_height() == 256, "archive procedural texture dimensions")
+		check(archive_art.find_children("*", "CollisionObject3D", true, false).is_empty() and archive_art.find_children("*", "CollisionShape3D", true, false).is_empty(), "archive art has no collision geometry")
+		var fill := archive_art.get_node_or_null("ArchiveServiceFill") as OmniLight3D
+		check(is_instance_valid(fill) and not fill.shadow_enabled, "archive fill has no additional shadow pass")
 	var agent := archive.get_node_or_null("Agent") as CharacterBody3D
 	var mission := archive.get_node_or_null("Mission")
 	var guard := archive.get_node_or_null("Guard")

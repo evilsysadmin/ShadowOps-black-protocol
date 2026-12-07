@@ -6,6 +6,9 @@ const SCHEMA := 1
 const MISSION_ID := "unexpected_guest"
 var intel_choice := ""
 var archive_completed := false
+var relay_recorded_route := ""
+var relay_favour_state := ""
+const RELAY_FAVOUR_COST := 25
 var handler_agreement := ""
 var handler_agreement_attitude := ""
 const HandlerDialogue = preload("res://scripts/handler_dialogue.gd")
@@ -104,6 +107,22 @@ func load_campaign() -> void:
 	if not official_contract is bool or (official_contract and (saved == "" or contract)):
 		save_blocked = true
 		return
+	var recorded_route: Variant = config.get_value("missions", "relay_recorded_route", "")
+	var favour_state: Variant = config.get_value("contacts", "relay_favour_state", "")
+	if not recorded_route is String or not recorded_route in ["", "independent", "handler", "rook"] or not favour_state is String or not favour_state in ["", "owed", "paid", "refused"]:
+		save_blocked = true
+		return
+	if (recorded_route != "" and not reports.has("night_relay")) or (favour_state != "" and (recorded_route not in ["handler", "rook"] or contract or official_contract)):
+		save_blocked = true
+		return
+	if favour_state != "":
+		var valid_handler := recorded_route == "handler" and saved == "share" and agreement == "coordinate" and HandlerDialogue.attitude_trust(attitude) == 1
+		var valid_rook := recorded_route == "rook" and (saved == "retain" or agreement == "autonomy") and validated.has("quiet_kit") and paid in ROOK_INTEL_COSTS
+		if not valid_handler and not valid_rook:
+			save_blocked = true
+			return
+	if favour_state == "paid":
+		spent += RELAY_FAVOUR_COST
 	var earnings := reward_for_completion(saved != "", reports.get(MISSION_ID, {})) + reward_for_completion(archive, reports.get("silent_archive", {}))
 	earnings += reward_for_completion(reports.has("night_relay"), reports.get("night_relay", {}))
 	earnings += contract_reward_for(contract, archive, reports.get("silent_archive", {}))
@@ -121,6 +140,8 @@ func load_campaign() -> void:
 	handler_agreement_attitude = attitude
 	field_reports = reports.duplicate(true)
 	archive_completed = archive
+	relay_recorded_route = recorded_route
+	relay_favour_state = favour_state
 	intel_choice = saved
 	specialization = saved_skill
 
@@ -142,7 +163,7 @@ func choose_specialization(value: String) -> bool:
 		return false
 	return write_campaign(intel_choice, value, archive_completed, field_reports, handler_agreement)
 
-func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null, new_rook_attitude: Variant = null) -> bool:
+func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null, new_rook_attitude: Variant = null, new_relay_route: Variant = null, new_favour_state: Variant = null) -> bool:
 	var attitude: String = handler_agreement_attitude if new_attitude == null else str(new_attitude)
 	if attitude != "" and (agreement == "" or not HandlerDialogue.ATTITUDES.has(attitude)):
 		return false
@@ -156,11 +177,15 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	var owned: Array[String] = equipment_owned.duplicate()
 	if new_equipment != null:
 		owned.assign(new_equipment)
+	var recorded_route: String = relay_recorded_route if new_relay_route == null else str(new_relay_route)
+	var favour_state: String = relay_favour_state if new_favour_state == null else str(new_favour_state)
 	var config := ConfigFile.new()
 	config.set_value("meta", "schema", SCHEMA)
 	config.set_value("missions", MISSION_ID, choice)
 	config.set_value("missions", "silent_archive", completed_archive)
 	config.set_value("missions", "field_reports", reports)
+	config.set_value("missions", "relay_recorded_route", recorded_route)
+	config.set_value("contacts", "relay_favour_state", favour_state)
 	config.set_value("progression", "specialization", skill)
 	config.set_value("contacts", "handler_agreement", agreement)
 	config.set_value("contacts", "handler_agreement_attitude", attitude)
@@ -177,6 +202,8 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	intel_choice = choice
 	specialization = skill
 	archive_completed = completed_archive
+	relay_recorded_route = recorded_route
+	relay_favour_state = favour_state
 	rook_contract_accepted = accepted
 	rook_contract_attitude = rook_attitude
 	rook_trust_penalty_enabled = penalty
@@ -231,7 +258,7 @@ func negotiate_handler(choice: String, attitude := "") -> bool:
 
 func handler_trust() -> int:
 	var trust := 1 if intel_choice == "share" else (-1 if intel_choice == "retain" else 0)
-	return trust + HandlerDialogue.attitude_trust(handler_agreement_attitude) + (1 if handler_agreement == "coordinate" else (-1 if handler_agreement == "autonomy" else 0)) + (1 if handler_contract_reward() > 0 else 0) - (1 if rook_trust_penalty_enabled and rook_contract_reward() > 0 else 0)
+	return trust - (1 if relay_recorded_route == "handler" and relay_favour_state == "refused" else 0) + HandlerDialogue.attitude_trust(handler_agreement_attitude) + (1 if handler_agreement == "coordinate" else (-1 if handler_agreement == "autonomy" else 0)) + (1 if handler_contract_reward() > 0 else 0) - (1 if rook_trust_penalty_enabled and rook_contract_reward() > 0 else 0)
 
 func independent_leverage() -> int:
 	return (1 if intel_choice == "retain" else 0) + (1 if handler_agreement == "autonomy" else 0)
@@ -299,7 +326,7 @@ func available_credits() -> int:
 	var spent := archive_intel_cost
 	for item in equipment_owned:
 		spent += int(EQUIPMENT_COSTS[item])
-	return earned_credits() - spent
+	return earned_credits() - spent - (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
 
 func archive_intel_price() -> int:
 	# Ownership freezes the historical price and supplier, not today's standing.
@@ -384,7 +411,7 @@ static func rook_attitude_reply(attitude: String) -> String:
 	return ""
 
 func rook_reputation() -> int:
-	return rook_attitude_reputation(rook_contract_attitude) + (1 if owns_equipment("quiet_kit") else 0) + (1 if archive_intel_cost in ROOK_INTEL_COSTS else 0) + (1 if rook_contract_reward() > 0 else 0)
+	return rook_attitude_reputation(rook_contract_attitude) - (1 if relay_recorded_route == "rook" and relay_favour_state == "refused" else 0) + (1 if owns_equipment("quiet_kit") else 0) + (1 if archive_intel_cost in ROOK_INTEL_COSTS else 0) + (1 if rook_contract_reward() > 0 else 0)
 
 func rook_relationship() -> String:
 	if not independent_supplier_available():
@@ -531,13 +558,40 @@ func relay_route() -> String:
 		return "rook"
 	return "independent"
 
-func record_relay(report: Dictionary) -> bool:
+func relay_uses_favour(route: String) -> bool:
+	return route in ["handler", "rook"] and available_relay_routes().has(route) and not handler_contract_accepted and not rook_contract_accepted
+
+func record_relay(report: Dictionary, entry_route := "") -> bool:
 	if save_blocked or not archive_completed or not valid_field_report(report):
 		return false
 	if operation_completed(Operations.RELAY):
 		return true
+	var route: String = relay_route() if entry_route.is_empty() else entry_route
+	if not available_relay_routes().has(route):
+		return false
 	var reports := reports_with(Operations.RELAY, report)
-	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
+	var favour_state := "owed" if relay_uses_favour(route) else ""
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement, -1, null, null, null, null, null, route, favour_state)
+
+func relay_favour_message() -> String:
+	if relay_favour_state.is_empty():
+		return ""
+	var contact := "Handler" if relay_recorded_route == "handler" else "Rook"
+	match relay_favour_state:
+		"owed":
+			return contact + ": I arranged your access. I expect something in return."
+		"paid":
+			return contact + ": Account settled. We can do business again."
+		"refused":
+			return contact + ": I will remember that you refused to return the favour."
+	return ""
+
+func resolve_relay_favour(pay: bool) -> bool:
+	if save_blocked or relay_favour_state != "owed":
+		return false
+	if pay and available_credits() < RELAY_FAVOUR_COST:
+		return false
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, "paid" if pay else "refused")
 
 func select_deployment_equipment(item: String) -> bool:
 	if not item.is_empty() and not owns_equipment(item):

@@ -15,6 +15,13 @@ const FAVOUR_PACKAGE := Vector3(0, 1.15, 5.5)
 const AMBER := Color(0.92, 0.58, 0.23)
 const PANEL := Color(0.075, 0.10, 0.12)
 const TRIM := Color(0.29, 0.34, 0.35)
+const ACTIVITY := Color(0.17, 0.67, 0.52)
+const CABLE := Color(0.19, 0.28, 0.33)
+const ACTIVITY_INTERVAL := 0.24
+var relay_art: Node3D
+var activity_materials: Array[StandardMaterial3D] = []
+var activity_elapsed := 0.0
+var activity_tick := 0
 
 static func spawn_for(route: String) -> Vector3:
 	match route:
@@ -58,6 +65,7 @@ func _ready() -> void:
 		add_child(lamp)
 		block(Vector3(0, 3.53, z), Vector3(4, 0.08, 0.18), LIGHT, false, true)
 	build_visual_details()
+	build_live_infrastructure()
 	var route := Campaign.relay_recorded_route if favour_assignment else Campaign.relay_route()
 	var spawn := spawn_for(route)
 	signage("RELAY CONTROL", Vector3(0, 2.3, -9.7))
@@ -118,6 +126,89 @@ func build_visual_details() -> void:
 	accent.omni_range = 4.0
 	add_child(accent)
 
+# Decorative status lamps use three private materials, not gameplay state.
+# No dynamic lights, per-indicator timers or mutation of the shared cache.
+func _process(delta: float) -> void:
+	advance_activity(delta)
+
+func advance_activity(delta: float) -> void:
+	if activity_materials.is_empty():
+		return
+	activity_elapsed += maxf(0.0, delta)
+	if activity_elapsed < ACTIVITY_INTERVAL:
+		return
+	var steps := floori(activity_elapsed / ACTIVITY_INTERVAL)
+	activity_elapsed = fmod(activity_elapsed, ACTIVITY_INTERVAL)
+	activity_tick = (activity_tick + steps) % 12
+	for i in range(activity_materials.size()):
+		activity_materials[i].emission_energy_multiplier = activity_strength(activity_tick, i)
+
+static func activity_strength(tick: int, group: int) -> float:
+	var slot := posmod(tick + group * 4, 12)
+	# Slow, restrained asymmetric activity rather than a strobe.
+	return 0.22 if slot in [2, 3, 7] else 0.75
+
+func art_block(at: Vector3, dimensions: Vector3, tint: Color, glow := false) -> Node3D:
+	return block(at, dimensions, tint, false, glow, relay_art)
+
+func activity_lamp(at: Vector3, group: int) -> void:
+	var housing := art_block(at, Vector3(0.036, 0.035, 0.019), ACTIVITY)
+	var mesh := housing.get_child(0) as MeshInstance3D
+	mesh.material_override = activity_materials[group]
+
+func build_live_infrastructure() -> void:
+	relay_art = Node3D.new()
+	relay_art.name = "LiveInfrastructure"
+	add_child(relay_art)
+	for i in range(3):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = ACTIVITY.darkened(0.48)
+		mat.emission_enabled = true
+		mat.emission = ACTIVITY
+		mat.emission_energy_multiplier = activity_strength(0, i)
+		activity_materials.append(mat)
+	# Overhead trunks and branch cable trays.
+	for side in [-1.0, 1.0]:
+		art_block(Vector3(side * 3.5, 3.38, 0), Vector3(0.44, 0.12, 19.0), PANEL)
+		for edge in [-1.0, 1.0]:
+			art_block(Vector3(side * 3.5 + edge * 0.19, 3.28, 0), Vector3(0.035, 0.10, 19.0), TRIM)
+		for z in [-3.0, 1.0, 5.0]:
+			var x := side * 3.5
+			# Cable riser attached above the solid cabinet.
+			art_block(Vector3(x, 2.77, z), Vector3(0.15, 0.93, 0.17), CABLE)
+			art_block(Vector3(x, 2.34, z), Vector3(0.47, 0.08, 0.28), TRIM)
+			# Additional module detail on the south-facing cabinet end.
+			for i in range(4):
+				var y := 0.38 + float(i) * 0.45
+				art_block(Vector3(x, y, z + 1.337), Vector3(1.02, 0.30, 0.022), PANEL)
+				for k in range(4):
+					art_block(Vector3(x - 0.34 + float(k) * 0.105, y, z + 1.353), Vector3(0.064, 0.12, 0.010), TRIM)
+				for k in range(3):
+					activity_lamp(Vector3(x + 0.18 + float(k) * 0.105, y + 0.045, z + 1.361), (i + k) % 3)
+			# Inward-facing ventilation and handles visible from the central aisle.
+			var inner_x := x - side * 0.672
+			art_block(Vector3(inner_x, 1.17, z), Vector3(0.025, 1.86, 2.26), PANEL)
+			for k in range(8):
+				art_block(Vector3(inner_x - side * 0.021, 0.53 + float(k) * 0.16, z), Vector3(0.012, 0.045, 1.76), TRIM)
+			art_block(Vector3(inner_x - side * 0.027, 1.24, z + 0.98), Vector3(0.028, 0.27, 0.06), TRIM)
+		# Decorative raised-floor perimeter markers.
+		for z in [-7.0, -3.0, 1.0, 5.0, 8.0]:
+			art_block(Vector3(side * 6.95, 0.012, z), Vector3(0.55, 0.012, 0.065), TRIM)
+	# Abstract signal bars on control wall, deliberately not invented game data.
+	for i in range(3):
+		var x := -0.88 + float(i) * 0.88
+		for k in range(6):
+			var height := 0.035 + float((i * 3 + k * 5) % 7) * 0.024
+			art_block(Vector3(x - 0.27 + float(k) * 0.105, 1.21 + height * 0.5, -9.385), Vector3(0.045, height, 0.012), ACTIVITY, true)
+	var fill := OmniLight3D.new()
+	fill.name = "InfrastructureFill"
+	fill.position = Vector3(6.6, 2.9, 4.0)
+	fill.light_color = Color(0.33, 0.63, 0.79)
+	fill.light_energy = 0.65
+	fill.omni_range = 4.5
+	fill.shadow_enabled = false
+	relay_art.add_child(fill)
+
 func signage(content: String, at: Vector3) -> void:
 	var label := Label3D.new()
 	label.text = content
@@ -127,12 +218,15 @@ func signage(content: String, at: Vector3) -> void:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(label)
 
-func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow := false) -> Node3D:
+func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow := false, parent: Node3D = null) -> Node3D:
 	var root := Node3D.new()
 	if solid:
 		root = StaticBody3D.new()
 	root.position = at
-	add_child(root)
+	if parent == null:
+		add_child(root)
+	else:
+		parent.add_child(root)
 	var mesh := MeshInstance3D.new()
 	if not box_mesh_cache.has(dimensions):
 		var geometry := BoxMesh.new()
@@ -140,6 +234,8 @@ func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow :=
 		box_mesh_cache[dimensions] = geometry
 	mesh.mesh = box_mesh_cache[dimensions]
 	mesh.material_override = block_material(tint, glow)
+	if not solid:
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mesh)
 	if solid:
 		var collider := CollisionShape3D.new()

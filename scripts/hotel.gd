@@ -7,6 +7,13 @@ const TEAL := Color(0.075, 0.22, 0.22)
 const PLASTER := Color(0.45, 0.44, 0.40)
 const DARK := Color(0.09, 0.12, 0.14)
 const WARM := Color(1.0, 0.72, 0.41)
+const NIGHT := Color(0.035, 0.065, 0.11)
+const INK := Color(0.045, 0.07, 0.10)
+const IVORY := Color(0.70, 0.66, 0.55)
+var art_details: Node3D
+var mesh_cache: Dictionary = {}
+var material_cache: Dictionary = {}
+var luminous_cache: Dictionary = {}
 
 func _ready() -> void:
 	var env := WorldEnvironment.new()
@@ -15,13 +22,14 @@ func _ready() -> void:
 	env.environment.background_color = Color(0.055, 0.07, 0.095)
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.63, 0.72, 0.85)
-	env.environment.ambient_light_energy = 0.72
+	env.environment.ambient_light_energy = 0.52
 	add_child(env)
 	build_shell()
 	build_reception()
 	build_lounge()
 	build_cover_objects()
 	build_corridor()
+	build_noir_details()
 	var player := CharacterBody3D.new()
 	player.name = "Agent"
 	player.set_script(preload("res://scripts/agent.gd"))
@@ -113,6 +121,102 @@ func build_corridor() -> void:
 	add_hotel_sign("01  /  PRIVATE", Vector3(0, 2.48, -11.68), 34)
 	lamp(Vector3(0, 2.8, -10.3), 4.5, 2.2)
 
+# Deterministic original stone artwork; no external textures or dependencies.
+static func marble_image() -> Image:
+	var image := Image.create(192, 384, false, Image.FORMAT_RGB8)
+	for y in range(384):
+		for x in range(192):
+			var u := float(x) / 192.0
+			var v := float(y) / 384.0
+			var drift := sin(u * 17.0 + v * 13.0) * 0.31 + sin(u * 39.0 - v * 29.0) * 0.08
+			var vein := pow(absf(sin(u * 31.0 + v * 47.0 + drift * 5.0)), 22.0)
+			var cloud := sin(u * 23.0 + v * 21.0) * sin(v * 37.0 - u * 11.0) * 0.045
+			var tile_x := floori(float(x) / 16.0)
+			var tile_y := floori(float(y) / 16.0)
+			var tile := float((tile_x * 13 + tile_y * 7) % 5) * 0.011
+			var tone := 0.37 + cloud + tile - vein * 0.10
+			image.set_pixel(x, y, Color(tone, tone * 1.025, tone * 1.015))
+	image.generate_mipmaps()
+	return image
+
+func art_box(at: Vector3, dimensions: Vector3, tint: Color, glow := false) -> Node3D:
+	return box(at, dimensions, tint, false, glow, true, art_details)
+
+func build_noir_details() -> void:
+	art_details = Node3D.new()
+	art_details.name = "NoirDetails"
+	add_child(art_details)
+	var floor_visual := MeshInstance3D.new()
+	floor_visual.name = "MarbleInlay"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(11.68, 23.68)
+	floor_visual.mesh = plane
+	var marble := StandardMaterial3D.new()
+	marble.albedo_texture = ImageTexture.create_from_image(marble_image())
+	marble.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	marble.roughness = 0.36
+	marble.metallic = 0.04
+	floor_visual.material_override = marble
+	floor_visual.position.y = 0.002
+	floor_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	art_details.add_child(floor_visual)
+	# Recessed-looking ceiling coffers between the existing light bars.
+	for z in [-9.0, -2.5, 4.5, 10.0]:
+		for side in [-1.0, 1.0]:
+			art_box(Vector3(side * 3.40, 4.12, z), Vector3(3.10, 0.07, 2.45), WOOD)
+			art_box(Vector3(side * 3.40, 4.076, z), Vector3(2.85, 0.03, 2.20), DARK)
+			for edge in [-1.0, 1.0]:
+				art_box(Vector3(side * 3.40 + edge * 1.39, 4.05, z), Vector3(0.035, 0.022, 2.15), BRASS)
+	# Wall-mounted window illusion: original distant city and rain streaks.
+	# The wall behind remains completely solid.
+	for z in [0.0, 6.0]:
+		art_box(Vector3(5.78, 2.43, z), Vector3(0.08, 2.18, 3.90), NIGHT, true)
+		for i in range(9):
+			var offset := -1.72 + float(i) * 0.41
+			var height := 0.48 + float((i * 11) % 6) * 0.17
+			art_box(Vector3(5.725, 1.39 + height * 0.5, z + offset), Vector3(0.025, height, 0.34), INK)
+			for j in range(3):
+				var level := 1.53 + float(j) * 0.20
+				if level < 1.39 + height - 0.06 and (i + j) % 3 != 0:
+					art_box(Vector3(5.705, level, z + offset - 0.07), Vector3(0.012, 0.048, 0.045), WARM, true)
+		for i in range(14):
+			var streak_z := z - 1.78 + float(i) * 0.255
+			var streak_y := 2.10 + float((i * 17) % 8) * 0.13
+			var streak := art_box(Vector3(5.69, streak_y, streak_z), Vector3(0.009, 0.24, 0.012), Color(0.17, 0.27, 0.36))
+			streak.rotation.x = 0.19
+		for edge in [-1.0, 0.0, 1.0]:
+			art_box(Vector3(5.65, 2.43, z + edge * 1.96), Vector3(0.12, 2.25, 0.08), WOOD)
+		for y in [1.32, 2.43, 3.54]:
+			art_box(Vector3(5.65, y, z), Vector3(0.12, 0.08, 4.0), BRASS)
+	var window_light := OmniLight3D.new()
+	window_light.name = "NoirWindowFill"
+	window_light.position = Vector3(5.0, 2.7, 5.7)
+	window_light.light_color = Color(0.40, 0.62, 0.91)
+	window_light.light_energy = 0.9
+	window_light.omni_range = 5.2
+	window_light.shadow_enabled = false
+	art_details.add_child(window_light)
+	# Reception panel fluting and trim, strictly attached to existing furniture.
+	for i in range(13):
+		art_box(Vector3(-4.89 + float(i) * 0.205, 0.51, -4.053), Vector3(0.032, 0.62, 0.028), WOOD)
+	art_box(Vector3(-3.65, 0.18, -4.025), Vector3(2.76, 0.055, 0.025), BRASS)
+	art_box(Vector3(-3.65, 0.88, -4.025), Vector3(2.76, 0.025, 0.025), WARM, true)
+	for x in [-4.54, -2.77]:
+		art_box(Vector3(x, 1.235, -4.78), Vector3(0.32, 0.025, 0.25), IVORY)
+		art_box(Vector3(x, 1.254, -4.78), Vector3(0.23, 0.012, 0.17), DARK)
+	# The intel interaction point and approach stay unobstructed.
+	art_box(Vector3(-3.05, 1.245, -4.83), Vector3(0.24, 0.025, 0.30), BRASS)
+	art_box(Vector3(-3.05, 1.265, -4.83), Vector3(0.19, 0.020, 0.24), DARK)
+	for i in range(10):
+		art_box(Vector3(-5.0 + float(i) * 0.30, 1.55, -6.51), Vector3(0.035, 1.15, 0.045), BRASS if i % 3 == 0 else DARK)
+	# Lounge upholstery piping, magazine and table trim.
+	for z in [1.5, 4.2]:
+		for side in [-1.0, 1.0]:
+			art_box(Vector3(3.412, 0.49, z + side * 0.58), Vector3(0.012, 0.025, 0.49), Color(0.21, 0.40, 0.36))
+		art_box(Vector3(3.405, 0.17, z), Vector3(0.02, 0.035, 1.70), BRASS)
+	art_box(Vector3(2.75, 0.522, 2.85), Vector3(0.91, 0.012, 1.19), DARK)
+	art_box(Vector3(2.73, 0.538, 2.55), Vector3(0.29, 0.025, 0.23), IVORY)
+
 func plant(at: Vector3) -> void:
 	var pot := MeshInstance3D.new()
 	var cylinder := CylinderMesh.new()
@@ -138,27 +242,39 @@ func plant(at: Vector3) -> void:
 		add_child(leaf)
 
 func material(color: Color, glow := false) -> StandardMaterial3D:
+	var cache := luminous_cache if glow else material_cache
+	if cache.has(color):
+		return cache[color] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.68
+	mat.roughness = 0.43 if color == BRASS else 0.68
+	mat.metallic = 0.55 if color == BRASS else 0.0
 	if glow:
 		mat.emission_enabled = true
 		mat.emission = color
 		mat.emission_energy_multiplier = 0.8
+	cache[color] = mat
 	return mat
 
-func box(at: Vector3, dimensions: Vector3, color: Color, solid := true, glow := false, visible_mesh := true) -> Node3D:
+func box(at: Vector3, dimensions: Vector3, color: Color, solid := true, glow := false, visible_mesh := true, parent: Node3D = null) -> Node3D:
 	var root := Node3D.new()
 	if solid:
 		root = StaticBody3D.new()
 	root.position = at
-	add_child(root)
+	if parent == null:
+		add_child(root)
+	else:
+		parent.add_child(root)
 	if visible_mesh:
 		var mesh := MeshInstance3D.new()
-		var shape := BoxMesh.new()
-		shape.size = dimensions
-		mesh.mesh = shape
+		if not mesh_cache.has(dimensions):
+			var shape := BoxMesh.new()
+			shape.size = dimensions
+			mesh_cache[dimensions] = shape
+		mesh.mesh = mesh_cache[dimensions]
 		mesh.material_override = material(color, glow)
+		if not solid:
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mesh)
 	if solid:
 		var collider := CollisionShape3D.new()

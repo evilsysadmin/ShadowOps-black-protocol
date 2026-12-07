@@ -14,6 +14,11 @@ var art_details: Node3D
 var mesh_cache: Dictionary = {}
 var material_cache: Dictionary = {}
 var luminous_cache: Dictionary = {}
+const RAIN_BOTTOM := 1.53
+const RAIN_TOP := 3.32
+const RAIN_PERIOD := 12.0
+var rain_streaks: Array[Node3D] = []
+var rain_time := 0.0
 
 func _ready() -> void:
 	var env := WorldEnvironment.new()
@@ -135,9 +140,41 @@ static func marble_image() -> Image:
 			var tile_y := floori(float(y) / 16.0)
 			var tile := float((tile_x * 13 + tile_y * 7) % 5) * 0.011
 			var tone := 0.37 + cloud + tile - vein * 0.10
-			image.set_pixel(x, y, Color(tone, tone * 1.025, tone * 1.015))
+			var tint := floor_light_tint(u, v)
+			image.set_pixel(x, y, Color(tone + tint.r, tone * 1.025 + tint.g, tone * 1.015 + tint.b))
 	image.generate_mipmaps()
 	return image
+
+# Approximate reflected light pools baked into the floor texture, not SSR.
+# UV maps to the marble plane; keep the central carpet and wall edges subdued.
+static func floor_light_tint(u: float, v: float) -> Color:
+	var warm_pool := 0.0
+	var cool_pool := 0.0
+	for center in [0.25, 0.54, 0.84]:
+		var dz := (v - float(center)) / 0.055
+		var dx := (u - 0.5) / 0.29
+		warm_pool += exp(-(dx * dx + dz * dz)) * 0.055
+	for center in [0.50, 0.75]:
+		var dz := (v - float(center)) / 0.084
+		var dx := (u - 0.83) / 0.13
+		cool_pool += exp(-(dx * dx + dz * dz)) * 0.075
+	return Color(warm_pool + cool_pool * 0.25, warm_pool * 0.68 + cool_pool * 0.62, warm_pool * 0.28 + cool_pool, 1.0)
+
+func _process(delta: float) -> void:
+	advance_window_rain(delta)
+
+func advance_window_rain(delta: float) -> void:
+	rain_time = fposmod(rain_time + maxf(delta, 0.0), RAIN_PERIOD)
+	for i in range(rain_streaks.size()):
+		# Integer cycles over the 12-second period keep the wrap continuous.
+		var cycles := 6 + i % 4
+		var offset := float((i * 17) % 29) / 29.0
+		var progress := fposmod(rain_time * float(cycles) / RAIN_PERIOD + offset, 1.0)
+		var streak := rain_streaks[i]
+		streak.position.y = lerpf(RAIN_TOP, RAIN_BOTTOM, progress)
+		# Taper away at the window boundary before each reset.
+		streak.scale.y = maxf(0.001, minf(progress, 1.0 - progress) * 9.0)
+		streak.scale.y = minf(streak.scale.y, 1.0)
 
 func art_box(at: Vector3, dimensions: Vector3, tint: Color, glow := false) -> Node3D:
 	return box(at, dimensions, tint, false, glow, true, art_details)
@@ -181,13 +218,14 @@ func build_noir_details() -> void:
 					art_box(Vector3(5.705, level, z + offset - 0.07), Vector3(0.012, 0.048, 0.045), WARM, true)
 		for i in range(14):
 			var streak_z := z - 1.78 + float(i) * 0.255
-			var streak_y := 2.10 + float((i * 17) % 8) * 0.13
-			var streak := art_box(Vector3(5.69, streak_y, streak_z), Vector3(0.009, 0.24, 0.012), Color(0.17, 0.27, 0.36))
-			streak.rotation.x = 0.19
+			var streak := art_box(Vector3(5.69, RAIN_TOP, streak_z), Vector3(0.009, 0.18 + float(i % 3) * 0.035, 0.012), Color(0.17, 0.27, 0.36))
+			streak.rotation.x = 0.13
+			rain_streaks.append(streak)
 		for edge in [-1.0, 0.0, 1.0]:
 			art_box(Vector3(5.65, 2.43, z + edge * 1.96), Vector3(0.12, 2.25, 0.08), WOOD)
 		for y in [1.32, 2.43, 3.54]:
 			art_box(Vector3(5.65, y, z), Vector3(0.12, 0.08, 4.0), BRASS)
+	advance_window_rain(0.0)
 	var window_light := OmniLight3D.new()
 	window_light.name = "NoirWindowFill"
 	window_light.position = Vector3(5.0, 2.7, 5.7)

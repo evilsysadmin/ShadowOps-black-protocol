@@ -8,6 +8,7 @@ var intel_choice := ""
 var archive_completed := false
 var relay_recorded_route := ""
 var relay_favour_state := ""
+var favour_field_record: Dictionary = {}
 const RELAY_FAVOUR_COST := 25
 var handler_agreement := ""
 var handler_agreement_attitude := ""
@@ -121,6 +122,13 @@ func load_campaign() -> void:
 		if not valid_handler and not valid_rook:
 			save_blocked = true
 			return
+	var assignment_report: Variant = config.get_value("missions", "favour_field_record", {})
+	if not assignment_report is Dictionary:
+		save_blocked = true
+		return
+	if not assignment_report.is_empty() and (favour_state != "served" or not valid_field_report(assignment_report) or not favour_report_meets_condition(recorded_route, assignment_report)):
+		save_blocked = true
+		return
 	if favour_state == "paid":
 		spent += RELAY_FAVOUR_COST
 	var earnings := reward_for_completion(saved != "", reports.get(MISSION_ID, {})) + reward_for_completion(archive, reports.get("silent_archive", {}))
@@ -142,6 +150,7 @@ func load_campaign() -> void:
 	archive_completed = archive
 	relay_recorded_route = recorded_route
 	relay_favour_state = favour_state
+	favour_field_record = assignment_report.duplicate(true)
 	intel_choice = saved
 	specialization = saved_skill
 
@@ -163,7 +172,7 @@ func choose_specialization(value: String) -> bool:
 		return false
 	return write_campaign(intel_choice, value, archive_completed, field_reports, handler_agreement)
 
-func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null, new_rook_attitude: Variant = null, new_relay_route: Variant = null, new_favour_state: Variant = null) -> bool:
+func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null, new_rook_attitude: Variant = null, new_relay_route: Variant = null, new_favour_state: Variant = null, new_favour_report: Variant = null) -> bool:
 	var attitude: String = handler_agreement_attitude if new_attitude == null else str(new_attitude)
 	if attitude != "" and (agreement == "" or not HandlerDialogue.ATTITUDES.has(attitude)):
 		return false
@@ -179,12 +188,16 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 		owned.assign(new_equipment)
 	var recorded_route: String = relay_recorded_route if new_relay_route == null else str(new_relay_route)
 	var favour_state: String = relay_favour_state if new_favour_state == null else str(new_favour_state)
+	var assignment_report: Dictionary = favour_field_record if new_favour_report == null else new_favour_report
+	if not assignment_report.is_empty() and (favour_state != "served" or not valid_field_report(assignment_report) or not favour_report_meets_condition(recorded_route, assignment_report)):
+		return false
 	var config := ConfigFile.new()
 	config.set_value("meta", "schema", SCHEMA)
 	config.set_value("missions", MISSION_ID, choice)
 	config.set_value("missions", "silent_archive", completed_archive)
 	config.set_value("missions", "field_reports", reports)
 	config.set_value("missions", "relay_recorded_route", recorded_route)
+	config.set_value("missions", "favour_field_record", assignment_report)
 	config.set_value("contacts", "relay_favour_state", favour_state)
 	config.set_value("progression", "specialization", skill)
 	config.set_value("contacts", "handler_agreement", agreement)
@@ -204,6 +217,7 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	archive_completed = completed_archive
 	relay_recorded_route = recorded_route
 	relay_favour_state = favour_state
+	favour_field_record = assignment_report.duplicate(true)
 	rook_contract_accepted = accepted
 	rook_contract_attitude = rook_attitude
 	rook_trust_penalty_enabled = penalty
@@ -594,15 +608,24 @@ func can_attempt_favour_assignment() -> bool:
 func favour_assignment_condition() -> String:
 	return "Extract without taking damage." if relay_recorded_route == "handler" else "Extract without triggering full alert."
 
+static func favour_report_meets_condition(route: String, report: Dictionary) -> bool:
+	match route:
+		"handler":
+			return int(report.get("damage", -1)) == 0
+		"rook":
+			return not bool(report.get("alerted", true))
+	return false
+
+func favour_assignment_report() -> Dictionary:
+	return favour_field_record.duplicate(true)
+
 func favour_assignment_qualifies(report: Dictionary) -> bool:
-	if not can_attempt_favour_assignment() or not valid_field_report(report):
-		return false
-	return int(report["damage"]) == 0 if relay_recorded_route == "handler" else not bool(report["alerted"])
+	return can_attempt_favour_assignment() and valid_field_report(report) and favour_report_meets_condition(relay_recorded_route, report)
 
 func complete_favour_assignment(report: Dictionary) -> bool:
 	if not favour_assignment_qualifies(report):
 		return false
-	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, "served")
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, "served", report)
 
 func resolve_relay_favour(pay: bool) -> bool:
 	if save_blocked or relay_favour_state != "owed":

@@ -11,6 +11,8 @@ var operation_ids: Array[String] = []
 var operation_title: Label
 var operation_description: Label
 var operation_status: Label
+var relay_route_picker: OptionButton
+var relay_route_ids: Array[String] = []
 var intel_button: Button
 var intel_confirmation: ConfirmationDialog
 var pending_intel_price := -1
@@ -45,6 +47,17 @@ func _ready() -> void:
 	add_line(panel, "BRIEFING  /  CLASSIFIED", 16, Color(0.75, 0.64, 0.43))
 	operation_description = add_line(panel, "", 20, Color(0.85, 0.89, 0.89))
 	operation_status = add_line(panel, "", 17, Color(0.75, 0.64, 0.43))
+	relay_route_picker = OptionButton.new()
+	relay_route_picker.custom_minimum_size.y = 36
+	relay_route_ids = Campaign.available_relay_routes()
+	for route in relay_route_ids:
+		var name := "South / Independent" if route == "independent" else ("West / Handler" if route == "handler" else "East / Rook")
+		relay_route_picker.add_item(name + " · " + Campaign.relay_route_reason(route))
+	if not relay_route_ids.is_empty():
+		var previous_route := relay_route_ids.find(Campaign.relay_route())
+		relay_route_picker.select(maxi(0, previous_route))
+	relay_route_picker.item_selected.connect(preview_relay_route)
+	panel.add_child(relay_route_picker)
 	intel_button = Button.new()
 	intel_button.pressed.connect(request_intel)
 	panel.add_child(intel_button)
@@ -111,7 +124,8 @@ func _ready() -> void:
 func update_operation(index: int) -> void:
 	var operation := operation_ids[index]
 	operation_title.text = Operations.title_for(operation)
-	operation_description.text = Operations.description_for(operation, Campaign.intel_choice, Campaign.relay_route())
+	relay_route_picker.visible = operation == Operations.RELAY and relay_route_ids.size() > 1
+	operation_description.text = Operations.description_for(operation, Campaign.intel_choice, previewed_relay_route())
 	var completed := Campaign.operation_completed(operation)
 	operation_status.text = "REPLAY — original campaign record preserved." if completed else "NEW OPERATION"
 	intel_button.visible = operation == Operations.ARCHIVE
@@ -129,6 +143,16 @@ func update_operation(index: int) -> void:
 			intel_button.text = "%s recon (%d credits) · balance %d" % [Campaign.archive_intel_source(), Campaign.archive_intel_price(), Campaign.available_credits()]
 			intel_button.tooltip_text = Campaign.archive_intel_quote_note()
 			intel_button.disabled = Campaign.save_blocked or Campaign.available_credits() < Campaign.archive_intel_price()
+
+func previewed_relay_route() -> String:
+	var index := relay_route_picker.selected
+	if index >= 0 and index < relay_route_ids.size():
+		return relay_route_ids[index]
+	return Campaign.relay_route()
+
+func preview_relay_route(_index: int) -> void:
+	if operation_ids[operation_selection.selected] == Operations.RELAY:
+		update_operation(operation_selection.selected)
 
 func request_intel() -> void:
 	if transitioning or operation_ids[operation_selection.selected] != Operations.ARCHIVE or Campaign.owns_archive_intel():
@@ -155,6 +179,9 @@ func _deploy() -> void:
 	var operation := operation_ids[operation_selection.selected]
 	if not Campaign.select_operation(operation):
 		error_label.text = "Operation unavailable."
+		return
+	if operation == Operations.RELAY and not Campaign.select_relay_route(previewed_relay_route()):
+		error_label.text = "Entry route unavailable."
 		return
 	_go(Operations.scene_for(operation))
 

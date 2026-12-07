@@ -57,6 +57,11 @@ func _ready() -> void:
 		line(panel, "Recorded relay entrance: " + Campaign.relay_recorded_route.capitalize(), 17, Color(0.66, 0.83, 0.80))
 	if not Campaign.relay_favour_state.is_empty():
 		build_favour_panel(panel)
+	if Campaign.relay_favour_state == "served":
+		line(panel, "RETURN FAVOUR / " + Campaign.relay_recorded_route.to_upper(), 22, Color(0.75, 0.64, 0.43))
+		line(panel, Campaign.favour_assignment_condition(), 17, Color(0.66, 0.83, 0.80))
+		line(panel, Operations.report_summary(true, Campaign.favour_assignment_report()), 19, Color(0.85, 0.89, 0.89))
+		line(panel, "Debt settled in the field · no credit reward", 16, Color(0.66, 0.83, 0.80))
 	line(panel, "Only the first recorded successful completion is archived.", 16, Color(0.64, 0.68, 0.70))
 	if not Campaign.intel_choice.is_empty():
 		var contact := Button.new()

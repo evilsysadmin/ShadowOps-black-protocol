@@ -159,6 +159,17 @@ func run_regression() -> void:
 	var hotel: Node = preload("res://scenes/hotel.tscn").instantiate()
 	add_child(hotel)
 	await get_tree().physics_frame
+	var noir := hotel.get_node_or_null("NoirDetails")
+	check(is_instance_valid(noir), "hotel noir art pass exists")
+	if is_instance_valid(noir):
+		var marble := noir.get_node_or_null("MarbleInlay") as MeshInstance3D
+		check(is_instance_valid(marble), "hotel marble floor visual exists")
+		if is_instance_valid(marble):
+			var surface := marble.material_override as StandardMaterial3D
+			check(is_instance_valid(surface.albedo_texture) and surface.albedo_texture.get_width() == 192 and surface.albedo_texture.get_height() == 384, "generated marble texture dimensions")
+		check(noir.find_children("*", "CollisionObject3D", true, false).is_empty() and noir.find_children("*", "CollisionShape3D", true, false).is_empty(), "hotel decor has no colliders")
+		var window_light := noir.get_node_or_null("NoirWindowFill") as OmniLight3D
+		check(is_instance_valid(window_light) and not window_light.shadow_enabled, "hotel cool accent adds no shadow pass")
 	var agent := hotel.get_node_or_null("Agent")
 	check(is_instance_valid(agent), "hotel agent exists")
 	if is_instance_valid(agent):

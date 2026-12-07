@@ -153,12 +153,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if stage == Stage.DEBRIEF:
+		if favour_assignment:
+			match event.physical_keycode:
+				KEY_1:
+					resolve_favour_outcome("served")
+				KEY_2:
+					resolve_favour_outcome("diverted")
+				KEY_3:
+					resolve_favour_outcome("retained")
+				KEY_R:
+					get_tree().change_scene_to_file("res://scenes/safehouse.tscn")
+			return
 		if event.physical_keycode == KEY_1:
 			resolve_intel(IntelDecision.SHARE)
 		elif event.physical_keycode == KEY_2:
 			resolve_intel(IntelDecision.RETAIN)
 		return
-	if stage == Stage.COMPLETE and Campaign.has_skill_point():
+	if stage == Stage.COMPLETE and not favour_assignment and Campaign.has_skill_point():
 		var skill := ""
 		match event.physical_keycode:
 			KEY_3:
@@ -198,9 +209,7 @@ func _physics_process(delta: float) -> void:
 			final_field_report = measure_field_report()
 			if favour_assignment:
 				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
-				if favour_condition_met:
-					record_failed = not Campaign.complete_favour_assignment(final_field_report)
-				stage = Stage.COMPLETE
+				stage = Stage.DEBRIEF if favour_condition_met else Stage.COMPLETE
 			elif operation_id == Operations.RELAY:
 				record_failed = not Campaign.record_relay(final_field_report, relay_entry_route)
 				stage = Stage.COMPLETE
@@ -216,6 +225,14 @@ func _physics_process(delta: float) -> void:
 		if stage == Stage.EXTRACT:
 			prompt.text = ""
 	interact_requested = false
+
+func resolve_favour_outcome(outcome: String) -> void:
+	if not favour_assignment or stage != Stage.DEBRIEF or not favour_condition_met:
+		return
+	record_failed = not Campaign.complete_favour_assignment(final_field_report, outcome)
+	if not record_failed:
+		stage = Stage.COMPLETE
+	refresh_objective()
 
 func resolve_intel(choice: IntelDecision) -> void:
 	if stage != Stage.DEBRIEF or intel_decision != IntelDecision.UNDECIDED:
@@ -264,6 +281,14 @@ func refresh_objective() -> void:
 		Stage.EXTRACT:
 			objective.text = "PACKAGE SECURED | Return to extraction" if favour_assignment else ("DRIVE SECURED | Return to extraction" if operation_id == Operations.RELAY else ("LEDGER SECURED | Return to extraction" if operation_id == Operations.ARCHIVE else "INTEL SECURED | Return to the starting area"))
 		Stage.DEBRIEF:
+			if favour_assignment:
+				objective.text = "PACKAGE EXTRACTED | Conflicting loyalties"
+				prompt.text = "Choose permanently · R to leave without saving"
+				decision_label.text = "%s offers to buy the package. Your sponsor expects delivery.\n\n[1] Honour agreement — settle debt\n[2] Divert to %s — +%d credits, sponsor -2, rival +1\n[3] Retain package — +1 leverage, sponsor -1" % [Campaign.favour_rival_name(), Campaign.favour_rival_name(), Campaign.FAVOUR_DIVERSION_REWARD]
+				if record_failed:
+					decision_label.text += "\nSave failed — retry a decision or leave."
+				decision_label.show()
+				return
 			objective.text = "EXTRACTION COMPLETE | Incoming secure transmission"
 			prompt.text = "Choose who controls the information"
 			decision_label.text = "HANDLER: We need the full file. Can I count on you?\n\n[1] Share the file — earn trust\n[2] Retain the file — gain leverage, lose trust"
@@ -275,7 +300,7 @@ func refresh_objective() -> void:
 				objective.text = "RETURN FAVOUR | Extraction complete"
 				decision_label.text = "Conditions not met. Debt remains outstanding."
 				if favour_condition_met:
-					decision_label.text = "Unable to save. Debt remains outstanding." if record_failed else "Favour returned. Debt settled. No credit reward."
+					decision_label.text = Campaign.favour_outcome_summary()
 				decision_label.show()
 				prompt.text = "Press R to return to safehouse"
 				return

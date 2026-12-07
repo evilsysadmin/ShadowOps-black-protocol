@@ -105,7 +105,7 @@ func build_portrait(parent: HBoxContainer) -> void:
 	stage.add_child(environment_node)
 	portrait_rig = VisualRig.new()
 	stage.add_child(portrait_rig)
-	portrait_rig.build(Color(0.12, 0.17, 0.21), Color(0.08, 0.11, 0.13))
+	portrait_rig.build(Color(0.12, 0.17, 0.21), Color(0.08, 0.11, 0.13), false, "", "handler")
 	portrait_rig.rotation.y = -0.18
 	var key := OmniLight3D.new()
 	key.position = Vector3(-1.0, 2.3, -1.6)

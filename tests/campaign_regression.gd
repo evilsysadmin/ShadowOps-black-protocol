@@ -402,6 +402,14 @@ func check_contact_portrait() -> void:
 	var portrait: Node3D = contact.get("portrait_rig")
 	check(is_instance_valid(viewport) and viewport.own_world_3d and viewport.gui_disable_input, "contact feed isolates world and input")
 	check(is_instance_valid(portrait) and portrait.get("thighs").size() == 2, "contact uses original procedural rig")
+	if is_instance_valid(portrait):
+		var face: Node3D = portrait.get("head")
+		var tailoring: Node3D = portrait.get("tailoring")
+		check(portrait.get("visual_profile") == "handler", "handler uses distinct appearance profile")
+		check(is_instance_valid(face) and face.get_child_count() >= 16, "layered head detail")
+		check(is_instance_valid(tailoring) and tailoring.get_child_count() >= 6, "tailored clothing details")
+		check(portrait.find_children("*", "CollisionObject3D", true, false).is_empty(), "visual rig stays collision-free")
+		check(portrait.get("outfit").get_child_count() == 0, "portrait has no field equipment")
 	if is_instance_valid(viewport):
 		check(is_instance_valid(viewport.get_camera_3d()), "contact has dedicated portrait camera")
 	var choices: VBoxContainer = contact.get("choices")

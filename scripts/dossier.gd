@@ -7,6 +7,8 @@ var transitioning := false
 var favour_confirmation: ConfirmationDialog
 var pending_favour_pay := false
 var favour_status: Label
+var relationship_summary: Label
+var economy_summary: Label
 var favour_pay: Button
 var favour_refuse: Button
 
@@ -29,8 +31,9 @@ func _ready() -> void:
 	center.add_child(panel)
 	line(panel, "SHADOWOPS / CLASSIFIED FIELD RECORDS", 18, Color(0.50, 0.80, 0.75))
 	line(panel, "AGENT DOSSIER", 36, Color(0.94, 0.94, 0.90))
-	line(panel, "Trust %+d   ·   Leverage %+d   ·   %s" % [Campaign.handler_trust(), Campaign.independent_leverage(), Campaign.specialization.capitalize() if not Campaign.specialization.is_empty() else "Unassigned"], 20, Color(0.75, 0.89, 0.85))
-	line(panel, "Operational credits: %d · Rook: %s (%+d)" % [Campaign.available_credits(), Campaign.rook_relationship(), Campaign.rook_reputation()], 19, Color(0.75, 0.64, 0.43))
+	relationship_summary = line(panel, "", 20, Color(0.75, 0.89, 0.85))
+	economy_summary = line(panel, "", 19, Color(0.75, 0.64, 0.43))
+	refresh_summary()
 	if Campaign.save_blocked:
 		line(panel, "Campaign file unavailable or incompatible.", 18, Color(1.0, 0.5, 0.4))
 	line(panel, "HANDLER / SECURE MESSAGE", 17, Color(0.50, 0.80, 0.75))
@@ -85,7 +88,12 @@ func build_favour_panel(parent: VBoxContainer) -> void:
 	add_child(favour_confirmation)
 	refresh_favour()
 
+func refresh_summary() -> void:
+	relationship_summary.text = "Trust %+d   ·   Leverage %+d   ·   %s" % [Campaign.handler_trust(), Campaign.independent_leverage(), Campaign.specialization.capitalize() if not Campaign.specialization.is_empty() else "Unassigned"]
+	economy_summary.text = "Operational credits: %d · Rook: %s (%+d)" % [Campaign.available_credits(), Campaign.rook_relationship(), Campaign.rook_reputation()]
+
 func refresh_favour() -> void:
+	refresh_summary()
 	favour_status.text = Campaign.relay_favour_message()
 	var owed := Campaign.relay_favour_state == "owed" and not Campaign.save_blocked
 	favour_pay.visible = owed
@@ -105,13 +113,14 @@ func commit_favour() -> void:
 	if not success:
 		favour_status.text += "\nUnable to save decision. No changes made."
 
-func line(parent: VBoxContainer, message: String, font_size: int, tint: Color) -> void:
+func line(parent: VBoxContainer, message: String, font_size: int, tint: Color) -> Label:
 	var label := Label.new()
 	label.text = message
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", tint)
 	parent.add_child(label)
+	return label
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and (not is_instance_valid(favour_confirmation) or not favour_confirmation.visible):

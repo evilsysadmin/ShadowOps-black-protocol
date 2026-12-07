@@ -195,10 +195,20 @@ func run_regression() -> void:
 		check(int(agent.get("maximum_health")) == 160, "armor, resilience and protection stack")
 		check(is_equal_approx(float(agent.get("crouch_speed")), 1.25), "unselected movement kit inactive")
 		check(int(agent.get("health")) == 160, "spawn with full health")
+		var meter: ProgressBar = agent.get("health_meter")
+		check(is_instance_valid(meter) and meter.visible and not meter.show_percentage and meter.max_value == 160.0 and meter.value == 160.0, "field HUD shows current health and capacity")
+		if is_instance_valid(meter):
+			agent.set("health", 20)
+			agent.call("refresh_health")
+			check(meter.value == 20.0 and (meter.get_theme_stylebox("fill") as StyleBoxFlat).bg_color == preload("res://scripts/field_hud_style.gd").CRITICAL, "critical health style reflects actual value")
+			agent.set("health", 160)
+			agent.call("refresh_health")
 		var combat: Node = agent.get("combat")
 		check(is_instance_valid(combat), "field combat exists")
 		if is_instance_valid(combat):
 			check(int(combat.get("reserve")) == 16, "unselected utility rig inactive")
+			var ammo: Label = combat.get("ammo_label")
+			check(ammo.text.begins_with("AMMO") and ammo.has_theme_stylebox_override("normal") and ammo.mouse_filter == Control.MOUSE_FILTER_IGNORE, "ammo HUD has a passive styled panel")
 			var mark: MeshInstance3D = combat.get("impact_mark")
 			check(is_instance_valid(mark) and mark.get_parent() == combat, "impact marker owned by combat node")
 		var field_menu: CanvasLayer = agent.get("pause_menu")
@@ -378,6 +388,7 @@ func run_regression() -> void:
 	if is_instance_valid(home_agent):
 		check(int(home_agent.get("maximum_health")) == 120, "kit not applied in safehouse")
 		check(home_agent.get("combat") == null, "safehouse combat disabled")
+		check(not (home_agent.get("health_meter") as ProgressBar).visible, "safehouse hides field health meter")
 		var home_visual: Node3D = home_agent.get("model")
 		var home_outfit: Node3D = home_visual.get("outfit")
 		check(home_outfit.get_child_count() == 0, "safehouse excludes field outfit")
@@ -496,6 +507,7 @@ func check_archive_route(choice: String, expected: Vector3) -> void:
 		check(is_instance_valid(accent) and not accent.shadow_enabled, "archive records accent exists without shadow cost")
 		var radio: Label = mission.get("radio_label")
 		check(is_instance_valid(radio), "archive radio exists")
+		check(radio.has_theme_stylebox_override("normal") and radio.mouse_filter == Control.MOUSE_FILTER_IGNORE, "radio HUD is styled and input-transparent")
 		if is_instance_valid(radio):
 			check(radio.visible and radio.text.begins_with("HANDLER" if choice == "share" else "AGENT"), "branch-specific deployment message")
 			mission.call("advance_radio", 6.0)

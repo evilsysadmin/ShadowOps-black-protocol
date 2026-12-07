@@ -128,6 +128,8 @@ func update_operation(index: int) -> void:
 	operation_description.text = Operations.description_for(operation, Campaign.intel_choice, previewed_relay_route())
 	var completed := Campaign.operation_completed(operation)
 	operation_status.text = "REPLAY — original campaign record preserved." if completed else "NEW OPERATION"
+	if operation == Operations.RELAY and not completed and Campaign.relay_uses_favour(previewed_relay_route()):
+		operation_status.text += "\nPersonal favour: your contact will expect repayment after successful extraction."
 	intel_button.visible = operation == Operations.ARCHIVE
 	if operation == Operations.ARCHIVE:
 		if Campaign.rook_contract_accepted:

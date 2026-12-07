@@ -21,6 +21,10 @@ const EQUIPMENT_COSTS := {"light_armor": 80, "utility_rig": 70, "quiet_kit": 65}
 const INTEL_STANDARD_COST := 60
 const INTEL_COORDINATED_COST := 40
 const INTEL_ROOK_COST := 50
+const INTEL_HANDLER_TRUST_COST := 35
+const INTEL_ROOK_FRIENDLY_COST := 45
+const INTEL_ROOK_WARY_COST := 55
+const ROOK_INTEL_COSTS := [INTEL_ROOK_COST, INTEL_ROOK_FRIENDLY_COST, INTEL_ROOK_WARY_COST]
 const HANDLER_AGREEMENTS := ["coordinate", "autonomy"]
 var field_reports: Dictionary = {}
 var specialization := ""
@@ -66,7 +70,10 @@ func load_campaign() -> void:
 		save_blocked = true
 		return
 	var paid: Variant = config.get_value("economy", "archive_intel_cost", 0)
-	if not paid is int or not paid in [0, INTEL_STANDARD_COST, INTEL_COORDINATED_COST, INTEL_ROOK_COST] or (paid != 0 and saved == "") or (paid == INTEL_COORDINATED_COST and agreement != "coordinate") or (paid == INTEL_ROOK_COST and saved != "retain" and agreement != "autonomy"):
+	if not paid is int or not paid in [0, INTEL_STANDARD_COST, INTEL_COORDINATED_COST, INTEL_ROOK_COST, INTEL_HANDLER_TRUST_COST, INTEL_ROOK_FRIENDLY_COST, INTEL_ROOK_WARY_COST] or (paid != 0 and saved == "") or (paid in [INTEL_COORDINATED_COST, INTEL_HANDLER_TRUST_COST] and agreement != "coordinate") or (paid in ROOK_INTEL_COSTS and saved != "retain" and agreement != "autonomy"):
+		save_blocked = true
+		return
+	if paid == INTEL_HANDLER_TRUST_COST and HandlerDialogue.attitude_trust(attitude) != 1:
 		save_blocked = true
 		return
 	var owned: Variant = config.get_value("economy", "equipment_owned", [])
@@ -295,21 +302,45 @@ func available_credits() -> int:
 	return earned_credits() - spent
 
 func archive_intel_price() -> int:
+	# Ownership freezes the historical price and supplier, not today's standing.
+	if owns_archive_intel():
+		return archive_intel_cost
 	if handler_agreement == "coordinate":
+		if HandlerDialogue.attitude_trust(handler_agreement_attitude) == 1 and handler_trust() >= 2:
+			return INTEL_HANDLER_TRUST_COST
 		return INTEL_COORDINATED_COST
 	if independent_supplier_available():
+		if rook_reputation() > 0:
+			return INTEL_ROOK_FRIENDLY_COST
+		if rook_reputation() < 0:
+			return INTEL_ROOK_WARY_COST
 		return INTEL_ROOK_COST
 	return INTEL_STANDARD_COST
 
 func archive_intel_source() -> String:
-	var price := archive_intel_cost if owns_archive_intel() else archive_intel_price()
-	return "Rook" if price == INTEL_ROOK_COST else "Handler"
+	return "Rook" if archive_intel_price() in ROOK_INTEL_COSTS else "Handler"
+
+func archive_intel_quote_note() -> String:
+	if owns_archive_intel():
+		return "Recorded purchase price"
+	match archive_intel_price():
+		INTEL_HANDLER_TRUST_COST:
+			return "Handler trust discount"
+		INTEL_ROOK_FRIENDLY_COST:
+			return "Rook relationship discount"
+		INTEL_ROOK_WARY_COST:
+			return "Rook wary-contact surcharge"
+		INTEL_COORDINATED_COST:
+			return "Coordination agreement rate"
+	return "Standard supplier rate"
 
 func owns_archive_intel() -> bool:
 	return archive_intel_cost > 0
 
-func buy_archive_intel() -> bool:
+func buy_archive_intel(expected_price := -1) -> bool:
 	var price := archive_intel_price()
+	if expected_price != -1 and expected_price != price:
+		return false
 	if save_blocked or intel_choice.is_empty() or owns_archive_intel() or available_credits() < price:
 		return false
 	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, price)
@@ -353,7 +384,7 @@ static func rook_attitude_reply(attitude: String) -> String:
 	return ""
 
 func rook_reputation() -> int:
-	return rook_attitude_reputation(rook_contract_attitude) + (1 if owns_equipment("quiet_kit") else 0) + (1 if archive_intel_cost == INTEL_ROOK_COST else 0) + (1 if rook_contract_reward() > 0 else 0)
+	return rook_attitude_reputation(rook_contract_attitude) + (1 if owns_equipment("quiet_kit") else 0) + (1 if archive_intel_cost in ROOK_INTEL_COSTS else 0) + (1 if rook_contract_reward() > 0 else 0)
 
 func rook_relationship() -> String:
 	if not independent_supplier_available():
@@ -361,7 +392,7 @@ func rook_relationship() -> String:
 	if rook_reputation() >= 2:
 		return "Established client"
 	if rook_reputation() == 1:
-		return "Known client" if owns_equipment("quiet_kit") or archive_intel_cost == INTEL_ROOK_COST or rook_contract_reward() > 0 else "Known contact"
+		return "Known client" if owns_equipment("quiet_kit") or archive_intel_cost in ROOK_INTEL_COSTS or rook_contract_reward() > 0 else "Known contact"
 	if rook_reputation() < 0:
 		return "Wary contact"
 	return "New contact"
@@ -377,7 +408,7 @@ func rook_message() -> String:
 		return "The archive stayed quiet. You delivered on our agreement."
 	if owns_equipment("quiet_kit"):
 		return "You bought my movement kit. I hope it earns its keep."
-	if archive_intel_cost == INTEL_ROOK_COST:
+	if archive_intel_cost in ROOK_INTEL_COSTS:
 		return "You bought my reconnaissance. The information is yours."
 	if not rook_contract_attitude.is_empty():
 		return rook_attitude_reply(rook_contract_attitude)

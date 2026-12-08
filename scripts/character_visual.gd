@@ -22,6 +22,7 @@ var stance := 0.0
 var aim_blend := 0.0
 var shot_pose := 0.0
 var reload_pose := 0.0
+var reload_visual_progress := 0.0
 var impact_pose := 0.0
 const COLLAPSE_DURATION := 0.55
 var collapsing := false
@@ -243,6 +244,8 @@ func advance_collapse(delta: float) -> void:
 		stance = 0.0
 		aim_blend = 0.0
 		reload_pose = 0.0
+		reload_visual_progress = 0.0
+		held_prop.rotation = Vector3.ZERO
 		hips.position = Vector3(0, 0.89, 0)
 		torso.rotation = Vector3.ZERO
 		head.rotation = Vector3.ZERO
@@ -271,7 +274,16 @@ func update_motion_transfer(delta: float, speed: float, world_travel: Vector2, e
 	previous_speed = maxf(speed, 0.0)
 	previous_world_travel = world_travel.normalized() if speed > 0.2 else Vector2.ZERO
 
-func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0), in_cover := false, world_travel := Vector2.ZERO) -> void:
+# Authored stylized acting curves, not a physical weapon-handling simulation.
+# Every channel returns to zero at both endpoints.
+static func reload_acting(progress: float) -> Vector4:
+	var p := clampf(progress, 0.0, 1.0)
+	var envelope := sin(p * PI)
+	var first := sin(clampf(p / 0.45, 0.0, 1.0) * PI)
+	var second := sin(clampf((p - 0.32) / 0.58, 0.0, 1.0) * PI)
+	return Vector4(0.32 * envelope, 0.42 * first + 0.17 * envelope, 0.55 * second + 0.12 * envelope, 0.18 * envelope)
+
+func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0), in_cover := false, world_travel := Vector2.ZERO, reload_progress := 0.0) -> void:
 	var blend := 1.0 - exp(-12.0 * delta)
 	update_motion_transfer(delta, speed, world_travel, not crouched and not aiming and not reloading and not in_cover and not collapsing)
 	# Only confirmed cover requests the braced pose; aim and reload take priority.
@@ -289,6 +301,10 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	shot_pose = move_toward(shot_pose, 0.0, delta * 7.0)
 	impact_pose = move_toward(impact_pose, 0.0, delta * 3.8)
 	reload_pose = lerpf(reload_pose, 1.0 if reloading else 0.0, blend)
+	# The combat timer is authoritative; there is no independent animation clock.
+	reload_visual_progress = clampf(reload_progress, 0.0, 1.0) if reloading else 0.0
+	var reload_act := reload_acting(reload_visual_progress) * reload_pose
+	held_prop.rotation.z = reload_act.w
 	held_prop.visible = aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
 	# Longer steps at sprint speed; cadence remains tied to actual travel.
 	phase = fmod(phase + delta * speed * lerpf(2.1, 1.85, run_blend), TAU)
@@ -316,6 +332,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# Short, non-stacking recoil of the visual torso; no movement or aim penalty.
 	head.rotation.y = sin(idle_phase * 0.52) * idle_weight * 0.045
 	head.rotation.x = sin(idle_phase * 0.7) * idle_weight * 0.018
+	# A small downward glance and torso turn accompany the timed visual gesture.
+	head.rotation.x += reload_act.w * 0.6
+	torso.rotation.y += reload_act.w * 0.45
 	var flinch := impact_pose * impact_pose
 	torso.rotation.x += 0.16 * flinch
 	torso.rotation.z += 0.12 * flinch
@@ -338,8 +357,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		shoulders[i].rotation.z = clampf(-side_swing * 0.10 * free_upper, -0.13, 0.13)
 		var bent_elbow := lerpf(0.12, 0.68, run_blend)
 		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, -forward_swing) * 0.32, 0.62, aim_blend)
-		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.40
-		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * (0.70 if i == 0 else 0.95)
+		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.32 + reload_act.x
+		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * 0.38 + (reload_act.y if i == 0 else reload_act.z)
+		shoulders[i].rotation.z += (0.12 if i == 0 else -0.07) * reload_act.x
 		# Tucked arms and a stable, asymmetric braced stance.
 		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 0.42 if i == 0 else 0.29, brace)
 		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.70 if i == 0 else 0.58, brace)

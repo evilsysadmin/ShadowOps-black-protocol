@@ -249,6 +249,9 @@ func _physics_process(delta: float) -> void:
 	var reloading := is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0 and controls_enabled
 	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
 	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
+	# Conservative opt-in until the ground-contact pass is validated in-engine.
+	var flat_walk := controls_enabled and is_on_floor() and get_floor_normal().dot(Vector3.UP) > 0.995 and actual_speed > 0.25 and actual_speed <= WALK_SPEED + 0.05 and not crouched and not aiming and not reloading and not cover_active and local_motion.normalized().z < -0.96
+	model.apply_flat_ground_ik(delta, flat_walk, global_position.y)
 
 # The character faces the obstacle with a modest shoulder bias. This is purely
 # visual: neither the collision body nor the aiming/camera direction rotates.

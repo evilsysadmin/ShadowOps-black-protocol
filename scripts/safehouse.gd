@@ -277,9 +277,14 @@ func _physics_process(_delta: float) -> void:
 	update_station_lights(active_station)
 	if requested and not destination.is_empty() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		requested = false
-		get_tree().call_deferred("change_scene_to_file", destination)
+		var result := SceneTransition.request(destination, navigation_failed)
+		if result != OK:
+			navigation_failed(result)
 		return
 	requested = false
+
+func navigation_failed(_result: int) -> void:
+	prompt.text = "Unable to open station. Try again."
 
 func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow := false, parent: Node3D = null) -> void:
 	var root := Node3D.new()

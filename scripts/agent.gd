@@ -10,6 +10,14 @@ const CAMERA_SPRINT_DISTANCE := 2.85
 const CAMERA_WALK_FOV := 70.0
 const CAMERA_AIM_FOV := 55.0
 const CAMERA_SPRINT_FOV := 74.0
+const CAMERA_CROUCH_DISTANCE := 2.25
+const CAMERA_CROUCH_FOV := 65.0
+const CAMERA_COVER_DISTANCE := 2.05
+const CAMERA_COVER_FOV := 62.0
+const CAMERA_WALK_SHOULDER := 0.62
+const CAMERA_AIM_SHOULDER := 0.74
+const CAMERA_CROUCH_SHOULDER := 0.50
+const CAMERA_COVER_SHOULDER := 0.46
 const SUIT := Color(0.105, 0.135, 0.16)
 const TROUSERS := Color(0.085, 0.105, 0.12)
 const VisualRig = preload("res://scripts/character_visual.gd")
@@ -229,7 +237,7 @@ func _physics_process(delta: float) -> void:
 	var planar_motion := Vector3(actual_motion.x, 0.0, actual_motion.z)
 	var actual_speed := planar_motion.length()
 	update_camera_shoulder(delta)
-	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, actual_speed, sprint_speed)
+	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, actual_speed, sprint_speed, crouched, cover_active)
 	var camera_blend := 1.0 - exp(-10.0 * delta)
 	boom.spring_length = lerpf(boom.spring_length, framing.x, camera_blend)
 	camera.fov = lerpf(camera.fov, framing.y, camera_blend)
@@ -240,17 +248,33 @@ func _physics_process(delta: float) -> void:
 
 # The camera opens up slightly only during actual sprint movement.
 # Aim always wins, and a blocked sprint does not widen the camera.
-static func camera_framing(is_aiming: bool, is_sprinting: bool, actual_speed: float, top_speed: float) -> Vector2:
+static func camera_framing(is_aiming: bool, is_sprinting: bool, actual_speed: float, top_speed: float, is_crouched := false, in_cover := false) -> Vector2:
 	if is_aiming:
 		return Vector2(CAMERA_AIM_DISTANCE, CAMERA_AIM_FOV)
+	if in_cover:
+		return Vector2(CAMERA_COVER_DISTANCE, CAMERA_COVER_FOV)
+	if is_crouched:
+		return Vector2(CAMERA_CROUCH_DISTANCE, CAMERA_CROUCH_FOV)
 	var weight := 0.0
 	if is_sprinting:
 		weight = clampf((actual_speed - WALK_SPEED) / maxf(top_speed - WALK_SPEED, 0.01), 0.0, 1.0)
 	return Vector2(lerpf(CAMERA_WALK_DISTANCE, CAMERA_SPRINT_DISTANCE, weight), lerpf(CAMERA_WALK_FOV, CAMERA_SPRINT_FOV, weight))
 
+static func camera_shoulder_offset(side: float, is_aiming: bool, is_crouched: bool, in_cover: bool) -> float:
+	var distance := CAMERA_WALK_SHOULDER
+	if in_cover:
+		distance = CAMERA_COVER_SHOULDER
+	elif is_aiming:
+		distance = CAMERA_AIM_SHOULDER
+	elif is_crouched:
+		distance = CAMERA_CROUCH_SHOULDER
+	return signf(side) * distance
+
 func update_camera_shoulder(delta: float) -> void:
 	# The spring arm handles rear clearance; independently check the lateral pivot.
-	var desired := lerpf(pivot.position.x, shoulder * 0.62, 1.0 - exp(-10.0 * delta))
+	# Aim outside cover opens the shoulder; inside cover keep it near the body.
+	var target := camera_shoulder_offset(shoulder, aiming, crouched, cover_active)
+	var desired := lerpf(pivot.position.x, target, 1.0 - exp(-10.0 * delta))
 	var origin := global_position + Vector3(0, pivot.position.y, 0)
 	var offset := global_transform.basis.x * desired
 	if offset.length_squared() > 0.0001:

@@ -239,16 +239,16 @@ func receive_hit(amount: int) -> void:
 func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	if health <= 0 or amount <= 0:
 		return
+	var local_travel := body.global_transform.basis.inverse() * incoming_world
 	health = maxi(0, health - amount)
 	if health == 0:
 		state = GuardState.DOWN
 		collision_layer = 0
 		collision_mask = 0
 		velocity = Vector3.ZERO
-		body.begin_collapse()
+		body.begin_collapse(Vector2(local_travel.x, local_travel.z))
 		update_status()
 	else:
-		var local_travel := body.global_transform.basis.inverse() * incoming_world
 		body.trigger_impact(Vector2(local_travel.x, local_travel.z))
 		# A surviving hit is an actual alert, even before the next physics tick.
 		if state != GuardState.ALERT:

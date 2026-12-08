@@ -115,9 +115,12 @@ func launch_favour_assignment() -> void:
 	if transitioning or not Campaign.can_attempt_favour_assignment():
 		return
 	transitioning = true
-	if get_tree().change_scene_to_file("res://scenes/return_favour.tscn") != OK:
-		transitioning = false
-		favour_status.text += "\nUnable to load assignment."
+	if SceneTransition.request("res://scenes/return_favour.tscn", assignment_failed) != OK:
+		assignment_failed(ERR_CANT_OPEN)
+
+func assignment_failed(_result: int) -> void:
+	transitioning = false
+	favour_status.text += "\nUnable to load assignment."
 
 func request_favour(pay: bool) -> void:
 	if transitioning or Campaign.relay_favour_state != "owed" or Campaign.save_blocked:
@@ -150,12 +153,15 @@ func go_back() -> void:
 	if transitioning:
 		return
 	transitioning = true
-	if get_tree().change_scene_to_file(SAFEHOUSE) != OK:
+	if SceneTransition.request(SAFEHOUSE, navigation_failed) != OK:
 		transitioning = false
 
 func open_contact() -> void:
 	if transitioning:
 		return
 	transitioning = true
-	if get_tree().change_scene_to_file("res://scenes/contact.tscn") != OK:
+	if SceneTransition.request("res://scenes/contact.tscn", navigation_failed) != OK:
 		transitioning = false
+
+func navigation_failed(_result: int) -> void:
+	transitioning = false

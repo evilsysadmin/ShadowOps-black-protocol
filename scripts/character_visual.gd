@@ -10,6 +10,7 @@ var elbows: Array[Node3D] = []
 var phase := 0.0
 var idle_phase := 0.0
 var stride := 0.0
+var run_blend := 0.0
 # Local visual-space travel: X is right, negative Y is forward.
 var gait_direction := Vector2(0.0, -1.0)
 var stance := 0.0
@@ -228,22 +229,27 @@ func advance_collapse(delta: float) -> void:
 	if collapse_elapsed >= COLLAPSE_DURATION:
 		# Freeze a settled pose independent of the preceding stride or aim.
 		stride = 0.0
+		run_blend = 0.0
 		stance = 0.0
 		aim_blend = 0.0
 		reload_pose = 0.0
-		hips.position.y = 0.89
+		hips.position = Vector3(0, 0.89, 0)
 		torso.rotation = Vector3.ZERO
 		head.rotation = Vector3.ZERO
 		for i in range(2):
 			thighs[i].rotation = Vector3.ZERO
 			knees[i].rotation = Vector3.ZERO
 			ankles[i].rotation = Vector3.ZERO
-			shoulders[i].rotation.x = 0.25
-			elbows[i].rotation.x = 0.30
+			shoulders[i].rotation = Vector3(0.25, 0, 0)
+			elbows[i].rotation = Vector3(0.30, 0, 0)
 
 func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0)) -> void:
 	var blend := 1.0 - exp(-12.0 * delta)
-	stride = lerpf(stride, clampf(speed / 3.6, 0.0, 1.25), blend)
+	# Speed is actual planar movement, not the held sprint key.
+	var running := clampf((speed - 3.6) / 2.0, 0.0, 1.0) if not crouched and not aiming and not reloading else 0.0
+	run_blend = lerpf(run_blend, running, blend)
+	var stride_speed := lerpf(3.6, 2.1, stance)
+	stride = lerpf(stride, clampf(speed / stride_speed, 0.0, 1.25), blend)
 	if speed > 0.05 and travel.length_squared() > 0.0001:
 		gait_direction = gait_direction.lerp(travel.normalized(), blend)
 	stance = lerpf(stance, 1.0 if crouched else 0.0, blend)
@@ -252,13 +258,18 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	impact_pose = move_toward(impact_pose, 0.0, delta * 3.8)
 	reload_pose = lerpf(reload_pose, 1.0 if reloading else 0.0, blend)
 	held_prop.visible = aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
-	phase = fmod(phase + delta * speed * 2.1, TAU)
+	# Longer steps at sprint speed; cadence remains tied to actual travel.
+	phase = fmod(phase + delta * speed * lerpf(2.1, 1.85, run_blend), TAU)
 	idle_phase = fmod(idle_phase + delta * 1.7, TAU)
 	var idle_weight := (1.0 - clampf(stride, 0.0, 1.0)) * (1.0 - aim_blend * 0.8) * (1.0 - reload_pose)
-	hips.position.y = lerpf(0.89, 0.49, stance) + absf(sin(phase)) * stride * 0.02 + sin(idle_phase) * idle_weight * 0.006
-	torso.rotation.x = lerpf(0.0, -0.72, stance) - stride * 0.035 + sin(idle_phase) * idle_weight * 0.012
-	torso.rotation.z = sin(phase) * stride * 0.025 * (1.0 - aim_blend)
-	torso.rotation.y = sin(phase) * stride * 0.045 * (1.0 - aim_blend)
+	var free_upper := (1.0 - aim_blend) * (1.0 - reload_pose)
+	var bob := lerpf(0.020, 0.038, run_blend) * lerpf(1.0, 0.50, stance)
+	hips.position.y = lerpf(0.89, 0.49, stance) + absf(sin(phase)) * stride * bob + sin(idle_phase) * idle_weight * 0.006
+	# Small weight transfer instead of a rigid central pivot; stays in collider envelope.
+	hips.position.x = sin(phase) * stride * lerpf(0.018, 0.026, run_blend) * free_upper * (1.0 - stance * 0.55)
+	torso.rotation.x = lerpf(0.0, -0.72, stance) - stride * lerpf(0.035, 0.14, run_blend) * (1.0 - aim_blend * 0.75) + sin(idle_phase) * idle_weight * 0.012
+	torso.rotation.z = -sin(phase) * stride * lerpf(0.025, 0.035, run_blend) * free_upper
+	torso.rotation.y = sin(phase) * stride * lerpf(0.045, 0.085, run_blend) * free_upper
 	# Short, non-stacking recoil of the visual torso; no movement or aim penalty.
 	head.rotation.y = sin(idle_phase * 0.52) * idle_weight * 0.045
 	head.rotation.x = sin(idle_phase * 0.7) * idle_weight * 0.018
@@ -270,15 +281,19 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		var swing := sin(cycle) * stride
 		var forward_swing := -gait_direction.y * swing
 		var side_swing := gait_direction.x * swing
-		thighs[i].rotation.x = lerpf(0.0, 1.0, stance) + forward_swing * lerpf(0.55, 0.24, stance)
+		thighs[i].rotation.x = lerpf(0.0, 1.0, stance) + forward_swing * lerpf(lerpf(0.55, 0.72, run_blend), 0.24, stance)
 		# Small lateral steps keep feet separated even in crouched cover.
 		thighs[i].rotation.z = clampf(side_swing * lerpf(0.18, 0.12, stance), -0.22, 0.22)
-		knees[i].rotation.x = lerpf(0.0, -1.9, stance) - maxf(0.0, sin(cycle)) * stride * (0.25 + 0.25 * absf(gait_direction.y))
+		var knee_lift := maxf(0.0, sin(cycle)) * stride * lerpf(0.25 + 0.25 * absf(gait_direction.y), 0.73, run_blend)
+		knees[i].rotation.x = lerpf(0.0, -1.9, stance) - knee_lift
 		# Counter-rotate the foot against the lower leg for a less rigid silhouette.
 		ankles[i].rotation.x = clampf(-(thighs[i].rotation.x + knees[i].rotation.x) * 0.55, -0.45, 0.55)
 		ankles[i].rotation.z = -thighs[i].rotation.z * 0.65
-		shoulders[i].rotation.x = lerpf(-swing * 0.32, 0.95, aim_blend)
-		elbows[i].rotation.x = lerpf(0.12 + maxf(0.0, -swing) * 0.32, 0.62, aim_blend)
+		var arm_swing := -forward_swing * lerpf(0.32, 0.56, run_blend) * lerpf(1.0, 0.55, stance)
+		shoulders[i].rotation.x = lerpf(arm_swing, 0.95, aim_blend)
+		shoulders[i].rotation.z = clampf(-side_swing * 0.10 * free_upper, -0.13, 0.13)
+		var bent_elbow := lerpf(0.12, 0.68, run_blend)
+		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, -forward_swing) * 0.32, 0.62, aim_blend)
 		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.40
 		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * (0.70 if i == 0 else 0.95)
 

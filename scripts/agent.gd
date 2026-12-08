@@ -230,6 +230,9 @@ func _physics_process(delta: float) -> void:
 		leave_cover()
 	if aiming:
 		model.rotation.y = lerp_angle(model.rotation.y, 0.0, 1.0 - exp(-14.0 * delta))
+	elif cover_active:
+		var local_wall := transform.basis.inverse() * cover_normal
+		model.rotation.y = lerp_angle(model.rotation.y, cover_visual_yaw(local_wall, shoulder), 1.0 - exp(-10.0 * delta))
 	elif direction.length_squared() > 0.01:
 		var local_direction := transform.basis.inverse() * direction
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-local_direction.x, -local_direction.z), 1.0 - exp(-12.0 * delta))
@@ -244,7 +247,15 @@ func _physics_process(delta: float) -> void:
 	# Use the model's orientation, not the camera or requested input.
 	var local_motion := model.global_transform.basis.inverse() * planar_motion
 	var reloading := is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0 and controls_enabled
-	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z))
+	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active)
+
+# The character faces the obstacle with a modest shoulder bias. This is purely
+# visual: neither the collision body nor the aiming/camera direction rotates.
+static func cover_visual_yaw(local_normal: Vector3, side: float) -> float:
+	var normal := Vector2(local_normal.x, local_normal.z)
+	if normal.length_squared() < 0.001:
+		return 0.0
+	return atan2(normal.x, normal.y) + signf(side) * 0.24
 
 # The camera opens up slightly only during actual sprint movement.
 # Aim always wins, and a blocked sprint does not widen the camera.

@@ -196,15 +196,34 @@ static func reaction_pose(kind: String, progress: float) -> Vector3:
 			return Vector3(-0.10 * envelope, -0.08 * envelope, -0.075 * envelope)
 	return Vector3.ZERO
 
+# Silent procedural speech motion, not audio-driven lip synchronization.
+static func facial_acting(kind: String, progress: float) -> Vector3:
+	var p := clampf(progress, 0.0, 1.0)
+	var envelope := sin(p * PI)
+	var syllable := absf(sin(p * TAU * 5.0 + 0.25 * sin(p * TAU * 2.0)))
+	var speech := envelope * (0.12 + 0.88 * syllable)
+	match kind:
+		"professional", "agreement", "contract":
+			return Vector3(speech * 0.65, 0.18 * envelope, 0.18 * envelope)
+		"diplomatic":
+			return Vector3(speech * 0.75, 0.45 * envelope, 0.45 * envelope)
+		"sarcastic":
+			return Vector3(speech * 0.60, 0.82 * envelope, -0.14 * envelope)
+		"aggressive":
+			return Vector3(speech * 0.90, -0.65 * envelope, -0.65 * envelope)
+	return Vector3.ZERO
+
 func advance_portrait(delta: float) -> void:
 	var dt := maxf(delta, 0.0)
 	portrait_rig.animate_pose(dt, 0.0, false, false)
 	# Reset axes not owned by the locomotion rig before applying additive acting.
 	portrait_rig.head.rotation.z = 0.0
+	var face := Vector3.ZERO
 	if reaction_duration > 0.0:
 		reaction_elapsed = minf(reaction_elapsed + dt, reaction_duration)
 		var progress := reaction_elapsed / reaction_duration
 		var pose := reaction_pose(reaction_kind, progress)
+		face = facial_acting(reaction_kind, progress)
 		portrait_rig.head.rotation.x += pose.x
 		portrait_rig.head.rotation.z += pose.y
 		portrait_rig.torso.rotation.x += pose.z
@@ -212,6 +231,8 @@ func advance_portrait(delta: float) -> void:
 		portrait_rig.elbows[1].rotation.x += 0.40 * sin(progress * PI)
 		if reaction_elapsed >= reaction_duration:
 			start_reaction("")
+			face = Vector3.ZERO
+	portrait_rig.advance_face(dt, face.x, face.y, face.z)
 	var target_fov := 23.5 if reaction_duration > 0.0 else BASE_FOV
 	portrait_camera.fov = lerpf(portrait_camera.fov, target_fov, 1.0 - exp(-5.5 * dt))
 

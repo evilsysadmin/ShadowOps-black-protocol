@@ -8,6 +8,8 @@ var ankles: Array[Node3D] = []
 const UPPER_LEG := 0.42
 const LOWER_LEG := 0.365
 const ANKLE_FLOOR_HEIGHT := 0.09
+const FOOT_MAX_HEIGHT_DELTA := 0.12
+const FOOT_MIN_NORMAL_Y := 0.995
 var foot_anchors: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var foot_planted: Array[bool] = [false, false]
 var foot_weights: Array[float] = [0.0, 0.0]
@@ -446,26 +448,47 @@ func clear_foot_contacts() -> void:
 		foot_weights[i] = 0.0
 	foot_ik_blend = 0.0
 
-# First controlled experiment: upright, nearly straight forward walking on
-# flat ground. World anchors persist only through the support half-cycle.
-# No collision changes, floor raycasts, slope handling, or full 3D solver.
-func apply_flat_ground_ik(delta: float, enabled: bool, ground_y: float) -> void:
+# First controlled experiment: upright, nearly straight forward walking.
+# The owner probes static terrain in its physics step. An empty sample means
+# there is no trustworthy support, never an invented floor.
+static func valid_foot_sample(hit: Dictionary, reference_y: float) -> bool:
+	if not hit.has("position") or not hit.has("normal"):
+		return false
+	var point: Vector3 = hit["position"]
+	var normal: Vector3 = hit["normal"]
+	return absf(point.y - reference_y) <= FOOT_MAX_HEIGHT_DELTA and normal.dot(Vector3.UP) >= FOOT_MIN_NORMAL_Y
+
+func foot_probe_position(index: int) -> Vector3:
+	return foot_anchors[index] if foot_planted[index] else ankles[index].global_position
+
+func apply_flat_ground_ik(delta: float, enabled: bool, ground_y: float, samples: Array[Dictionary]) -> void:
 	if not enabled or collapsing:
 		clear_foot_contacts()
 		return
 	var dt := maxf(delta, 0.0)
-	foot_ik_blend = lerpf(foot_ik_blend, 1.0, 1.0 - exp(-10.0 * dt))
-	# Keep a little knee flexion available even at full extension.
+	var has_support := false
+	for i in range(2):
+		if sin(phase + float(i) * PI) <= 0.0 and i < samples.size() and valid_foot_sample(samples[i], ground_y):
+			has_support = true
+	foot_ik_blend = lerpf(foot_ik_blend, 1.0 if has_support else 0.0, 1.0 - exp(-10.0 * dt))
+	# Keep a little knee flexion available only when a support sample exists.
 	hips.position.y -= 0.055 * foot_ik_blend
 	for i in range(2):
 		var cycle := phase + float(i) * PI
 		var support := sin(cycle) <= 0.0
 		var current := ankles[i].global_position
-		if support and not foot_planted[i]:
-			foot_anchors[i] = Vector3(current.x, ground_y + ANKLE_FLOOR_HEIGHT, current.z)
-			foot_planted[i] = true
-		elif not support:
+		var valid := support and i < samples.size() and valid_foot_sample(samples[i], ground_y)
+		if not valid:
 			foot_planted[i] = false
+			foot_weights[i] = 0.0
+			continue
+		var point: Vector3 = samples[i]["position"]
+		if not foot_planted[i]:
+			foot_anchors[i] = Vector3(point.x, point.y + ANKLE_FLOOR_HEIGHT, point.z)
+			foot_planted[i] = true
+		else:
+			# Retain the planted horizontal coordinates. Only sample height changes.
+			foot_anchors[i].y = point.y + ANKLE_FLOOR_HEIGHT
 		# Fade in/out inside the support phase, never drag a swinging foot.
 		var weight := clampf(-sin(cycle) * 3.0, 0.0, 1.0) if support else 0.0
 		foot_weights[i] = weight * foot_ik_blend

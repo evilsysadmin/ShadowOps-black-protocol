@@ -251,7 +251,22 @@ func _physics_process(delta: float) -> void:
 	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
 	# Conservative opt-in until the ground-contact pass is validated in-engine.
 	var flat_walk := controls_enabled and is_on_floor() and get_floor_normal().dot(Vector3.UP) > 0.995 and actual_speed > 0.25 and actual_speed <= WALK_SPEED + 0.05 and not crouched and not aiming and not reloading and not cover_active and local_motion.normalized().z < -0.96
-	model.apply_flat_ground_ik(delta, flat_walk, global_position.y)
+	var samples: Array[Dictionary] = []
+	if flat_walk:
+		for i in range(2):
+			samples.append(probe_foot_ground(model.foot_probe_position(i)))
+	model.apply_flat_ground_ik(delta, flat_walk, global_position.y, samples)
+
+# Short vertical probes only in the physics step, excluding the owning agent.
+# Reject other characters and unwalkable/raised surfaces rather than inventing support.
+func probe_foot_ground(at: Vector3) -> Dictionary:
+	var origin := Vector3(at.x, global_position.y + 0.18, at.z)
+	var endpoint := Vector3(at.x, global_position.y - 0.22, at.z)
+	var query := PhysicsRayQueryParameters3D.create(origin, endpoint, collision_mask, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not (hit.get("collider") is StaticBody3D):
+		return {}
+	return hit
 
 # The character faces the obstacle with a modest shoulder bias. This is purely
 # visual: neither the collision body nor the aiming/camera direction rotates.

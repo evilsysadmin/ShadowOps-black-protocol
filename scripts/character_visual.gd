@@ -34,11 +34,13 @@ var facial_clock := 0.0
 const BLINK_PERIOD := 4.7
 
 func build(uniform: Color, trousers: Color, security := false, equipment := "", profile := "agent") -> void:
-	visual_profile = "security" if security else ("handler" if profile == "handler" else "agent")
+	visual_profile = "security" if security else (profile if profile in ["handler", "rook"] else "agent")
 	var cloth := make_material(uniform)
 	var pants := make_material(trousers)
 	var skin := make_material(Color(0.65, 0.46, 0.35) if visual_profile == "handler" else Color(0.58, 0.39, 0.29))
 	var hair := make_material(Color(0.25, 0.25, 0.24) if visual_profile == "handler" else Color(0.075, 0.060, 0.048))
+	if visual_profile == "rook":
+		hair.albedo_color = Color(0.13, 0.09, 0.065)
 	var leather := make_material(Color(0.055, 0.065, 0.07))
 	var trim := make_material(Color(0.28, 0.32, 0.34))
 	var shirt := make_material(Color(0.55, 0.57, 0.56))
@@ -70,6 +72,13 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 		ellipsoid(torso, Vector3(0, 0.85, 0), Vector3(0.29, 0.11, 0.29), cloth)
 		cuboid(tailoring, Vector3(0.13, 0.46, -0.158), Vector3(0.065, 0.035, 0.018), trim)
 		cuboid(tailoring, Vector3(-0.15, 0.25, -0.147), Vector3(0.085, 0.052, 0.025), leather)
+	elif visual_profile == "rook":
+		# Field jacket and high-neck knit instead of the handler's suit and tie.
+		ellipsoid(tailoring, Vector3(0, 0.57, -0.01), Vector3(0.23, 0.15, 0.23), leather)
+		cuboid(tailoring, Vector3(0, 0.39, -0.166), Vector3(0.023, 0.34, 0.025), trim)
+		for side in [-1.0, 1.0]:
+			cuboid(tailoring, Vector3(side * 0.135, 0.38, -0.151), Vector3(0.12, 0.12, 0.035), cloth)
+			cuboid(tailoring, Vector3(side * 0.135, 0.44, -0.173), Vector3(0.13, 0.035, 0.022), leather)
 	else:
 		cuboid(torso, Vector3(0, 0.49, -0.155), Vector3(0.115, 0.20, 0.025), shirt)
 		for side in [-1.0, 1.0]:
@@ -136,7 +145,12 @@ func build_face(skin: StandardMaterial3D, hair: StandardMaterial3D, dark: Standa
 	jaw.name = "Jaw"
 	ellipsoid(jaw, Vector3(0, -0.030, -0.041), Vector3(0.175, 0.15, 0.18), skin)
 	ellipsoid(jaw, Vector3(0, -0.067, -0.068), Vector3(0.105, 0.065, 0.112), highlight)
-	ellipsoid(head, Vector3(0, 0.088, 0.025), Vector3(0.229, 0.135, 0.225), hair)
+	if visual_profile == "rook":
+		ellipsoid(head, Vector3(0, 0.108, 0.022), Vector3(0.226, 0.085, 0.222), hair)
+		# Close-trimmed beard follows the articulated jaw.
+		ellipsoid(jaw, Vector3(0, -0.060, -0.066), Vector3(0.14, 0.076, 0.105), hair)
+	else:
+		ellipsoid(head, Vector3(0, 0.088, 0.025), Vector3(0.229, 0.135, 0.225), hair)
 	ellipsoid(head, Vector3(0, 0.005, 0.078), Vector3(0.21, 0.19, 0.095), hair)
 	ellipsoid(head, Vector3(0, -0.020, -0.112), Vector3(0.049, 0.078, 0.067), highlight)
 	ellipsoid(head, Vector3(0, -0.049, -0.117), Vector3(0.065, 0.025, 0.041), skin)

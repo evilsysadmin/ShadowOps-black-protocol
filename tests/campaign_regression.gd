@@ -431,6 +431,7 @@ func run_regression() -> void:
 	safehouse.queue_free()
 	await get_tree().process_frame
 	await check_contact_portrait()
+	await check_rook_portrait()
 	check(Campaign.select_deployment_equipment("quiet_kit") and Campaign.equipment_active("quiet_kit"), "switch to owned movement kit")
 	await check_relay_scene()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
@@ -507,6 +508,33 @@ func check_contact_portrait() -> void:
 	check(Campaign.handler_trust() == prior_trust and Campaign.independent_leverage() == prior_leverage, "optional dialogue cannot farm reputation")
 	check(Campaign.available_credits() == previous_balance and Campaign.handler_agreement == previous_agreement, "opening contact does not mutate campaign")
 	contact.queue_free()
+	await get_tree().process_frame
+
+func check_rook_portrait() -> void:
+	var previous_balance := Campaign.available_credits()
+	var previous_reputation := Campaign.rook_reputation()
+	var previous_contract := Campaign.rook_contract_accepted
+	var armory: Control = preload("res://scenes/armory.tscn").instantiate()
+	add_child(armory)
+	var feed: SubViewport = armory.get("rook_viewport")
+	var rig: Node3D = armory.get("rook_rig")
+	if Campaign.independent_supplier_available():
+		check(is_instance_valid(feed) and feed.own_world_3d and feed.gui_disable_input, "Rook feed isolates world and input")
+		check(is_instance_valid(rig) and rig.get("visual_profile") == "rook", "Rook has distinct profile")
+		if is_instance_valid(rig):
+			check(rig.get("outfit").get_child_count() == 0 and rig.find_children("*", "CollisionObject3D", true, false).is_empty(), "Rook has no field physics")
+			armory.call("cue_rook", "sarcastic")
+			armory.call("advance_rook", 0.6)
+			var head: Node3D = rig.get("head")
+			check(head.rotation.z > 0.04, "Rook sarcasm has a visible tilt")
+			armory.call("advance_rook", 2.0)
+			check(armory.get("rook_reaction") == "" and absf(head.rotation.z) < 0.001, "Rook returns to neutral")
+	else:
+		check(not is_instance_valid(feed) and not is_instance_valid(rig), "locked contact does not instantiate feed")
+	var armory_script = preload("res://scripts/armory.gd")
+	check(armory_script.rook_acting("sarcastic", 0.5).y > 0.0 and armory_script.rook_acting("aggressive", 0.5).y < 0.0, "Rook reactions distinguish approaches")
+	check(Campaign.available_credits() == previous_balance and Campaign.rook_reputation() == previous_reputation and Campaign.rook_contract_accepted == previous_contract, "portrait never mutates campaign")
+	armory.queue_free()
 	await get_tree().process_frame
 
 func check_archive_route(choice: String, expected: Vector3) -> void:

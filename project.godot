@@ -8,6 +8,7 @@ run/main_scene="res://scenes/safehouse.tscn"
 [autoload]
 Campaign="*res://scripts/campaign.gd"
 GameSettings="*res://scripts/game_settings.gd"
+SceneTransition="*res://scripts/scene_transition.gd"
 
 [display]
 window/size/viewport_width=1280

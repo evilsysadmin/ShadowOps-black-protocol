@@ -12,6 +12,10 @@ var idle_phase := 0.0
 var stride := 0.0
 var run_blend := 0.0
 var cover_blend := 0.0
+var brake_blend := 0.0
+var turn_blend := 0.0
+var previous_speed := 0.0
+var previous_world_travel := Vector2.ZERO
 # Local visual-space travel: X is right, negative Y is forward.
 var gait_direction := Vector2(0.0, -1.0)
 var stance := 0.0
@@ -232,6 +236,10 @@ func advance_collapse(delta: float) -> void:
 		stride = 0.0
 		run_blend = 0.0
 		cover_blend = 0.0
+		brake_blend = 0.0
+		turn_blend = 0.0
+		previous_speed = 0.0
+		previous_world_travel = Vector2.ZERO
 		stance = 0.0
 		aim_blend = 0.0
 		reload_pose = 0.0
@@ -245,8 +253,27 @@ func advance_collapse(delta: float) -> void:
 			shoulders[i].rotation = Vector3(0.25, 0, 0)
 			elbows[i].rotation = Vector3(0.30, 0, 0)
 
-func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0), in_cover := false) -> void:
+# The previous direction is world-space so rotating the visual model cannot
+# manufacture a turn. Only actual displacement drives these cosmetic cues.
+func update_motion_transfer(delta: float, speed: float, world_travel: Vector2, enabled: bool) -> void:
+	var dt := maxf(delta, 0.0)
+	var braking := 0.0
+	var turning := 0.0
+	if enabled and dt > 0.0001 and previous_speed > 0.2:
+		braking = clampf((previous_speed - speed) / dt / 16.0, 0.0, 1.0) * clampf(previous_speed / 3.6, 0.0, 1.0)
+		if speed > 0.2 and previous_world_travel.length_squared() > 0.001 and world_travel.length_squared() > 0.001:
+			var angle := previous_world_travel.angle_to(world_travel.normalized())
+			turning = clampf(angle / dt / 6.0, -1.0, 1.0) * clampf(speed / 3.6, 0.0, 1.0)
+	# Fast attack and a slower release make a brief change visible across frames.
+	var brake_rate := 18.0 if braking > brake_blend else 8.0
+	brake_blend = lerpf(brake_blend, braking, 1.0 - exp(-brake_rate * dt))
+	turn_blend = lerpf(turn_blend, turning, 1.0 - exp(-(18.0 if absf(turning) > absf(turn_blend) else 9.0) * dt))
+	previous_speed = maxf(speed, 0.0)
+	previous_world_travel = world_travel.normalized() if speed > 0.2 else Vector2.ZERO
+
+func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0), in_cover := false, world_travel := Vector2.ZERO) -> void:
 	var blend := 1.0 - exp(-12.0 * delta)
+	update_motion_transfer(delta, speed, world_travel, not crouched and not aiming and not reloading and not in_cover and not collapsing)
 	# Only confirmed cover requests the braced pose; aim and reload take priority.
 	var cover_target := 1.0 if in_cover and not aiming and not reloading else 0.0
 	cover_blend = lerpf(cover_blend, cover_target, 1.0 - exp(-9.0 * delta))
@@ -279,6 +306,13 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# Stay low and slightly forward without translating into the wall.
 	torso.rotation.x -= 0.08 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace
+	# Absorb a stop with the knees; bank slightly into a direction change.
+	var transfer := free_upper * (1.0 - stance) * (1.0 - cover_blend)
+	var brake := brake_blend * transfer
+	var bank := turn_blend * transfer
+	hips.position.y -= 0.035 * brake
+	torso.rotation.x += 0.12 * brake
+	torso.rotation.z += 0.10 * bank
 	# Short, non-stacking recoil of the visual torso; no movement or aim penalty.
 	head.rotation.y = sin(idle_phase * 0.52) * idle_weight * 0.045
 	head.rotation.x = sin(idle_phase * 0.7) * idle_weight * 0.018
@@ -294,12 +328,13 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		# Small lateral steps keep feet separated even in crouched cover.
 		thighs[i].rotation.z = clampf(side_swing * lerpf(0.18, 0.12, stance), -0.22, 0.22)
 		var knee_lift := maxf(0.0, sin(cycle)) * stride * lerpf(0.25 + 0.25 * absf(gait_direction.y), 0.73, run_blend)
-		knees[i].rotation.x = lerpf(0.0, -1.9, stance) - knee_lift
+		knees[i].rotation.x = lerpf(0.0, -1.9, stance) - knee_lift - 0.16 * brake
+		thighs[i].rotation.x += 0.08 * brake
 		# Counter-rotate the foot against the lower leg for a less rigid silhouette.
 		ankles[i].rotation.x = clampf(-(thighs[i].rotation.x + knees[i].rotation.x) * 0.55, -0.45, 0.55)
 		ankles[i].rotation.z = -thighs[i].rotation.z * 0.65
 		var arm_swing := -forward_swing * lerpf(0.32, 0.56, run_blend) * lerpf(1.0, 0.55, stance)
-		shoulders[i].rotation.x = lerpf(arm_swing, 0.95, aim_blend)
+		shoulders[i].rotation.x = lerpf(arm_swing, 0.95, aim_blend) + 0.12 * brake
 		shoulders[i].rotation.z = clampf(-side_swing * 0.10 * free_upper, -0.13, 0.13)
 		var bent_elbow := lerpf(0.12, 0.68, run_blend)
 		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, -forward_swing) * 0.32, 0.62, aim_blend)

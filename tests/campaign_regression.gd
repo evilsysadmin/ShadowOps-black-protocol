@@ -343,6 +343,13 @@ func run_regression() -> void:
 	await check_archive_route("share", Vector3(-5.5, 0.05, -3.5))
 	Campaign.load_campaign()
 	check(Campaign.intel_choice == "retain", "route test restores canonical saved choice")
+	check(not SceneTransition.busy and not SceneTransition.curtain.visible, "transition initially idle and hidden")
+	check(SceneTransition.layer == 100 and SceneTransition.process_mode == Node.PROCESS_MODE_ALWAYS, "transition stays above HUD and processes while paused")
+	check(SceneTransition.request("res://scenes/nonexistent_transition_test.tscn") == ERR_FILE_NOT_FOUND, "missing scene rejected without transition")
+	check(not SceneTransition.busy and not get_tree().paused and not SceneTransition.curtain.visible, "invalid scene does not freeze gameplay")
+	get_tree().paused = true
+	check(SceneTransition.request("res://scenes/safehouse.tscn") == ERR_BUSY, "transition does not steal existing pause")
+	get_tree().paused = false
 	var safehouse: Node = preload("res://scenes/safehouse.tscn").instantiate()
 	add_child(safehouse)
 	await get_tree().physics_frame

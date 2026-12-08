@@ -397,11 +397,12 @@ func can_stand() -> bool:
 	query.collision_mask = collision_mask
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
-func receive_damage(amount: int) -> void:
+func receive_damage(amount: int, incoming_world := Vector3.ZERO) -> void:
 	if not field_mode or not controls_enabled or amount <= 0:
 		return
 	health = maxi(0, health - amount)
-	model.trigger_impact()
+	var local_travel := model.global_transform.basis.inverse() * incoming_world
+	model.trigger_impact(Vector2(local_travel.x, local_travel.z))
 	play_cue("damage")
 	damage_flash = 0.30
 	refresh_health()

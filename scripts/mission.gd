@@ -6,6 +6,12 @@ const Handler = preload("res://scripts/handler_dialogue.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 var radio_label: Label
 var radio_remaining := 0.0
+const INTRO_DURATION := 2.8
+const INTRO_FADE := 0.65
+var intro_remaining := 0.0
+var intro_card: PanelContainer
+var intro_title: Label
+var intro_subtitle: Label
 const RADIO_DURATION := 5.0
 
 enum Stage { RECOVER, EXTRACT, COMPLETE, FAILED, DEBRIEF }
@@ -124,7 +130,69 @@ func _ready() -> void:
 		show_radio(sender + " / Locate the relay drive and return to the entry point.")
 	else:
 		show_radio(Handler.deployment_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))
+	build_operation_intro(hud)
 	refresh_objective()
+
+static func intro_heading(operation: String, is_favour: bool) -> String:
+	return "RETURN FAVOUR" if is_favour else Operations.title_for(operation)
+
+static func intro_context(operation: String, is_favour: bool, intel_choice: String, route: String, replay: bool) -> String:
+	var context := "HOTEL / RECEPTION"
+	if is_favour:
+		context = "CONTACT ASSIGNMENT / " + route.to_upper()
+	elif operation == Operations.ARCHIVE:
+		context = "RESTRICTED ARCHIVE / " + ("SERVICE ACCESS" if intel_choice == "share" else "MAIN ACCESS")
+	elif operation == Operations.RELAY:
+		match route:
+			"handler":
+				context = "COMMUNICATIONS / WEST ACCESS"
+			"rook":
+				context = "COMMUNICATIONS / EAST ACCESS"
+			_:
+				context = "COMMUNICATIONS / SOUTH ACCESS"
+	return context + (" / REPLAY" if replay and not is_favour else "")
+
+func build_operation_intro(hud: CanvasLayer) -> void:
+	intro_card = PanelContainer.new()
+	intro_card.name = "OperationTitle"
+	intro_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_card.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.78))
+	hud.add_child(intro_card)
+	intro_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	intro_card.offset_left = -270
+	intro_card.offset_right = 270
+	intro_card.offset_top = -202
+	intro_card.offset_bottom = -105
+	var lines := VBoxContainer.new()
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lines.add_theme_constant_override("separation", 3)
+	intro_card.add_child(lines)
+	intro_title = Label.new()
+	intro_title.text = intro_heading(operation_id, favour_assignment)
+	intro_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	FieldHud.dress(intro_title, 29, FieldHud.TEXT)
+	lines.add_child(intro_title)
+	intro_subtitle = Label.new()
+	var route := Campaign.relay_recorded_route if favour_assignment else relay_entry_route
+	intro_subtitle.text = intro_context(operation_id, favour_assignment, Campaign.intel_choice, route, campaign_replay)
+	intro_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	FieldHud.dress(intro_subtitle, 14, FieldHud.ACCENT)
+	lines.add_child(intro_subtitle)
+	intro_remaining = INTRO_DURATION
+
+func hide_operation_intro() -> void:
+	intro_remaining = 0.0
+	if is_instance_valid(intro_card):
+		intro_card.hide()
+
+func advance_operation_intro(delta: float) -> void:
+	if intro_remaining <= 0.0 or not is_instance_valid(intro_card):
+		return
+	intro_remaining = maxf(0.0, intro_remaining - maxf(delta, 0.0))
+	if intro_remaining <= 0.0:
+		hide_operation_intro()
+	else:
+		intro_card.modulate.a = minf(1.0, intro_remaining / INTRO_FADE)
 
 func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node3D:
 	var root := Node3D.new()
@@ -202,6 +270,10 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 		return
 	elapsed_seconds += delta
+	if stage != Stage.RECOVER or alert_announced or bool(player.get("aiming")) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or interact_requested:
+		hide_operation_intro()
+	else:
+		advance_operation_intro(delta)
 	advance_radio(delta)
 	var target := intel_point if stage == Stage.RECOVER else exit_point
 	var reachable := can_reach(target)
@@ -282,6 +354,7 @@ func can_reach(target: Vector3) -> bool:
 
 func refresh_objective() -> void:
 	if stage == Stage.DEBRIEF or stage == Stage.COMPLETE or stage == Stage.FAILED:
+		hide_operation_intro()
 		clear_radio()
 		security_label.hide()
 		refresh_report()
@@ -341,6 +414,7 @@ func security_roster() -> Array[Node]:
 	return result
 
 func notify_security_alert(source: Node) -> void:
+	hide_operation_intro()
 	if not alert_announced:
 		alert_announced = true
 		if is_instance_valid(security_label):

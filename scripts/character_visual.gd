@@ -11,6 +11,7 @@ var phase := 0.0
 var idle_phase := 0.0
 var stride := 0.0
 var run_blend := 0.0
+var cover_blend := 0.0
 # Local visual-space travel: X is right, negative Y is forward.
 var gait_direction := Vector2(0.0, -1.0)
 var stance := 0.0
@@ -230,6 +231,7 @@ func advance_collapse(delta: float) -> void:
 		# Freeze a settled pose independent of the preceding stride or aim.
 		stride = 0.0
 		run_blend = 0.0
+		cover_blend = 0.0
 		stance = 0.0
 		aim_blend = 0.0
 		reload_pose = 0.0
@@ -243,8 +245,11 @@ func advance_collapse(delta: float) -> void:
 			shoulders[i].rotation = Vector3(0.25, 0, 0)
 			elbows[i].rotation = Vector3(0.30, 0, 0)
 
-func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0)) -> void:
+func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0), in_cover := false) -> void:
 	var blend := 1.0 - exp(-12.0 * delta)
+	# Only confirmed cover requests the braced pose; aim and reload take priority.
+	var cover_target := 1.0 if in_cover and not aiming and not reloading else 0.0
+	cover_blend = lerpf(cover_blend, cover_target, 1.0 - exp(-9.0 * delta))
 	# Speed is actual planar movement, not the held sprint key.
 	var running := clampf((speed - 3.6) / 2.0, 0.0, 1.0) if not crouched and not aiming and not reloading else 0.0
 	run_blend = lerpf(run_blend, running, blend)
@@ -263,13 +268,17 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	idle_phase = fmod(idle_phase + delta * 1.7, TAU)
 	var idle_weight := (1.0 - clampf(stride, 0.0, 1.0)) * (1.0 - aim_blend * 0.8) * (1.0 - reload_pose)
 	var free_upper := (1.0 - aim_blend) * (1.0 - reload_pose)
-	var bob := lerpf(0.020, 0.038, run_blend) * lerpf(1.0, 0.50, stance)
+	var brace := cover_blend * free_upper
+	var bob := lerpf(0.020, 0.038, run_blend) * lerpf(1.0, 0.50, stance) * (1.0 - 0.35 * brace)
 	hips.position.y = lerpf(0.89, 0.49, stance) + absf(sin(phase)) * stride * bob + sin(idle_phase) * idle_weight * 0.006
 	# Small weight transfer instead of a rigid central pivot; stays in collider envelope.
 	hips.position.x = sin(phase) * stride * lerpf(0.018, 0.026, run_blend) * free_upper * (1.0 - stance * 0.55)
 	torso.rotation.x = lerpf(0.0, -0.72, stance) - stride * lerpf(0.035, 0.14, run_blend) * (1.0 - aim_blend * 0.75) + sin(idle_phase) * idle_weight * 0.012
 	torso.rotation.z = -sin(phase) * stride * lerpf(0.025, 0.035, run_blend) * free_upper
 	torso.rotation.y = sin(phase) * stride * lerpf(0.045, 0.085, run_blend) * free_upper
+	# Stay low and slightly forward without translating into the wall.
+	torso.rotation.x -= 0.08 * brace
+	torso.rotation.y *= 1.0 - 0.55 * brace
 	# Short, non-stacking recoil of the visual torso; no movement or aim penalty.
 	head.rotation.y = sin(idle_phase * 0.52) * idle_weight * 0.045
 	head.rotation.x = sin(idle_phase * 0.7) * idle_weight * 0.018
@@ -296,6 +305,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, -forward_swing) * 0.32, 0.62, aim_blend)
 		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.40
 		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * (0.70 if i == 0 else 0.95)
+		# Tucked arms and a stable, asymmetric braced stance.
+		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 0.42 if i == 0 else 0.29, brace)
+		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.70 if i == 0 else 0.58, brace)
 
 func joint(parent: Node3D, at: Vector3) -> Node3D:
 	var node := Node3D.new()

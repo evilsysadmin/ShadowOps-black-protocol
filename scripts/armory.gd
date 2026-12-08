@@ -168,5 +168,8 @@ func go_back() -> void:
 	if transitioning:
 		return
 	transitioning = true
-	if get_tree().change_scene_to_file("res://scenes/safehouse.tscn") != OK:
+	if SceneTransition.request("res://scenes/safehouse.tscn", navigation_failed) != OK:
 		transitioning = false
+
+func navigation_failed(_result: int) -> void:
+	transitioning = false

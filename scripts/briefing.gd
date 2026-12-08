@@ -257,7 +257,10 @@ func _go(scene_path: String) -> void:
 			error_label.text = "Invalid deployment kit."
 			return
 	transitioning = true
-	var result := get_tree().change_scene_to_file(scene_path)
+	var result := SceneTransition.request(scene_path, navigation_failed)
 	if result != OK:
-		transitioning = false
-		error_label.text = "Unable to load destination (%d)." % result
+		navigation_failed(result)
+
+func navigation_failed(result: int) -> void:
+	transitioning = false
+	error_label.text = "Unable to load destination (%d)." % result

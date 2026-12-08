@@ -1,0 +1,57 @@
+extends CanvasLayer
+
+const FADE_OUT := 0.18
+const FADE_IN := 0.26
+var busy := false
+var curtain: ColorRect
+
+func _ready() -> void:
+	layer = 100
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	curtain = ColorRect.new()
+	curtain.name = "TransitionCurtain"
+	curtain.color = Color(0.018, 0.027, 0.035, 0.0)
+	curtain.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(curtain)
+	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	curtain.hide()
+
+# Accept only one navigation request. The source stays alive on failure.
+func request(scene_path: String, on_failure: Callable = Callable()) -> Error:
+	if busy or get_tree().paused:
+		return ERR_BUSY
+	if scene_path.is_empty() or not ResourceLoader.exists(scene_path, "PackedScene"):
+		return ERR_FILE_NOT_FOUND
+	busy = true
+	get_tree().paused = true
+	curtain.show()
+	run_transition.call_deferred(scene_path, on_failure)
+	return OK
+
+func _input(_event: InputEvent) -> void:
+	if busy:
+		get_viewport().set_input_as_handled()
+
+func fade_to(alpha: float, duration: float) -> void:
+	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_property(curtain, "color:a", alpha, duration)
+	await tween.finished
+
+func run_transition(scene_path: String, on_failure: Callable) -> void:
+	await fade_to(1.0, FADE_OUT)
+	# Allow the opaque curtain to reach a frame before synchronous loading.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var result := get_tree().change_scene_to_file(scene_path)
+	if result == OK:
+		await get_tree().scene_changed
+		# Destination _ready has completed; keep it covered for a frame.
+		await get_tree().process_frame
+		await get_tree().process_frame
+	else:
+		if on_failure.is_valid():
+			on_failure.call(result)
+	await fade_to(0.0, FADE_IN)
+	curtain.hide()
+	busy = false
+	get_tree().paused = false

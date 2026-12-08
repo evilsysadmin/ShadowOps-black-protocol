@@ -164,7 +164,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_3:
 					resolve_favour_outcome("retained")
 				KEY_R:
-					get_tree().change_scene_to_file("res://scenes/safehouse.tscn")
+					return_to_safehouse()
 			return
 		if event.physical_keycode == KEY_1:
 			resolve_intel(IntelDecision.SHARE)
@@ -185,9 +185,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			refresh_objective()
 			return
 	if event.physical_keycode == KEY_R and (stage == Stage.COMPLETE or stage == Stage.FAILED):
-		get_tree().change_scene_to_file("res://scenes/safehouse.tscn")
+		return_to_safehouse()
 	elif event.physical_keycode == KEY_E and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		interact_requested = true
+
+func return_to_safehouse() -> void:
+	var result := SceneTransition.request("res://scenes/safehouse.tscn", return_failed)
+	if result != OK:
+		return_failed(result)
+
+func return_failed(_result: int) -> void:
+	prompt.text = "Unable to return to safehouse. Press R to retry."
 
 func _physics_process(delta: float) -> void:
 	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:

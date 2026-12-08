@@ -247,5 +247,8 @@ func go_back() -> void:
 	if transitioning:
 		return
 	transitioning = true
-	if get_tree().change_scene_to_file("res://scenes/dossier.tscn") != OK:
+	if SceneTransition.request("res://scenes/dossier.tscn", navigation_failed) != OK:
 		transitioning = false
+
+func navigation_failed(_result: int) -> void:
+	transitioning = false

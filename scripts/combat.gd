@@ -154,7 +154,10 @@ func fire() -> void:
 		var target: Object = impact.get("collider")
 		feedback.text = "IMPACT"
 		if is_instance_valid(target) and target.has_method("receive_hit"):
-			target.call("receive_hit", 1)
+			if target.has_method("receive_hit_from"):
+				target.call("receive_hit_from", 1, position_hit - muzzle)
+			else:
+				target.call("receive_hit", 1)
 			target_hits += 1
 			agent.call("play_cue", "hit")
 			feedback.text = "TARGET HIT"

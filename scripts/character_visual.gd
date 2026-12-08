@@ -24,6 +24,7 @@ var shot_pose := 0.0
 var reload_pose := 0.0
 var reload_visual_progress := 0.0
 var impact_pose := 0.0
+var impact_direction := Vector2.ZERO
 const COLLAPSE_DURATION := 0.55
 var collapsing := false
 var collapse_elapsed := 0.0
@@ -203,9 +204,17 @@ func advance_face(delta: float, speech := 0.0, left_brow := 0.0, right_brow := 0
 func trigger_shot() -> void:
 	shot_pose = 1.0
 
-func trigger_impact() -> void:
+func trigger_impact(local_travel := Vector2.ZERO) -> void:
 	if not collapsing:
 		impact_pose = 1.0
+		impact_direction = local_travel.normalized() if local_travel.length_squared() > 0.0001 else Vector2.ZERO
+
+# Incoming travel in the visual rig's local X/Z plane. No physical impulse.
+static func impact_angles(direction: Vector2) -> Vector3:
+	if direction.length_squared() < 0.0001:
+		return Vector3(0.16, 0.0, 0.12)
+	var travel := direction.normalized()
+	return Vector3(travel.y * 0.20, travel.x * 0.065, -travel.x * 0.19)
 
 func begin_collapse() -> void:
 	if collapsing:
@@ -214,6 +223,7 @@ func begin_collapse() -> void:
 	collapse_elapsed = 0.0
 	shot_pose = 0.0
 	impact_pose = 0.0
+	impact_direction = Vector2.ZERO
 
 # Presentation only: the owning guard has already stopped acting.
 func advance_collapse(delta: float) -> void:
@@ -336,8 +346,11 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	head.rotation.x += reload_act.w * 0.6
 	torso.rotation.y += reload_act.w * 0.45
 	var flinch := impact_pose * impact_pose
-	torso.rotation.x += 0.16 * flinch
-	torso.rotation.z += 0.12 * flinch
+	var impact := impact_angles(impact_direction) * flinch
+	torso.rotation += impact
+	# Restrained counter-motion of the head, not a change to aim direction.
+	head.rotation.x -= impact.x * 0.30
+	head.rotation.y -= impact.y * 0.40
 	for i in range(2):
 		var cycle := phase + float(i) * PI
 		var swing := sin(cycle) * stride
@@ -363,6 +376,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		# Tucked arms and a stable, asymmetric braced stance.
 		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 0.42 if i == 0 else 0.29, brace)
 		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.70 if i == 0 else 0.58, brace)
+		shoulders[i].rotation.z += impact.z * (0.32 if i == 0 else 0.24)
 
 func joint(parent: Node3D, at: Vector3) -> Node3D:
 	var node := Node3D.new()

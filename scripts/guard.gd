@@ -69,7 +69,7 @@ func _physics_process(delta: float) -> void:
 		update_detection(delta, bool(player.get("crouched")))
 		if state == GuardState.ALERT and attack_timer <= 0.0:
 			body.trigger_shot()
-			player.call("receive_damage", ATTACK_DAMAGE)
+			player.call("receive_damage", ATTACK_DAMAGE, player.global_position - global_position)
 			attack_timer = ATTACK_INTERVAL
 	elif state == GuardState.ALERT:
 		begin_search(true)
@@ -234,6 +234,9 @@ func sees_player() -> bool:
 	return hit.get("collider") == player
 
 func receive_hit(amount: int) -> void:
+	receive_hit_from(amount, Vector3.ZERO)
+
+func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	if health <= 0 or amount <= 0:
 		return
 	health = maxi(0, health - amount)
@@ -245,7 +248,8 @@ func receive_hit(amount: int) -> void:
 		body.begin_collapse()
 		update_status()
 	else:
-		body.trigger_impact()
+		var local_travel := body.global_transform.basis.inverse() * incoming_world
+		body.trigger_impact(Vector2(local_travel.x, local_travel.z))
 		# A surviving hit is an actual alert, even before the next physics tick.
 		if state != GuardState.ALERT:
 			enter_alert(true)

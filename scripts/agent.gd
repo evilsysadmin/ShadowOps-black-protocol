@@ -247,7 +247,8 @@ func _physics_process(delta: float) -> void:
 	# Use the model's orientation, not the camera or requested input.
 	var local_motion := model.global_transform.basis.inverse() * planar_motion
 	var reloading := is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0 and controls_enabled
-	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z))
+	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
+	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
 
 # The character faces the obstacle with a modest shoulder bias. This is purely
 # visual: neither the collision body nor the aiming/camera direction rotates.

@@ -77,6 +77,11 @@ func request_shot() -> void:
 func request_reload() -> void:
 	reload_requested = true
 
+func reload_progress() -> float:
+	if reload_remaining <= 0.0:
+		return 0.0
+	return clampf(1.0 - reload_remaining / RELOAD_DURATION, 0.0, 1.0)
+
 func update_ammo() -> void:
 	ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]
 	if reload_remaining > 0.0:

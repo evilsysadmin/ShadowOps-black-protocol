@@ -25,6 +25,13 @@ var outfit: Node3D
 var head: Node3D
 var tailoring: Node3D
 var visual_profile := "agent"
+var mouth: MeshInstance3D
+var jaw: Node3D
+var eyes: Array[Node3D] = []
+var brows: Array[MeshInstance3D] = []
+var brow_rest: Array[Vector3] = []
+var facial_clock := 0.0
+const BLINK_PERIOD := 4.7
 
 func build(uniform: Color, trousers: Color, security := false, equipment := "", profile := "agent") -> void:
 	visual_profile = "security" if security else ("handler" if profile == "handler" else "agent")
@@ -125,23 +132,52 @@ func build_face(skin: StandardMaterial3D, hair: StandardMaterial3D, dark: Standa
 	var iris := make_material(Color(0.22, 0.27, 0.26))
 	var sclera := make_material(Color(0.65, 0.63, 0.57))
 	ellipsoid(head, Vector3(0, 0.018, 0.012), Vector3(0.225, 0.255, 0.219), skin)
-	ellipsoid(head, Vector3(0, -0.065, -0.016), Vector3(0.175, 0.15, 0.18), skin)
-	ellipsoid(head, Vector3(0, -0.102, -0.043), Vector3(0.105, 0.065, 0.112), highlight)
+	jaw = joint(head, Vector3(0, -0.035, 0.025))
+	jaw.name = "Jaw"
+	ellipsoid(jaw, Vector3(0, -0.030, -0.041), Vector3(0.175, 0.15, 0.18), skin)
+	ellipsoid(jaw, Vector3(0, -0.067, -0.068), Vector3(0.105, 0.065, 0.112), highlight)
 	ellipsoid(head, Vector3(0, 0.088, 0.025), Vector3(0.229, 0.135, 0.225), hair)
 	ellipsoid(head, Vector3(0, 0.005, 0.078), Vector3(0.21, 0.19, 0.095), hair)
 	ellipsoid(head, Vector3(0, -0.020, -0.112), Vector3(0.049, 0.078, 0.067), highlight)
 	ellipsoid(head, Vector3(0, -0.049, -0.117), Vector3(0.065, 0.025, 0.041), skin)
-	ellipsoid(head, Vector3(0, -0.082, -0.104), Vector3(0.072, 0.011, 0.012), dark)
+	mouth = ellipsoid(jaw, Vector3(0, -0.047, -0.129), Vector3(0.072, 0.011, 0.012), dark)
+	mouth.name = "Mouth"
 	for side in [-1.0, 1.0]:
 		ellipsoid(head, Vector3(side * 0.111, -0.004, 0.005), Vector3(0.034, 0.067, 0.042), skin)
 		ellipsoid(head, Vector3(side * 0.116, -0.004, -0.010), Vector3(0.014, 0.037, 0.018), shadow)
 		ellipsoid(head, Vector3(side * 0.046, 0.024, -0.091), Vector3(0.059, 0.036, 0.034), shadow)
-		ellipsoid(head, Vector3(side * 0.046, 0.023, -0.109), Vector3(0.035, 0.013, 0.013), sclera)
-		ellipsoid(head, Vector3(side * 0.046, 0.023, -0.118), Vector3(0.012, 0.012, 0.008), iris)
-		ellipsoid(head, Vector3(side * 0.046, 0.045, -0.106), Vector3(0.047, 0.012, 0.018), hair)
+		var eye := joint(head, Vector3(side * 0.046, 0.023, -0.109))
+		eye.name = "EyeLeft" if side < 0.0 else "EyeRight"
+		eyes.append(eye)
+		ellipsoid(eye, Vector3.ZERO, Vector3(0.035, 0.013, 0.013), sclera)
+		ellipsoid(eye, Vector3(0, 0, -0.009), Vector3(0.012, 0.012, 0.008), iris)
+		var brow := ellipsoid(head, Vector3(side * 0.046, 0.045, -0.106), Vector3(0.047, 0.012, 0.018), hair)
+		brows.append(brow)
+		brow_rest.append(brow.position)
 		ellipsoid(head, Vector3(side * 0.070, -0.033, -0.065), Vector3(0.072, 0.06, 0.085), skin)
 		if visual_profile == "handler":
 			ellipsoid(head, Vector3(side * 0.095, 0.067, 0.020), Vector3(0.037, 0.078, 0.12), hair)
+
+# Pose is normalized and written from rest every frame, never accumulated.
+# Only the portrait invokes speech acting; ordinary field poses are unaffected.
+static func blink_amount(clock: float) -> float:
+	var slot := fposmod(clock, BLINK_PERIOD)
+	if slot < 2.8 or slot > 2.98:
+		return 0.0
+	return sin((slot - 2.8) / 0.18 * PI)
+
+func advance_face(delta: float, speech := 0.0, left_brow := 0.0, right_brow := 0.0) -> void:
+	facial_clock = fposmod(facial_clock + maxf(delta, 0.0), BLINK_PERIOD)
+	var openness := 1.0 - 0.94 * blink_amount(facial_clock)
+	for eye in eyes:
+		eye.scale.y = openness
+	var amount := clampf(speech, 0.0, 1.0)
+	jaw.rotation.x = amount * 0.12
+	mouth.scale.y = 0.011 + 0.021 * amount
+	for i in range(brows.size()):
+		var lift := clampf(left_brow if i == 0 else right_brow, -1.0, 1.0)
+		brows[i].position = brow_rest[i] + Vector3(0, lift * 0.018, 0)
+		brows[i].rotation.z = lift * (0.16 if i == 0 else -0.16)
 
 func trigger_shot() -> void:
 	shot_pose = 1.0
@@ -244,7 +280,7 @@ func make_material(tint: Color) -> StandardMaterial3D:
 	mat.roughness = 0.83
 	return mat
 
-func ellipsoid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D) -> void:
+func ellipsoid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
 	var geometry := SphereMesh.new()
 	geometry.radial_segments = 16
@@ -254,6 +290,7 @@ func ellipsoid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMa
 	mesh.material_override = mat
 	mesh.position = at
 	parent.add_child(mesh)
+	return mesh
 
 func cuboid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D) -> void:
 	var mesh := MeshInstance3D.new()

@@ -1,6 +1,14 @@
 extends Control
 
 const HandlerDialogue = preload("res://scripts/handler_dialogue.gd")
+const VisualRig = preload("res://scripts/character_visual.gd")
+const FieldHud = preload("res://scripts/field_hud_style.gd")
+var rook_viewport: SubViewport
+var rook_rig: VisualRig
+var rook_caption: Label
+var rook_reaction := ""
+var rook_elapsed := 0.0
+const ROOK_REACTION_DURATION := 1.6
 const ITEMS := ["light_armor", "utility_rig", "quiet_kit"]
 const NAMES := {"light_armor": "Light armor", "utility_rig": "Utility rig", "quiet_kit": "Independent movement kit"}
 const EFFECTS := {"light_armor": "+15 maximum field health", "utility_rig": "+8 reserve rounds per deployment", "quiet_kit": "+0.25 crouch speed in the field"}
@@ -27,10 +35,19 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shell := HBoxContainer.new()
+	shell.add_theme_constant_override("separation", 28)
+	center.add_child(shell)
+	if Campaign.independent_supplier_available():
+		build_rook_feed(shell)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(620, 650)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	shell.add_child(scroll)
 	panel = VBoxContainer.new()
-	panel.custom_minimum_size.x = 570
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_constant_override("separation", 9)
-	center.add_child(panel)
+	scroll.add_child(panel)
 	line("SHADOWOPS / EQUIPMENT DIVISION", 18)
 	line("ARMORY", 34)
 	balance = line("", 22)
@@ -48,7 +65,7 @@ func _ready() -> void:
 	rook_attitude_picker.add_item("Contract approach: Neutral")
 	for attitude in HandlerDialogue.ATTITUDES:
 		rook_attitude_picker.add_item(attitude.capitalize())
-	rook_attitude_picker.item_selected.connect(preview_rook_attitude)
+	rook_attitude_picker.item_selected.connect(on_rook_attitude_selected)
 	panel.add_child(rook_attitude_picker)
 	rook_attitude_preview = line("", 16)
 	contract_button = Button.new()
@@ -73,6 +90,110 @@ func _ready() -> void:
 	add_child(confirmation)
 	refresh()
 	back.grab_focus()
+
+# Independent supplier feed is only instantiated when the contact is accessible.
+func build_rook_feed(parent: HBoxContainer) -> void:
+	var column := VBoxContainer.new()
+	column.name = "RookFeed"
+	column.custom_minimum_size.x = 310
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(column)
+	var heading := Label.new()
+	heading.text = "INDEPENDENT CHANNEL  /  02"
+	FieldHud.dress(heading, 15, FieldHud.AMBER, true)
+	column.add_child(heading)
+	var display := SubViewportContainer.new()
+	display.custom_minimum_size = Vector2(310, 350)
+	display.stretch = true
+	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(display)
+	rook_viewport = SubViewport.new()
+	rook_viewport.own_world_3d = true
+	rook_viewport.gui_disable_input = true
+	rook_viewport.size = Vector2i(310, 350)
+	rook_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	display.add_child(rook_viewport)
+	var stage := Node3D.new()
+	rook_viewport.add_child(stage)
+	var world := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.07, 0.045, 0.032)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.55, 0.48, 0.43)
+	env.ambient_light_energy = 0.35
+	world.environment = env
+	stage.add_child(world)
+	rook_rig = VisualRig.new()
+	stage.add_child(rook_rig)
+	rook_rig.build(Color(0.24, 0.19, 0.13), Color(0.12, 0.13, 0.12), false, "", "rook")
+	rook_rig.rotation.y = 0.23
+	var key := OmniLight3D.new()
+	key.position = Vector3(0.9, 2.2, -1.5)
+	key.light_color = Color(1.0, 0.73, 0.43)
+	key.light_energy = 1.7
+	key.omni_range = 4.0
+	stage.add_child(key)
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(-0.9, 1.9, 0.7)
+	rim.light_color = Color(0.38, 0.62, 0.68)
+	rim.light_energy = 1.0
+	rim.omni_range = 3.0
+	stage.add_child(rim)
+	var camera := Camera3D.new()
+	camera.position = Vector3(-0.15, 1.55, -1.93)
+	camera.fov = 28.0
+	stage.add_child(camera)
+	camera.look_at(Vector3(0, 1.40, 0))
+	camera.current = true
+	rook_caption = Label.new()
+	rook_caption.text = "ROOK  /  PRIVATE SUPPLIER"
+	FieldHud.dress(rook_caption, 15, FieldHud.AMBER, true)
+	column.add_child(rook_caption)
+
+func cue_rook(kind: String) -> void:
+	if not is_instance_valid(rook_rig):
+		return
+	rook_reaction = kind
+	rook_elapsed = 0.0
+	rook_caption.text = "ROOK  /  RESPONDING" if not kind.is_empty() else "ROOK  /  PRIVATE SUPPLIER"
+
+static func rook_acting(kind: String, progress: float) -> Vector3:
+	var p := clampf(progress, 0.0, 1.0)
+	var envelope := sin(p * PI)
+	var speech := envelope * (0.25 + 0.55 * absf(sin(p * TAU * 4.0)))
+	match kind:
+		"sarcastic":
+			return Vector3(speech, 0.75 * envelope, 0.20 * envelope)
+		"aggressive":
+			return Vector3(speech, -0.65 * envelope, -0.45 * envelope)
+		"diplomatic":
+			return Vector3(speech, -0.10 * envelope, 0.45 * envelope)
+		"professional", "contract":
+			return Vector3(speech, 0.15 * envelope, 0.15 * envelope)
+	return Vector3.ZERO
+
+func _process(delta: float) -> void:
+	if is_instance_valid(rook_rig) and is_visible_in_tree() and not transitioning:
+		advance_rook(delta)
+
+func advance_rook(delta: float) -> void:
+	var dt := maxf(delta, 0.0)
+	rook_rig.animate_pose(dt, 0.0, false, false)
+	rook_rig.head.rotation.z = 0.0
+	var face := Vector3.ZERO
+	if not rook_reaction.is_empty():
+		rook_elapsed = minf(rook_elapsed + dt, ROOK_REACTION_DURATION)
+		var progress := rook_elapsed / ROOK_REACTION_DURATION
+		face = rook_acting(rook_reaction, progress)
+		var envelope := sin(progress * PI)
+		rook_rig.head.rotation.z = face.y * 0.14
+		rook_rig.shoulders[0].rotation.x += 0.25 * envelope
+		rook_rig.elbows[0].rotation.x += 0.35 * envelope
+		if rook_elapsed >= ROOK_REACTION_DURATION:
+			cue_rook("")
+			face = Vector3.ZERO
+	rook_rig.advance_face(dt, face.x, face.y, face.z)
 
 func line(content: String, size: int) -> Label:
 	var label := Label.new()
@@ -134,6 +255,12 @@ func selected_rook_attitude(index: int) -> String:
 		return ""
 	return HandlerDialogue.ATTITUDES[index - 1]
 
+func on_rook_attitude_selected(index: int) -> void:
+	if transitioning or not Campaign.can_accept_rook_contract() or index < 0 or index > HandlerDialogue.ATTITUDES.size():
+		return
+	preview_rook_attitude(index)
+	cue_rook(selected_rook_attitude(index))
+
 func preview_rook_attitude(index: int) -> void:
 	var attitude := selected_rook_attitude(index)
 	rook_attitude_preview.text = "On acceptance: Rook reputation %+d" % Campaign.rook_attitude_reputation(attitude)
@@ -158,6 +285,7 @@ func accept_contract() -> void:
 		return
 	status.text = "Rook contract accepted."
 	refresh()
+	cue_rook("contract")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and not confirmation.visible and not contract_confirmation.visible:

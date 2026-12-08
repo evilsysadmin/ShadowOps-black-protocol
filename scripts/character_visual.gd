@@ -28,6 +28,11 @@ var impact_direction := Vector2.ZERO
 const COLLAPSE_DURATION := 0.55
 var collapsing := false
 var collapse_elapsed := 0.0
+var collapse_side := 1.0
+var collapse_pitch := 0.0
+var collapse_start_hips := Vector3.ZERO
+var collapse_joints: Array[Node3D] = []
+var collapse_rest: Array[Vector3] = []
 var held_prop: Node3D
 var outfit: Node3D
 var head: Node3D
@@ -216,7 +221,7 @@ static func impact_angles(direction: Vector2) -> Vector3:
 	var travel := direction.normalized()
 	return Vector3(travel.y * 0.20, travel.x * 0.065, -travel.x * 0.19)
 
-func begin_collapse() -> void:
+func begin_collapse(local_travel := Vector2.ZERO) -> void:
 	if collapsing:
 		return
 	collapsing = true
@@ -224,26 +229,65 @@ func begin_collapse() -> void:
 	shot_pose = 0.0
 	impact_pose = 0.0
 	impact_direction = Vector2.ZERO
+	# Preserve the actual last pose rather than snapping to an upright rig.
+	var travel := local_travel.normalized()
+	collapse_side = -1.0 if travel.x > 0.25 else 1.0
+	collapse_pitch = travel.y * 0.12
+	collapse_start_hips = hips.position
+	collapse_joints.clear()
+	collapse_rest.clear()
+	collapse_joints.append(torso)
+	collapse_joints.append(head)
+	for i in range(2):
+		for limb in [thighs[i], knees[i], ankles[i], shoulders[i], elbows[i]]:
+			collapse_joints.append(limb)
+	for limb in collapse_joints:
+		collapse_rest.append(limb.rotation)
+	held_prop.hide()
 
-# Presentation only: the owning guard has already stopped acting.
+static func collapse_ease(progress: float) -> float:
+	var p := clampf(progress, 0.0, 1.0)
+	return p * p * (3.0 - 2.0 * p)
+
+# Staged visual-only collapse: bend first, rotate, then settle.
+# The owner has already disabled gameplay and collision.
 func advance_collapse(delta: float) -> void:
 	if not collapsing or collapse_elapsed >= COLLAPSE_DURATION:
 		return
 	collapse_elapsed = minf(COLLAPSE_DURATION, collapse_elapsed + maxf(delta, 0.0))
 	var progress := collapse_elapsed / COLLAPSE_DURATION
-	var eased := progress * progress * (3.0 - 2.0 * progress)
-	animate_pose(delta, 0.0, false, false)
-	held_prop.hide()
-	rotation.z = PI * 0.5 * eased
-	position.y = 0.30 * eased
-	var tuck := sin(progress * PI)
-	for i in range(2):
-		thighs[i].rotation.x += 0.22 * tuck
-		knees[i].rotation.x -= 0.55 * tuck
-		shoulders[i].rotation.x += 0.25 * eased
-		elbows[i].rotation.x += 0.18 * eased
+	var roll := collapse_ease((progress - 0.12) / 0.88)
+	var blend := collapse_ease(progress)
+	var fold := sin(progress * PI)
+	rotation.z = collapse_side * PI * 0.5 * roll
+	position.y = 0.30 * roll
+	hips.position = collapse_start_hips.lerp(Vector3(0, 0.89, 0), blend)
+	hips.position.y -= 0.15 * fold
+	for i in range(collapse_joints.size()):
+		var target := Vector3.ZERO
+		var gesture := Vector3.ZERO
+		if i == 0:
+			gesture.x = (-0.16 + collapse_pitch) * fold
+		elif i == 1:
+			gesture.x = 0.10 * fold
+		else:
+			var channel := (i - 2) % 5
+			var side_index := floori(float(i - 2) / 5.0)
+			match channel:
+				0:
+					gesture.x = (0.50 if side_index == 0 else 0.34) * fold
+				1:
+					gesture.x = -0.85 * fold
+				2:
+					gesture.x = 0.22 * fold
+				3:
+					target.x = 0.25
+					gesture.z = (0.12 if side_index == 0 else -0.12) * fold
+				4:
+					target.x = 0.30
+					gesture.x = 0.35 * fold
+		collapse_joints[i].rotation = collapse_rest[i].lerp(target, blend) + gesture
 	if collapse_elapsed >= COLLAPSE_DURATION:
-		# Freeze a settled pose independent of the preceding stride or aim.
 		stride = 0.0
 		run_blend = 0.0
 		cover_blend = 0.0
@@ -256,6 +300,7 @@ func advance_collapse(delta: float) -> void:
 		reload_pose = 0.0
 		reload_visual_progress = 0.0
 		held_prop.rotation = Vector3.ZERO
+		# Exact stable endpoints, with no residual floating-point oscillation.
 		hips.position = Vector3(0, 0.89, 0)
 		torso.rotation = Vector3.ZERO
 		head.rotation = Vector3.ZERO

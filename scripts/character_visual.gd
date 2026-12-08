@@ -5,6 +5,13 @@ var torso: Node3D
 var thighs: Array[Node3D] = []
 var knees: Array[Node3D] = []
 var ankles: Array[Node3D] = []
+const UPPER_LEG := 0.42
+const LOWER_LEG := 0.365
+const ANKLE_FLOOR_HEIGHT := 0.09
+var foot_anchors: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var foot_planted: Array[bool] = [false, false]
+var foot_weights: Array[float] = [0.0, 0.0]
+var foot_ik_blend := 0.0
 var shoulders: Array[Node3D] = []
 var elbows: Array[Node3D] = []
 var phase := 0.0
@@ -107,10 +114,10 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 		var thigh := joint(hips, Vector3(side * 0.125, 0, 0))
 		thighs.append(thigh)
 		ellipsoid(thigh, Vector3(0, -0.19, 0), Vector3(0.22, 0.46, 0.24), pants)
-		var knee := joint(thigh, Vector3(0, -0.42, 0))
+		var knee := joint(thigh, Vector3(0, -UPPER_LEG, 0))
 		knees.append(knee)
 		ellipsoid(knee, Vector3(0, -0.15, 0), Vector3(0.17, 0.36, 0.18), pants)
-		var ankle := joint(knee, Vector3(0, -0.365, 0))
+		var ankle := joint(knee, Vector3(0, -LOWER_LEG, 0))
 		ankles.append(ankle)
 		ellipsoid(ankle, Vector3(0, -0.015, -0.06), Vector3(0.18, 0.15, 0.30), leather)
 		cuboid(ankle, Vector3(0, -0.047, 0.018), Vector3(0.14, 0.10, 0.11), leather)
@@ -225,6 +232,7 @@ func begin_collapse(local_travel := Vector2.ZERO) -> void:
 	if collapsing:
 		return
 	collapsing = true
+	clear_foot_contacts()
 	collapse_elapsed = 0.0
 	shot_pose = 0.0
 	impact_pose = 0.0
@@ -422,6 +430,59 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 0.42 if i == 0 else 0.29, brace)
 		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.70 if i == 0 else 0.58, brace)
 		shoulders[i].rotation.z += impact.z * (0.32 if i == 0 else 0.24)
+
+# Two-link sagittal IK for the existing leg joints. Input coordinates are
+# forward distance and positive downward distance from the hip joint.
+static func solve_leg_angles(forward: float, down: float) -> Vector2:
+	var target := Vector2(forward, maxf(down, 0.01))
+	var distance := clampf(target.length(), absf(UPPER_LEG - LOWER_LEG) + 0.002, UPPER_LEG + LOWER_LEG - 0.002)
+	var hip_offset := acos(clampf((UPPER_LEG * UPPER_LEG + distance * distance - LOWER_LEG * LOWER_LEG) / (2.0 * UPPER_LEG * distance), -1.0, 1.0))
+	var bend := acos(clampf((distance * distance - UPPER_LEG * UPPER_LEG - LOWER_LEG * LOWER_LEG) / (2.0 * UPPER_LEG * LOWER_LEG), -1.0, 1.0))
+	return Vector2(atan2(target.x, target.y) + hip_offset, -bend)
+
+func clear_foot_contacts() -> void:
+	for i in range(2):
+		foot_planted[i] = false
+		foot_weights[i] = 0.0
+	foot_ik_blend = 0.0
+
+# First controlled experiment: upright, nearly straight forward walking on
+# flat ground. World anchors persist only through the support half-cycle.
+# No collision changes, floor raycasts, slope handling, or full 3D solver.
+func apply_flat_ground_ik(delta: float, enabled: bool, ground_y: float) -> void:
+	if not enabled or collapsing:
+		clear_foot_contacts()
+		return
+	var dt := maxf(delta, 0.0)
+	foot_ik_blend = lerpf(foot_ik_blend, 1.0, 1.0 - exp(-10.0 * dt))
+	# Keep a little knee flexion available even at full extension.
+	hips.position.y -= 0.055 * foot_ik_blend
+	for i in range(2):
+		var cycle := phase + float(i) * PI
+		var support := sin(cycle) <= 0.0
+		var current := ankles[i].global_position
+		if support and not foot_planted[i]:
+			foot_anchors[i] = Vector3(current.x, ground_y + ANKLE_FLOOR_HEIGHT, current.z)
+			foot_planted[i] = true
+		elif not support:
+			foot_planted[i] = false
+		# Fade in/out inside the support phase, never drag a swinging foot.
+		var weight := clampf(-sin(cycle) * 3.0, 0.0, 1.0) if support else 0.0
+		foot_weights[i] = weight * foot_ik_blend
+		if foot_weights[i] <= 0.0:
+			continue
+		var anchor := hips.to_local(foot_anchors[i])
+		var hip := thighs[i].position
+		var current_local := hips.to_local(current)
+		# Limit correction to 20cm; unreachable anchors degrade gracefully.
+		var target_z := clampf(anchor.z, current_local.z - 0.20, current_local.z + 0.20)
+		var angles := solve_leg_angles(hip.z - target_z, hip.y - anchor.y)
+		var mix_weight := foot_weights[i]
+		thighs[i].rotation.x = lerpf(thighs[i].rotation.x, angles.x, mix_weight)
+		thighs[i].rotation.z = lerpf(thighs[i].rotation.z, 0.0, mix_weight)
+		knees[i].rotation.x = lerpf(knees[i].rotation.x, angles.y, mix_weight)
+		ankles[i].rotation.x = lerpf(ankles[i].rotation.x, -thighs[i].rotation.x - knees[i].rotation.x, mix_weight)
+		ankles[i].rotation.z = lerpf(ankles[i].rotation.z, -thighs[i].rotation.z, mix_weight)
 
 func joint(parent: Node3D, at: Vector3) -> Node3D:
 	var node := Node3D.new()

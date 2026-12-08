@@ -522,6 +522,18 @@ func check_archive_route(choice: String, expected: Vector3) -> void:
 		check(is_equal_approx(extraction.x, expected.x) and is_equal_approx(extraction.z, expected.z), choice + " matching extraction")
 		check(guard.get("patrol_points").size() == 4, "archive-specific patrol")
 		check(mission.get("operation_id") == "silent_archive", "archive mission identity")
+		var title_card: PanelContainer = mission.get("intro_card")
+		var title_label: Label = mission.get("intro_title")
+		var subtitle: Label = mission.get("intro_subtitle")
+		check(is_instance_valid(title_card) and title_card.mouse_filter == Control.MOUSE_FILTER_IGNORE, "intro is a passive overlay")
+		check(title_label.text == "SILENT ARCHIVE" and subtitle.text.contains("SERVICE ACCESS" if choice == "share" else "MAIN ACCESS"), "intro uses actual archive entry")
+		mission.call("advance_operation_intro", 2.4)
+		check(title_card.visible and title_card.modulate.a < 1.0, "title fades without stopping gameplay")
+		mission.call("advance_operation_intro", 1.0)
+		check(not title_card.visible and is_zero_approx(float(mission.get("intro_remaining"))), "title expires")
+		var mission_script = preload("res://scripts/mission.gd")
+		check(mission_script.intro_context("night_relay", false, "", "rook", true).contains("EAST ACCESS / REPLAY"), "relay intro matches selected entry and replay")
+		check(mission_script.intro_heading("night_relay", true) == "RETURN FAVOUR", "assignment title distinct")
 		var accent := archive.get_node_or_null("RecordsAccent") as OmniLight3D
 		check(is_instance_valid(accent) and not accent.shadow_enabled, "archive records accent exists without shadow cost")
 		var radio: Label = mission.get("radio_label")
@@ -863,7 +875,12 @@ func check_relay_scene() -> void:
 		await get_tree().physics_frame
 		check(bool(mission.call("can_reach", mission.get("intel_point"))), "relay drive reachable")
 		if is_instance_valid(reserve):
+			var intro: PanelContainer = mission.get("intro_card")
+			# Restore a visible title to test immediate alert dismissal.
+			intro.show()
+			mission.set("intro_remaining", 1.0)
 			guard.call("enter_alert", true)
+			check(not intro.visible and is_zero_approx(float(mission.get("intro_remaining"))), "confirmed alert immediately clears title")
 			var security_hud: Label = mission.get("security_label")
 			check(security_hud.text.contains("Full alert recorded"), "security HUD records confirmed incident")
 			check(bool(reserve.get("ever_alerted")) and not bool(reserve.get("has_last_seen")), "shared alert without shared position")

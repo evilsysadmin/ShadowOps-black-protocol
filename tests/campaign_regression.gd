@@ -289,10 +289,15 @@ func run_regression() -> void:
 		check(is_finite(extended.x) and is_finite(extended.y) and extended.y <= 0.0, "unreachable target clamps without invalid angles")
 		visual.set("phase", PI * 1.5)
 		visual.call("animate_pose", 0.0, 0.0, false, false, false)
+		var foot_a: Vector3 = (ankles[0] as Node3D).global_position
+		var foot_b: Vector3 = (ankles[1] as Node3D).global_position
 		var foot_samples: Array[Dictionary] = [
-			{"position": Vector3(0, agent.global_position.y + 0.04, 0), "normal": Vector3.UP},
-			{"position": Vector3(0, agent.global_position.y, 0), "normal": Vector3.UP}
+			{"position": Vector3(foot_a.x, agent.global_position.y + 0.04, foot_a.z), "normal": Vector3.UP},
+			{"position": Vector3(foot_b.x, agent.global_position.y, foot_b.z), "normal": Vector3.UP}
 		]
+		check(is_equal_approx(ik_script.foot_anchor_weight(0.0, 0.0), 1.0), "nearby anchor retains full influence")
+		check(ik_script.foot_anchor_weight(0.08, 0.25) > 0.0 and ik_script.foot_anchor_weight(0.08, 0.25) < 1.0, "anchor influence fades near limits")
+		check(is_zero_approx(ik_script.foot_anchor_weight(0.2, 0.0)) and is_zero_approx(ik_script.foot_anchor_weight(0.0, 0.4)), "unreachable anchor releases")
 		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
 		var planted: Array = visual.get("foot_planted")
 		check(planted[0] and not planted[1], "support foot anchors while swing foot stays free")
@@ -304,10 +309,22 @@ func run_regression() -> void:
 		check(is_equal_approx(first_anchor.y, agent.global_position.y + 0.13), "individual terrain height controls ankle anchor")
 		check(not ik_script.valid_foot_sample({"position": Vector3(0, agent.global_position.y + 0.5, 0), "normal": Vector3.UP}, agent.global_position.y), "raised obstacle rejected as foot support")
 		check(not ik_script.valid_foot_sample({"position": Vector3(0, agent.global_position.y, 0), "normal": Vector3.RIGHT}, agent.global_position.y), "wall normal rejected as foot support")
+		var original_sample: Dictionary = foot_samples[0]
 		foot_samples[0] = {}
 		visual.call("animate_pose", 0.0, 0.0, false, false, false)
 		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
 		check(not planted[0], "missing ground releases support anchor")
+		foot_samples[0] = original_sample
+		visual.call("animate_pose", 0.0, 0.0, false, false, false)
+		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
+		check(not planted[0], "reappearing ground cannot replant within same support phase")
+		visual.set("phase", PI * 0.5)
+		visual.call("animate_pose", 0.0, 0.0, false, false, false)
+		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
+		visual.set("phase", PI * 1.5)
+		visual.call("animate_pose", 0.0, 0.0, false, false, false)
+		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
+		check(planted[0], "next support phase can establish new anchor")
 		visual.call("apply_flat_ground_ik", 0.1, false, agent.global_position.y, foot_samples)
 		check(not planted[0] and not planted[1] and is_zero_approx(float(visual.get("foot_ik_blend"))), "disabled IK releases anchors")
 		visual.call("animate_pose", 0.0, 0.0, false, false, false)

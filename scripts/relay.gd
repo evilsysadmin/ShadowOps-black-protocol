@@ -173,7 +173,7 @@ func build_live_infrastructure() -> void:
 		for edge in [-1.0, 1.0]:
 			art_block(Vector3(side * 3.5 + edge * 0.19, 3.28, 0), Vector3(0.035, 0.10, 19.0), TRIM)
 		for z in [-3.0, 1.0, 5.0]:
-			var x := side * 3.5
+			var x: float = side * 3.5
 			# Cable riser attached above the solid cabinet.
 			art_block(Vector3(x, 2.77, z), Vector3(0.15, 0.93, 0.17), CABLE)
 			art_block(Vector3(x, 2.34, z), Vector3(0.47, 0.08, 0.28), TRIM)
@@ -186,7 +186,7 @@ func build_live_infrastructure() -> void:
 				for k in range(3):
 					activity_lamp(Vector3(x + 0.18 + float(k) * 0.105, y + 0.045, z + 1.361), (i + k) % 3)
 			# Inward-facing ventilation and handles visible from the central aisle.
-			var inner_x := x - side * 0.672
+			var inner_x: float = x - side * 0.672
 			art_block(Vector3(inner_x, 1.17, z), Vector3(0.025, 1.86, 2.26), PANEL)
 			for k in range(8):
 				art_block(Vector3(inner_x - side * 0.021, 0.53 + float(k) * 0.16, z), Vector3(0.012, 0.045, 1.76), TRIM)

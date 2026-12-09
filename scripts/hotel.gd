@@ -217,7 +217,7 @@ func build_noir_details() -> void:
 				if level < 1.39 + height - 0.06 and (i + j) % 3 != 0:
 					art_box(Vector3(5.705, level, z + offset - 0.07), Vector3(0.012, 0.048, 0.045), WARM, true)
 		for i in range(14):
-			var streak_z := z - 1.78 + float(i) * 0.255
+			var streak_z: float = z - 1.78 + float(i) * 0.255
 			var streak := art_box(Vector3(5.69, RAIN_TOP, streak_z), Vector3(0.009, 0.18 + float(i % 3) * 0.035, 0.012), Color(0.17, 0.27, 0.36))
 			streak.rotation.x = 0.13
 			rain_streaks.append(streak)

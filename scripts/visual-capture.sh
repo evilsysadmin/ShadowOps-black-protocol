@@ -13,7 +13,7 @@ export BLACK_PROTOCOL_CAPTURE_DIR="${1:-$PWD/visual-captures}"
 mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$BLACK_PROTOCOL_CAPTURE_DIR"
 export BLACK_PROTOCOL_CAPTURE_DIR="$(realpath "$BLACK_PROTOCOL_CAPTURE_DIR")"
 log="$scratch/render.log"
-timeout 180 "$engine" --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/visual_capture.tscn 2>&1 | tee "$log"
+timeout 180 "$engine" --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 res://tests/visual_capture.tscn 2>&1 | tee "$log"
 if grep -Eq '(^|[[:space:]])(SCRIPT ERROR:|ERROR:|Parse Error:)' "$log"; then
   exit 1
 fi

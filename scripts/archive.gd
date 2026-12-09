@@ -167,8 +167,8 @@ func build_restricted_facility_art() -> void:
 	# Recessed-looking shelf end plates distinguish each storage bank.
 	for side in [-1.0, 1.0]:
 		for z in [-1.8, 1.8]:
-			var x := side * 4.4
-			var end_z := z + 1.268
+			var x: float = side * 4.4
+			var end_z: float = z + 1.268
 			art_block(Vector3(x, 1.08, end_z), Vector3(0.88, 1.96, 0.025), GRAPHITE)
 			art_block(Vector3(x, 1.76, end_z + 0.019), Vector3(0.67, 0.27, 0.018), CONDUIT)
 			var bank := "A" if side < 0.0 else "B"

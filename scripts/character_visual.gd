@@ -12,6 +12,7 @@ const FOOT_MAX_HEIGHT_DELTA := 0.12
 const FOOT_MIN_NORMAL_Y := 0.995
 var foot_anchors: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var foot_planted: Array[bool] = [false, false]
+var foot_released: Array[bool] = [false, false]
 var foot_weights: Array[float] = [0.0, 0.0]
 var foot_ik_blend := 0.0
 var shoulders: Array[Node3D] = []
@@ -445,6 +446,7 @@ static func solve_leg_angles(forward: float, down: float) -> Vector2:
 func clear_foot_contacts() -> void:
 	for i in range(2):
 		foot_planted[i] = false
+		foot_released[i] = false
 		foot_weights[i] = 0.0
 	foot_ik_blend = 0.0
 
@@ -458,6 +460,13 @@ static func valid_foot_sample(hit: Dictionary, reference_y: float) -> bool:
 	var normal: Vector3 = hit["normal"]
 	return absf(point.y - reference_y) <= FOOT_MAX_HEIGHT_DELTA and normal.dot(Vector3.UP) >= FOOT_MIN_NORMAL_Y
 
+# The solver is sagittal, so lateral disagreement and excessive longitudinal
+# correction must fade out rather than drag the leg towards a stale anchor.
+static func foot_anchor_weight(lateral_error: float, forward_error: float) -> float:
+	var lateral := 1.0 - smoothstep(0.035, 0.14, absf(lateral_error))
+	var longitudinal := 1.0 - smoothstep(0.18, 0.34, absf(forward_error))
+	return lateral * longitudinal
+
 func foot_probe_position(index: int) -> Vector3:
 	return foot_anchors[index] if foot_planted[index] else ankles[index].global_position
 
@@ -468,7 +477,10 @@ func apply_flat_ground_ik(delta: float, enabled: bool, ground_y: float, samples:
 	var dt := maxf(delta, 0.0)
 	var has_support := false
 	for i in range(2):
-		if sin(phase + float(i) * PI) <= 0.0 and i < samples.size() and valid_foot_sample(samples[i], ground_y):
+		var support := sin(phase + float(i) * PI) <= 0.0
+		if not support:
+			foot_released[i] = false
+		elif not foot_released[i] and i < samples.size() and valid_foot_sample(samples[i], ground_y):
 			has_support = true
 	foot_ik_blend = lerpf(foot_ik_blend, 1.0 if has_support else 0.0, 1.0 - exp(-10.0 * dt))
 	# Keep a little knee flexion available only when a support sample exists.
@@ -477,8 +489,11 @@ func apply_flat_ground_ik(delta: float, enabled: bool, ground_y: float, samples:
 		var cycle := phase + float(i) * PI
 		var support := sin(cycle) <= 0.0
 		var current := ankles[i].global_position
-		var valid := support and i < samples.size() and valid_foot_sample(samples[i], ground_y)
+		var valid := support and not foot_released[i] and i < samples.size() and valid_foot_sample(samples[i], ground_y)
 		if not valid:
+			# Once support is lost, wait for the next swing before replanting.
+			if support:
+				foot_released[i] = true
 			foot_planted[i] = false
 			foot_weights[i] = 0.0
 			continue
@@ -488,15 +503,19 @@ func apply_flat_ground_ik(delta: float, enabled: bool, ground_y: float, samples:
 			foot_planted[i] = true
 		else:
 			# Retain the planted horizontal coordinates. Only sample height changes.
-			foot_anchors[i].y = point.y + ANKLE_FLOOR_HEIGHT
+			foot_anchors[i].y = move_toward(foot_anchors[i].y, point.y + ANKLE_FLOOR_HEIGHT, dt * 0.6)
 		# Fade in/out inside the support phase, never drag a swinging foot.
 		var weight := clampf(-sin(cycle) * 3.0, 0.0, 1.0) if support else 0.0
-		foot_weights[i] = weight * foot_ik_blend
-		if foot_weights[i] <= 0.0:
-			continue
 		var anchor := hips.to_local(foot_anchors[i])
 		var hip := thighs[i].position
 		var current_local := hips.to_local(current)
+		var reach_weight := foot_anchor_weight(anchor.x - hip.x, anchor.z - current_local.z)
+		foot_weights[i] = weight * foot_ik_blend * reach_weight
+		if reach_weight <= 0.0:
+			foot_released[i] = true
+			foot_planted[i] = false
+		if foot_weights[i] <= 0.0:
+			continue
 		# Limit correction to 20cm; unreachable anchors degrade gracefully.
 		var target_z := clampf(anchor.z, current_local.z - 0.20, current_local.z + 0.20)
 		var angles := solve_leg_angles(hip.z - target_z, hip.y - anchor.y)

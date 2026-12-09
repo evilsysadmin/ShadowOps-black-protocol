@@ -378,6 +378,9 @@ func run_regression() -> void:
 		check(absf(float(visual.get("turn_blend"))) < 0.01, "local rig rotation alone does not produce banking")
 		visual.call("animate_pose", 0.1, 1.0, false, true, false, Vector2.UP, false, Vector2.UP)
 		check(float(visual.get("brake_blend")) < 0.01 and absf(float(visual.get("turn_blend"))) < 0.01, "aim suppresses new motion transfer cues")
+		# The first zero-speed sample is a real stop from the previous 1m/s.
+		# Sample the stationary release separately from that deceleration.
+		visual.call("animate_pose", 0.1, 0.0, false, false, false)
 		visual.call("animate_pose", 1.0, 0.0, false, false, false)
 		check(float(visual.get("brake_blend")) < 0.001 and absf(float(visual.get("turn_blend"))) < 0.001, "motion transfer settles without residual drift")
 	var guard := hotel.get_node_or_null("Guard")

@@ -1,0 +1,31 @@
+name: Godot validation
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/godot-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned Godot 4.4.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive=Godot_v4.4.1-stable_linux.x86_64.zip
+          curl --fail --location --retry 3 --max-time 180 --output "$archive" "https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/$archive"
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $archive" | sha256sum --check
+          unzip -q "$archive"
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Run existing isolated headless gate
+        run: bash scripts/smoke.sh

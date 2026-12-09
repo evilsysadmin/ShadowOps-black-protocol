@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/godot-validation.yml'
+      - 'tests/visual_capture.*'
+      - 'scripts/visual-capture.sh'
 
 permissions:
   contents: read
@@ -29,3 +31,15 @@ jobs:
           echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
       - name: Run existing isolated headless gate
         run: bash scripts/smoke.sh
+      - name: Capture actual Compatibility renderer frames
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s '-screen 0 1280x720x24' bash scripts/visual-capture.sh "$RUNNER_TEMP/visual-captures"
+      - name: Publish inspection PNGs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: godot-visual-captures
+          path: ${{ runner.temp }}/visual-captures/*.png
+          if-no-files-found: warn
+          retention-days: 7

@@ -122,8 +122,8 @@ func load_campaign() -> void:
 		save_blocked = true
 		return
 	if favour_state != "":
-		var valid_handler := recorded_route == "handler" and saved == "share" and agreement == "coordinate" and HandlerDialogue.attitude_trust(attitude) == 1
-		var valid_rook := recorded_route == "rook" and (saved == "retain" or agreement == "autonomy") and validated.has("quiet_kit") and paid in ROOK_INTEL_COSTS
+		var valid_handler: bool = recorded_route == "handler" and saved == "share" and agreement == "coordinate" and HandlerDialogue.attitude_trust(attitude) == 1
+		var valid_rook: bool = recorded_route == "rook" and (saved == "retain" or agreement == "autonomy") and validated.has("quiet_kit") and paid in ROOK_INTEL_COSTS
 		if not valid_handler and not valid_rook:
 			save_blocked = true
 			return

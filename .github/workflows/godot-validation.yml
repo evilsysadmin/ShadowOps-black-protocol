@@ -4,8 +4,10 @@ on:
   pull_request:
     paths:
       - '.github/workflows/godot-validation.yml'
-      - 'tests/visual_capture.*'
-      - 'scripts/visual-capture.sh'
+      - 'project.godot'
+      - 'scenes/**'
+      - 'scripts/**'
+      - 'tests/**'
 
 permissions:
   contents: read

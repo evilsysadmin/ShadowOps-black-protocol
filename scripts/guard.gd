@@ -263,7 +263,7 @@ func update_status() -> void:
 		status.text = "ALERT"
 		status.modulate = Color(1.0, 0.26, 0.20)
 	elif state == GuardState.SEARCH:
-		status.text = ("CHECKING LAST SIGHTING" if search_moving else "SEARCHING") if search_from_alert else "INVESTIGATING"
+		status.text = search_status_text()
 		status.modulate = Color(1.0, 0.78, 0.28)
 	elif suspicion > 0.0:
 		status.text = "SUSPICION %d%%" % int(suspicion * 100.0)
@@ -271,3 +271,11 @@ func update_status() -> void:
 	else:
 		status.text = "PATROL"
 		status.modulate = Color(0.55, 0.85, 0.65)
+
+# Search time is observable state, so expose the real remaining window instead
+# of asking the player to guess when a guard will resume its patrol.
+func search_status_text() -> String:
+	var seconds := maxi(0, ceili(search_remaining))
+	if not search_from_alert:
+		return "INVESTIGATING · %ds" % seconds
+	return ("CHECKING LAST SIGHTING" if search_moving else "SEARCHING") + " · %ds" % seconds

@@ -1041,9 +1041,17 @@ func check_relay_openings() -> void:
 		add_child(relay)
 		var agent: CharacterBody3D = relay.get_node("Agent")
 		agent.position = relay_script.spawn_for(route)
-		# Stand still for most of the grace period, measured in physics ticks.
+		var guards: Array[Node] = [relay.get_node("Guard"), relay.get_node("GuardReserve")]
+		for guard in guards:
+			guard.set_physics_process(false)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		# The smoke gate caps frames, so step the guards through the grace period here
+		# while the agent stands still.
+		var step := 1.0 / Engine.physics_ticks_per_second
 		for i in range(int(relay_script.OPENING_GRACE * Engine.physics_ticks_per_second)):
-			await get_tree().physics_frame
+			for guard in guards:
+				guard.call("_physics_process", step)
 		for guard_name in ["Guard", "GuardReserve"]:
 			check(int(relay.get_node(guard_name).get("state")) == 0, route + " entrance stays unnoticed during the opening: " + guard_name)
 		relay.queue_free()
@@ -1102,6 +1110,8 @@ func check_relay_scene() -> void:
 		check(is_instance_valid(reserve), "second relay guard exists")
 		if is_instance_valid(reserve):
 			reserve.set_physics_process(false)
+			# Send the reserve north so the busy lead guard is the one a distraction picks.
+			reserve.position = Vector3(-6.0, 0.05, -7.0)
 		check(bool(guard.call("request_distraction")), "guard can investigate before agent request")
 		check(not bool(agent.call("use_distraction")) and bool(agent.get("distraction_available")), "rejected use retains charge")
 		var gadget_label: Label = agent.get("distraction_label")

@@ -34,6 +34,31 @@ static func textures(kind: String) -> Array:
 	cache[kind] = [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
 	return cache[kind]
 
+# Fine woven grain for worn cloth. Mapped in the object's own space, so it
+# travels with the sleeve or trouser leg instead of swimming past it.
+static func cloth(material: StandardMaterial3D) -> void:
+	if not cache.has("weave"):
+		var source := noise_image("weave", 0.16)
+		var albedo := Image.create(TEXTURE_SIZE, TEXTURE_SIZE, false, Image.FORMAT_RGB8)
+		for y in range(TEXTURE_SIZE):
+			for x in range(TEXTURE_SIZE):
+				var tone := lerpf(0.84, 1.0, source.get_pixel(x, y).r)
+				albedo.set_pixel(x, y, Color(tone, tone, tone))
+		albedo.generate_mipmaps()
+		var normal := noise_image("weave-bump", 0.30)
+		normal.convert(Image.FORMAT_RGBA8)
+		normal.bump_map_to_normal_map(2.4)
+		normal.generate_mipmaps(true)
+		cache["weave"] = [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
+	var maps: Array = cache["weave"]
+	material.albedo_texture = maps[0]
+	material.normal_enabled = true
+	material.normal_texture = maps[1]
+	material.normal_scale = 0.4
+	material.uv1_triplanar = true
+	material.uv1_scale = Vector3.ONE * 3.2
+	material.albedo_color = material.albedo_color.lightened(0.05)
+
 # World-space triplanar mapping: only for static scenery, it would swim on actors.
 static func finish(material: StandardMaterial3D) -> void:
 	var tint := material.albedo_color

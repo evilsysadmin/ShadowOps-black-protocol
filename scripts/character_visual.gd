@@ -1,6 +1,7 @@
 extends Node3D
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
+const SurfaceKit = preload("res://scripts/surface_kit.gd")
 # Articulated visual rig, independent of the character collider. Bodies are
 # authored meshes; joints and animation are code.
 var hips: Node3D
@@ -64,7 +65,7 @@ const AUTHORED_SKIN := Color(0.58, 0.39, 0.29)
 const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
 const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb"]
 const SUIT_PARTS := ["Chest", "Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0",
-	"Button1", "Pelvis", "Neck", "Head", "Ears", "Hair"]
+	"Button1", "Seam", "Vent", "Pelvis", "Neck", "Head", "Ears", "Hair"]
 const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "Shoe", "Sole"]
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
@@ -96,6 +97,8 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	var style: Dictionary = LOOKS[look]
 	var cloth := make_material(uniform)
 	var pants := make_material(trousers)
+	SurfaceKit.cloth(cloth)
+	SurfaceKit.cloth(pants)
 	# A thin edge light separates figures from dark rooms; cloth only, since
 	# on the small facial forms it reads as rings around the eyes.
 	for fabric in [cloth, pants]:
@@ -131,8 +134,12 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	outfit.name = "FieldOutfit"
 	match equipment:
 		"light_armor":
-			cuboid(outfit, Vector3(0, 0.36, -0.19), Vector3(0.36, 0.32, 0.095), leather)
-			cuboid(outfit, Vector3(0, 0.36, 0.18), Vector3(0.37, 0.34, 0.09), leather)
+			# Moulded plates that follow the chest, not slabs standing off it.
+			var plate := make_material(Color(0.095, 0.115, 0.125))
+			plate.roughness = 0.62
+			plate.metallic = 0.12
+			slab(outfit, Vector3(0, 0.41, -0.172), Vector3(0.26, 0.29, 0.070), plate, 0.034)
+			slab(outfit, Vector3(0, 0.39, 0.172), Vector3(0.27, 0.31, 0.070), plate, 0.034)
 			for side in [-1.0, 1.0]:
 				cuboid(outfit, Vector3(side * 0.16, 0.55, 0), Vector3(0.065, 0.055, 0.34), trim)
 		"utility_rig":
@@ -606,6 +613,14 @@ func ellipsoid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMa
 	mesh.position = at
 	parent.add_child(mesh)
 	return mesh
+
+# A plate with softly rounded edges.
+func slab(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D, bevel: float) -> void:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = MeshKit.beveled_box(dimensions, bevel)
+	mesh.material_override = mat
+	mesh.position = at
+	parent.add_child(mesh)
 
 func cuboid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D) -> void:
 	var mesh := MeshInstance3D.new()

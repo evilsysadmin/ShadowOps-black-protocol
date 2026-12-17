@@ -160,6 +160,29 @@ def decal(name, outline, mat, surface, lift, cuts=7):
     return obj
 
 
+def back_decal(name, outline, mat, surface, lift, cuts=7):
+    """Like decal(), but draped over the back of the surface."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    tree = BVHTree.FromObject(surface, depsgraph)
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new(Vector((x, 0.0, y))) for x, y in outline])
+    bmesh.ops.triangulate(bm, faces=[face])
+    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=cuts, use_grid_fill=True)
+    for v in bm.verts:
+        hit = tree.ray_cast(Vector((v.co.x, -1.0, v.co.z)), Vector((0, 1, 0)))
+        if hit[0] is None:
+            hit = tree.find_nearest(Vector((v.co.x, -0.15, v.co.z)))
+        v.co.y = hit[0].y - lift
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.y > 0:
+            f.normal_flip()
+        f.smooth = True
+    obj = new_object(name, bm)
+    obj.data.materials.append(material(mat))
+    return obj
+
+
 def torso():
     body = [loft([(0.645, 0.066, 0.068, 0), (0.610, 0.132, 0.096, 0.004), (0.545, 0.246, 0.138, 0.004),
                   (0.45, 0.250, 0.155, 0), (0.30, 0.196, 0.134, 0), (0.16, 0.174, 0.120, 0),
@@ -181,6 +204,9 @@ def torso():
         ring = [(0.016 + 0.011 * math.cos(math.tau * i / 10), y + 0.011 * math.sin(math.tau * i / 10))
                 for i in range(10)]
         decal("Button%d" % index, ring, "leather", jacket, 0.010, 1)
+    # The chase camera sees the back most: a centre seam, a vent and a collar.
+    back_decal("Seam", [(-0.0035, 0.628), (0.0035, 0.628), (0.0035, -0.030), (-0.0035, -0.030)], "lapel", jacket, 0.004, 9)
+    back_decal("Vent", [(-0.007, 0.150), (0.007, 0.150), (0.007, -0.030), (-0.007, -0.030)], "sole", jacket, 0.006, 4)
     hips = [loft([(0.10, 0.170, 0.116, 0), (0.0, 0.180, 0.126, 0), (-0.045, 0.156, 0.110, 0),
                   (-0.066, 0.080, 0.072, 0)])]
     sculpt(hips, "Pelvis", "trousers", 0.007, 4, 900)
@@ -214,9 +240,14 @@ def head():
     # Short cut: crown, back and temples, leaving the face open.
     hair = [ellipsoid((0, 0.100, 0.020), (0.108, 0.060, 0.112)),
             ellipsoid((0, 0.045, 0.050), (0.107, 0.092, 0.078)),
-            ellipsoid((0.020, 0.128, -0.030), (0.062, 0.028, 0.062)),
-            ellipsoid((0, 0.004, 0.056), (0.086, 0.064, 0.064))]  # nape, seen by the chase camera
-    sculpt(hair, "Hair", "hair", 0.0045, 3, 1800)
+            ellipsoid((0.022, 0.130, -0.034), (0.066, 0.030, 0.064)),
+            # Volume on top, swept to one side with a parting.
+            ellipsoid((-0.010, 0.142, 0.004), (0.082, 0.030, 0.088)),
+            ellipsoid((0.045, 0.138, -0.060), (0.040, 0.020, 0.034)),
+            # Tapered nape, seen by the chase camera.
+            ellipsoid((0, 0.008, 0.058), (0.078, 0.056, 0.056)),
+            ellipsoid((0, -0.030, 0.050), (0.060, 0.030, 0.040))]
+    sculpt(hair, "Hair", "hair", 0.0042, 3, 2400)
 
 
 def arms_and_legs():

@@ -666,6 +666,7 @@ func run_regression() -> void:
 	await check_awareness()
 	await check_gestures()
 	await check_contact_shade()
+	await check_agent_back()
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
@@ -1591,6 +1592,19 @@ func check_contact_shade() -> void:
 	check(shade != null and shade.mesh.surface_get_array_len(0) == 24, "a skirt is eight triangles per prop")
 	host.queue_free()
 	await get_tree().process_frame
+
+# The agent's back, which the chase camera sees most, carries its seam and vent; cloth has grain.
+func check_agent_back() -> void:
+	var script := preload("res://scripts/character_visual.gd")
+	var rig := script.new()
+	add_child(rig)
+	rig.build(Color(0.1, 0.13, 0.16), Color(0.08, 0.1, 0.12), "")
+	for part in ["Seam", "Vent"]:
+		check(rig.find_child("Authored" + part, true, false) != null, "the agent's jacket back has a " + part.to_lower())
+	var jacket := rig.find_child("AuthoredChest", true, false) as MeshInstance3D
+	var cloth := jacket.material_override as StandardMaterial3D if jacket != null else null
+	check(cloth != null and cloth.albedo_texture != null and cloth.normal_enabled and cloth.uv1_triplanar and not cloth.uv1_world_triplanar, "cloth has a fine grain that travels with the body")
+	rig.free()
 
 # Failing shows what to do next, and trying again is one key away.
 func check_failure_screen() -> void:

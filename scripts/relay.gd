@@ -21,6 +21,8 @@ const TRIM := Color(0.29, 0.34, 0.35)
 const ACTIVITY := Color(0.17, 0.67, 0.52)
 const CABLE := Color(0.19, 0.28, 0.33)
 const ACTIVITY_INTERVAL := 0.24
+# Guards hold their posts this long, so no entrance is spotted before the player moves.
+const OPENING_GRACE := 5.0
 var relay_art: Node3D
 var activity_materials: Array[StandardMaterial3D] = []
 var activity_elapsed := 0.0
@@ -93,13 +95,16 @@ func _ready() -> void:
 	guard.position = Vector3(0, 0.05, -4)
 	var patrol: Array[Vector3] = [Vector3(0, 0, -4), Vector3(0, 0, 6), Vector3(1.5, 0, 6), Vector3(0, 0, 6)]
 	guard.set("patrol_points", patrol)
+	guard.set("pause_time", OPENING_GRACE)
 	add_child(guard)
 	var reserve := CharacterBody3D.new()
 	reserve.name = "GuardReserve"
 	reserve.set_script(preload("res://scripts/guard.gd"))
-	reserve.position = Vector3(-6.0, 0.05, -7.0)
-	var reserve_patrol: Array[Vector3] = [Vector3(-6, 0, -7), Vector3(-6, 0, 6)]
+	# Starts at the south end: the west entrance sits on this patrol line.
+	reserve.position = Vector3(-6.0, 0.05, 6.0)
+	var reserve_patrol: Array[Vector3] = [Vector3(-6, 0, 6), Vector3(-6, 0, -7)]
 	reserve.set("patrol_points", reserve_patrol)
+	reserve.set("pause_time", OPENING_GRACE)
 	add_child(reserve)
 	build_camera()
 

@@ -622,6 +622,7 @@ func run_regression() -> void:
 	await check_contact_portrait()
 	await check_rook_portrait()
 	check(Campaign.select_deployment_equipment("quiet_kit") and Campaign.equipment_active("quiet_kit"), "switch to owned movement kit")
+	await check_relay_openings()
 	await check_relay_scene()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
 	check(Campaign.select_deployment_equipment("") and not Campaign.equipment_active("utility_rig"), "empty slot accepted")
@@ -1032,6 +1033,21 @@ func check_contract_branches() -> void:
 	rook.free()
 	old_terms.free()
 	invalid.free()
+
+func check_relay_openings() -> void:
+	var relay_script = preload("res://scripts/relay.gd")
+	for route in ["independent", "handler", "rook"]:
+		var relay: Node = preload("res://scenes/relay.tscn").instantiate()
+		add_child(relay)
+		var agent: CharacterBody3D = relay.get_node("Agent")
+		agent.position = relay_script.spawn_for(route)
+		# Stand still for most of the grace period, measured in physics ticks.
+		for i in range(int(relay_script.OPENING_GRACE * Engine.physics_ticks_per_second)):
+			await get_tree().physics_frame
+		for guard_name in ["Guard", "GuardReserve"]:
+			check(int(relay.get_node(guard_name).get("state")) == 0, route + " entrance stays unnoticed during the opening: " + guard_name)
+		relay.queue_free()
+		await get_tree().process_frame
 
 func check_relay_scene() -> void:
 	var relay_script = preload("res://scripts/relay.gd")

@@ -409,7 +409,7 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.COMPLETE
 			else:
 				stage = Stage.DEBRIEF
-			if not final_field_report.is_empty():
+			if not final_field_report.is_empty() and not favour_assignment:
 				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
 			side.checklist.hide()
 			player.set("controls_enabled", false)

@@ -112,6 +112,8 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		label.pixel_size = 0.006
 		label.modulate = SIGN_COLOR
 		label.outline_size = 0
+		if part.has("turn"):
+			label.rotation = vec(part["turn"])
 		node = label
 		attach(node, position, parent)
 	else:

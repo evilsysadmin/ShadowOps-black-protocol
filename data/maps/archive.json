@@ -1,0 +1,36 @@
+{
+	"tiles": "res://data/tiles/interior.json",
+	"side_objectives": [
+		{"label": "Photograph the access log", "action": "Photograph the log", "at": [6.72, 1.35, 3.5], "seconds": 2.0},
+		{"label": "Copy the bank index", "action": "Copy the index", "at": [-4.4, 1.22, 3.12], "seconds": 2.5},
+		{"label": "Pull the purge order", "action": "Pull the order", "at": [5.9, 1.38, -8.45], "seconds": 3.0}
+	],
+	"place": [
+		{"tile": "door_z", "at": [3.6, 0, -8.85]},
+		{"tile": "door_z", "at": [5.5, 0, 8.85]},
+		{"tile": "door_x", "at": [-6.85, 0, -3.5]},
+		{"lamp": {"range": 3.6, "energy": 1.1}, "at": [3.6, 2.7, -8.2], "color": "signal"},
+		{"tile": "file_cabinet", "at": [6.5, 0, -4.6]},
+		{"tile": "file_cabinet", "at": [6.5, 0, -3.9]},
+		{"tile": "file_cabinet", "at": [6.5, 0, -3.2]},
+		{"tile": "file_cabinet", "at": [-6.5, 0, 3.4]},
+		{"tile": "file_cabinet", "at": [-6.5, 0, 4.1]},
+		{"tile": "file_cabinet", "at": [-6.5, 0, 4.8]},
+		{"tile": "file_cabinet", "at": [5.9, 0, -8.45]},
+		{"tile": "box_pile", "at": [-5.9, 0, 8.35]},
+		{"tile": "box_pile", "at": [-4.8, 0, 8.45]},
+		{"tile": "box_pile", "at": [6.1, 0, -7.4]},
+		{"tile": "box_pile", "at": [-6.2, 0, -8.3]},
+		{"tile": "push_cart", "at": [1.4, 0, -8.1]},
+		{"tile": "step_ladder", "at": [-5.4, 0, 0.9]},
+		{"tile": "extinguisher", "at": [6.72, 0, 6.9]},
+		{"tile": "extinguisher", "at": [-6.72, 0, -2.0]},
+		{"tile": "paper_scatter", "at": [-1.9, 0, -5.5]},
+		{"tile": "paper_scatter", "at": [3.2, 0, 0.3]},
+		{"tile": "paper_scatter", "at": [-5.6, 0, 2.6]},
+		{"tile": "junction_x", "at": [6.8, 1.35, 3.5]},
+		{"cylinder": {"top": 0.07, "bottom": 0.07, "height": 17.5}, "at": [5.9, 3.22, 0], "color": "pipe", "art": true, "turn": [1.5708, 0, 0]},
+		{"cylinder": {"top": 0.045, "bottom": 0.045, "height": 17.5}, "at": [6.2, 3.27, 0], "color": "pipe", "art": true, "turn": [1.5708, 0, 0]},
+		{"cylinder": {"top": 0.11, "bottom": 0.11, "height": 17.5}, "at": [-5.9, 3.22, 0], "color": "pipe", "art": true, "turn": [1.5708, 0, 0]}
+	]
+}

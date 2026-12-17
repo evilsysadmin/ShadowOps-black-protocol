@@ -662,6 +662,7 @@ func run_regression() -> void:
 	await check_stealth_tools()
 	await check_side_objectives()
 	await check_failure_screen()
+	await check_sneak()
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
@@ -1448,6 +1449,30 @@ func check_wing_layouts() -> void:
 			check(seen == "", "%s: %s can stand at %s unseen" % [level, seen, str(spawn)])
 		scene.queue_free()
 		await get_tree().process_frame
+
+# A latched sneak crouches without a held key, and says so on screen.
+func check_sneak() -> void:
+	var agent_script = preload("res://scripts/agent.gd")
+	check(agent_script.stance_text(false, false, false) == "STANDING" and agent_script.stance_text(true, false, false).begins_with("SNEAKING"), "stance names standing and sneaking")
+	check(agent_script.stance_text(false, true, false).contains("LOUD") and agent_script.stance_text(true, true, true) == "IN COVER", "stance names running and cover")
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var agent := hotel.get_node("Agent") as CharacterBody3D
+	for member in hotel.get_node("Mission").call("security_roster"):
+		member.set_physics_process(false)
+	for i in range(4):
+		await get_tree().physics_frame
+	check(not bool(agent.get("crouched")), "standing to begin with")
+	agent.set("sneak_latched", true)
+	for i in range(4):
+		await get_tree().physics_frame
+	check(bool(agent.get("crouched")) and (agent.get("stance_label") as Label).text.begins_with("SNEAKING"), "a latched sneak crouches and shows it")
+	agent.set("sneak_latched", false)
+	for i in range(4):
+		await get_tree().physics_frame
+	check(not bool(agent.get("crouched")) and (agent.get("stance_label") as Label).text == "STANDING", "letting go stands up")
+	hotel.queue_free()
+	await get_tree().process_frame
 
 # Failing shows what to do next, and trying again is one key away.
 func check_failure_screen() -> void:

@@ -37,6 +37,9 @@ var boom: SpringArm3D
 var body_collider: CollisionShape3D
 var body_capsule: CapsuleShape3D
 var crouched := false
+# V latches the sneak; Ctrl still works while held. Shift lets go of it.
+var sneak_latched := false
+var stance_label: Label
 var cover_active := false
 var cover_requested := false
 var cover_normal := Vector3.ZERO
@@ -131,7 +134,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl crouch · C cover · Q shoulder · E interact / takedown\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -167,6 +170,16 @@ func _ready() -> void:
 	cover_label.offset_right = 220
 	cover_label.offset_top = -100
 	cover_label.offset_bottom = -78
+	if field_mode:
+		stance_label = Label.new()
+		stance_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		FieldHud.dress(stance_label, 14, FieldHud.MUTED)
+		hud.add_child(stance_label)
+		stance_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		stance_label.offset_left = 24
+		stance_label.offset_top = -94
+		stance_label.offset_bottom = -72
+		stance_label.text = stance_text(false, false, false)
 	distraction_label = Label.new()
 	distraction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	distraction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -198,6 +211,21 @@ func build_model() -> void:
 	model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
 	add_contour()
 
+# What the agent is doing to be heard and seen, in words and a colour.
+static func stance_text(is_crouched: bool, is_running: bool, in_cover: bool) -> String:
+	if in_cover:
+		return "IN COVER"
+	if is_crouched:
+		return "SNEAKING · quiet, hard to spot"
+	if is_running:
+		return "RUNNING · LOUD"
+	return "STANDING"
+
+func refresh_stance(is_running: bool) -> void:
+	stance_label.text = stance_text(crouched, is_running, cover_active)
+	var tint := FieldHud.AMBER if is_running else (FieldHud.ACCENT if crouched or cover_active else FieldHud.MUTED)
+	stance_label.add_theme_color_override("font_color", tint)
+
 # Only the player gets the edge highlight; guards must still hide in the dark.
 func add_contour() -> void:
 	var contour := ShaderMaterial.new()
@@ -213,6 +241,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			combat.request_reload()
 		elif field_mode and event.physical_keycode == KEY_C and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			cover_requested = true
+		elif field_mode and event.physical_keycode == KEY_V and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			sneak_latched = not sneak_latched
 		elif event.physical_keycode == KEY_Q:
 			shoulder *= -1.0
 		elif field_mode and event.physical_keycode == KEY_H:
@@ -249,8 +279,13 @@ func _physics_process(delta: float) -> void:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			use_distraction()
 	update_cover()
-	update_stance(controls_enabled and (cover_active and not aiming or (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_physical_key_pressed(KEY_CTRL))), delta)
+	if sneak_latched and Input.is_physical_key_pressed(KEY_SHIFT):
+		sneak_latched = false
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	update_stance(controls_enabled and (cover_active and not aiming or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
 	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not crouched
+	if field_mode and is_instance_valid(stance_label):
+		refresh_stance(sprint and Vector2(velocity.x, velocity.z).length() > WALK_SPEED + 0.2)
 	var speed := crouch_speed if crouched else (2.0 if aiming else (sprint_speed if sprint else WALK_SPEED))
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
 	if cover_active:

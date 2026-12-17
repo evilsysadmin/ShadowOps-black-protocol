@@ -23,7 +23,8 @@ Every entry has `at` (`[x, y, z]`, metres) and exactly one of:
 | `"box": [w, h, d]` | Bevelled box. Collides unless `"solid": false` |
 | `"lamp": {"range", "energy"}` | Omni light |
 | `"sign": "TEXT"` (+ `size`) | Wall lettering |
-| `"cylinder"`, `"leaf"` | Plant pieces |
+| `"cylinder"` (+ `turn`), `"leaf"` | Round pieces: stems, wheels, puddles |
+| `"foliage": [w, h, d]` (+ `"form": "cone"`) | A clump of leaf cards as one mesh. Render-only: pair it with a hidden box to collide |
 
 Optional on any entry: `repeat` (`{"count", "step"}`), `mirror_x` (adds the
 twin across x = 0), `shadows` (lamps). On parts: `color`, `glow`, `art`

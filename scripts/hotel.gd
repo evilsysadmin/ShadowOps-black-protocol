@@ -15,19 +15,54 @@ func _ready() -> void:
 	var map := LevelMap.read(MAP_PATH)
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
+	var sky := Sky.new()
+	var sky_material := ShaderMaterial.new()
+	sky_material.shader = preload("res://scripts/night_sky.gdshader")
+	sky.sky_material = sky_material
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.environment.background_mode = Environment.BG_SKY
+	env.environment.sky = sky
 	env.environment.background_color = Color(0.055, 0.07, 0.095)
+	env.environment.fog_sky_affect = 0.1
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.63, 0.72, 0.85)
 	env.environment.ambient_light_energy = 0.52
 	SurfaceKit.grade(env.environment)
 	add_child(env)
+	add_child(street_rain())
 	var level := LevelMap.new()
 	level.build(self, map, LevelMap.read(map.get("tiles", "")), "NoirDetails")
 	build_floor_inlay(get_node("NoirDetails"), map["floor_inlay"])
 	rain_streaks.assign(level.tagged.get("rain", []))
 	advance_window_rain(0.0)
 	spawn_actors(map)
+
+# Rain over the forecourt only; the roof keeps the rest of the hotel dry.
+static func street_rain() -> CPUParticles3D:
+	var rain := CPUParticles3D.new()
+	rain.name = "StreetRain"
+	rain.position = Vector3(0, 8.0, 19.6)
+	rain.amount = 700
+	rain.lifetime = 0.62
+	rain.preprocess = 0.62
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(17.5, 0.4, 6.6)
+	rain.direction = Vector3(0.06, -1.0, 0.0)
+	rain.spread = 1.0
+	rain.initial_velocity_min = 12.0
+	rain.initial_velocity_max = 14.0
+	rain.gravity = Vector3.ZERO
+	rain.visibility_aabb = AABB(Vector3(-19, -10, -8), Vector3(38, 12, 16))
+	var drop := QuadMesh.new()
+	drop.size = Vector2(0.006, 0.3)
+	var streak := StandardMaterial3D.new()
+	streak.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	streak.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	streak.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	streak.albedo_color = Color(0.62, 0.72, 0.88, 0.18)
+	drop.material = streak
+	rain.mesh = drop
+	return rain
 
 func spawn_actors(map: Dictionary) -> void:
 	var player := CharacterBody3D.new()

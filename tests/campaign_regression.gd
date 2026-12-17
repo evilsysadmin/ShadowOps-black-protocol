@@ -663,6 +663,7 @@ func run_regression() -> void:
 	await check_side_objectives()
 	await check_failure_screen()
 	await check_sneak()
+	await check_awareness()
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
@@ -1471,6 +1472,39 @@ func check_sneak() -> void:
 	for i in range(4):
 		await get_tree().physics_frame
 	check(not bool(agent.get("crouched")) and (agent.get("stance_label") as Label).text == "STANDING", "letting go stands up")
+	hotel.queue_free()
+	await get_tree().process_frame
+
+# The exposure readout follows the worst guard, and sounds show how far they carry.
+func check_awareness() -> void:
+	var hud_script = preload("res://scripts/awareness_hud.gd")
+	var states = preload("res://scripts/guard.gd").GuardState
+	check(is_equal_approx(hud_script.awareness_of(states.PATROL, 0.4, 3), 0.4) and hud_script.awareness_of(states.ALERT, 0.0, 3) == 1.0 and hud_script.awareness_of(states.SEARCH, 0.0, 3) > 0.5, "awareness follows suspicion, search and alert")
+	check(hud_script.awareness_of(states.ALERT, 1.0, 0) == 0.0 and hud_script.awareness_of(states.DOWN, 0.9, 3) == 0.0, "a downed guard watches nobody")
+	check(hud_script.caption(0.0, states.PATROL) == "UNSEEN" and hud_script.caption(0.3, states.PATROL) == "BEING NOTICED" and hud_script.caption(1.0, states.ALERT) == "SPOTTED", "exposure captions")
+	check(absf(hud_script.bearing(Basis.IDENTITY, Vector3(0, 0, -5))) < 0.001 and is_equal_approx(hud_script.bearing(Basis.IDENTITY, Vector3(5, 0, 0)), PI / 2.0) and absf(absf(hud_script.bearing(Basis.IDENTITY, Vector3(0, 0, 5))) - PI) < 0.001, "bearing is ahead, right and behind")
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	for i in range(3):
+		await get_tree().physics_frame
+	var agent := hotel.get_node("Agent") as CharacterBody3D
+	var guards: Array = hotel.get_node("Mission").call("security_roster")
+	for member in guards:
+		member.set_physics_process(false)
+	var reading: Dictionary = hud_script.worst(guards)
+	check(float(reading["level"]) == 0.0, "an unaware guard room reads unseen")
+	guards[0].set("suspicion", 0.6)
+	reading = hud_script.worst(guards)
+	check(is_equal_approx(float(reading["level"]), 0.6), "the worst guard sets the bar")
+	guards[0].set("suspicion", 0.0)
+	var noise = preload("res://scripts/noise.gd")
+	noise.emit(hotel, agent.global_position, noise.SPRINT)
+	check(hotel.get_node_or_null("NoisePulse") != null, "a sound shows its ring")
+	var hud_node: Control = null
+	for node in agent.find_children("*", "Control", true, false):
+		if node.get_script() == hud_script:
+			hud_node = node
+	check(hud_node != null and hud_node.get("agent") == agent, "the agent carries the exposure readout")
 	hotel.queue_free()
 	await get_tree().process_frame
 

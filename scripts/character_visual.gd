@@ -1,7 +1,8 @@
 extends Node3D
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
-# Lightweight procedural visual rig, independent of the character collider.
+# Articulated visual rig, independent of the character collider. Bodies are
+# authored meshes; joints and animation are code.
 var hips: Node3D
 var torso: Node3D
 var thighs: Array[Node3D] = []
@@ -48,12 +49,11 @@ var collapse_rest: Array[Vector3] = []
 var held_prop: Node3D
 var outfit: Node3D
 var head: Node3D
-var tailoring: Node3D
-var visual_profile := "agent"
-# Set before build() to dress the rig with Blender-authored meshes: "agent",
-# "guard", "clerk", "guest", "handler" or "rook". Empty keeps the procedural rig.
-var look := ""
-const NECK_LIFT := 0.03
+# Set before build(): "agent", "guard", "clerk", "guest", "handler" or "rook".
+var look := "agent"
+# Joint height that leaves a visible neck under the authored head.
+const HEAD_HEIGHT := 0.79
+const MOUTH_HEIGHT := 0.0048
 const AUTHORED_SKIN := Color(0.58, 0.39, 0.29)
 const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
 const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb"]
@@ -79,7 +79,6 @@ const LOOKS := {
 }
 static var authored_meshes: Dictionary = {}
 var mouth: MeshInstance3D
-var mouth_rest := 0.011
 var jaw: Node3D
 var eyes: Array[Node3D] = []
 var brows: Array[MeshInstance3D] = []
@@ -87,8 +86,8 @@ var brow_rest: Array[Vector3] = []
 var facial_clock := 0.0
 const BLINK_PERIOD := 4.7
 
-func build(uniform: Color, trousers: Color, security := false, equipment := "", profile := "agent") -> void:
-	visual_profile = "security" if security else (profile if profile in ["handler", "rook"] else "agent")
+func build(uniform: Color, trousers: Color, equipment := "") -> void:
+	var style: Dictionary = LOOKS[look]
 	var cloth := make_material(uniform)
 	var pants := make_material(trousers)
 	# A thin edge light separates figures from dark rooms; cloth only, since
@@ -97,81 +96,26 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 		fabric.rim_enabled = true
 		fabric.rim = 0.45
 		fabric.rim_tint = 0.5
-	var skin := make_material(Color(0.65, 0.46, 0.35) if visual_profile == "handler" else Color(0.58, 0.39, 0.29))
-	var hair := make_material(Color(0.25, 0.25, 0.24) if visual_profile == "handler" else Color(0.075, 0.060, 0.048))
-	if visual_profile == "rook":
-		hair.albedo_color = Color(0.13, 0.09, 0.065)
 	var leather := make_material(Color(0.055, 0.065, 0.07))
 	var trim := make_material(Color(0.28, 0.32, 0.34))
-	var shirt := make_material(Color(0.55, 0.57, 0.56))
 	leather.roughness = 0.48
 	trim.metallic = 0.30
 	trim.roughness = 0.55
 	hips = joint(self, Vector3(0, 0.89, 0))
 	torso = joint(hips, Vector3.ZERO)
-	# One continuous pelvis and chest instead of stacked balls.
-	loft(torso, [[0.13, 0.180, 0.128, 0.0], [0.02, 0.198, 0.140, 0.0], [-0.08, 0.130, 0.100, 0.0]], pants)
-	loft(torso, [[0.66, 0.072, 0.072, 0.0], [0.62, 0.150, 0.105, 0.0], [0.55, 0.268, 0.142, 0.0], [0.45, 0.262, 0.158, 0.0], [0.30, 0.205, 0.140, 0.0], [0.16, 0.180, 0.125, 0.0], [0.11, 0.182, 0.128, 0.0]], cloth)
-	cuboid(torso, Vector3(0, 0.13, 0), Vector3(0.372, 0.05, 0.264), leather)
-	cuboid(torso, Vector3(0, 0.13, -0.15), Vector3(0.075, 0.047, 0.025), trim)
-	ellipsoid(torso, Vector3(0, 0.62, 0), Vector3(0.14, 0.19, 0.14), skin)
-	var dark := make_material(Color(0.12, 0.10, 0.09))
-	head = joint(torso, Vector3(0, 0.76, 0))
+	head = joint(torso, Vector3(0, HEAD_HEIGHT, 0))
 	head.name = "Head"
-	build_face(skin, hair, dark)
-	tailoring = joint(torso, Vector3.ZERO)
-	tailoring.name = "Tailoring"
-	for side in [-1.0, 1.0]:
-		# Subtle fitted shoulder panel and seam; attached to torso, not collider.
-		cuboid(tailoring, Vector3(side * 0.18, 0.32, 0.147), Vector3(0.015, 0.24, 0.012), dark)
-	if security:
-		cuboid(torso, Vector3(-0.13, 0.45, -0.157), Vector3(0.075, 0.09, 0.02), trim)
-		cuboid(torso, Vector3(0, 0.37, 0.17), Vector3(0.29, 0.28, 0.08), leather)
-		cuboid(torso, Vector3(0, 0.832, -0.14), Vector3(0.22, 0.025, 0.13), leather)
-		ellipsoid(torso, Vector3(0, 0.85, 0), Vector3(0.29, 0.11, 0.29), cloth)
-		cuboid(tailoring, Vector3(0.13, 0.46, -0.158), Vector3(0.065, 0.035, 0.018), trim)
-		cuboid(tailoring, Vector3(-0.15, 0.25, -0.147), Vector3(0.085, 0.052, 0.025), leather)
-	elif visual_profile == "rook":
-		# Field jacket and high-neck knit instead of the handler's suit and tie.
-		ellipsoid(tailoring, Vector3(0, 0.57, -0.01), Vector3(0.23, 0.15, 0.23), leather)
-		cuboid(tailoring, Vector3(0, 0.39, -0.166), Vector3(0.023, 0.34, 0.025), trim)
-		for side in [-1.0, 1.0]:
-			cuboid(tailoring, Vector3(side * 0.135, 0.38, -0.151), Vector3(0.12, 0.12, 0.035), cloth)
-			cuboid(tailoring, Vector3(side * 0.135, 0.44, -0.173), Vector3(0.13, 0.035, 0.022), leather)
-	else:
-		cuboid(torso, Vector3(0, 0.49, -0.155), Vector3(0.115, 0.20, 0.025), shirt)
-		for side in [-1.0, 1.0]:
-			var lapel := joint(torso, Vector3(side * 0.085, 0.47, -0.164))
-			lapel.rotation.z = side * 0.28
-			cuboid(lapel, Vector3.ZERO, Vector3(0.065, 0.21, 0.025), leather)
-		cuboid(torso, Vector3(0, 0.43, -0.178), Vector3(0.036, 0.17, 0.025), dark)
-		for y in [0.23, 0.30]:
-			ellipsoid(tailoring, Vector3(0.028, y, -0.162), Vector3(0.020, 0.020, 0.012), trim)
-		for side in [-1.0, 1.0]:
-			cuboid(tailoring, Vector3(side * 0.128, 0.245, -0.149), Vector3(0.105, 0.026, 0.020), leather)
+	build_face(style)
 	for side in [-1.0, 1.0]:
 		var thigh := joint(hips, Vector3(side * 0.125, 0, 0))
 		thighs.append(thigh)
-		loft(thigh, [[0.04, 0.080, 0.090, 0.0], [-0.05, 0.108, 0.115, 0.0], [-0.22, 0.090, 0.098, 0.0], [-0.40, 0.068, 0.074, 0.0], [-0.46, 0.055, 0.060, 0.0]], pants)
 		var knee := joint(thigh, Vector3(0, -UPPER_LEG, 0))
 		knees.append(knee)
-		loft(knee, [[0.045, 0.060, 0.064, 0.0], [-0.01, 0.070, 0.076, 0.0], [-0.11, 0.076, 0.086, 0.010], [-0.25, 0.058, 0.062, 0.004], [-0.37, 0.052, 0.054, 0.0]], pants)
-		var ankle := joint(knee, Vector3(0, -LOWER_LEG, 0))
-		ankles.append(ankle)
-		cuboid(ankle, Vector3(0, -0.028, -0.055), Vector3(0.155, 0.085, 0.29), leather)
-		cuboid(ankle, Vector3(0, -0.047, 0.018), Vector3(0.14, 0.10, 0.11), leather)
-		cuboid(ankle, Vector3(0, -0.07, -0.055), Vector3(0.160, 0.035, 0.300), leather)
+		ankles.append(joint(knee, Vector3(0, -LOWER_LEG, 0)))
 		var shoulder := joint(torso, Vector3(side * 0.265, 0.49, 0))
 		shoulders.append(shoulder)
-		var arm := joint(shoulder, Vector3(side * 0.030, 0, 0))
-		loft(arm, [[0.065, 0.040, 0.055, 0.0], [0.020, 0.082, 0.094, 0.0], [-0.12, 0.072, 0.078, 0.0], [-0.27, 0.055, 0.060, 0.0], [-0.33, 0.048, 0.052, 0.0]], cloth)
-		var elbow := joint(shoulder, Vector3(side * 0.035, -0.29, 0))
-		elbows.append(elbow)
-		loft(elbow, [[0.04, 0.050, 0.054, 0.0], [-0.04, 0.066, 0.070, 0.0], [-0.20, 0.046, 0.050, 0.0], [-0.25, 0.044, 0.046, 0.0]], cloth)
-		cuboid(elbow, Vector3(0, -0.243, 0), Vector3(0.094, 0.028, 0.100), shirt)
-		ellipsoid(elbow, Vector3(0, -0.30, 0), Vector3(0.105, 0.15, 0.115), skin)
-		ellipsoid(elbow, Vector3(-side * 0.043, -0.28, -0.027), Vector3(0.038, 0.075, 0.054), skin)
-		cuboid(elbow, Vector3(side * 0.061, -0.228, 0.014), Vector3(0.014, 0.024, 0.024), trim)
+		elbows.append(joint(shoulder, Vector3(side * 0.035, -0.29, 0)))
+	dress(style, cloth, pants)
 	# Stylized presentation-only prop, attached to the hand rig.
 	held_prop = joint(elbows[1], Vector3(0, -0.33, -0.035))
 	cuboid(held_prop, Vector3(0, -0.075, 0), Vector3(0.065, 0.22, 0.10), trim)
@@ -193,21 +137,9 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 			for side in [-1.0, 1.0]:
 				cuboid(outfit, Vector3(side * 0.19, 0.24, 0.04), Vector3(0.075, 0.14, 0.19), trim)
 			cuboid(outfit, Vector3(0, 0.50, 0.18), Vector3(0.18, 0.10, 0.07), leather)
-	if not look.is_empty():
-		apply_authored(cloth, pants)
 
-# Swaps the procedural body for the authored one, keeping the animated face
-# parts, the held prop and the selected equipment.
-func apply_authored(cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
-	seat_face_features(LOOKS[look])
-	var keep: Array[Node] = [held_prop, outfit, mouth]
-	keep.append_array(eyes)
-	keep.append_array(brows)
-	for mesh in find_children("*", "MeshInstance3D", true, false):
-		if not keep.any(func(node: Node) -> bool: return node == mesh or node.is_ancestor_of(mesh)):
-			mesh.get_parent().remove_child(mesh)
-			mesh.free()
-	var style: Dictionary = LOOKS[look]
+# Hangs the authored meshes of this look on the joints.
+func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
 	var tints := {"jacket": cloth, "trousers": pants}
 	for surface in ["skin", "hair", "shirt"]:
 		if style.has(surface):
@@ -239,29 +171,6 @@ func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	mesh.material_override = tints.get(surface)
 	host.add_child(mesh)
 
-# The animated eyes, brows and mouth sit on the authored face, which is
-# narrower than the old stacked forms and stands on a visible neck.
-func seat_face_features(style: Dictionary) -> void:
-	head.position.y += NECK_LIFT
-	var skin: Color = style.get("skin", AUTHORED_SKIN)
-	var sclera := make_material(Color(0.47, 0.42, 0.39))
-	var brow_colour := make_material(style.get("hair", AUTHORED_HAIR))
-	for eye in eyes:
-		eye.position.z = -0.088
-		eye.scale = Vector3(0.82, 1.0, 1.0)
-		var white := eye.get_child(0) as MeshInstance3D
-		white.material_override = sclera
-		white.scale.y *= 0.86
-	for i in range(brows.size()):
-		brows[i].position.z = -0.099
-		brows[i].scale = Vector3(0.039, 0.0078, 0.010)
-		brows[i].material_override = brow_colour
-		brow_rest[i] = brows[i].position
-	mouth.position = Vector3(0, -0.024, -0.119)
-	mouth_rest = 0.0048
-	mouth.scale = Vector3(0.036, mouth_rest, 0.007)
-	mouth.material_override = make_material(Color(skin.r * 0.72, skin.g * 0.50, skin.b * 0.50))
-
 # Read at runtime: the editor's scene importer logs a thumbnail error on clean
 # headless imports, which the smoke gate rightly treats as a failure.
 static func load_authored_meshes() -> Dictionary:
@@ -285,43 +194,27 @@ static func load_authored_meshes() -> Dictionary:
 		source.free()
 	return authored_meshes
 
-# Sculpted layered forms within the original head envelope. Original stylized art.
-func build_face(skin: StandardMaterial3D, hair: StandardMaterial3D, dark: StandardMaterial3D) -> void:
-	var shadow := make_material(skin.albedo_color.darkened(0.14))
-	var highlight := make_material(skin.albedo_color.lightened(0.08))
+# The animated eyes, brows and mouth sit on the authored face.
+func build_face(style: Dictionary) -> void:
+	var skin: Color = style.get("skin", AUTHORED_SKIN)
 	var iris := make_material(Color(0.22, 0.27, 0.26))
-	var sclera := make_material(Color(0.65, 0.63, 0.57))
-	ellipsoid(head, Vector3(0, 0.018, 0.012), Vector3(0.225, 0.255, 0.219), skin)
+	var sclera := make_material(Color(0.47, 0.42, 0.39))
+	var brow_colour := make_material(style.get("hair", AUTHORED_HAIR))
 	jaw = joint(head, Vector3(0, -0.035, 0.025))
 	jaw.name = "Jaw"
-	ellipsoid(jaw, Vector3(0, -0.030, -0.041), Vector3(0.175, 0.15, 0.18), skin)
-	ellipsoid(jaw, Vector3(0, -0.067, -0.068), Vector3(0.105, 0.065, 0.112), highlight)
-	if visual_profile == "rook":
-		ellipsoid(head, Vector3(0, 0.108, 0.022), Vector3(0.226, 0.085, 0.222), hair)
-		# Close-trimmed beard follows the articulated jaw.
-		ellipsoid(jaw, Vector3(0, -0.060, -0.066), Vector3(0.14, 0.076, 0.105), hair)
-	else:
-		ellipsoid(head, Vector3(0, 0.088, 0.025), Vector3(0.229, 0.135, 0.225), hair)
-	ellipsoid(head, Vector3(0, 0.005, 0.078), Vector3(0.21, 0.19, 0.095), hair)
-	ellipsoid(head, Vector3(0, -0.020, -0.112), Vector3(0.049, 0.078, 0.067), highlight)
-	ellipsoid(head, Vector3(0, -0.049, -0.117), Vector3(0.065, 0.025, 0.041), skin)
-	mouth = ellipsoid(jaw, Vector3(0, -0.047, -0.129), Vector3(0.072, 0.011, 0.012), dark)
+	mouth = ellipsoid(jaw, Vector3(0, -0.024, -0.119), Vector3(0.036, MOUTH_HEIGHT, 0.007),
+		make_material(Color(skin.r * 0.72, skin.g * 0.50, skin.b * 0.50)))
 	mouth.name = "Mouth"
 	for side in [-1.0, 1.0]:
-		ellipsoid(head, Vector3(side * 0.111, -0.004, 0.005), Vector3(0.034, 0.067, 0.042), skin)
-		ellipsoid(head, Vector3(side * 0.116, -0.004, -0.010), Vector3(0.014, 0.037, 0.018), shadow)
-		ellipsoid(head, Vector3(side * 0.046, 0.024, -0.091), Vector3(0.059, 0.036, 0.034), shadow)
-		var eye := joint(head, Vector3(side * 0.046, 0.023, -0.109))
+		var eye := joint(head, Vector3(side * 0.046, 0.023, -0.088))
 		eye.name = "EyeLeft" if side < 0.0 else "EyeRight"
+		eye.scale.x = 0.82
 		eyes.append(eye)
-		ellipsoid(eye, Vector3.ZERO, Vector3(0.035, 0.013, 0.013), sclera)
+		ellipsoid(eye, Vector3.ZERO, Vector3(0.035, 0.01118, 0.013), sclera)
 		ellipsoid(eye, Vector3(0, 0, -0.009), Vector3(0.012, 0.012, 0.008), iris)
-		var brow := ellipsoid(head, Vector3(side * 0.046, 0.045, -0.106), Vector3(0.047, 0.012, 0.018), hair)
+		var brow := ellipsoid(head, Vector3(side * 0.046, 0.045, -0.099), Vector3(0.039, 0.0078, 0.010), brow_colour)
 		brows.append(brow)
 		brow_rest.append(brow.position)
-		ellipsoid(head, Vector3(side * 0.070, -0.033, -0.065), Vector3(0.072, 0.06, 0.085), skin)
-		if visual_profile == "handler":
-			ellipsoid(head, Vector3(side * 0.095, 0.067, 0.020), Vector3(0.037, 0.078, 0.12), hair)
 
 # Pose is normalized and written from rest every frame, never accumulated.
 # Only the portrait invokes speech acting; ordinary field poses are unaffected.
@@ -338,7 +231,7 @@ func advance_face(delta: float, speech := 0.0, left_brow := 0.0, right_brow := 0
 		eye.scale.y = openness
 	var amount := clampf(speech, 0.0, 1.0)
 	jaw.rotation.x = amount * 0.12
-	mouth.scale.y = mouth_rest + 0.021 * amount
+	mouth.scale.y = MOUTH_HEIGHT + 0.021 * amount
 	for i in range(brows.size()):
 		var lift := clampf(left_brow if i == 0 else right_brow, -1.0, 1.0)
 		brows[i].position = brow_rest[i] + Vector3(0, lift * 0.018, 0)
@@ -677,12 +570,6 @@ func ellipsoid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMa
 	mesh.position = at
 	parent.add_child(mesh)
 	return mesh
-
-func loft(parent: Node3D, rings: Array, mat: StandardMaterial3D) -> void:
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = MeshKit.loft(rings)
-	mesh.material_override = mat
-	parent.add_child(mesh)
 
 func cuboid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D) -> void:
 	var mesh := MeshInstance3D.new()

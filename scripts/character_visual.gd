@@ -58,12 +58,14 @@ var outfit: Node3D
 var head: Node3D
 # Set before build(): "agent", "guard", "clerk", "guest", "handler" or "rook".
 var look := "agent"
+# glTF of the sidearm in hand; set before build().
+var weapon_model := DEFAULT_WEAPON_MODEL
 # Joint height that leaves a visible neck under the authored head.
 const HEAD_HEIGHT := 0.79
 const MOUTH_HEIGHT := 0.0048
 const AUTHORED_SKIN := Color(0.58, 0.39, 0.29)
 const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
-const WEAPON_FILE := "res://assets/weapons/pistol.glb"
+const DEFAULT_WEAPON_MODEL := "res://assets/weapons/pistol.glb"
 # Where the pistol's grip sits in the held prop, so the fist closes on it.
 const PISTOL_HOLD := Vector3(0.0, 0.045, -0.020)
 const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb"]
@@ -88,7 +90,7 @@ const LOOKS := {
 		"skin": Color(0.56, 0.37, 0.27), "hair": Color(0.13, 0.09, 0.065), "shirt": Color(0.075, 0.080, 0.085)},
 }
 static var authored_meshes: Dictionary = {}
-static var weapon_parts: Array = []
+static var weapon_parts: Dictionary = {}
 var mouth: MeshInstance3D
 var jaw: Node3D
 var eyes: Array[Node3D] = []
@@ -190,7 +192,7 @@ func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 # The pistol is authored with Y up and -Z forward; the held prop's own frame
 # runs forward along -Y with up along -Z (the forearm's axes while aiming).
 func build_pistol(host: Node3D) -> void:
-	var parts := load_weapon_parts()
+	var parts := load_weapon_parts(weapon_model)
 	var pistol := Node3D.new()
 	pistol.name = "Pistol"
 	pistol.rotation.x = -PI / 2.0
@@ -203,14 +205,16 @@ func build_pistol(host: Node3D) -> void:
 		mesh.transform = part["transform"]
 		pistol.add_child(mesh)
 
-static func load_weapon_parts() -> Array:
-	if not weapon_parts.is_empty():
-		return weapon_parts
+static func load_weapon_parts(path: String) -> Array:
+	if weapon_parts.has(path):
+		return weapon_parts[path]
+	var found_parts := []
+	weapon_parts[path] = found_parts
 	var document := GLTFDocument.new()
 	var state := GLTFState.new()
-	if document.append_from_file(WEAPON_FILE, state) != OK:
-		push_error("Cannot read " + WEAPON_FILE)
-		return weapon_parts
+	if document.append_from_file(path, state) != OK:
+		push_error("Cannot read " + path)
+		return found_parts
 	var source := document.generate_scene(state)
 	for part in source.find_children("*", "", true, false):
 		var found: Mesh = null
@@ -219,9 +223,9 @@ static func load_weapon_parts() -> Array:
 		elif part is ImporterMeshInstance3D:
 			found = part.mesh.get_mesh()
 		if found != null:
-			weapon_parts.append({"name": str(part.name), "mesh": found, "transform": part.transform})
+			found_parts.append({"name": str(part.name), "mesh": found, "transform": part.transform})
 	source.free()
-	return weapon_parts
+	return found_parts
 
 # Read at runtime: the editor's scene importer logs a thumbnail error on clean
 # headless imports, which the smoke gate rightly treats as a failure.

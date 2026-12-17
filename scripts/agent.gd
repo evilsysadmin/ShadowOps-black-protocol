@@ -21,6 +21,7 @@ const CAMERA_COVER_SHOULDER := 0.46
 const SUIT := Color(0.105, 0.135, 0.16)
 const TROUSERS := Color(0.085, 0.105, 0.12)
 const VisualRig = preload("res://scripts/character_visual.gd")
+const Weapons = preload("res://scripts/weapons.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 var pivot: Node3D
 var model: VisualRig
@@ -214,6 +215,7 @@ func _ready() -> void:
 
 func build_model() -> void:
 	model = VisualRig.new()
+	model.weapon_model = Weapons.definition(Campaign.current_weapon())["model"]
 	add_child(model)
 	model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
 	add_contour()

@@ -75,5 +75,5 @@ static func sparks(level: Node, at: Vector3, normal: Vector3) -> void:
 	burst(level, at, Color(1.0, 0.78, 0.38, 1.0), 10, 3.6, 0.35, 0.035, -9.0, normal if normal.length_squared() > 0.01 else Vector3.UP, 50.0, true)
 
 # A short bright burst at a muzzle, thrown forward.
-static func muzzle_flash(level: Node, at: Vector3, direction: Vector3) -> void:
-	burst(level, at, Color(1.0, 0.86, 0.50, 1.0), 8, 3.0, 0.14, 0.07, 0.0, direction, 22.0, true)
+static func muzzle_flash(level: Node, at: Vector3, direction: Vector3, strength := 1.0) -> void:
+	burst(level, at, Color(1.0, 0.86, 0.50, 1.0), maxi(2, int(round(8.0 * strength))), 3.0 * strength, 0.14, 0.07 * strength, 0.0, direction, 22.0, true)

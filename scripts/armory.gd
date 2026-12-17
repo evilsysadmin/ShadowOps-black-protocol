@@ -3,6 +3,7 @@ extends Control
 const HandlerDialogue = preload("res://scripts/handler_dialogue.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const Weapons = preload("res://scripts/weapons.gd")
 var rook_viewport: SubViewport
 var rook_rig: VisualRig
 var rook_caption: Label
@@ -22,6 +23,7 @@ var rook_attitude_picker: OptionButton
 var rook_attitude_preview: Label
 var pending_contract_attitude := ""
 var buttons: Dictionary = {}
+var weapon_buttons: Dictionary = {}
 var pending := ""
 var confirmation: ConfirmationDialog
 var transitioning := false
@@ -55,6 +57,10 @@ func _ready() -> void:
 	line("SHADOWOPS / EQUIPMENT DIVISION", 17, FieldHud.ACCENT)
 	line("ARMORY", 34, FieldHud.TEXT)
 	balance = line("", 20, FieldHud.AMBER)
+	line("SIDEARMS", 17, FieldHud.ACCENT)
+	for id in Weapons.ORDER:
+		weapon_buttons[id] = item_card(Weapons.display_name(id), "%s\n%s" % [Weapons.CATALOG[id]["note"], Weapons.stats_line(id)], press_weapon.bind(id))
+	line("FIELD EQUIPMENT", 17, FieldHud.ACCENT)
 	for item in ITEMS:
 		if item == "quiet_kit":
 			line("INDEPENDENT SUPPLIER / ROOK", 17, FieldHud.AMBER)
@@ -244,6 +250,18 @@ func refresh() -> void:
 	preview_rook_attitude(rook_attitude_picker.selected)
 	contract_button.text = Campaign.rook_contract_status()
 	contract_button.disabled = not Campaign.can_accept_rook_contract()
+	for id in Weapons.ORDER:
+		var weapon_button: Button = weapon_buttons[id]
+		var cost := Weapons.cost(id)
+		if Campaign.current_weapon() == id:
+			weapon_button.text = "Carried"
+			weapon_button.disabled = true
+		elif Campaign.owns_weapon(id):
+			weapon_button.text = "Carry this one"
+			weapon_button.disabled = Campaign.save_blocked
+		else:
+			weapon_button.text = "Purchase · %d credits" % cost
+			weapon_button.disabled = Campaign.save_blocked or Campaign.intel_choice.is_empty() or Campaign.available_credits() < cost
 	for item in ITEMS:
 		var button: Button = buttons[item]
 		var price := int(Campaign.EQUIPMENT_COSTS[item])
@@ -259,7 +277,7 @@ func refresh() -> void:
 	elif Campaign.intel_choice.is_empty():
 		status.text = "Complete Unexpected Guest to unlock purchases."
 	elif status.text.is_empty():
-		status.text = "Owned equipment is chosen in the deployment briefing."
+		status.text = "The sidearm you carry is chosen here; field equipment is chosen in the deployment briefing."
 
 func request_purchase(item: String) -> void:
 	if transitioning or not ITEMS.has(item) or Campaign.owns_equipment(item):
@@ -272,12 +290,34 @@ func request_purchase(item: String) -> void:
 	confirmation.dialog_text = "Purchase %s for %d credits?" % [NAMES[item], Campaign.EQUIPMENT_COSTS[item]]
 	confirmation.popup_centered()
 
+# Owned sidearms are swapped at once; new ones ask first.
+func press_weapon(id: String) -> void:
+	if transitioning or not Weapons.known(id):
+		return
+	if Campaign.owns_weapon(id):
+		status.text = "%s in hand." % Weapons.display_name(id) if Campaign.equip_weapon(id) else "Unable to change sidearm."
+		refresh()
+		return
+	if Campaign.save_blocked or Campaign.available_credits() < Weapons.cost(id):
+		return
+	pending = "weapon:" + id
+	confirmation.dialog_text = "Purchase the %s for %d credits?" % [Weapons.display_name(id).to_lower(), Weapons.cost(id)]
+	confirmation.popup_centered()
+
 func clear_pending() -> void:
 	pending = ""
 
 func commit_purchase() -> void:
 	var item := pending
 	clear_pending()
+	if item.begins_with("weapon:"):
+		var id := item.trim_prefix("weapon:")
+		if not Campaign.buy_weapon(id) or not Campaign.equip_weapon(id):
+			status.text = "Purchase failed. No credits spent." if not Campaign.owns_weapon(id) else "Bought, but could not be carried."
+		else:
+			status.text = "%s acquired and in hand." % Weapons.display_name(id)
+		refresh()
+		return
 	if not Campaign.buy_equipment(item):
 		status.text = "Purchase failed. No credits spent."
 		return

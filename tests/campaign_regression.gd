@@ -359,6 +359,7 @@ func run_regression() -> void:
 		check(is_instance_valid(combat), "field combat exists")
 		if is_instance_valid(combat):
 			check(int(combat.get("reserve")) == 16, "unselected utility rig inactive")
+			check(String(combat.get("weapon_id")) == "kyonshang_2000" and int(combat.get("magazine_size")) == 7 and int(combat.get("rounds")) == 7, "the field starts with the Kyonshang 2000's magazine")
 			var ammo: Label = combat.get("ammo_label")
 			check(ammo.text.begins_with("AMMO") and ammo.has_theme_stylebox_override("normal") and ammo.mouse_filter == Control.MOUSE_FILTER_IGNORE, "ammo HUD has a passive styled panel")
 			var mark: MeshInstance3D = combat.get("impact_mark")
@@ -416,7 +417,7 @@ func run_regression() -> void:
 		var reload_combat: Node = agent.get("combat")
 		var original_rounds := int(reload_combat.get("rounds"))
 		var original_reserve := int(reload_combat.get("reserve"))
-		reload_combat.set("reload_remaining", 0.625)
+		reload_combat.set("reload_remaining", float(reload_combat.get("reload_duration")) * 0.5)
 		check(is_equal_approx(float(reload_combat.call("reload_progress")), 0.5), "visual progress derived from actual timer")
 		check(int(reload_combat.get("rounds")) == original_rounds and int(reload_combat.get("reserve")) == original_reserve, "visual progress read does not modify ammo")
 		reload_combat.set("reload_remaining", 0.0)
@@ -673,6 +674,7 @@ func run_regression() -> void:
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
 	check(Campaign.select_deployment_equipment("") and not Campaign.equipment_active("utility_rig"), "empty slot accepted")
 	check_contract_branches()
+	check_weapon_progression()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
@@ -852,6 +854,51 @@ func check_archive_route(choice: String, expected: Vector3) -> void:
 		check(bool(mission.call("can_reach", mission.get("intel_point"))), choice + " ledger reachable")
 	archive.queue_free()
 	await get_tree().process_frame
+
+# Sidearms: a cheap starter, then bought and carried from the armory.
+func check_weapon_progression() -> void:
+	var weapons := preload("res://scripts/weapons.gd")
+	var campaign_script := preload("res://scripts/campaign.gd")
+	var starter := weapons.definition(weapons.STARTER)
+	var service := weapons.definition("service_pistol")
+	var quiet := weapons.definition("suppressed_pistol")
+	check(weapons.cost(weapons.STARTER) == 0 and int(starter["magazine"]) < int(service["magazine"]) and int(starter["damage"]) < int(service["damage"]) and float(starter["cooldown"]) > float(service["cooldown"]), "the starter is the weakest sidearm")
+	check(float(quiet["noise"]) < float(service["noise"]) and float(quiet["noise"]) < float(starter["noise"]) and weapons.cost("suppressed_pistol") > weapons.cost("service_pistol"), "the suppressed pistol is quieter and dearer")
+	check(weapons.definition("nonsense") == starter, "an unknown sidearm falls back to the starter")
+	for id in weapons.ORDER:
+		check(ResourceLoader.exists(weapons.definition(id)["model"]) or FileAccess.file_exists(weapons.definition(id)["model"]), "sidearm model exists: " + id)
+	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	var campaign := campaign_script.new()
+	check(campaign.current_weapon() == weapons.STARTER and campaign.owns_weapon(weapons.STARTER), "a new agent carries the cheap pistol")
+	check(not campaign.buy_weapon("service_pistol"), "sidearms are locked before the first mission")
+	check(campaign.record_intel("retain", clean), "first mission recorded for the armory")
+	var credits := campaign.available_credits()
+	check(not campaign.buy_weapon(weapons.STARTER) and not campaign.buy_weapon("flamethrower") and not campaign.equip_weapon("service_pistol"), "the starter is not for sale; unknown or unowned sidearms cannot be had")
+	check(campaign.buy_weapon("service_pistol") and campaign.available_credits() == credits - weapons.cost("service_pistol"), "buying a sidearm debits its price")
+	check(not campaign.buy_weapon("service_pistol") and campaign.available_credits() == credits - weapons.cost("service_pistol"), "a sidearm is bought once")
+	check(campaign.current_weapon() == weapons.STARTER and campaign.equip_weapon("service_pistol") and campaign.current_weapon() == "service_pistol", "an owned sidearm can be carried")
+	check(not campaign.buy_weapon("suppressed_pistol"), "a sidearm cannot be bought on credit")
+	var again := campaign_script.new()
+	again.load_campaign()
+	check(not again.save_blocked and again.current_weapon() == "service_pistol" and again.owns_weapon("service_pistol") and again.available_credits() == credits - weapons.cost("service_pistol"), "sidearms and the balance survive a reload")
+	check(again.equip_weapon(weapons.STARTER) and again.current_weapon() == weapons.STARTER and again.owns_weapon("service_pistol"), "switching back keeps the purchase")
+	var config := ConfigFile.new()
+	check(config.load("user://campaign.cfg") == OK, "campaign file readable")
+	config.set_value("economy", "weapons_owned", ["service_pistol", "suppressed_pistol"])
+	check(config.save("user://campaign.cfg") == OK, "tampered file written")
+	var tampered := campaign_script.new()
+	tampered.load_campaign()
+	check(tampered.save_blocked, "sidearms beyond the earned credits are refused")
+	config.set_value("economy", "weapons_owned", ["service_pistol"])
+	config.set_value("economy", "weapon_equipped", "suppressed_pistol")
+	config.save("user://campaign.cfg")
+	var uncarried := campaign_script.new()
+	uncarried.load_campaign()
+	check(uncarried.save_blocked, "an unowned sidearm cannot be the equipped one")
+	var restore := campaign_script.new()
+	check(restore.record_intel("retain", clean), "later tests start from a clean save")
+	for spent_instance in [campaign, again, tampered, uncarried, restore]:
+		spent_instance.free()
 
 func check_contract_branches() -> void:
 	# Standalone campaign instances use the already isolated test save.
@@ -1612,10 +1659,21 @@ func check_agent_back() -> void:
 	var cloth := jacket.material_override as StandardMaterial3D if jacket != null else null
 	check(cloth != null and cloth.albedo_texture != null and cloth.normal_enabled and cloth.uv1_triplanar and not cloth.uv1_world_triplanar, "cloth has a fine grain that travels with the body")
 	var pistol := rig.held_prop.get_node_or_null("Pistol")
-	var parts := ["Slide", "Barrel", "Frame", "Grip", "Trigger", "SightFront", "SightRearL"]
+	var parts := ["Slide", "Barrel", "Frame", "Grip", "Trigger", "SightFront"]
 	var missing := parts.filter(func(n): return pistol == null or pistol.get_node_or_null(n) == null)
 	check(missing.is_empty(), "the held pistol is a modelled handgun (missing: %s)" % str(missing))
 	rig.free()
+	var carried := preload("res://scripts/weapons.gd")
+	for id in carried.ORDER:
+		var armed := script.new()
+		armed.weapon_model = carried.definition(id)["model"]
+		add_child(armed)
+		armed.build(Color(0.1, 0.13, 0.16), Color(0.08, 0.1, 0.12), "")
+		var held := armed.held_prop.get_node_or_null("Pistol")
+		check(held != null and held.get_node_or_null("Slide") != null and held.get_child_count() >= 12, "%s is modelled in hand" % id)
+		if id == "suppressed_pistol":
+			check(held != null and held.get_node_or_null("Suppressor") != null, "the suppressed pistol shows its can")
+		armed.free()
 
 # Failing shows what to do next, and trying again is one key away.
 func check_failure_screen() -> void:

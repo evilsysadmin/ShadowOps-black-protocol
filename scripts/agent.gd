@@ -44,8 +44,15 @@ var cover_body: StaticBody3D
 var cover_label: Label
 var cover_feedback_remaining := 0.0
 const COVER_FEEDBACK_SECONDS := 1.5
-var distraction_available := true
+const LURE_CHARGES := 3
+const LURE_RANGE := 12.0
+var distraction_charges := LURE_CHARGES
 var distraction_requested := false
+var lure_marker: MeshInstance3D
+var lure_marker_remaining := 0.0
+var sprint_noise_remaining := 0.0
+const SPRINT_NOISE_EVERY := 0.25
+const Earshot = preload("res://scripts/noise.gd")
 var distraction_label: Label
 var distraction_feedback_remaining := 0.0
 const DISTRACTION_FEEDBACK_SECONDS := 1.5
@@ -108,6 +115,7 @@ func _ready() -> void:
 		combat = Node.new()
 		combat.set_script(preload("res://scripts/combat.gd"))
 		add_child(combat)
+		build_lure_marker()
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	var label := Label.new()
@@ -119,7 +127,7 @@ func _ready() -> void:
 	var controls := Label.new()
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 42)
-	controls.text = "WASD · Shift sprint · Ctrl crouch · C cover · Q shoulder · E interact\nRMB aim · LMB fire · R reload · F distraction · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl crouch · C cover · Q shoulder · E interact / takedown\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -186,10 +194,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			combat.request_reload()
 		elif field_mode and event.physical_keycode == KEY_C and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			cover_requested = true
-		elif field_mode and event.physical_keycode == KEY_F and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			distraction_requested = true
 		elif event.physical_keycode == KEY_Q:
 			shoulder *= -1.0
+	elif event is InputEventKey and not event.pressed and field_mode and event.physical_keycode == KEY_F:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			distraction_requested = true
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -212,6 +221,7 @@ func _physics_process(delta: float) -> void:
 		).limit_length()
 	advance_distraction_feedback(delta)
 	advance_cover_feedback(delta)
+	advance_lure_marker(delta)
 	if distraction_requested:
 		distraction_requested = false
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -247,6 +257,7 @@ func _physics_process(delta: float) -> void:
 	var actual_motion := get_real_velocity()
 	var planar_motion := Vector3(actual_motion.x, 0.0, actual_motion.z)
 	var actual_speed := planar_motion.length()
+	advance_sprint_noise(delta, actual_speed)
 	update_camera_shoulder(delta)
 	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, actual_speed, sprint_speed, crouched, cover_active)
 	var camera_blend := 1.0 - exp(-10.0 * delta)
@@ -455,12 +466,12 @@ func eye_height() -> float:
 
 
 func refresh_distraction() -> void:
-	distraction_label.text = "DISTRACTION [F] · 1 available" if distraction_available else "DISTRACTION · spent"
-	distraction_label.modulate = Color(0.75, 0.89, 0.85) if distraction_available else Color(0.65, 0.69, 0.70)
+	distraction_label.text = "LURE [hold F] · %d available" % distraction_charges if distraction_charges > 0 else "LURE · spent"
+	distraction_label.modulate = Color(0.75, 0.89, 0.85) if distraction_charges > 0 else Color(0.65, 0.69, 0.70)
 
 func show_distraction_feedback(accepted: bool) -> void:
 	distraction_feedback_remaining = DISTRACTION_FEEDBACK_SECONDS
-	distraction_label.text = "DISTRACTION · deployed" if accepted else "DISTRACTION · unavailable (charge retained)"
+	distraction_label.text = "LURE · they heard it" if accepted else "LURE · nobody free within earshot (charge retained)"
 	distraction_label.modulate = Color(0.55, 0.90, 0.72) if accepted else Color(1.0, 0.78, 0.40)
 
 func advance_distraction_feedback(delta: float) -> void:
@@ -470,24 +481,96 @@ func advance_distraction_feedback(delta: float) -> void:
 	if distraction_feedback_remaining <= 0.0:
 		refresh_distraction()
 
+func build_lure_marker() -> void:
+	lure_marker = MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.26
+	ring.outer_radius = 0.36
+	lure_marker.mesh = ring
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(0.45, 0.92, 0.78)
+	lure_marker.material_override = material
+	lure_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(lure_marker)
+	lure_marker.top_level = true
+	lure_marker.hide()
+
+func tint_lure_marker(tint: Color) -> void:
+	(lure_marker.material_override as StandardMaterial3D).albedo_color = tint
+
+# While F is held the ring previews the landing spot; after a throw it lingers.
+func advance_lure_marker(delta: float) -> void:
+	if not is_instance_valid(lure_marker):
+		return
+	lure_marker_remaining = maxf(0.0, lure_marker_remaining - delta)
+	var previewing := controls_enabled and distraction_charges > 0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_physical_key_pressed(KEY_F)
+	if previewing:
+		var spot := aimed_floor_point()
+		lure_marker.global_position = spot + Vector3(0, 0.05, 0)
+		# Green when somebody would hear it land, amber when nobody is near.
+		var heard := lure_listeners(spot).any(func(guard: Node3D) -> bool: return int(guard.get("health")) > 0)
+		tint_lure_marker(Color(0.45, 0.95, 0.72) if heard else Color(1.0, 0.72, 0.30))
+	lure_marker.visible = previewing or lure_marker_remaining > 0.0
+
+# Where a thrown object aimed with the camera would come to rest.
+func aimed_floor_point() -> Vector3:
+	var view := camera.global_transform
+	var far := view.origin - view.basis.z * (LURE_RANGE + boom.spring_length)
+	var space := get_world_3d().direct_space_state
+	var sight := PhysicsRayQueryParameters3D.create(view.origin, far)
+	sight.exclude = [get_rid()]
+	var seen: Vector3 = space.intersect_ray(sight).get("position", far)
+	# The throw leaves the hand, so it cannot pass through what the camera sees round.
+	var hand := global_position + Vector3(0, eye_height(), 0)
+	var offset := seen - hand
+	offset = offset.limit_length(LURE_RANGE)
+	var throw := PhysicsRayQueryParameters3D.create(hand, hand + offset)
+	throw.exclude = [get_rid()]
+	var block := space.intersect_ray(throw)
+	var reach: Vector3 = block.get("position", hand + offset)
+	reach -= offset.normalized() * 0.3
+	var fall := PhysicsRayQueryParameters3D.create(reach, reach + Vector3.DOWN * 8.0)
+	fall.exclude = [get_rid()]
+	return space.intersect_ray(fall).get("position", Vector3(reach.x, global_position.y, reach.z))
+
 func use_distraction() -> bool:
-	if not field_mode or not controls_enabled or not distraction_available:
+	if not field_mode or not controls_enabled or distraction_charges <= 0:
 		return false
-	var guard: Node3D = null
-	var nearest := INF
+	return throw_lure(aimed_floor_point())
+
+# Guards within earshot of a landing spot, nearest first.
+func lure_listeners(at: Vector3) -> Array[Node3D]:
+	var listeners: Array[Node3D] = []
 	for member in get_parent().get_children():
-		if member is Node3D and member.is_in_group("field_security") and not member.is_queued_for_deletion() and int(member.get("health")) > 0:
-			var distance := global_position.distance_squared_to((member as Node3D).global_position)
-			if distance < nearest:
-				nearest = distance
-				guard = member as Node3D
-	if not is_instance_valid(guard) or not guard.has_method("request_distraction"):
-		show_distraction_feedback(false)
+		if member is Node3D and member.is_in_group("field_security") and not member.is_queued_for_deletion():
+			var offset := (member as Node3D).global_position - at
+			if Vector2(offset.x, offset.z).length() <= Earshot.LURE:
+				listeners.append(member as Node3D)
+	listeners.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
+	return listeners
+
+# The nearest unoccupied guard within earshot of the landing spot goes to look.
+func throw_lure(at: Vector3) -> bool:
+	if not field_mode or not controls_enabled or distraction_charges <= 0:
 		return false
-	if not bool(guard.call("request_distraction")):
-		show_distraction_feedback(false)
-		return false
-	distraction_available = false
-	show_distraction_feedback(true)
-	play_cue("distraction")
-	return true
+	for guard in lure_listeners(at):
+		if bool(guard.call("request_distraction", at)):
+			distraction_charges -= 1
+			show_distraction_feedback(true)
+			play_cue("distraction")
+			if is_instance_valid(lure_marker):
+				tint_lure_marker(Color(0.45, 0.95, 0.72))
+				lure_marker.global_position = at + Vector3(0, 0.05, 0)
+				lure_marker_remaining = 2.0
+			return true
+	show_distraction_feedback(false)
+	return false
+
+# Running carries; walking and crouching do not.
+func advance_sprint_noise(delta: float, speed: float) -> void:
+	sprint_noise_remaining = maxf(0.0, sprint_noise_remaining - delta)
+	if not field_mode or not controls_enabled or crouched or speed <= WALK_SPEED + 0.4 or sprint_noise_remaining > 0.0:
+		return
+	sprint_noise_remaining = SPRINT_NOISE_EVERY
+	Earshot.emit(get_parent(), global_position, Earshot.SPRINT)

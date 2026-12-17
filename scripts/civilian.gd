@@ -60,6 +60,8 @@ func _physics_process(delta: float) -> void:
 		heard_shots = shots
 		if global_position.distance_to(player.global_position) <= HEARING_RANGE:
 			panic()
+	if mood == Mood.CALM:
+		spot_body()
 	advance(delta, bool(player.get("aiming")) and sees_agent(AIM_RANGE))
 
 # Time-stepped reaction, separate from perception so it can be tested.
@@ -99,6 +101,22 @@ func pose(delta: float) -> void:
 	var yaw := atan2(-offset.x, -offset.z) if near else home_yaw
 	body.rotation.y = lerp_angle(body.rotation.y, yaw, 1.0 - exp(-5.0 * delta))
 	speech.text = greeting if near else ""
+
+# Anyone lying on the floor nearby is reason enough to scream.
+func spot_body() -> void:
+	var origin := global_position + Vector3(0, EYE_HEIGHT, 0)
+	for member in get_parent().get_children():
+		if not member.is_in_group("field_security") or int(member.get("health")) > 0 or bool(member.get("found")):
+			continue
+		var target := (member as Node3D).global_position + Vector3(0, 0.25, 0)
+		if origin.distance_to(target) > AIM_RANGE:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(origin, target)
+		query.exclude = [get_rid()]
+		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			member.set("found", true)
+			panic()
+			return
 
 func sees_agent(reach: float) -> bool:
 	var origin := global_position + Vector3(0, EYE_HEIGHT, 0)

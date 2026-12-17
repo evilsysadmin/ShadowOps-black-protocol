@@ -54,6 +54,8 @@ func observe_guard(at: float, guard: Node) -> void:
 		record(at, "lost", who, "%s lost visual." % who)
 	if health <= 0:
 		record(at, "down", who, "%s has stopped answering the radio." % who)
+		if guard.get("found") == true:
+			record(at, "found", who, "%s found on the floor. Silence explained." % who)
 	elif health < 3:
 		record(at, "fire", who, "%s reports taking fire." % who)
 

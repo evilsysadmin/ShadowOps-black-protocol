@@ -651,6 +651,7 @@ func run_regression() -> void:
 	await check_rook_portrait()
 	check(Campaign.select_deployment_equipment("quiet_kit") and Campaign.equipment_active("quiet_kit"), "switch to owned movement kit")
 	await check_guard_navigation()
+	await check_stealth_tools()
 	await check_relay_openings()
 	await check_relay_scene()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
@@ -1140,20 +1141,26 @@ func check_relay_scene() -> void:
 		check(is_instance_valid(reserve), "second relay guard exists")
 		if is_instance_valid(reserve):
 			reserve.set_physics_process(false)
-			# Send the reserve north so the busy lead guard is the one a distraction picks.
-			reserve.position = Vector3(-6.0, 0.05, -7.0)
+			# Park the reserve out of earshot so only the lead guard can answer a lure.
+			reserve.position = Vector3(-6.0, 0.05, 8.0)
 		check(bool(guard.call("request_distraction")), "guard can investigate before agent request")
-		check(not bool(agent.call("use_distraction")) and bool(agent.get("distraction_available")), "rejected use retains charge")
+		var spot := (guard as Node3D).global_position + Vector3(0, 0, 1.5)
+		check(not bool(agent.call("throw_lure", spot)) and int(agent.get("distraction_charges")) == 3, "rejected throw retains charge")
 		var gadget_label: Label = agent.get("distraction_label")
 		check(gadget_label.text.contains("charge retained"), "rejected use explains charge")
 		agent.call("advance_distraction_feedback", 2.0)
-		check(gadget_label.text.contains("1 available"), "rejection feedback expires")
+		check(gadget_label.text.contains("3 available"), "rejection feedback expires")
 		guard.call("advance_search", 5.0, (guard as Node3D).position)
-		check(bool(agent.call("use_distraction")), "field distraction accepted by patrol")
-		check(gadget_label.text.contains("deployed"), "successful use feedback")
+		check(bool(agent.call("throw_lure", spot)), "lure accepted by patrol")
+		check(gadget_label.text.contains("heard"), "successful throw feedback")
+		check(bool(guard.get("search_moving")) and Vector3(guard.get("last_seen_position")).is_equal_approx(spot), "guard walks to where the lure landed")
 		agent.call("advance_distraction_feedback", 2.0)
-		check(gadget_label.text.contains("spent"), "success feedback expires")
-		check(not bool(agent.call("use_distraction")) and not bool(agent.get("distraction_available")), "single charge per deployment")
+		check(gadget_label.text.contains("2 available"), "success feedback expires")
+		for i in range(2):
+			guard.call("advance_search", 60.0, (guard as Node3D).position)
+			agent.call("throw_lure", spot)
+		guard.call("advance_search", 60.0, (guard as Node3D).position)
+		check(not bool(agent.call("throw_lure", spot)) and int(agent.get("distraction_charges")) == 0, "three lures per deployment")
 		check(not bool(guard.get("ever_alerted")), "investigation is not confirmed alert")
 		check(is_equal_approx(float(agent.get("crouch_speed")), 1.5), "selected movement kit applies in field")
 		check(agent.position.is_equal_approx(relay_script.spawn_for(Campaign.relay_route())), "relay uses canonical entry")
@@ -1349,6 +1356,100 @@ func check_guard_navigation() -> void:
 	var away := func(): return Vector2(guard.global_position.x - post.x, guard.global_position.z - post.z).length() > 0.15
 	clear = walk_guard(guard, query, func(step): guard.call("patrol", step), away)
 	check(clear and not away.call(), "guard finds the way back to its round")
+	hotel.queue_free()
+	await get_tree().process_frame
+
+# Takedowns, bodies and noise, on the real hotel floor with time stepped by hand.
+func check_stealth_tools() -> void:
+	var guard_script = preload("res://scripts/guard.gd")
+	var noise_script = preload("res://scripts/noise.gd")
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var agent := hotel.get_node("Agent") as CharacterBody3D
+	var mission: Node = hotel.get_node("Mission")
+	var victim := hotel.get_node("GuardBack") as CharacterBody3D
+	var finder := hotel.get_node("GuardService") as CharacterBody3D
+	var others: Array[Node] = [hotel.get_node("Guard"), hotel.get_node("GuardRestaurant")]
+	agent.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	for person in ["Receptionist", "Guest", "Diner", "Cook"]:
+		hotel.get_node(person).set_physics_process(false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	# The back passage runs east to west; the victim looks east.
+	victim.global_position = Vector3(-8.0, 0.05, -15.0)
+	victim.set("facing", Vector3.RIGHT)
+	agent.global_position = Vector3(-6.9, 0.05, -15.0)
+	check(not bool(victim.call("open_to_takedown", agent.global_position)), "no takedown face to face")
+	agent.global_position = Vector3(-10.5, 0.05, -15.0)
+	check(not bool(victim.call("open_to_takedown", agent.global_position)), "no takedown out of reach")
+	agent.global_position = Vector3(-9.0, 0.05, -15.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	victim.set("watching", true)
+	check(mission.call("takedown_target") == null, "no takedown on a watching guard")
+	victim.set("watching", false)
+	check(mission.call("takedown_target") == victim, "takedown offered from behind")
+	check(bool(mission.call("perform_takedown", victim)), "takedown succeeds")
+	check(int(victim.get("health")) == 0 and victim.collision_layer == 0, "victim is down")
+	var summary: Dictionary = mission.call("security_summary")
+	check(summary["down"] == 1 and not summary["alerted"], "a takedown is silent")
+
+	# A colleague looking the other way notices nothing.
+	agent.global_position = Vector3(0, 0.05, 23.0)
+	finder.global_position = Vector3(-12.0, 0.05, -15.0)
+	finder.set("facing", Vector3.LEFT)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	finder.call("spot_body")
+	check(not bool(victim.get("found")), "bodies behind a guard go unnoticed")
+	finder.set("facing", Vector3.RIGHT)
+	finder.call("spot_body")
+	check(bool(victim.get("found")) and int(finder.get("state")) == guard_script.GuardState.SEARCH, "a guard goes to a body in view")
+	check(not (mission.call("security_summary") as Dictionary)["alerted"], "finding a body is not yet a report")
+	# Stopping the finder first keeps it quiet, and the body can be found again.
+	finder.call("fall", Vector3.RIGHT)
+	check(not bool(victim.get("found")) and not (mission.call("security_summary") as Dictionary)["alerted"], "a stopped finder reports nothing")
+
+	var witness := others[0] as CharacterBody3D
+	witness.global_position = Vector3(-4.0, 0.05, -15.0)
+	witness.set("facing", Vector3.LEFT)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	witness.call("spot_body")
+	witness.call("advance_body_report", 1.0)
+	check(not witness.get("ever_alerted"), "the report takes a moment")
+	witness.call("advance_body_report", 1.0)
+	check(witness.get("ever_alerted") and others[1].get("ever_alerted"), "a reported body alerts the others")
+
+	# A civilian who sees a body panics.
+	var clerk := hotel.get_node("Cook") as Node3D
+	victim.set("found", false)
+	clerk.global_position = victim.global_position + Vector3(2.0, 0, 0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	clerk.call("spot_body")
+	check(int(clerk.get("mood")) == 1 and bool(victim.get("found")), "a civilian panics at a body")
+
+	# A thrown object lands on the floor and never travels further than its range.
+	agent.global_position = Vector3(0, 0.05, 23.0)
+	var landing: Vector3 = agent.call("aimed_floor_point")
+	check(absf(landing.y) < 0.2 and Vector2(landing.x - agent.global_position.x, landing.z - agent.global_position.z).length() <= preload("res://scripts/agent.gd").LURE_RANGE + 0.1, "lure lands on the floor within range (%s)" % landing)
+
+	# Noise: only within earshot, never a full alert by itself.
+	var listener := others[1] as CharacterBody3D
+	listener.set("state", guard_script.GuardState.PATROL)
+	listener.set("search_from_alert", false)
+	listener.set("ever_alerted", false)
+	listener.global_position = Vector3(11.8, 0.05, 0.0)
+	check(noise_script.emit(hotel, Vector3(11.8, 0.05, 9.0), noise_script.SPRINT) == 0, "running is not heard across a room")
+	listener.set("watching", true)
+	check(noise_script.emit(hotel, Vector3(11.8, 0.05, 3.0), noise_script.SPRINT) == 0, "noise cannot pull a watching guard away")
+	listener.set("watching", false)
+	check(noise_script.emit(hotel, Vector3(11.8, 0.05, 9.0), noise_script.GUNSHOT) == 1, "a shot carries further")
+	check(int(listener.get("state")) == guard_script.GuardState.SEARCH and not listener.get("ever_alerted"), "heard shots are investigated, not alerts")
 	hotel.queue_free()
 	await get_tree().process_frame
 

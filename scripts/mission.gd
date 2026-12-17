@@ -352,10 +352,20 @@ func _physics_process(delta: float) -> void:
 		advance_operation_intro(delta)
 	advance_radio(delta)
 	advance_guard_net(delta)
+	var mark := takedown_target()
+	if is_instance_valid(mark) and interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		perform_takedown(mark)
+		mark = null
+		interact_requested = false
 	var target := intel_point if stage == Stage.RECOVER else exit_point
 	var reachable := can_reach(target)
 	prompt.text = ""
-	if reachable:
+	if is_instance_valid(mark):
+		# A guard within arm's reach comes before anything on the desk.
+		prompt.text = "[E] Silent takedown"
+		interact_requested = false
+		reachable = false
+	elif reachable:
 		prompt.text = ("[E] Recover package" if favour_assignment else ("[E] Recover drive" if operation_id == Operations.RELAY else ("[E] Recover ledger" if operation_id == Operations.ARCHIVE else "[E] Recover intel"))) if stage == Stage.RECOVER else "[E] Extract"
 	if interact_requested and reachable and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		player.call("play_cue", "objective")
@@ -484,6 +494,25 @@ func refresh_objective() -> void:
 		Stage.FAILED:
 			objective.text = "OPERATION FAILED | Agent incapacitated"
 			prompt.text = "Compromised — press R to return to safehouse"
+
+# The guard the agent could drop from where they stand, if any.
+func takedown_target() -> Node3D:
+	var origin := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
+	for member in security_roster():
+		if not member.has_method("open_to_takedown") or not bool(member.call("open_to_takedown", player.global_position)):
+			continue
+		# Not through a wall or a door frame.
+		var query := PhysicsRayQueryParameters3D.create(origin, (member as Node3D).global_position + Vector3(0, 1.0, 0))
+		query.exclude = [player.get_rid()]
+		if get_world_3d().direct_space_state.intersect_ray(query).get("collider") == member:
+			return member as Node3D
+	return null
+
+func perform_takedown(mark: Node3D) -> bool:
+	if not bool(mark.call("take_down", player.global_position)):
+		return false
+	player.call("play_cue", "takedown")
+	return true
 
 func security_roster() -> Array[Node]:
 	var result: Array[Node] = []

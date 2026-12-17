@@ -59,6 +59,18 @@ static func check_entry(entry: Dictionary, colors: Dictionary, known: Dictionary
 		if end.size() != 2 or (not is_equal_approx(end[0], entry["at"][0]) and not is_equal_approx(end[1], entry["at"][2])):
 			found.append("%s: a wall runs along x or z, to [x, z]: %s" % [where, entry])
 
+# A guard from a map's "guards" list: name, post and patrol loop.
+static func guard(entry: Dictionary) -> CharacterBody3D:
+	var sentry := CharacterBody3D.new()
+	sentry.name = entry["name"]
+	sentry.set_script(load("res://scripts/guard.gd"))
+	sentry.position = vec(entry["at"])
+	var patrol: Array[Vector3] = []
+	for point in entry["patrol"]:
+		patrol.append(Vector3(point[0], 0, point[1]))
+	sentry.set("patrol_points", patrol)
+	return sentry
+
 static func vec(values: Array) -> Vector3:
 	return Vector3(values[0], values[1], values[2])
 

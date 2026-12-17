@@ -1,5 +1,16 @@
 {
 	"palette": {
+		"vault_stone": [0.21, 0.25, 0.28],
+		"gunmetal": {"rgb": [0.14, 0.19, 0.22], "roughness": 0.6, "metallic": 0.2},
+		"shelf_lip": [0.38, 0.43, 0.44],
+		"cool": [0.57, 0.82, 0.87],
+		"tube": [0.7, 0.88, 0.9],
+		"relay_wall": [0.18, 0.21, 0.24],
+		"relay_floor": [0.27, 0.28, 0.29],
+		"relay_rack": {"rgb": [0.12, 0.16, 0.19], "roughness": 0.48, "metallic": 0.25},
+		"relay_trim": [0.29, 0.34, 0.35],
+		"cargo_red": [0.36, 0.13, 0.1],
+		"cargo_blue": [0.12, 0.22, 0.33],
 		"signal": [0.72, 0.15, 0.11],
 		"amber": [0.92, 0.58, 0.23],
 		"phosphor": [0.2, 0.72, 0.53],

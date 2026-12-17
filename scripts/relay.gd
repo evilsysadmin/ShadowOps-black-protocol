@@ -33,10 +33,10 @@ var activity_tick := 0
 static func spawn_for(route: String) -> Vector3:
 	match route:
 		"handler":
-			return Vector3(-6.0, 0.05, -4.0)
+			return Vector3(-18.0, 0.05, 7.4)
 		"rook":
-			return Vector3(6.0, 0.05, -5.5)
-	return Vector3(0, 0.05, 8.0)
+			return Vector3(18.0, 0.05, 6.0)
+	return Vector3(0, 0.05, 21.0)
 
 func _ready() -> void:
 	if favour_assignment and not Campaign.can_attempt_favour_assignment():
@@ -44,25 +44,25 @@ func _ready() -> void:
 		return
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
-	world.environment.background_mode = Environment.BG_COLOR
+	# Only the yard sees it.
+	var sky := Sky.new()
+	var sky_material := ShaderMaterial.new()
+	sky_material.shader = preload("res://scripts/night_sky.gdshader")
+	sky.sky_material = sky_material
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	world.environment.background_mode = Environment.BG_SKY
+	world.environment.sky = sky
 	world.environment.background_color = Color(0.035, 0.05, 0.06)
+	world.environment.fog_sky_affect = 0.1
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = LIGHT
-	world.environment.ambient_light_energy = 0.48
+	world.environment.ambient_light_energy = 0.7
 	SurfaceKit.grade(world.environment)
 	add_child(world)
-	block(Vector3(0, -0.15, 0), Vector3(16, 0.3, 20), FLOOR)
-	block(Vector3(0, 3.7, 0), Vector3(16, 0.2, 20), WALL)
-	for side in [-1.0, 1.0]:
-		block(Vector3(side * 8, 1.8, 0), Vector3(0.2, 3.6, 20), WALL)
-		block(Vector3(0, 1.8, side * 10), Vector3(16, 3.6, 0.2), WALL)
-		for z in [-3.0, 1.0, 5.0]:
-			block(Vector3(side * 3.5, 1.15, z), Vector3(1.3, 2.3, 2.6), RACK)
-			for y in [0.5, 1.0, 1.5, 2.0]:
-				block(Vector3(side * 3.5, y, z + 1.31), Vector3(1.1, 0.06, 0.03), LIGHT, false, true)
-		var cover := block(Vector3(side * 2.2, 0.54, -6.0), Vector3(1.6, 1.08, 0.6), RACK)
-		cover.add_to_group("low_cover")
-	block(Vector3(0, 0.5, -8.7), Vector3(2.4, 1.0, 0.8), RACK)
+	# Walls, floors and furniture come from the map; the hall's fine detail is below.
+	var map := LevelMap.read(MAP_PATH)
+	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
+	add_child(yard_rain())
 	for z in [-7.0, 0.0, 7.0]:
 		var lamp := OmniLight3D.new()
 		lamp.position = Vector3(0, 3.2, z)
@@ -74,8 +74,6 @@ func _ready() -> void:
 		block(Vector3(0, 3.53, z), Vector3(4, 0.08, 0.18), LIGHT, false, true)
 	build_visual_details()
 	build_live_infrastructure()
-	var map := LevelMap.read(MAP_PATH)
-	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
 	var route := Campaign.relay_recorded_route if favour_assignment else Campaign.relay_route()
 	var spawn := spawn_for(route)
 	signage("RELAY CONTROL", Vector3(0, 2.3, -9.7))
@@ -112,13 +110,20 @@ func _ready() -> void:
 	reserve.set("patrol_points", reserve_patrol)
 	reserve.set("pause_time", OPENING_GRACE)
 	add_child(reserve)
+	for entry in map["guards"]:
+		add_child(LevelMap.guard(entry))
 	build_camera()
+
+# The hotel's rain, moved over the yard.
+static func yard_rain() -> CPUParticles3D:
+	var rain := preload("res://scripts/hotel.gd").street_rain()
+	rain.position = Vector3(0, 8.0, 17.2)
+	rain.emission_box_extents = Vector3(11.6, 0.4, 6.8)
+	return rain
 
 func build_visual_details() -> void:
 	# All decorative additions are render-only; the authored collision layout stays intact.
 	for side in [-1.0, 1.0]:
-		block(Vector3(side * 7.86, 0.16, 0), Vector3(0.035, 0.25, 19.6), TRIM, false)
-		block(Vector3(side * 7.84, 2.85, 0), Vector3(0.05, 0.12, 19.6), PANEL, false)
 		block(Vector3(side * 1.08, 0.008, 0), Vector3(0.045, 0.012, 15.6), AMBER, false)
 		for z in [-3.0, 1.0, 5.0]:
 			for y in [0.35, 0.72, 1.09, 1.46, 1.83]:

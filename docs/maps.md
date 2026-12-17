@@ -29,6 +29,10 @@ Optional on any entry: `repeat` (`{"count", "step"}`), `mirror_x` (adds the
 twin across x = 0), `shadows` (lamps). On parts: `color`, `glow`, `art`
 (render-only, under the art layer), `group`, `tag`, `name`, `tilt_x`, `hidden`.
 
+Boxes no wider than 6 m that share a material are fused per 6 m square of floor
+before drawing; colliders are untouched. A box with a `tag` or `name` is never
+fused, so give one to anything the game moves or looks up.
+
 An unknown tile or colour is reported as an error, and the regression suite
 validates every file in `data/maps`.
 

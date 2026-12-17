@@ -7,12 +7,16 @@ const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
+# Small boxes sharing a material are fused per square of floor this wide: fewer
+# draw calls, while each result stays local enough for the per-mesh light limit.
+const CHUNK := 6.0
 
 var palette := {}
 var tiles := {}
 var host: Node3D
 var art: Node3D
 var tagged := {}
+var fusable: Array[MeshInstance3D] = []
 var mesh_cache := {}
 var material_cache := {}
 var luminous_cache := {}
@@ -69,6 +73,7 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 	host.add_child(art)
 	for entry in map.get("place", []):
 		place(entry)
+	fuse()
 
 # "repeat" steps copies along a vector; "mirror_x" adds the twin across x = 0.
 func place(entry: Dictionary) -> void:
@@ -161,6 +166,9 @@ func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		if not solid:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mesh)
+		# Animated or addressed boxes stay on their own; so do large ones.
+		if not part.has("tag") and not part.has("name") and maxf(dimensions.x, dimensions.z) <= CHUNK:
+			fusable.append(mesh)
 	if solid:
 		var collider := CollisionShape3D.new()
 		var bounds := BoxShape3D.new()
@@ -198,6 +206,41 @@ func wall(part: Dictionary, start: Vector3, side: float, parent: Node3D) -> void
 		piece.call(cut[0], cut[1], minf(DOOR_HEIGHT - start.y, height), height)
 		cursor = cut[1]
 	piece.call(cursor, maxf(from, to), 0.0, height)
+
+# Merges the meshes collected in "fusable" by layer, material, shadow and square.
+# Colliders stay where they are; only what is drawn changes.
+func fuse() -> void:
+	var groups := {}
+	for mesh in fusable:
+		var root := mesh.get_parent() as Node3D
+		var layer := root.get_parent() as Node3D
+		var square := Vector2i((Vector2(root.position.x, root.position.z) / CHUNK).floor())
+		var key := [layer, mesh.material_override, mesh.cast_shadow, square]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(mesh)
+	for key in groups:
+		var members: Array = groups[key]
+		if members.size() < 2:
+			continue
+		var tool := SurfaceTool.new()
+		for mesh: MeshInstance3D in members:
+			var root := mesh.get_parent() as Node3D
+			tool.append_from(mesh.mesh, 0, root.transform * mesh.transform)
+		var fused := MeshInstance3D.new()
+		fused.mesh = tool.commit()
+		fused.material_override = key[1]
+		fused.cast_shadow = key[2]
+		(key[0] as Node3D).add_child(fused)
+		for mesh: MeshInstance3D in members:
+			var root := mesh.get_parent() as Node3D
+			root.remove_child(mesh)
+			mesh.free()
+			# Render-only boxes have nothing left to hold.
+			if root.get_child_count() == 0:
+				root.get_parent().remove_child(root)
+				root.free()
+	fusable.clear()
 
 # A palette entry is [r, g, b] or {"rgb": [...], "roughness": x, "metallic": y}.
 func color(key: String) -> Color:

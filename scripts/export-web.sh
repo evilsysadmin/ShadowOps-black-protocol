@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 engine="${GODOT_BIN:-godot}"
 out="export/web"
+mkdir -p export && touch export/.gdignore
 rm -rf -- "$out"
 mkdir -p "$out"
 "$engine" --headless --path . --import >/dev/null

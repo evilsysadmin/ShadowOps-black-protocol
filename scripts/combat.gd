@@ -1,6 +1,7 @@
 extends Node
 
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const Earshot = preload("res://scripts/noise.gd")
 
 var agent: CharacterBody3D
 var reticle: Label
@@ -122,6 +123,7 @@ func _physics_process(delta: float) -> void:
 			shots_fired += 1
 			agent.call("play_cue", "fire")
 			fire()
+			Earshot.emit(agent.get_parent(), agent.global_position, Earshot.GUNSHOT)
 			cooldown = 0.28
 		else:
 			feedback.text = "EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO"

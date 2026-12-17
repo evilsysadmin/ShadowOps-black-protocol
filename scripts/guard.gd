@@ -29,6 +29,15 @@ const SEARCH_DURATION := 4.0
 const SEARCH_LIMIT := 20.0
 var route: Array[Vector3] = []
 var route_goal := Vector3.INF
+# Set while the agent is in view; noises never pull a watching guard away.
+var watching := false
+# On a downed guard: somebody has already seen the body.
+var found := false
+var body_report_remaining := 0.0
+var reported_body: Node3D
+const BODY_SIGHT := 7.0
+const BODY_REPORT_DELAY := 1.8
+const TAKEDOWN_REACH := 1.3
 const ATTACK_INTERVAL := 1.35
 const ATTACK_DAMAGE := 15
 
@@ -67,6 +76,10 @@ func _physics_process(delta: float) -> void:
 		return
 	attack_timer = maxf(0.0, attack_timer - delta)
 	var visible := sees_player()
+	watching = visible
+	advance_body_report(delta)
+	if not visible and state != GuardState.ALERT:
+		spot_body()
 	if visible:
 		remember_sighting(player.global_position)
 		velocity.x = 0.0
@@ -141,14 +154,101 @@ func investigate_alarm(at: Vector3) -> void:
 	if is_instance_valid(status):
 		update_status()
 
-# Fictional one-charge gadget: causes a temporary investigation, never erases alert history.
-func request_distraction() -> bool:
+# Fictional gadget: only an unoccupied guard bites, and alert history stays.
+func request_distraction(at := Vector3.INF) -> bool:
 	if health <= 0 or state not in [GuardState.PATROL, GuardState.SUSPICIOUS]:
 		return false
+	if at.is_finite():
+		return hear_noise(at)
 	begin_search(false)
 	if is_instance_valid(status):
 		update_status()
 	return true
+
+# Walks over to look. Not a sighting: it never raises the alarm by itself, and
+# suspicion is left alone so noise cannot reset a guard who is making you out.
+func hear_noise(at: Vector3) -> bool:
+	if health <= 0 or watching or state == GuardState.ALERT:
+		return false
+	if state == GuardState.SEARCH and search_moving and last_seen_position.distance_to(at) < 1.0:
+		return true
+	if state != GuardState.SEARCH:
+		search_from_alert = false
+	state = GuardState.SEARCH
+	remember_sighting(at)
+	search_moving = true
+	search_remaining = SEARCH_DURATION
+	route.clear()
+	plan_search_time()
+	if is_instance_valid(status):
+		update_status()
+	return true
+
+# A silent takedown needs an unaware guard, within reach, from behind.
+func open_to_takedown(from: Vector3) -> bool:
+	if health <= 0 or watching or state == GuardState.ALERT:
+		return false
+	var offset := from - global_position
+	if absf(offset.y) > 0.6:
+		return false
+	offset.y = 0.0
+	var distance := offset.length()
+	return distance > 0.01 and distance <= TAKEDOWN_REACH and facing.dot(offset / distance) < -0.3
+
+func take_down(from: Vector3) -> bool:
+	if not open_to_takedown(from):
+		return false
+	fall(global_position - from)
+	return true
+
+func fall(incoming_world: Vector3) -> void:
+	health = 0
+	state = GuardState.DOWN
+	collision_layer = 0
+	collision_mask = 0
+	velocity = Vector3.ZERO
+	# Whoever this guard had found has not been reported yet.
+	if body_report_remaining > 0.0 and is_instance_valid(reported_body):
+		reported_body.set("found", false)
+	body_report_remaining = 0.0
+	var local_travel := body.global_transform.basis.inverse() * incoming_world
+	body.begin_collapse(Vector2(local_travel.x, local_travel.z))
+	update_status()
+
+func can_see_body(at: Vector3) -> bool:
+	var origin := global_position + Vector3(0, 1.65, 0)
+	var target := at + Vector3(0, 0.25, 0)
+	if origin.distance_to(target) > BODY_SIGHT:
+		return false
+	var horizontal := Vector3(target.x - origin.x, 0, target.z - origin.z)
+	if horizontal.length() > 0.65 and facing.dot(horizontal.normalized()) < 0.5:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(origin, target)
+	query.exclude = [get_rid(), player.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+# Walk to a fallen colleague, then call it in unless stopped first.
+func spot_body() -> void:
+	for member in get_parent().get_children():
+		if member == self or not member.is_in_group("field_security"):
+			continue
+		if int(member.get("health")) > 0 or bool(member.get("found")):
+			continue
+		var at := (member as Node3D).global_position
+		if not can_see_body(at):
+			continue
+		member.set("found", true)
+		reported_body = member as Node3D
+		body_report_remaining = BODY_REPORT_DELAY
+		hear_noise(at)
+		return
+
+func advance_body_report(delta: float) -> void:
+	if body_report_remaining <= 0.0 or health <= 0:
+		return
+	body_report_remaining = maxf(0.0, body_report_remaining - delta)
+	if body_report_remaining <= 0.0 and is_instance_valid(reported_body) and is_instance_valid(mission):
+		mission.call("raise_external_alarm", reported_body.global_position, "DISPATCH / Officer down. All units.")
 
 func begin_search(from_alert: bool) -> void:
 	state = GuardState.SEARCH
@@ -207,10 +307,12 @@ func advance_search(delta: float, at: Vector3) -> void:
 		if offset.length() > 0.45 and search_remaining > 1.5:
 			var heading := steer(at, last_seen_position) - at
 			heading.y = 0.0
-			facing = heading.normalized()
-			velocity.x = facing.x * SPEED
-			velocity.z = facing.z * SPEED
-			return
+			# The end of the route can fall short of a target inside furniture.
+			if heading.length() > 0.05:
+				facing = heading.normalized()
+				velocity.x = facing.x * SPEED
+				velocity.z = facing.z * SPEED
+				return
 		search_moving = false
 	velocity.x = 0.0
 	velocity.z = 0.0
@@ -290,12 +392,7 @@ func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	var local_travel := body.global_transform.basis.inverse() * incoming_world
 	health = maxi(0, health - amount)
 	if health == 0:
-		state = GuardState.DOWN
-		collision_layer = 0
-		collision_mask = 0
-		velocity = Vector3.ZERO
-		body.begin_collapse(Vector2(local_travel.x, local_travel.z))
-		update_status()
+		fall(incoming_world)
 	else:
 		body.trigger_impact(Vector2(local_travel.x, local_travel.z))
 		# A surviving hit is an actual alert, even before the next physics tick.
@@ -307,6 +404,9 @@ func update_status() -> void:
 	if health == 0:
 		status.text = "DOWN"
 		status.modulate = Color(0.55, 0.65, 0.65)
+	elif body_report_remaining > 0.0:
+		status.text = "OFFICER DOWN!"
+		status.modulate = Color(1.0, 0.26, 0.20)
 	elif state == GuardState.ALERT:
 		status.text = "ALERT"
 		status.modulate = Color(1.0, 0.26, 0.20)

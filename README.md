@@ -97,13 +97,15 @@ The first operation is now described through a shared catalog. Silent Archive un
 
 - Guard detection distinguishes curiosity from a search after full alert. Only the latter reacquires immediately. A surviving hit records full alert immediately rather than waiting for the next physics tick. The alert history remains canonical for rewards and contracts. Local regressions cover detection transitions.
 
-- F activates a fictional one-use distraction gadget during field operations. A patrolling or suspicious guard enters the existing temporary investigation state; visual detection still applies. An alerted, down or already investigating guard rejects the request without consuming the charge. The gadget cannot clear recorded alerts or affect the safehouse. Local regressions cover charge use, rejected states and alert history.
+- Holding F previews where a thrown lure will land (up to 12 m, not through walls); releasing throws it. The nearest patrolling or suspicious guard within 9 m walks over to look. Three per deployment, and a throw nobody can answer keeps the charge. It cannot clear recorded alerts or affect the safehouse.
 
 - After confirmed visual contact, guards remember the last observed position and make a bounded search toward it before scanning in place. The search never reads the hidden agent's current location, ends after the existing four-second budget, and retains historical alert status. Direct movement remains collision-limited; no navmesh or obstacle pathfinding yet. Local regression covers stored position, arrival and timeout.
 
-- Distraction feedback now distinguishes rejected (charge retained), deployed and spent states. Temporary messages expire using simulation time, with a synthesized interface cue on success that respects effects volume. Guard status updates immediately on acceptance. Local regression covers both message lifecycles.
+- Lure feedback distinguishes rejected (charge retained), heard and spent states. Temporary messages expire using simulation time, with a synthesized cue on success that respects effects volume.
+- E drops an unaware guard from behind, silently. A body seen by another guard is reported after a short delay, which stopping that guard prevents; a civilian who sees one panics.
+- Gunfire is heard within 14 m and running within 4.5 m: unoccupied guards walk over to look. Walking and crouching are quiet, and noise alone never records an alert.
 
-- Field security is scoped to each mission's direct guard children, not a single hardcoded name. Reports aggregate any confirmed alert and any guard down while retaining the six-field save contract. Live debriefs show the number down out of the roster. The one-charge distraction targets the nearest living guard only and retains its charge if rejected. No additional guards in this refactor.
+- Field security is scoped to each mission's direct guard children, not a single hardcoded name. Reports aggregate any confirmed alert and any guard down while retaining the six-field save contract. Live debriefs show the number down out of the roster. No additional guards in this refactor.
 
 - Night Relay includes a second independent guard. Each new confirmed alert episode notifies other living guards in the same mission, raising readiness without granting the player's position or sharing visual memory. No recursive alert broadcast or per-frame refresh; a new incident can notify guards after an earlier search expires; guard state and aggregate report regressions added. Earlier operations retain their original guard counts. The second patrol and balance are provisional until local playtesting.
 

@@ -42,6 +42,7 @@ const EVENTS := {
 	"witness": [3, [["DISPATCH: Someone is on the panic line. Move."]]],
 	"camera": [3, [["DISPATCH: {who} has a live one. Go."]]],
 	"hit": [3, [["{who}: Taking fire!"]]],
+	"found": [4, [["DISPATCH: {who} is on the floor. Somebody did that.", "DISPATCH: All units. This is not a drill. Probably."]]],
 	"down": [4, [["DISPATCH: {who}, respond.", "DISPATCH: {who}? ...That is not like them."],
 		["DISPATCH: {who}, check in.", "DISPATCH: ...Somebody wake the manager."]]],
 }
@@ -82,7 +83,7 @@ func advance(delta: float, scene: Node) -> void:
 func watch_guard(guard: Node) -> void:
 	var id := guard.get_instance_id()
 	var now := {"state": int(guard.get("state")), "health": int(guard.get("health")),
-		"from_alert": bool(guard.get("search_from_alert"))}
+		"from_alert": bool(guard.get("search_from_alert")), "found": guard.get("found") == true}
 	if not names.has(id):
 		names[id] = "PATROL-%d" % (names.size() + 1)
 		memory[id] = now
@@ -95,6 +96,8 @@ func watch_guard(guard: Node) -> void:
 			incident = true
 			silence(who)
 			say("down", who)
+		elif now["found"] and not before["found"]:
+			say("found", who)
 		return
 	var state: int = now["state"]
 	var was: int = before["state"]

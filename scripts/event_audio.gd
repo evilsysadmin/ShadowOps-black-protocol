@@ -12,6 +12,7 @@ func _ready() -> void:
 	build_cue("failure", 0.35, 320.0, 120.0, 0.12)
 	build_cue("distraction", 0.23, 780.0, 360.0, 0.10)
 	build_cue("squelch", 0.07, 1500.0, 1100.0, 0.05)
+	build_cue("takedown", 0.14, 120.0, 55.0, 0.16)
 
 func build_cue(key: String, duration: float, start_hz: float, end_hz: float, amplitude: float) -> void:
 	var frames := int(duration * RATE)

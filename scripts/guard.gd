@@ -39,6 +39,7 @@ func _ready() -> void:
 	collider.position.y = 0.9
 	add_child(collider)
 	body = VisualRig.new()
+	body.look = "guard"
 	add_child(body)
 	body.build(Color(0.22, 0.28, 0.22), Color(0.11, 0.14, 0.12), true)
 	status = Label3D.new()

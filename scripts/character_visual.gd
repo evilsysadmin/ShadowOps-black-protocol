@@ -50,9 +50,25 @@ var outfit: Node3D
 var head: Node3D
 var tailoring: Node3D
 var visual_profile := "agent"
-# Set before build() to dress the rig with the Blender-authored agent meshes.
-var authored := false
-const AUTHORED_AGENT := "res://assets/characters/agent.glb"
+# Set before build() to dress the rig with Blender-authored meshes: "agent",
+# "guard", "clerk" or "guest". Empty keeps the procedural portrait rig.
+var look := ""
+const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb"]
+const SUIT_PARTS := ["Chest", "Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0",
+	"Button1", "Pelvis", "Neck", "Head", "Ears", "Hair"]
+const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "Shoe", "Sole"]
+# Torso and head pieces swapped per look, plus skin and hair colours.
+const LOOKS := {
+	"agent": {"drop": [], "add": [], "limb_add": []},
+	"guard": {"drop": ["Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1", "Hair"],
+		"add": ["Vest", "StrapL", "StrapR", "CollarL", "CollarR", "Pouch0", "Pouch1", "Pouch2", "Radio",
+			"Badge", "Belt", "Cap", "Brim", "Crop"], "limb_add": ["Boot"],
+		"skin": Color(0.46, 0.30, 0.22), "plain_cuffs": true},
+	"clerk": {"drop": ["Hair"], "add": ["Bun", "NameBadge"], "limb_add": [],
+		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
+	"guest": {"drop": ["Tie", "PocketL", "PocketR"], "add": ["CoatSkirt", "Scarf", "ScarfEnd"], "limb_add": [],
+		"skin": Color(0.64, 0.46, 0.36), "hair": Color(0.36, 0.34, 0.31)},
+}
 static var authored_meshes: Dictionary = {}
 var mouth: MeshInstance3D
 var jaw: Node3D
@@ -168,7 +184,7 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 			for side in [-1.0, 1.0]:
 				cuboid(outfit, Vector3(side * 0.19, 0.24, 0.04), Vector3(0.075, 0.14, 0.19), trim)
 			cuboid(outfit, Vector3(0, 0.50, 0.18), Vector3(0.18, 0.10, 0.07), leather)
-	if authored:
+	if not look.is_empty():
 		apply_authored(cloth, pants)
 
 # Swaps the procedural body for the authored one, keeping the animated face
@@ -182,36 +198,37 @@ func apply_authored(cloth: StandardMaterial3D, pants: StandardMaterial3D) -> voi
 		if not keep.any(func(node: Node) -> bool: return node == mesh or node.is_ancestor_of(mesh)):
 			mesh.get_parent().remove_child(mesh)
 			mesh.free()
-	var hosts := {
-		"Chest": torso, "Shirt": torso, "Tie": torso, "Pelvis": torso, "Neck": torso,
-		"LapelL": torso, "LapelR": torso, "PocketL": torso, "PocketR": torso,
-		"Button0": torso, "Button1": torso, "Head": head, "Ears": head, "Hair": head,
-	}
+	var style: Dictionary = LOOKS[look]
+	var tints := {"jacket": cloth, "trousers": pants}
+	for surface in ["skin", "hair"]:
+		if style.has(surface):
+			tints[surface] = make_material(style[surface])
+	if style.get("plain_cuffs", false):
+		tints["shirt"] = cloth
+	for part in SUIT_PARTS:
+		if not part in style["drop"]:
+			attach_part(part, head if part in ["Head", "Ears", "Hair"] else torso, tints)
+	for part in style["add"]:
+		attach_part(part, head if part in ["Cap", "Brim", "Crop", "Bun"] else torso, tints)
 	for i in range(2):
 		var tag := "L" if i == 0 else "R"
-		hosts["UpperArm" + tag] = shoulders[i]
-		for part in ["Forearm", "Cuff", "Hand"]:
-			hosts[part + tag] = elbows[i]
-		hosts["Thigh" + tag] = thighs[i]
-		hosts["Shin" + tag] = knees[i]
-		for part in ["Shoe", "Sole"]:
-			hosts[part + tag] = ankles[i]
+		var joints := {"UpperArm": shoulders[i], "Forearm": elbows[i], "Cuff": elbows[i], "Hand": elbows[i],
+			"Thigh": thighs[i], "Shin": knees[i], "Shoe": ankles[i], "Sole": ankles[i], "Boot": ankles[i]}
+		for part in LIMB_PARTS + style["limb_add"]:
+			attach_part(part + tag, joints[part], tints)
+
+func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	var meshes := load_authored_meshes()
-	for part in meshes:
-		var host: Node3D = hosts.get(part)
-		if host == null:
-			push_warning("Unmapped agent part: " + str(part))
-			continue
-		var mesh := MeshInstance3D.new()
-		mesh.name = "Authored" + str(part)
-		mesh.mesh = meshes[part]
-		# Deployment colours still come from the rig's caller.
-		var surface: String = mesh.mesh.surface_get_material(0).resource_name
-		if surface == "jacket":
-			mesh.material_override = cloth
-		elif surface == "trousers":
-			mesh.material_override = pants
-		host.add_child(mesh)
+	if not meshes.has(part):
+		push_warning("Missing character part: " + part)
+		return
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Authored" + part
+	mesh.mesh = meshes[part]
+	# Deployment colours still come from the rig's caller.
+	var surface: String = mesh.mesh.surface_get_material(0).resource_name
+	mesh.material_override = tints.get(surface)
+	host.add_child(mesh)
 
 # The animated eyes, brows and mouth sit on the authored face, which is
 # flatter than the procedural one.
@@ -231,21 +248,22 @@ func seat_face_features() -> void:
 static func load_authored_meshes() -> Dictionary:
 	if not authored_meshes.is_empty():
 		return authored_meshes
-	var document := GLTFDocument.new()
-	var state := GLTFState.new()
-	if document.append_from_file(AUTHORED_AGENT, state) != OK:
-		push_error("Cannot read " + AUTHORED_AGENT)
-		return authored_meshes
-	var source := document.generate_scene(state)
-	for part in source.find_children("*", "", true, false):
-		var found: Mesh = null
-		if part is MeshInstance3D:
-			found = part.mesh
-		elif part is ImporterMeshInstance3D:
-			found = part.mesh.get_mesh()
-		if found != null:
-			authored_meshes[str(part.name)] = found
-	source.free()
+	for path in AUTHORED_FILES:
+		var document := GLTFDocument.new()
+		var state := GLTFState.new()
+		if document.append_from_file(path, state) != OK:
+			push_error("Cannot read " + path)
+			continue
+		var source := document.generate_scene(state)
+		for part in source.find_children("*", "", true, false):
+			var found: Mesh = null
+			if part is MeshInstance3D:
+				found = part.mesh
+			elif part is ImporterMeshInstance3D:
+				found = part.mesh.get_mesh()
+			if found != null:
+				authored_meshes[str(part.name)] = found
+		source.free()
 	return authored_meshes
 
 # Sculpted layered forms within the original head envelope. Original stylized art.

@@ -18,15 +18,21 @@ func check(condition: bool, message: String) -> void:
 		printerr("REGRESSION FAIL: " + message)
 
 func check_authored_agent() -> void:
-	var rig := preload("res://scripts/character_visual.gd").new()
-	rig.authored = true
-	add_child(rig)
-	rig.build(Color.BLACK, Color.BLACK, false, "light_armor")
-	for part in ["Chest", "Head", "HandL", "HandR", "ShoeL", "ShoeR"]:
-		check(rig.find_child("Authored" + part, true, false) != null, "authored agent has " + part)
-	check(rig.outfit.get_child_count() == 4 and rig.eyes.size() == 2, "authored agent keeps equipment and face rig")
-	rig.animate_pose(0.1, 3.6, false, false)
-	rig.free()
+	var script := preload("res://scripts/character_visual.gd")
+	var meshes: Dictionary = script.load_authored_meshes()
+	for look in script.LOOKS:
+		var style: Dictionary = script.LOOKS[look]
+		for part in style["add"]:
+			check(meshes.has(part), look + " wardrobe has " + part)
+		var rig := script.new()
+		rig.look = look
+		add_child(rig)
+		rig.build(Color.BLACK, Color.BLACK, look == "guard", "light_armor" if look == "agent" else "")
+		for part in ["Chest", "Head", "HandL", "HandR", "ShoeL", "ShoeR"]:
+			check(rig.find_child("Authored" + part, true, false) != null, look + " has " + part)
+		check(rig.eyes.size() == 2 and (look != "agent" or rig.outfit.get_child_count() == 4), look + " keeps equipment and face rig")
+		rig.animate_pose(0.1, 3.6, false, false)
+		rig.free()
 
 func run_regression() -> void:
 	check_authored_agent()

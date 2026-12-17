@@ -15,7 +15,7 @@ enum Mood { CALM, PANIC, ALARMED }
 
 var uniform := Color(0.20, 0.09, 0.11)
 var trousers := Color(0.07, 0.07, 0.08)
-var profile := "agent"
+var look := "clerk"
 var greeting := "Good evening."
 var home_yaw := 0.0
 var mood: Mood = Mood.CALM
@@ -39,8 +39,9 @@ func _ready() -> void:
 	collider.position.y = 0.9
 	add_child(collider)
 	body = VisualRig.new()
+	body.look = look
 	add_child(body)
-	body.build(uniform, trousers, false, "", profile)
+	body.build(uniform, trousers)
 	body.rotation.y = home_yaw
 	speech = Label3D.new()
 	speech.position.y = 2.05

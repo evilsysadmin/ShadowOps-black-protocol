@@ -135,7 +135,7 @@ The first operation is now described through a shared catalog. Silent Archive un
 
 - Visual pass: chamfered boxes (`scripts/mesh_kit.gd`), lofted torso and limbs, world-space triplanar grain on static scenery generated from noise (`scripts/surface_kit.gd`), filmic tonemapping, glow, light fog and 4x MSAA. No binary assets. Performance on modest hardware and on web has not been measured.
 
-- The field agent uses an original model built by `tools/build_agent.py` (Blender, or `pip install bpy`), committed as `assets/characters/agent.glb` (~0.4 MB). Each mesh is authored in the space of the rig joint it hangs from, so the procedural animation is unchanged; eyes, brows, mouth, held prop and equipment remain rig nodes. It is read at runtime with `GLTFDocument` (import mode `keep`) to avoid a thumbnail error on clean headless imports. Guards, civilians and portraits are still procedural.
+- The agent, guards and hotel civilians use original models built by `tools/build_characters.py` (Blender, or `pip install bpy`): `agent.glb` holds the shared body and suit, `wardrobe.glb` the guard and civilian pieces. Each mesh is authored in the space of the rig joint it hangs from, so the procedural animation is unchanged; eyes, brows, mouth, held prop and equipment remain rig nodes. They are read at runtime with `GLTFDocument` (import mode `keep`) to avoid a thumbnail error on clean headless imports. The agent alone also carries an additive edge highlight (`scripts/contour.gdshader`) so the dark suit stays readable from behind. Handler and Rook portraits are still procedural.
 
 ## Development policy
 

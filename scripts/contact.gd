@@ -111,6 +111,7 @@ func build_portrait(parent: HBoxContainer) -> void:
 	environment_node.environment = env
 	stage.add_child(environment_node)
 	portrait_rig = VisualRig.new()
+	portrait_rig.look = "handler"
 	stage.add_child(portrait_rig)
 	portrait_rig.build(Color(0.12, 0.17, 0.21), Color(0.08, 0.11, 0.13), false, "", "handler")
 	portrait_rig.rotation.y = -0.18

@@ -589,13 +589,14 @@ func check_contact_portrait() -> void:
 	var viewport: SubViewport = contact.get("portrait_viewport")
 	var portrait: Node3D = contact.get("portrait_rig")
 	check(is_instance_valid(viewport) and viewport.own_world_3d and viewport.gui_disable_input, "contact feed isolates world and input")
-	check(is_instance_valid(portrait) and portrait.get("thighs").size() == 2, "contact uses original procedural rig")
+	check(is_instance_valid(portrait) and portrait.get("thighs").size() == 2, "contact uses the original articulated rig")
 	if is_instance_valid(portrait):
 		var face: Node3D = portrait.get("head")
-		var tailoring: Node3D = portrait.get("tailoring")
 		check(portrait.get("visual_profile") == "handler", "handler uses distinct appearance profile")
-		check(is_instance_valid(face) and face.find_children("*", "MeshInstance3D", true, false).size() >= 16, "layered head detail")
-		check(is_instance_valid(tailoring) and tailoring.get_child_count() >= 6, "tailored clothing details")
+		for part in ["Head", "Ears", "Hair", "Glasses"]:
+			check(face.find_child("Authored" + part, true, false) != null, "handler portrait has " + part)
+		for part in ["Chest", "Tie", "LapelL", "LapelR"]:
+			check(portrait.find_child("Authored" + part, true, false) != null, "handler portrait has " + part)
 		check(portrait.find_children("*", "CollisionObject3D", true, false).is_empty(), "visual rig stays collision-free")
 		check(portrait.get("outfit").get_child_count() == 0, "portrait has no field equipment")
 		var eyes: Array = portrait.get("eyes")
@@ -661,6 +662,7 @@ func check_rook_portrait() -> void:
 		check(is_instance_valid(feed) and feed.own_world_3d and feed.gui_disable_input, "Rook feed isolates world and input")
 		check(is_instance_valid(rig) and rig.get("visual_profile") == "rook", "Rook has distinct profile")
 		if is_instance_valid(rig):
+			check(rig.find_child("AuthoredBeard", true, false) != null and rig.find_child("AuthoredTie", true, false) == null, "Rook portrait has a beard and no tie")
 			check(rig.get("outfit").get_child_count() == 0 and rig.find_children("*", "CollisionObject3D", true, false).is_empty(), "Rook has no field physics")
 			armory.call("cue_rook", "sarcastic")
 			armory.call("advance_rook", 0.6)

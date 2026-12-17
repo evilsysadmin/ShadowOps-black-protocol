@@ -125,6 +125,7 @@ func build_rook_feed(parent: HBoxContainer) -> void:
 	world.environment = env
 	stage.add_child(world)
 	rook_rig = VisualRig.new()
+	rook_rig.look = "rook"
 	stage.add_child(rook_rig)
 	rook_rig.build(Color(0.24, 0.19, 0.13), Color(0.12, 0.13, 0.12), false, "", "rook")
 	rook_rig.rotation.y = 0.23

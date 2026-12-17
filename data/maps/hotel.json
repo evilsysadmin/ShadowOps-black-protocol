@@ -3,6 +3,11 @@
 	"floor_inlay": {"size": [11.68, 23.68], "height": 0.002},
 	"spawn": [0, 0.05, 23],
 	"training_target": [2.6, 0, -6.8],
+	"side_objectives": [
+		{"label": "Copy the guest register", "action": "Copy the register", "at": [-3.0, 1.22, -4.5], "seconds": 2.5},
+		{"label": "Photograph the delivery manifest", "action": "Photograph the manifest", "at": [-11.0, 0.93, -2.9], "seconds": 1.8},
+		{"label": "Tap the phone line", "action": "Tap the line", "at": [11.6, 1.35, -17.68], "seconds": 3.5}
+	],
 	"guards": [
 		{"name": "Guard", "at": [0.8, 0.05, -6.0], "patrol": [[0.8, -6], [0.8, 2]]},
 		{"name": "GuardRestaurant", "at": [11.8, 0.05, -8.0], "patrol": [[11.8, -9], [11.8, 9]]},
@@ -16,6 +21,7 @@
 		{"name": "Cook", "at": [-8.6, 0, 6.8], "yaw_degrees": 90, "uniform": [0.6, 0.6, 0.57], "look": "clerk", "greeting": "Staff only, friend."}
 	],
 	"place": [
+		{"box": [0.34, 0.46, 0.12], "at": [11.6, 1.35, -17.79], "color": "dark", "art": true},
 		{"box": [12, 0.3, 24], "at": [0, -0.15, 0], "color": "stone"},
 		{"box": [12, 0.2, 24], "at": [0, 4.3, 0], "color": "dark"},
 		{"box": [0.16, 0.12, 24], "at": [5.7, 3.88, 0], "color": "wood", "solid": false, "mirror_x": true},

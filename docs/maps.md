@@ -38,3 +38,9 @@ An unknown tile or colour is reported as an error, and the regression suite
 validates every file in `data/maps`.
 
 Exporting the game needs `*.json` in the preset's include filter.
+
+## Optional jobs
+
+`side_objectives` lists extra jobs for a level. Each has a checklist `label`,
+the `action` shown in the prompt, the point `at` where its lit tag sits, and the
+`seconds` the agent has to stand still next to it.

@@ -660,6 +660,7 @@ func run_regression() -> void:
 	check(Campaign.select_deployment_equipment("quiet_kit") and Campaign.equipment_active("quiet_kit"), "switch to owned movement kit")
 	await check_guard_navigation()
 	await check_stealth_tools()
+	await check_side_objectives()
 	await check_relay_openings()
 	await check_relay_scene()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
@@ -1384,6 +1385,60 @@ func check_guard_navigation() -> void:
 	await get_tree().process_frame
 
 # Takedowns, bodies and noise, on the real hotel floor with time stepped by hand.
+func check_side_objectives() -> void:
+	var records = preload("res://scripts/field_records.gd")
+	var clean := {"alerted": false, "shots": 0, "damage": 0, "guard_down": false}
+	check(records.rating(clean) == 3, "an unseen run with nobody down is a ghost")
+	check(records.rating(clean.merged({"guard_down": true}, true)) == 2, "a takedown costs the top rating")
+	check(records.rating(clean.merged({"shots": 1}, true)) == 1, "firing costs the clean ratings")
+	check(records.rating(clean.merged({"alerted": true}, true)) == 0, "a full alert is loud")
+	check(records.rating({}) == 0, "no report never rates well")
+	var path := "user://records_regression.cfg"
+	DirAccess.remove_absolute(path)
+	check(records.summary("hotel", path) == "", "no record before a finished run")
+	records.keep("hotel", 2, 1, 3, path)
+	records.keep("hotel", 0, 3, 3, path)
+	check(records.summary("hotel", path) == "BEST RUN · SHADOW · optional 3/3", "the best of each is kept")
+	DirAccess.remove_absolute(path)
+
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var agent := hotel.get_node("Agent") as CharacterBody3D
+	var side: Node = hotel.get_node("Mission").get("side")
+	agent.set_physics_process(false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(side.jobs.size() == 3, "the hotel lists three optional jobs")
+	var body: CollisionShape3D = agent.find_children("*", "CollisionShape3D", false, false)[0]
+	for i in range(side.jobs.size()):
+		var job: Dictionary = side.jobs[i]
+		var found := false
+		for step in range(48):
+			var turn := TAU * (step % 16) / 16.0
+			var spot := Vector3(job["at"].x, 0.05, job["at"].z) + Vector3(sin(turn), 0, cos(turn)) * (0.9 + 0.25 * (step / 16))
+			agent.global_position = spot
+			var room := PhysicsShapeQueryParameters3D.new()
+			room.shape = body.shape
+			room.transform = Transform3D(Basis.IDENTITY, spot + body.position + Vector3(0, 0.05, 0))
+			room.exclude = [agent.get_rid()]
+			if agent.get_world_3d().direct_space_state.intersect_shape(room).is_empty() and side.call("reachable", agent) == i:
+				found = true
+				break
+		check(found, "there is somewhere to stand for: " + str(job["label"]))
+		agent.velocity = Vector3.ZERO
+		side.call("advance", 0.1, agent, true)
+		side.call("advance", 0.4, agent, false)
+		agent.velocity = Vector3(3, 0, 0)
+		side.call("advance", 0.1, agent, false)
+		check(side.active == -1 and side.progress == 0.0, "moving off drops the job")
+		agent.velocity = Vector3.ZERO
+		side.call("advance", 0.1, agent, true)
+		side.call("advance", float(job["seconds"]) + 0.1, agent, false)
+		check(job["done"] and side.call("reachable", agent) == -1, "standing still finishes: " + str(job["label"]))
+	check(side.call("done_count") == 3, "all optional jobs can be completed")
+	hotel.queue_free()
+	await get_tree().process_frame
+
 func check_stealth_tools() -> void:
 	var guard_script = preload("res://scripts/guard.gd")
 	var noise_script = preload("res://scripts/noise.gd")

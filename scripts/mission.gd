@@ -6,6 +6,10 @@ const Handler = preload("res://scripts/handler_dialogue.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const IncidentLog = preload("res://scripts/incident_log.gd")
 const FieldOverlay = preload("res://scripts/field_overlay.gd")
+const SideObjectives = preload("res://scripts/side_objectives.gd")
+const FieldRecords = preload("res://scripts/field_records.gd")
+var side_entries: Array = []
+var side: Node3D
 var overlay: Control
 var incident_log := IncidentLog.new()
 const GuardNet = preload("res://scripts/guard_net.gd")
@@ -69,6 +73,9 @@ func _ready() -> void:
 	overlay = FieldOverlay.new()
 	overlay.set("player", player)
 	hud.add_child(overlay)
+	side = SideObjectives.new()
+	add_child(side)
+	side.call("setup", side_entries, hud)
 	objective = Label.new()
 	objective.position = Vector2(24, 20)
 	objective.size.x = 640
@@ -376,6 +383,11 @@ func _physics_process(delta: float) -> void:
 		reachable = false
 	elif reachable:
 		prompt.text = ("[E] Recover package" if favour_assignment else ("[E] Recover drive" if operation_id == Operations.RELAY else ("[E] Recover ledger" if operation_id == Operations.ARCHIVE else "[E] Recover intel"))) if stage == Stage.RECOVER else "[E] Extract"
+	var asked := interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if not is_instance_valid(mark) and not reachable:
+		var offer: String = side.call("advance", delta, player, asked)
+		if not offer.is_empty():
+			prompt.text = offer
 	if interact_requested and reachable and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
@@ -397,6 +409,9 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.COMPLETE
 			else:
 				stage = Stage.DEBRIEF
+			if not final_field_report.is_empty():
+				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
+			side.checklist.hide()
 			player.set("controls_enabled", false)
 			exit.hide()
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -436,6 +451,7 @@ func agent_incapacitated() -> void:
 	player.call("play_cue", "failure")
 	interact_requested = false
 	player.set("controls_enabled", false)
+	side.checklist.hide()
 	intel.hide()
 	exit.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -607,6 +623,11 @@ func refresh_report() -> void:
 		if not contract.is_empty():
 			report_label.text += "\n" + ("Archived contract: " if campaign_replay else "Contract: ") + contract
 			report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if stage != Stage.FAILED and not final_field_report.is_empty():
+		var earned := FieldRecords.rating(final_field_report)
+		report_label.text += "\nRating: %s — %s" % [FieldRecords.NAMES[earned], FieldRecords.HINTS[earned]]
+		if not side.jobs.is_empty():
+			report_label.text += "\nOptional: %d of %d" % [side.call("done_count"), side.jobs.size()]
 	report_label.text += "\n[I] Intercepted enemy report"
 	report_label.show()
 

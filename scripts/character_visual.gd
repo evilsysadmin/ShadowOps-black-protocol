@@ -1,4 +1,6 @@
 extends Node3D
+
+const MeshKit = preload("res://scripts/mesh_kit.gd")
 # Lightweight procedural visual rig, independent of the character collider.
 var hips: Node3D
 var torso: Node3D
@@ -60,6 +62,12 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 	visual_profile = "security" if security else (profile if profile in ["handler", "rook"] else "agent")
 	var cloth := make_material(uniform)
 	var pants := make_material(trousers)
+	# A thin edge light separates figures from dark rooms; cloth only, since
+	# on the small facial forms it reads as rings around the eyes.
+	for fabric in [cloth, pants]:
+		fabric.rim_enabled = true
+		fabric.rim = 0.45
+		fabric.rim_tint = 0.5
 	var skin := make_material(Color(0.65, 0.46, 0.35) if visual_profile == "handler" else Color(0.58, 0.39, 0.29))
 	var hair := make_material(Color(0.25, 0.25, 0.24) if visual_profile == "handler" else Color(0.075, 0.060, 0.048))
 	if visual_profile == "rook":
@@ -72,10 +80,10 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 	trim.roughness = 0.55
 	hips = joint(self, Vector3(0, 0.89, 0))
 	torso = joint(hips, Vector3.ZERO)
-	ellipsoid(torso, Vector3(0, 0.08, 0), Vector3(0.39, 0.26, 0.28), pants)
-	ellipsoid(torso, Vector3(0, 0.33, 0), Vector3(0.49, 0.58, 0.32), cloth)
-	ellipsoid(torso, Vector3(0, 0.47, 0), Vector3(0.54, 0.30, 0.32), cloth)
-	cuboid(torso, Vector3(0, 0.13, 0), Vector3(0.39, 0.055, 0.29), leather)
+	# One continuous pelvis and chest instead of stacked balls.
+	loft(torso, [[0.13, 0.180, 0.128, 0.0], [0.02, 0.198, 0.140, 0.0], [-0.08, 0.130, 0.100, 0.0]], pants)
+	loft(torso, [[0.66, 0.072, 0.072, 0.0], [0.62, 0.150, 0.105, 0.0], [0.55, 0.268, 0.142, 0.0], [0.45, 0.262, 0.158, 0.0], [0.30, 0.205, 0.140, 0.0], [0.16, 0.180, 0.125, 0.0], [0.11, 0.182, 0.128, 0.0]], cloth)
+	cuboid(torso, Vector3(0, 0.13, 0), Vector3(0.372, 0.05, 0.264), leather)
 	cuboid(torso, Vector3(0, 0.13, -0.15), Vector3(0.075, 0.047, 0.025), trim)
 	ellipsoid(torso, Vector3(0, 0.62, 0), Vector3(0.14, 0.19, 0.14), skin)
 	var dark := make_material(Color(0.12, 0.10, 0.09))
@@ -85,7 +93,6 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 	tailoring = joint(torso, Vector3.ZERO)
 	tailoring.name = "Tailoring"
 	for side in [-1.0, 1.0]:
-		ellipsoid(torso, Vector3(side * 0.19, 0.43, 0), Vector3(0.09, 0.19, 0.29), cloth)
 		# Subtle fitted shoulder panel and seam; attached to torso, not collider.
 		cuboid(tailoring, Vector3(side * 0.18, 0.32, 0.147), Vector3(0.015, 0.24, 0.012), dark)
 	if security:
@@ -116,22 +123,23 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 	for side in [-1.0, 1.0]:
 		var thigh := joint(hips, Vector3(side * 0.125, 0, 0))
 		thighs.append(thigh)
-		ellipsoid(thigh, Vector3(0, -0.19, 0), Vector3(0.22, 0.46, 0.24), pants)
+		loft(thigh, [[0.04, 0.080, 0.090, 0.0], [-0.05, 0.108, 0.115, 0.0], [-0.22, 0.090, 0.098, 0.0], [-0.40, 0.068, 0.074, 0.0], [-0.46, 0.055, 0.060, 0.0]], pants)
 		var knee := joint(thigh, Vector3(0, -UPPER_LEG, 0))
 		knees.append(knee)
-		ellipsoid(knee, Vector3(0, -0.15, 0), Vector3(0.17, 0.36, 0.18), pants)
+		loft(knee, [[0.045, 0.060, 0.064, 0.0], [-0.01, 0.070, 0.076, 0.0], [-0.11, 0.076, 0.086, 0.010], [-0.25, 0.058, 0.062, 0.004], [-0.37, 0.052, 0.054, 0.0]], pants)
 		var ankle := joint(knee, Vector3(0, -LOWER_LEG, 0))
 		ankles.append(ankle)
-		ellipsoid(ankle, Vector3(0, -0.015, -0.06), Vector3(0.18, 0.15, 0.30), leather)
+		cuboid(ankle, Vector3(0, -0.028, -0.055), Vector3(0.155, 0.085, 0.29), leather)
 		cuboid(ankle, Vector3(0, -0.047, 0.018), Vector3(0.14, 0.10, 0.11), leather)
-		cuboid(ankle, Vector3(0, -0.07, -0.055), Vector3(0.19, 0.035, 0.31), trim)
+		cuboid(ankle, Vector3(0, -0.07, -0.055), Vector3(0.160, 0.035, 0.300), leather)
 		var shoulder := joint(torso, Vector3(side * 0.265, 0.49, 0))
 		shoulders.append(shoulder)
-		ellipsoid(shoulder, Vector3(side * 0.035, -0.13, 0), Vector3(0.20, 0.35, 0.23), cloth)
+		var arm := joint(shoulder, Vector3(side * 0.030, 0, 0))
+		loft(arm, [[0.065, 0.040, 0.055, 0.0], [0.020, 0.082, 0.094, 0.0], [-0.12, 0.072, 0.078, 0.0], [-0.27, 0.055, 0.060, 0.0], [-0.33, 0.048, 0.052, 0.0]], cloth)
 		var elbow := joint(shoulder, Vector3(side * 0.035, -0.29, 0))
 		elbows.append(elbow)
-		ellipsoid(elbow, Vector3(0, -0.115, 0), Vector3(0.15, 0.27, 0.17), cloth)
-		cuboid(elbow, Vector3(0, -0.235, 0), Vector3(0.14, 0.045, 0.16), shirt)
+		loft(elbow, [[0.04, 0.050, 0.054, 0.0], [-0.04, 0.066, 0.070, 0.0], [-0.20, 0.046, 0.050, 0.0], [-0.25, 0.044, 0.046, 0.0]], cloth)
+		cuboid(elbow, Vector3(0, -0.243, 0), Vector3(0.094, 0.028, 0.100), shirt)
 		ellipsoid(elbow, Vector3(0, -0.30, 0), Vector3(0.105, 0.15, 0.115), skin)
 		ellipsoid(elbow, Vector3(-side * 0.043, -0.28, -0.027), Vector3(0.038, 0.075, 0.054), skin)
 		cuboid(elbow, Vector3(side * 0.061, -0.228, 0.014), Vector3(0.014, 0.024, 0.024), trim)
@@ -550,11 +558,16 @@ func ellipsoid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMa
 	parent.add_child(mesh)
 	return mesh
 
+func loft(parent: Node3D, rings: Array, mat: StandardMaterial3D) -> void:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = MeshKit.loft(rings)
+	mesh.material_override = mat
+	parent.add_child(mesh)
+
 func cuboid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D) -> void:
 	var mesh := MeshInstance3D.new()
-	var geometry := BoxMesh.new()
-	geometry.size = dimensions
-	mesh.mesh = geometry
+	# Generous chamfer so shoes and trim do not read as bricks.
+	mesh.mesh = MeshKit.beveled_box(dimensions, 0.028)
 	mesh.material_override = mat
 	mesh.position = at
 	parent.add_child(mesh)

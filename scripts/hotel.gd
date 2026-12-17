@@ -1,5 +1,8 @@
 extends Node3D
 
+const MeshKit = preload("res://scripts/mesh_kit.gd")
+const SurfaceKit = preload("res://scripts/surface_kit.gd")
+
 const STONE := Color(0.36, 0.38, 0.37)
 const WOOD := Color(0.21, 0.13, 0.085)
 const BRASS := Color(0.64, 0.45, 0.24)
@@ -28,6 +31,7 @@ func _ready() -> void:
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.63, 0.72, 0.85)
 	env.environment.ambient_light_energy = 0.52
+	SurfaceKit.grade(env.environment)
 	add_child(env)
 	build_shell()
 	build_reception()
@@ -308,6 +312,8 @@ func material(color: Color, glow := false) -> StandardMaterial3D:
 		mat.emission_enabled = true
 		mat.emission = color
 		mat.emission_energy_multiplier = 0.8
+	else:
+		SurfaceKit.finish(mat)
 	cache[color] = mat
 	return mat
 
@@ -323,9 +329,7 @@ func box(at: Vector3, dimensions: Vector3, color: Color, solid := true, glow := 
 	if visible_mesh:
 		var mesh := MeshInstance3D.new()
 		if not mesh_cache.has(dimensions):
-			var shape := BoxMesh.new()
-			shape.size = dimensions
-			mesh_cache[dimensions] = shape
+			mesh_cache[dimensions] = MeshKit.beveled_box(dimensions)
 		mesh.mesh = mesh_cache[dimensions]
 		mesh.material_override = material(color, glow)
 		if not solid:

@@ -248,6 +248,7 @@ func run_regression() -> void:
 	var hotel: Node = preload("res://scenes/hotel.tscn").instantiate()
 	add_child(hotel)
 	await get_tree().physics_frame
+	check_light_budget(hotel, "hotel")
 	var noir := hotel.get_node_or_null("NoirDetails")
 	check(is_instance_valid(noir), "hotel noir art pass exists")
 	if is_instance_valid(noir):
@@ -1074,6 +1075,7 @@ func check_relay_scene() -> void:
 	check(relay_script.spawn_for("independent") != relay_script.spawn_for("rook"), "independent entrance differs")
 	var relay: Node = preload("res://scenes/relay.tscn").instantiate()
 	add_child(relay)
+	check_light_budget(relay, "relay")
 	var infrastructure := relay.get_node_or_null("LiveInfrastructure")
 	check(is_instance_valid(infrastructure), "relay infrastructure art exists")
 	if is_instance_valid(infrastructure):
@@ -1194,6 +1196,24 @@ func check_relay_scene() -> void:
 	await check_camera_and_review(relay)
 	relay.queue_free()
 	await get_tree().process_frame
+
+# Compatibility silently drops lights past the per-mesh limit, picking which by allocation order.
+func check_light_budget(scene: Node, scene_name: String) -> void:
+	var limit: int = ProjectSettings.get_setting("rendering/limits/opengl/max_lights_per_object")
+	var lights := scene.find_children("*", "Light3D", true, false).filter(func(light): return light is OmniLight3D or light is SpotLight3D)
+	var worst := 0
+	for node in scene.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.mesh == null or not mesh.is_visible_in_tree():
+			continue
+		var bounds := mesh.global_transform * mesh.get_aabb()
+		var count := 0
+		for light in lights:
+			var reach: float = light.get("omni_range") if light is OmniLight3D else light.get("spot_range")
+			if light.is_visible_in_tree() and bounds.intersects(AABB(light.global_position - Vector3.ONE * reach, Vector3.ONE * reach * 2.0)):
+				count += 1
+		worst = maxi(worst, count)
+	check(worst <= limit, "%s keeps every mesh within %d lights (worst %d)" % [scene_name, limit, worst])
 
 func check_civilians(hotel: Node) -> void:
 	var mission: Node = hotel.get_node("Mission")

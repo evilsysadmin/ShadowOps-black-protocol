@@ -1611,6 +1611,10 @@ func check_agent_back() -> void:
 	var jacket := rig.find_child("AuthoredChest", true, false) as MeshInstance3D
 	var cloth := jacket.material_override as StandardMaterial3D if jacket != null else null
 	check(cloth != null and cloth.albedo_texture != null and cloth.normal_enabled and cloth.uv1_triplanar and not cloth.uv1_world_triplanar, "cloth has a fine grain that travels with the body")
+	var pistol := rig.held_prop.get_node_or_null("Pistol")
+	var parts := ["Slide", "Barrel", "Frame", "Grip", "Trigger", "SightFront", "SightRearL"]
+	var missing := parts.filter(func(n): return pistol == null or pistol.get_node_or_null(n) == null)
+	check(missing.is_empty(), "the held pistol is a modelled handgun (missing: %s)" % str(missing))
 	rig.free()
 
 # Failing shows what to do next, and trying again is one key away.

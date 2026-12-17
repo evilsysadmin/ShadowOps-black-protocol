@@ -10,6 +10,7 @@ const SideObjectives = preload("res://scripts/side_objectives.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 var side_entries: Array = []
 var side: Node3D
+var failure_veil: ColorRect
 var overlay: Control
 var incident_log := IncidentLog.new()
 const GuardNet = preload("res://scripts/guard_net.gd")
@@ -68,6 +69,13 @@ func _ready() -> void:
 	exit.hide()
 	var hud := CanvasLayer.new()
 	hud.layer = 2
+	# Red edges close in when the agent goes down; behind every label.
+	failure_veil = ColorRect.new()
+	failure_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	failure_veil.color = Color(0.32, 0.03, 0.03, 0.34)
+	hud.add_child(failure_veil)
+	failure_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	failure_veil.hide()
 	add_child(hud)
 	# First, so every written panel stays on top of the markers.
 	overlay = FieldOverlay.new()
@@ -342,7 +350,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			specialization_save_failed = not Campaign.choose_specialization(skill)
 			refresh_objective()
 			return
-	if event.physical_keycode == KEY_R and (stage == Stage.COMPLETE or stage == Stage.FAILED):
+	if event.physical_keycode == KEY_T and stage == Stage.FAILED:
+		retry_operation()
+	elif event.physical_keycode == KEY_R and (stage == Stage.COMPLETE or stage == Stage.FAILED):
 		return_to_safehouse()
 	elif event.physical_keycode == KEY_E and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		interact_requested = true
@@ -352,8 +362,18 @@ func return_to_safehouse() -> void:
 	if result != OK:
 		return_failed(result)
 
+# A failed run changes nothing in the campaign, so the same job can start again.
+func retry_path() -> String:
+	var scene := get_tree().current_scene
+	return scene.scene_file_path if is_instance_valid(scene) else ""
+
+func retry_operation() -> void:
+	var result := SceneTransition.request(retry_path(), return_failed)
+	if result != OK:
+		return_failed(result)
+
 func return_failed(_result: int) -> void:
-	prompt.text = "Unable to return to safehouse. Press R to retry."
+	prompt.text = "Unable to leave the operation. Press R to return to the safehouse."
 
 func _physics_process(delta: float) -> void:
 	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:
@@ -523,7 +543,10 @@ func compose_objective() -> void:
 			prompt.text = "Mission complete — press R to return to safehouse"
 		Stage.FAILED:
 			objective.text = "OPERATION FAILED | Agent incapacitated"
-			prompt.text = "Compromised — press R to return to safehouse"
+			failure_veil.show()
+			decision_label.text = "COMPROMISED\n\n[T] Try again      [R] Return to safehouse"
+			decision_label.show()
+			prompt.text = ""
 
 # The guard the agent could drop from where they stand, if any.
 func takedown_target() -> Node3D:

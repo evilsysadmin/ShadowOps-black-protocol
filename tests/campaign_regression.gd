@@ -661,6 +661,7 @@ func run_regression() -> void:
 	await check_guard_navigation()
 	await check_stealth_tools()
 	await check_side_objectives()
+	await check_failure_screen()
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
@@ -1447,6 +1448,23 @@ func check_wing_layouts() -> void:
 			check(seen == "", "%s: %s can stand at %s unseen" % [level, seen, str(spawn)])
 		scene.queue_free()
 		await get_tree().process_frame
+
+# Failing shows what to do next, and trying again is one key away.
+func check_failure_screen() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	hotel.get_node("Agent").set_physics_process(false)
+	await get_tree().physics_frame
+	check(not mission.get("failure_veil").visible, "no failure veil while playing")
+	mission.call("agent_incapacitated")
+	check(mission.get("failure_veil").visible, "failure darkens the screen")
+	var offer: String = mission.get("decision_label").text
+	check(offer.contains("[T]") and offer.contains("[R]"), "failure offers retry and return")
+	# Never fired here: a retry reloads the running scene, and that is this test.
+	check(mission.call("retry_path") == get_tree().current_scene.scene_file_path, "retry reloads the running scene")
+	hotel.queue_free()
+	await get_tree().process_frame
 
 func check_side_objectives() -> void:
 	var records = preload("res://scripts/field_records.gd")

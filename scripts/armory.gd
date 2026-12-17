@@ -40,34 +40,33 @@ func _ready() -> void:
 	center.add_child(shell)
 	if Campaign.independent_supplier_available():
 		build_rook_feed(shell)
+	# The way out stays below the list, whatever its length.
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	shell.add_child(column)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(620, 650)
+	scroll.custom_minimum_size = Vector2(620, 590)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	shell.add_child(scroll)
+	column.add_child(scroll)
 	panel = VBoxContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_constant_override("separation", 9)
 	scroll.add_child(panel)
-	line("SHADOWOPS / EQUIPMENT DIVISION", 18)
-	line("ARMORY", 34)
-	balance = line("", 22)
+	line("SHADOWOPS / EQUIPMENT DIVISION", 17, FieldHud.ACCENT)
+	line("ARMORY", 34, FieldHud.TEXT)
+	balance = line("", 20, FieldHud.AMBER)
 	for item in ITEMS:
 		if item == "quiet_kit":
-			line("INDEPENDENT SUPPLIER / ROOK", 18)
-			rook_status = line("", 16)
-		line(NAMES[item] + " — " + EFFECTS[item], 20)
-		var button := Button.new()
-		button.custom_minimum_size.y = 42
-		button.pressed.connect(request_purchase.bind(item))
-		panel.add_child(button)
-		buttons[item] = button
+			line("INDEPENDENT SUPPLIER / ROOK", 17, FieldHud.AMBER)
+			rook_status = line("", 15, FieldHud.MUTED)
+		buttons[item] = item_card(NAMES[item], EFFECTS[item], request_purchase.bind(item))
 	rook_attitude_picker = OptionButton.new()
 	rook_attitude_picker.add_item("Contract approach: Neutral")
 	for attitude in HandlerDialogue.ATTITUDES:
 		rook_attitude_picker.add_item(attitude.capitalize())
 	rook_attitude_picker.item_selected.connect(on_rook_attitude_selected)
 	panel.add_child(rook_attitude_picker)
-	rook_attitude_preview = line("", 16)
+	rook_attitude_preview = line("", 15, FieldHud.MUTED)
 	contract_button = Button.new()
 	contract_button.custom_minimum_size.y = 40
 	contract_button.pressed.connect(request_contract)
@@ -77,12 +76,12 @@ func _ready() -> void:
 	contract_confirmation.canceled.connect(clear_contract_attitude)
 	contract_confirmation.confirmed.connect(accept_contract)
 	add_child(contract_confirmation)
-	status = line("", 17)
+	status = line("", 16, FieldHud.AMBER)
 	var back := Button.new()
 	back.text = "Return to safehouse"
 	back.custom_minimum_size.y = 44
 	back.pressed.connect(go_back)
-	panel.add_child(back)
+	column.add_child(back)
 	confirmation = ConfirmationDialog.new()
 	confirmation.title = "Permanent equipment purchase"
 	confirmation.confirmed.connect(commit_purchase)
@@ -196,13 +195,44 @@ func advance_rook(delta: float) -> void:
 			face = Vector3.ZERO
 	rook_rig.advance_face(dt, face.x, face.y, face.z)
 
-func line(content: String, size: int) -> Label:
+func line(content: String, size: int, tint := Color(1, 1, 1)) -> Label:
 	var label := Label.new()
 	label.text = content
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", size)
+	if tint != Color(1, 1, 1):
+		label.add_theme_color_override("font_color", tint)
 	panel.add_child(label)
 	return label
+
+# One item: what it is and does on the left, the buy button on the right.
+func item_card(title: String, effect: String, on_press: Callable) -> Button:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.9))
+	panel.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	card.add_child(row)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(text)
+	var name_label := Label.new()
+	name_label.text = title
+	name_label.add_theme_font_size_override("font_size", 20)
+	name_label.add_theme_color_override("font_color", FieldHud.TEXT)
+	text.add_child(name_label)
+	var effect_label := Label.new()
+	effect_label.text = effect
+	effect_label.add_theme_font_size_override("font_size", 15)
+	effect_label.add_theme_color_override("font_color", FieldHud.MUTED)
+	text.add_child(effect_label)
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(230, 46)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.pressed.connect(on_press)
+	row.add_child(button)
+	return button
 
 func refresh() -> void:
 	balance.text = "Available credits: %d" % Campaign.available_credits()
@@ -218,15 +248,18 @@ func refresh() -> void:
 		var button: Button = buttons[item]
 		var price := int(Campaign.EQUIPMENT_COSTS[item])
 		var owned := Campaign.owns_equipment(item)
-		button.text = "Owned · select in deployment briefing" if owned else "Purchase · %d credits" % price
+		button.text = "Owned" if owned else "Purchase · %d credits" % price
 		button.disabled = owned or Campaign.save_blocked or Campaign.intel_choice.is_empty() or Campaign.available_credits() < price
 		if item == "quiet_kit" and not Campaign.independent_supplier_available():
-			button.text = "Locked · requires independent leverage"
+			button.text = "Locked"
+			button.tooltip_text = "Requires independent leverage"
 			button.disabled = true
 	if Campaign.save_blocked:
 		status.text = "Campaign save unavailable."
 	elif Campaign.intel_choice.is_empty():
 		status.text = "Complete Unexpected Guest to unlock purchases."
+	elif status.text.is_empty():
+		status.text = "Owned equipment is chosen in the deployment briefing."
 
 func request_purchase(item: String) -> void:
 	if transitioning or not ITEMS.has(item) or Campaign.owns_equipment(item):

@@ -233,6 +233,20 @@ func wall(part: Dictionary, start: Vector3, side: float, parent: Node3D) -> void
 		cursor = cut[1]
 	piece.call(cursor, maxf(from, to), 0.0, height)
 
+# Fuses the render-only boxes a level script built by hand: a plain Node3D
+# holding one small mesh. Solid blocks, lights and anything scripted stay put.
+func fuse_children(layer: Node3D) -> void:
+	for root in layer.get_children():
+		if root.get_class() != "Node3D" or root.get_script() != null or root.get_child_count() != 1:
+			continue
+		var mesh := root.get_child(0) as MeshInstance3D
+		if mesh == null or mesh.mesh == null or mesh.material_override == null:
+			continue
+		var size := mesh.get_aabb().size
+		if maxf(size.x, size.z) <= CHUNK:
+			fusable.append(mesh)
+	fuse()
+
 # Merges the meshes collected in "fusable" by layer, material, shadow and square.
 # Colliders stay where they are; only what is drawn changes.
 func fuse() -> void:

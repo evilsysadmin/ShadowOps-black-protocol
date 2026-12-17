@@ -74,6 +74,9 @@ func _ready() -> void:
 	add_child(guard)
 	for entry in map["guards"]:
 		add_child(LevelMap.guard(entry))
+	var fuser := LevelMap.new()
+	fuser.fuse_children(self)
+	fuser.fuse_children(archive_art)
 
 func build_visual_details() -> void:
 	# Archive shelves remain solid; thin face panels and labels are decorative only.

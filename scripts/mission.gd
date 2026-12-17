@@ -166,6 +166,10 @@ func build_guard_net(hud: CanvasLayer) -> void:
 	net_label.offset_right = 344
 	net_label.offset_bottom = -92
 	net_label.offset_top = -92
+	if TouchControls.active:
+		# The stick lives in that corner.
+		net_label.offset_bottom = -320
+		net_label.offset_top = -320
 	net_label.hide()
 
 func advance_guard_net(delta: float) -> void:
@@ -337,8 +341,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if event.physical_keycode == KEY_R and (stage == Stage.COMPLETE or stage == Stage.FAILED):
 		return_to_safehouse()
-	elif event.physical_keycode == KEY_E and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event.physical_keycode == KEY_E and TouchControls.engaged():
 		interact_requested = true
+
+# The keys that currently do something on the debrief, for touch screens.
+func touch_choices() -> Array:
+	if incident_panel.visible:
+		return [["Close report", KEY_I], ["Safehouse", KEY_R]]
+	var result: Array = []
+	if stage == Stage.DEBRIEF:
+		if favour_assignment:
+			result = [["1 · Honour", KEY_1], ["2 · Divert", KEY_2], ["3 · Retain", KEY_3], ["Leave", KEY_R]]
+		else:
+			result = [["1 · Share file", KEY_1], ["2 · Retain file", KEY_2]]
+	elif stage == Stage.COMPLETE or stage == Stage.FAILED:
+		if stage == Stage.COMPLETE and not favour_assignment and Campaign.has_skill_point():
+			result = [["3 · Resilience", KEY_3], ["4 · Infiltration", KEY_4], ["5 · Mobility", KEY_5]]
+		result.append(["Safehouse", KEY_R])
+	if not result.is_empty() and report_label.visible and report_label.text.contains("[I]"):
+		result.append(["Enemy report", KEY_I])
+	return result
 
 func return_to_safehouse() -> void:
 	var result := SceneTransition.request("res://scenes/safehouse.tscn", return_failed)
@@ -362,7 +384,7 @@ func _physics_process(delta: float) -> void:
 	advance_guard_net(delta)
 	refresh_overlay()
 	var mark := takedown_target()
-	if is_instance_valid(mark) and interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if is_instance_valid(mark) and interact_requested and TouchControls.engaged():
 		perform_takedown(mark)
 		mark = null
 		interact_requested = false
@@ -376,7 +398,7 @@ func _physics_process(delta: float) -> void:
 		reachable = false
 	elif reachable:
 		prompt.text = ("[E] Recover package" if favour_assignment else ("[E] Recover drive" if operation_id == Operations.RELAY else ("[E] Recover ledger" if operation_id == Operations.ARCHIVE else "[E] Recover intel"))) if stage == Stage.RECOVER else "[E] Extract"
-	if interact_requested and reachable and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if interact_requested and reachable and TouchControls.engaged():
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT

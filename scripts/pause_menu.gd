@@ -30,10 +30,10 @@ func _ready() -> void:
 	heading.add_theme_font_size_override("font_size", 32)
 	panel.add_child(heading)
 	var details := Label.new()
-	details.text = "Simulation suspended. ESC to resume."
+	details.text = "Simulation suspended." if TouchControls.active else "Simulation suspended. ESC to resume."
 	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel.add_child(details)
-	if bool(agent.get("field_mode")):
+	if bool(agent.get("field_mode")) and not TouchControls.active:
 		var keys := Label.new()
 		keys.name = "PauseControls"
 		keys.text = "WASD move · Shift sprint (loud) · Ctrl crouch · C cover · Q shoulder\nE interact / takedown · hold F lure · RMB aim · LMB fire · R reload"

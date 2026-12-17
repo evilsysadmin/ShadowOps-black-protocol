@@ -279,7 +279,7 @@ func _physics_process(_delta: float) -> void:
 		prompt.text = "[E] Operations terminal"
 		destination = "res://scenes/briefing.tscn"
 	update_station_lights(active_station)
-	if requested and not destination.is_empty() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if requested and not destination.is_empty() and TouchControls.engaged():
 		requested = false
 		var result := SceneTransition.request(destination, navigation_failed)
 		if result != OK:

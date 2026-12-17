@@ -117,7 +117,8 @@ func _ready() -> void:
 	audio_settings.set_script(preload("res://scripts/audio_settings.gd"))
 	loadout.add_child(HSeparator.new())
 	loadout.add_child(audio_settings)
-	add_line(panel, "FIELD CONTROLS\nWASD move · Ctrl crouch · C cover · Shift sprint\nE interact / takedown · RMB aim · LMB fire · R reload · hold F lure", 14, Color(0.60, 0.66, 0.70))
+	if not TouchControls.active:
+		add_line(panel, "FIELD CONTROLS\nWASD move · Ctrl crouch · C cover · Shift sprint\nE interact / takedown · RMB aim · LMB fire · R reload · hold F lure", 14, Color(0.60, 0.66, 0.70))
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	actions.alignment = BoxContainer.ALIGNMENT_END

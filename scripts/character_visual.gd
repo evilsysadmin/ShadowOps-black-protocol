@@ -63,6 +63,9 @@ const HEAD_HEIGHT := 0.79
 const MOUTH_HEIGHT := 0.0048
 const AUTHORED_SKIN := Color(0.58, 0.39, 0.29)
 const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
+const WEAPON_FILE := "res://assets/weapons/pistol.glb"
+# Where the pistol's grip sits in the held prop, so the fist closes on it.
+const PISTOL_HOLD := Vector3(0.0, 0.045, -0.020)
 const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb"]
 const SUIT_PARTS := ["Chest", "Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0",
 	"Button1", "Seam", "Vent", "Pelvis", "Neck", "Head", "Ears", "Hair"]
@@ -85,6 +88,7 @@ const LOOKS := {
 		"skin": Color(0.56, 0.37, 0.27), "hair": Color(0.13, 0.09, 0.065), "shirt": Color(0.075, 0.080, 0.085)},
 }
 static var authored_meshes: Dictionary = {}
+static var weapon_parts: Array = []
 var mouth: MeshInstance3D
 var jaw: Node3D
 var eyes: Array[Node3D] = []
@@ -127,8 +131,7 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	dress(style, cloth, pants)
 	# Stylized presentation-only prop, attached to the hand rig.
 	held_prop = joint(elbows[1], Vector3(0, -0.33, -0.035))
-	cuboid(held_prop, Vector3(0, -0.075, 0), Vector3(0.065, 0.22, 0.10), trim)
-	cuboid(held_prop, Vector3(0, 0.015, 0.025), Vector3(0.065, 0.10, 0.09), leather)
+	build_pistol(held_prop)
 	held_prop.hide()
 	outfit = joint(torso, Vector3.ZERO)
 	outfit.name = "FieldOutfit"
@@ -183,6 +186,42 @@ func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	var surface: String = mesh.mesh.surface_get_material(0).resource_name
 	mesh.material_override = tints.get(surface)
 	host.add_child(mesh)
+
+# The pistol is authored with Y up and -Z forward; the held prop's own frame
+# runs forward along -Y with up along -Z (the forearm's axes while aiming).
+func build_pistol(host: Node3D) -> void:
+	var parts := load_weapon_parts()
+	var pistol := Node3D.new()
+	pistol.name = "Pistol"
+	pistol.rotation.x = -PI / 2.0
+	pistol.position = PISTOL_HOLD
+	host.add_child(pistol)
+	for part in parts:
+		var mesh := MeshInstance3D.new()
+		mesh.name = part["name"]
+		mesh.mesh = part["mesh"]
+		mesh.transform = part["transform"]
+		pistol.add_child(mesh)
+
+static func load_weapon_parts() -> Array:
+	if not weapon_parts.is_empty():
+		return weapon_parts
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if document.append_from_file(WEAPON_FILE, state) != OK:
+		push_error("Cannot read " + WEAPON_FILE)
+		return weapon_parts
+	var source := document.generate_scene(state)
+	for part in source.find_children("*", "", true, false):
+		var found: Mesh = null
+		if part is MeshInstance3D:
+			found = part.mesh
+		elif part is ImporterMeshInstance3D:
+			found = part.mesh.get_mesh()
+		if found != null:
+			weapon_parts.append({"name": str(part.name), "mesh": found, "transform": part.transform})
+	source.free()
+	return weapon_parts
 
 # Read at runtime: the editor's scene importer logs a thumbnail error on clean
 # headless imports, which the smoke gate rightly treats as a failure.

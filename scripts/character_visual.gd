@@ -498,7 +498,8 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# shooting arm long and the support arm folded in to meet it.
 	hips.position.y -= 0.08 * aim_blend * (1.0 - stance)
 	hips.rotation.y += -0.55 * aim_blend
-	torso.rotation.y += 0.50 * aim_blend
+	torso.rotation.y += 0.34 * aim_blend
+	head.rotation.y += WEAVER_BLADE * aim_blend
 	torso.rotation.x -= 0.08 * aim_blend
 	var flinch := impact_pose * impact_pose
 	var impact := impact_angles(impact_direction) * flinch
@@ -530,6 +531,8 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		# A leaning torso would leave the arms trailing on the floor, or aiming
 		# into it, so a crouch brings them forward.
 		var carry := swing * arm_reach + 0.10 * run_blend + 0.55 * stance
+		# The two-hand solve may twist the support shoulder; the firing arm turns back onto the target.
+		shoulders[i].rotation.y = WEAVER_BLADE * aim_blend if i == 1 else 0.0
 		shoulders[i].rotation.x = lerpf(carry, (1.40 if i == 1 else 0.95) + 0.45 * stance, aim_blend) + 0.12 * brake
 		var out := (-0.05 if i == 0 else 0.05) * free_upper
 		shoulders[i].rotation.z = clampf(out - side * 0.15 * free_upper, -0.13, 0.13) + (-0.30 if i == 1 else 0.66) * aim_blend
@@ -548,6 +551,37 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 			shoulders[i].rotation.x += (1.05 if not lunging else 1.25) * act.x * used * act_weight
 			elbows[i].rotation.x += (0.35 * act.x + 0.95 * act.y) * used * act_weight
 		shoulders[i].rotation.z += (0.20 if i == 0 else -0.20) * jolt
+	hold_with_support_hand()
+
+# Where the support hand closes on the gun, in the gun's own frame: against its
+# left face, just ahead of the grip. Palm centre sits this far down the forearm.
+const SUPPORT_GRIP := Vector3(-0.058, -0.030, 0.0)
+const PALM_REACH := 0.31
+# How far the chest ends up turned from the target (hips -0.55 plus torso +0.34).
+const WEAVER_BLADE := 0.21
+
+# Two-hand hold: the support arm is solved to the gun wherever the firing arm
+# puts it, so recoil and sway carry both hands together.
+func hold_with_support_hand() -> void:
+	if aim_blend < 0.01 or shoulders.size() < 2:
+		return
+	var target := support_hand_target()
+	var local := target - shoulders[0].position
+	var upper := elbows[0].position
+	var reach := clampf(local.length(), absf(upper.length() - PALM_REACH) + 0.01, upper.length() + PALM_REACH - 0.004)
+	# Law of cosines on the elbow, which hinges forward about its own x axis.
+	var cos_bend := (reach * reach - upper.length_squared() - PALM_REACH * PALM_REACH) / (2.0 * absf(upper.y) * PALM_REACH)
+	var bend := acos(clampf(cos_bend, -1.0, 1.0))
+	var arm_to_hand := upper + Basis(Vector3.RIGHT, bend) * Vector3(0.0, -PALM_REACH, 0.0)
+	var solved := Quaternion(arm_to_hand.normalized(), local.normalized())
+	var current := shoulders[0].basis.get_rotation_quaternion()
+	shoulders[0].basis = Basis(current.slerp(solved, aim_blend))
+	elbows[0].rotation.x = lerpf(elbows[0].rotation.x, bend, aim_blend)
+
+# Support hand goal in torso space.
+func support_hand_target() -> Vector3:
+	var chain := shoulders[1].transform * elbows[1].transform * held_prop.transform
+	return chain * SUPPORT_GRIP
 
 # Steps per second: people take longer strides before they take quicker ones.
 static func gait_cadence(speed: float) -> float:

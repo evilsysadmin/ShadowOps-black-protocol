@@ -41,7 +41,7 @@ func _ready() -> void:
 	body = VisualRig.new()
 	body.look = "guard"
 	add_child(body)
-	body.build(Color(0.22, 0.28, 0.22), Color(0.11, 0.14, 0.12), true)
+	body.build(Color(0.22, 0.28, 0.22), Color(0.11, 0.14, 0.12))
 	status = Label3D.new()
 	status.position.y = 2.05
 	status.font_size = 42

@@ -27,7 +27,7 @@ func check_authored_agent() -> void:
 		var rig := script.new()
 		rig.look = look
 		add_child(rig)
-		rig.build(Color.BLACK, Color.BLACK, look == "guard", "light_armor" if look == "agent" else "")
+		rig.build(Color.BLACK, Color.BLACK, "light_armor" if look == "agent" else "")
 		for part in ["Chest", "Head", "HandL", "HandR", "ShoeL", "ShoeR"]:
 			check(rig.find_child("Authored" + part, true, false) != null, look + " has " + part)
 		check(rig.eyes.size() == 2 and (look != "agent" or rig.outfit.get_child_count() == 4), look + " keeps equipment and face rig")
@@ -642,7 +642,7 @@ func check_contact_portrait() -> void:
 	check(is_instance_valid(portrait) and portrait.get("thighs").size() == 2, "contact uses the original articulated rig")
 	if is_instance_valid(portrait):
 		var face: Node3D = portrait.get("head")
-		check(portrait.get("visual_profile") == "handler", "handler uses distinct appearance profile")
+		check(portrait.get("look") == "handler", "handler uses distinct appearance profile")
 		for part in ["Head", "Ears", "Hair", "Glasses"]:
 			check(face.find_child("Authored" + part, true, false) != null, "handler portrait has " + part)
 		for part in ["Chest", "Tie", "LapelL", "LapelR"]:
@@ -710,7 +710,7 @@ func check_rook_portrait() -> void:
 	var rig: Node3D = armory.get("rook_rig")
 	if Campaign.independent_supplier_available():
 		check(is_instance_valid(feed) and feed.own_world_3d and feed.gui_disable_input, "Rook feed isolates world and input")
-		check(is_instance_valid(rig) and rig.get("visual_profile") == "rook", "Rook has distinct profile")
+		check(is_instance_valid(rig) and rig.get("look") == "rook", "Rook has distinct profile")
 		if is_instance_valid(rig):
 			check(rig.find_child("AuthoredBeard", true, false) != null and rig.find_child("AuthoredTie", true, false) == null, "Rook portrait has a beard and no tie")
 			check(rig.get("outfit").get_child_count() == 0 and rig.find_children("*", "CollisionObject3D", true, false).is_empty(), "Rook has no field physics")

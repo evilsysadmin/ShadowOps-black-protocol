@@ -127,7 +127,7 @@ func build_rook_feed(parent: HBoxContainer) -> void:
 	rook_rig = VisualRig.new()
 	rook_rig.look = "rook"
 	stage.add_child(rook_rig)
-	rook_rig.build(Color(0.24, 0.19, 0.13), Color(0.12, 0.13, 0.12), false, "", "rook")
+	rook_rig.build(Color(0.24, 0.19, 0.13), Color(0.12, 0.13, 0.12))
 	rook_rig.rotation.y = 0.23
 	var key := OmniLight3D.new()
 	key.position = Vector3(0.9, 2.2, -1.5)

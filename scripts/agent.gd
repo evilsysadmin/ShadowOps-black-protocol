@@ -167,9 +167,8 @@ func _ready() -> void:
 
 func build_model() -> void:
 	model = VisualRig.new()
-	model.look = "agent"
 	add_child(model)
-	model.build(SUIT, TROUSERS, false, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
+	model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
 	add_contour()
 
 # Only the player gets the edge highlight; guards must still hide in the dark.

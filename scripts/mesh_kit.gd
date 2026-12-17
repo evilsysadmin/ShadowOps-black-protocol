@@ -1,12 +1,8 @@
 extends RefCounted
 # Original procedural geometry that avoids raw primitives: chamfered boxes that
-# catch light on their edges and smooth lofted forms for bodies.
+# catch light on their edges.
 
 const BEVEL := 0.022
-const SIDES := 18
-# Below 1.0 squares off the cross-section, so torsos are not tubes.
-const ROUNDNESS := 0.82
-
 static func beveled_box(size: Vector3, bevel := BEVEL) -> ArrayMesh:
 	var h := size * 0.5
 	var b := minf(bevel, minf(h.x, minf(h.y, h.z)) * 0.45)
@@ -73,35 +69,3 @@ static func add_triangle(tool: SurfaceTool, a: Array, b: Array, c: Array) -> voi
 	for vertex in order:
 		tool.set_normal(vertex[1])
 		tool.add_vertex(vertex[0])
-
-# Rings run top to bottom as [y, half_width, half_depth, z_offset].
-static func loft(rings: Array) -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for ring in rings:
-		for i in range(SIDES):
-			var angle := TAU * float(i) / float(SIDES)
-			var c := cos(angle)
-			var s := sin(angle)
-			var x: float = signf(c) * pow(absf(c), ROUNDNESS) * ring[1]
-			var z: float = signf(s) * pow(absf(s), ROUNDNESS) * ring[2] + ring[3]
-			tool.add_vertex(Vector3(x, ring[0], z))
-	var top := rings.size() * SIDES
-	tool.add_vertex(Vector3(0, rings[0][0], rings[0][3]))
-	tool.add_vertex(Vector3(0, rings[-1][0], rings[-1][3]))
-	for r in range(rings.size() - 1):
-		for i in range(SIDES):
-			var j := (i + 1) % SIDES
-			var a := r * SIDES + i
-			var b := r * SIDES + j
-			var d := a + SIDES
-			var e := b + SIDES
-			for index in [a, d, b, b, d, e]:
-				tool.add_index(index)
-	var last := (rings.size() - 1) * SIDES
-	for i in range(SIDES):
-		var j := (i + 1) % SIDES
-		for index in [top, i, j, top + 1, last + j, last + i]:
-			tool.add_index(index)
-	tool.generate_normals()
-	return tool.commit()

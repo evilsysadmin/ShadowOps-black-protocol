@@ -23,6 +23,11 @@ var handler_contract_accepted := false
 const HANDLER_CONTRACT_REWARD := 30
 const ROOK_CONTRACT_REWARD := 35
 var equipment_owned: Array[String] = []
+const Weapons = preload("res://scripts/weapons.gd")
+# Bought sidearms; the starter is always owned and never stored. An empty
+# equipped id means the starter.
+var weapons_owned: Array[String] = []
+var weapon_equipped := ""
 const EQUIPMENT_COSTS := {"light_armor": 80, "utility_rig": 70, "quiet_kit": 65}
 const INTEL_STANDARD_COST := 60
 const INTEL_COORDINATED_COST := 40
@@ -98,6 +103,21 @@ func load_campaign() -> void:
 			return
 		validated.append(item)
 		spent += int(EQUIPMENT_COSTS[item])
+	var armed: Variant = config.get_value("economy", "weapons_owned", [])
+	if not armed is Array or (not armed.is_empty() and saved == ""):
+		save_blocked = true
+		return
+	var validated_weapons: Array[String] = []
+	for id in armed:
+		if not id is String or id == Weapons.STARTER or not Weapons.known(id) or validated_weapons.has(id):
+			save_blocked = true
+			return
+		validated_weapons.append(id)
+		spent += Weapons.cost(id)
+	var equipped: Variant = config.get_value("economy", "weapon_equipped", "")
+	if not equipped is String or (equipped != "" and not validated_weapons.has(equipped)):
+		save_blocked = true
+		return
 	var contract: Variant = config.get_value("contacts", "rook_contract_accepted", false)
 	if not contract is bool or (contract and (saved == "" or (saved != "retain" and agreement != "autonomy"))):
 		save_blocked = true
@@ -150,6 +170,8 @@ func load_campaign() -> void:
 	rook_trust_penalty_enabled = penalty
 	handler_contract_accepted = official_contract
 	equipment_owned = validated
+	weapons_owned = validated_weapons
+	weapon_equipped = equipped
 	archive_intel_cost = paid
 	handler_agreement = agreement
 	handler_agreement_attitude = attitude
@@ -179,7 +201,7 @@ func choose_specialization(value: String) -> bool:
 		return false
 	return write_campaign(intel_choice, value, archive_completed, field_reports, handler_agreement)
 
-func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null, new_rook_attitude: Variant = null, new_relay_route: Variant = null, new_favour_state: Variant = null, new_favour_report: Variant = null) -> bool:
+func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null, new_rook_attitude: Variant = null, new_relay_route: Variant = null, new_favour_state: Variant = null, new_favour_report: Variant = null, new_weapons: Variant = null, new_weapon_equipped: Variant = null) -> bool:
 	var attitude: String = handler_agreement_attitude if new_attitude == null else str(new_attitude)
 	if attitude != "" and (agreement == "" or not HandlerDialogue.ATTITUDES.has(attitude)):
 		return false
@@ -193,6 +215,10 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	var owned: Array[String] = equipment_owned.duplicate()
 	if new_equipment != null:
 		owned.assign(new_equipment)
+	var armed: Array[String] = weapons_owned.duplicate()
+	if new_weapons != null:
+		armed.assign(new_weapons)
+	var equipped: String = weapon_equipped if new_weapon_equipped == null else str(new_weapon_equipped)
 	var recorded_route: String = relay_recorded_route if new_relay_route == null else str(new_relay_route)
 	var favour_state: String = relay_favour_state if new_favour_state == null else str(new_favour_state)
 	var assignment_report: Dictionary = favour_field_record if new_favour_report == null else new_favour_report
@@ -215,6 +241,8 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	config.set_value("contacts", "handler_contract_accepted", official_accepted)
 	config.set_value("economy", "archive_intel_cost", paid)
 	config.set_value("economy", "equipment_owned", owned)
+	config.set_value("economy", "weapons_owned", armed)
+	config.set_value("economy", "weapon_equipped", equipped)
 	if config.save(TEMP_PATH) != OK:
 		return false
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP_PATH), ProjectSettings.globalize_path(SAVE_PATH)) != OK:
@@ -230,6 +258,8 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	rook_trust_penalty_enabled = penalty
 	handler_contract_accepted = official_accepted
 	equipment_owned = owned
+	weapons_owned = armed
+	weapon_equipped = equipped
 	archive_intel_cost = paid
 	handler_agreement = agreement
 	handler_agreement_attitude = attitude
@@ -347,6 +377,8 @@ func available_credits() -> int:
 	var spent := archive_intel_cost
 	for item in equipment_owned:
 		spent += int(EQUIPMENT_COSTS[item])
+	for id in weapons_owned:
+		spent += Weapons.cost(id)
 	return earned_credits() - spent - (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
 
 func archive_intel_price() -> int:
@@ -409,6 +441,27 @@ func buy_equipment(item: String) -> bool:
 	var next_owned: Array[String] = equipment_owned.duplicate()
 	next_owned.append(item)
 	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, next_owned)
+
+func owns_weapon(id: String) -> bool:
+	return id == Weapons.STARTER or weapons_owned.has(id)
+
+# What the agent is carrying: the equipped sidearm, or the starter.
+func current_weapon() -> String:
+	return weapon_equipped if weapons_owned.has(weapon_equipped) else Weapons.STARTER
+
+func buy_weapon(id: String) -> bool:
+	if save_blocked or intel_choice.is_empty() or not Weapons.known(id) or owns_weapon(id) or available_credits() < Weapons.cost(id):
+		return false
+	var next_owned: Array[String] = weapons_owned.duplicate()
+	next_owned.append(id)
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, next_owned)
+
+func equip_weapon(id: String) -> bool:
+	if save_blocked or not owns_weapon(id):
+		return false
+	if current_weapon() == id:
+		return true
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, null, "" if id == Weapons.STARTER else id)
 
 # Rook's standing derives from recorded dealings, not general leverage.
 static func rook_attitude_reputation(attitude: String) -> int:

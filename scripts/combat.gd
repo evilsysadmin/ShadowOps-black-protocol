@@ -3,6 +3,7 @@ extends Node
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Earshot = preload("res://scripts/noise.gd")
 const Effects = preload("res://scripts/effects.gd")
+const Weapons = preload("res://scripts/weapons.gd")
 
 var agent: CharacterBody3D
 var reticle: Label
@@ -10,9 +11,12 @@ var feedback: Label
 var pending := false
 var cooldown := 0.0
 var feedback_time := 0.0
-const MAGAZINE_SIZE := 8
-const RELOAD_DURATION := 1.25
-var rounds := MAGAZINE_SIZE
+# Handling comes from the sidearm in hand (weapons.gd).
+var weapon_id := Weapons.STARTER
+var weapon: Dictionary = Weapons.definition(Weapons.STARTER)
+var magazine_size := 6
+var reload_duration := 1.6
+var rounds := 6
 var reserve := 24
 var reload_remaining := 0.0
 var ammo_label: Label
@@ -25,6 +29,11 @@ var target_hits := 0
 
 func _ready() -> void:
 	agent = get_parent() as CharacterBody3D
+	weapon_id = Campaign.current_weapon()
+	weapon = Weapons.definition(weapon_id)
+	magazine_size = int(weapon["magazine"])
+	reload_duration = float(weapon["reload"])
+	rounds = magazine_size
 	reserve = Campaign.kit_reserve()
 	if Campaign.equipment_active("utility_rig"):
 		reserve += 8
@@ -65,6 +74,18 @@ func _ready() -> void:
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ammo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	FieldHud.dress(ammo_label, 20, FieldHud.TEXT, true)
+	var weapon_label := Label.new()
+	weapon_label.name = "WeaponName"
+	weapon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	weapon_label.text = Weapons.display_name(weapon_id).to_upper()
+	hud.add_child(weapon_label)
+	weapon_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	weapon_label.offset_left = -280
+	weapon_label.offset_right = -24
+	weapon_label.offset_top = -98
+	weapon_label.offset_bottom = -76
+	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	FieldHud.dress(weapon_label, 13, FieldHud.MUTED)
 	update_ammo()
 	impact_mark = MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -88,7 +109,7 @@ func request_reload() -> void:
 func reload_progress() -> float:
 	if reload_remaining <= 0.0:
 		return 0.0
-	return clampf(1.0 - reload_remaining / RELOAD_DURATION, 0.0, 1.0)
+	return clampf(1.0 - reload_remaining / reload_duration, 0.0, 1.0)
 
 func update_ammo() -> void:
 	ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]
@@ -118,11 +139,11 @@ func _physics_process(delta: float) -> void:
 	if reload_remaining > 0.0:
 		reload_remaining = maxf(0.0, reload_remaining - delta)
 		if reload_remaining <= 0.0:
-			var transferred := mini(MAGAZINE_SIZE - rounds, reserve)
+			var transferred := mini(magazine_size - rounds, reserve)
 			rounds += transferred
 			reserve -= transferred
-	elif reload_requested and rounds < MAGAZINE_SIZE and reserve > 0:
-		reload_remaining = RELOAD_DURATION
+	elif reload_requested and rounds < magazine_size and reserve > 0:
+		reload_remaining = reload_duration
 		agent.call("play_cue", "reload")
 	elif pending and aiming and cooldown <= 0.0:
 		if rounds > 0:
@@ -130,8 +151,8 @@ func _physics_process(delta: float) -> void:
 			shots_fired += 1
 			agent.call("play_cue", "fire")
 			fire()
-			Earshot.emit(agent.get_parent(), agent.global_position, Earshot.GUNSHOT)
-			cooldown = 0.28
+			Earshot.emit(agent.get_parent(), agent.global_position, float(weapon["noise"]))
+			cooldown = float(weapon["cooldown"])
 		else:
 			feedback.text = "EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO"
 			feedback_time = 0.65
@@ -156,7 +177,7 @@ func fire() -> void:
 	var impact := space.intersect_ray(shot)
 	feedback.text = "MISS"
 	var along := (aim_point - muzzle).normalized()
-	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along)
+	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(weapon["flash"]))
 	if not impact.is_empty():
 		var position_hit: Vector3 = impact.get("position")
 		Effects.sparks(agent.get_parent(), position_hit, impact.get("normal", Vector3.UP))
@@ -167,9 +188,9 @@ func fire() -> void:
 		feedback.text = "IMPACT"
 		if is_instance_valid(target) and target.has_method("receive_hit"):
 			if target.has_method("receive_hit_from"):
-				target.call("receive_hit_from", 1, position_hit - muzzle)
+				target.call("receive_hit_from", int(weapon["damage"]), position_hit - muzzle)
 			else:
-				target.call("receive_hit", 1)
+				target.call("receive_hit", int(weapon["damage"]))
 			target_hits += 1
 			agent.call("play_cue", "hit")
 			feedback.text = "TARGET HIT"

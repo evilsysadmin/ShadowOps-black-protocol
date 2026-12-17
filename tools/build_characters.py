@@ -273,18 +273,21 @@ def arms_and_legs():
                "Thigh" + tag, "trousers", 0.007, 4, 800)
         sculpt(limb([((0, 0.008, 0), 0.061), ((0, -0.11, 0.012), 0.064), ((0, -0.27, 0.004), 0.050),
                      ((0, -0.355, 0), 0.049)]), "Shin" + tag, "trousers", 0.006, 4, 800)
-        upper_shoe = [ellipsoid((0, -0.047, -0.070), (0.060, 0.038, 0.118)),
-                      ellipsoid((0, -0.034, 0.012), (0.055, 0.052, 0.058)),
-                      ellipsoid((0, -0.052, -0.142), (0.055, 0.028, 0.058))]
+        # Oxford last: round heel cup, instep rising to the ankle, slim tapered toe cap.
+        upper_shoe = [ellipsoid((0, -0.046, 0.016), (0.056, 0.050, 0.056)),
+                      ellipsoid((0, -0.060, -0.060), (0.056, 0.040, 0.095)),
+                      ellipsoid((0, -0.044, -0.030), (0.046, 0.046, 0.066)),
+                      ellipsoid((0, -0.066, -0.138), (0.052, 0.032, 0.062)),
+                      ellipsoid((0, -0.068, -0.176), (0.040, 0.026, 0.034))]
         sculpt(upper_shoe, "Shoe" + tag, "leather", 0.004, 3, 800)
         sculpt([sole_slab()], "Sole" + tag, "sole", 0.004, 1, 500)
 
 
 def sole_slab():
     """Foot outline seen from above, extruded into a thin sole."""
-    outline = [(0.040, 0.068), (0.060, 0.030), (0.055, -0.040), (0.068, -0.120), (0.052, -0.180),
-               (0.020, -0.202), (-0.020, -0.202), (-0.052, -0.180), (-0.068, -0.120),
-               (-0.055, -0.040), (-0.060, 0.030), (-0.040, 0.068)]
+    outline = [(0.034, 0.066), (0.054, 0.030), (0.050, -0.040), (0.056, -0.100), (0.062, -0.125),
+               (0.050, -0.178), (0.020, -0.206), (-0.020, -0.206), (-0.050, -0.178), (-0.062, -0.125),
+               (-0.056, -0.100), (-0.050, -0.040), (-0.054, 0.030), (-0.034, 0.066)]
     bm = bmesh.new()
     face = bm.faces.new([bm.verts.new(to_blender((x, -0.088, z))) for x, z in outline])
     top = bmesh.ops.extrude_face_region(bm, geom=[face])["geom"]

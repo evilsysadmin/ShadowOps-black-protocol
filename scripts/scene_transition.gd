@@ -42,9 +42,16 @@ func run_transition(scene_path: String, on_failure: Callable) -> void:
 	# Allow the opaque curtain to reach a frame before synchronous loading.
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var before := get_tree().current_scene
 	var result := get_tree().change_scene_to_file(scene_path)
 	if result == OK:
-		await get_tree().scene_changed
+		# SceneTree.scene_changed only exists from Godot 4.5; the swap lands at
+		# the end of the frame on every 4.x, so wait for the new scene to be ready.
+		for frame in range(300):
+			await get_tree().process_frame
+			var now := get_tree().current_scene
+			if now != before and is_instance_valid(now) and now.is_node_ready():
+				break
 		# Destination _ready has completed; keep it covered for a frame.
 		await get_tree().process_frame
 		await get_tree().process_frame

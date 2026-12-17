@@ -4,8 +4,9 @@ extends RefCounted
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
-const SHAPES := ["box", "lamp", "sign", "cylinder", "leaf"]
+const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
+const DOOR_HEIGHT := 3.0
 
 var palette := {}
 var tiles := {}
@@ -49,6 +50,10 @@ static func check_entry(entry: Dictionary, colors: Dictionary, known: Dictionary
 			found.append("%s: unknown tile \"%s\"" % [where, entry["tile"]])
 	elif kinds[0] != "sign" and not colors.has(entry.get("color")):
 		found.append("%s: unknown color \"%s\"" % [where, entry.get("color")])
+	if kinds[0] == "wall" and entry.get("at") is Array and (entry["at"] as Array).size() == 3:
+		var end: Array = entry["wall"].get("to", [])
+		if end.size() != 2 or (not is_equal_approx(end[0], entry["at"][0]) and not is_equal_approx(end[1], entry["at"][2])):
+			found.append("%s: a wall runs along x or z, to [x, z]: %s" % [where, entry])
 
 static func vec(values: Array) -> Vector3:
 	return Vector3(values[0], values[1], values[2])
@@ -82,6 +87,9 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 	var position := Vector3(at.x * side, at.y, at.z)
 	var parent: Node3D = art if part.get("art", false) else host
 	var node: Node3D
+	if part.has("wall"):
+		wall(part, position, side, parent)
+		return
 	if part.has("box"):
 		node = box(part, position, parent)
 	elif part.has("lamp"):
@@ -160,6 +168,36 @@ func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		collider.shape = bounds
 		root.add_child(collider)
 	return root
+
+# A straight wall from "at" (its base) to "to", cut by door openings. Openings
+# are given as the coordinate along the wall; a lintel closes the top of each.
+func wall(part: Dictionary, start: Vector3, side: float, parent: Node3D) -> void:
+	var spec: Dictionary = part["wall"]
+	var along_x := is_equal_approx(start.z, spec["to"][1])
+	var from: float = start.x if along_x else start.z
+	var to: float = spec["to"][0] * side if along_x else spec["to"][1]
+	var height: float = spec["height"]
+	var thickness: float = spec.get("thickness", 0.3)
+	var cuts: Array = []
+	for door in spec.get("doors", []):
+		var centre: float = door["at"] * (side if along_x else 1.0)
+		cuts.append([centre - door["width"] * 0.5, centre + door["width"] * 0.5])
+	cuts.sort_custom(func(a, b): return a[0] < b[0])
+	var piece := func(a: float, b: float, bottom: float, top: float) -> void:
+		if b - a < 0.01 or top - bottom < 0.01:
+			return
+		var size := Vector3(b - a, top - bottom, thickness) if along_x else Vector3(thickness, top - bottom, b - a)
+		var middle := (a + b) * 0.5
+		var centre := Vector3(middle if along_x else start.x, start.y + (bottom + top) * 0.5, start.z if along_x else middle)
+		var segment := part.duplicate()
+		segment["box"] = [size.x, size.y, size.z]
+		box(segment, centre, parent)
+	var cursor := minf(from, to)
+	for cut in cuts:
+		piece.call(cursor, cut[0], 0.0, height)
+		piece.call(cut[0], cut[1], minf(DOOR_HEIGHT - start.y, height), height)
+		cursor = cut[1]
+	piece.call(cursor, maxf(from, to), 0.0, height)
 
 # A palette entry is [r, g, b] or {"rgb": [...], "roughness": x, "metallic": y}.
 func color(key: String) -> Color:

@@ -203,7 +203,7 @@ static func intro_heading(operation: String, is_favour: bool) -> String:
 	return "RETURN FAVOUR" if is_favour else Operations.title_for(operation)
 
 static func intro_context(operation: String, is_favour: bool, intel_choice: String, route: String, replay: bool) -> String:
-	var context := "HOTEL / RECEPTION"
+	var context := "HOTEL / ARRIVAL"
 	if is_favour:
 		context = "CONTACT ASSIGNMENT / " + route.to_upper()
 	elif operation == Operations.ARCHIVE:
@@ -439,7 +439,7 @@ func refresh_objective() -> void:
 		refresh_report()
 	match stage:
 		Stage.RECOVER:
-			objective.text = ("RETURN FAVOUR | Recover the package. " + Campaign.favour_assignment_condition()) if favour_assignment else ("OPERATION: NIGHT RELAY | Recover the drive" if operation_id == Operations.RELAY else ("OPERATION: SILENT ARCHIVE | Recover the ledger" if operation_id == Operations.ARCHIVE else "OPERATION: UNEXPECTED GUEST | Recover the intel at reception"))
+			objective.text = ("RETURN FAVOUR | Recover the package. " + Campaign.favour_assignment_condition()) if favour_assignment else ("OPERATION: NIGHT RELAY | Recover the drive" if operation_id == Operations.RELAY else ("OPERATION: SILENT ARCHIVE | Recover the ledger" if operation_id == Operations.ARCHIVE else "OPERATION: UNEXPECTED GUEST | Recover the intel from the manager's office"))
 		Stage.EXTRACT:
 			objective.text = "PACKAGE SECURED | Return to extraction" if favour_assignment else ("DRIVE SECURED | Return to extraction" if operation_id == Operations.RELAY else ("LEDGER SECURED | Return to extraction" if operation_id == Operations.ARCHIVE else "INTEL SECURED | Return to the starting area"))
 		Stage.DEBRIEF:

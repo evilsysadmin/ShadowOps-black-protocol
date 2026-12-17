@@ -38,6 +38,8 @@ func spawn_actors(map: Dictionary) -> void:
 	var mission := Node3D.new()
 	mission.name = "Mission"
 	mission.set_script(preload("res://scripts/mission.gd"))
+	mission.set("intel_point", LevelMap.vec(map["intel_point"]))
+	mission.set("exit_point", LevelMap.vec(map["exit_point"]))
 	add_child(mission)
 	var target := StaticBody3D.new()
 	target.set_script(preload("res://scripts/training_target.gd"))
@@ -48,6 +50,10 @@ func spawn_actors(map: Dictionary) -> void:
 		guard.name = entry["name"]
 		guard.set_script(preload("res://scripts/guard.gd"))
 		guard.position = LevelMap.vec(entry["at"])
+		var patrol: Array[Vector3] = []
+		for point in entry["patrol"]:
+			patrol.append(Vector3(point[0], 0, point[1]))
+		guard.set("patrol_points", patrol)
 		add_child(guard)
 	for entry in map["civilians"]:
 		civilian(entry)

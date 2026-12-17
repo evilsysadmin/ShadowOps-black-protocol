@@ -24,7 +24,7 @@ static func assessment(report: Dictionary) -> String:
 
 static func deployment_message(archive: bool, choice: String) -> String:
 	if not archive:
-		return "HANDLER / Keep a low profile. The file is at reception."
+		return "HANDLER / Keep a low profile. The file is in the manager's office, west wing."
 	if choice == "share":
 		return "HANDLER / You're at the service access. Recover the ledger."
 	return "AGENT / Independent lead confirmed. Locate the archive ledger."

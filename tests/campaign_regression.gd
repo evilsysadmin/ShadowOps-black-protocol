@@ -249,6 +249,7 @@ func run_regression() -> void:
 	add_child(hotel)
 	await get_tree().physics_frame
 	check_light_budget(hotel, "hotel")
+	check_hotel_layout(hotel)
 	var noir := hotel.get_node_or_null("NoirDetails")
 	check(is_instance_valid(noir), "hotel noir art pass exists")
 	if is_instance_valid(noir):
@@ -1214,6 +1215,82 @@ func check_light_budget(scene: Node, scene_name: String) -> void:
 				count += 1
 		worst = maxi(worst, count)
 	check(worst <= limit, "%s keeps every mesh within %d lights (worst %d)" % [scene_name, limit, worst])
+	var total: int = ProjectSettings.get_setting("rendering/limits/opengl/max_renderable_lights")
+	check(lights.size() <= total, "%s keeps %d lights within the renderer total of %d" % [scene_name, lights.size(), total])
+
+# Flood fill over the floor with a body-sized capsule; "shut" closes doorways.
+func reachable_floor(level: Node3D, start: Vector3, shut: Array[Rect2]) -> Dictionary:
+	const STEP := 0.3
+	var query := body_query(level)
+	var space := level.get_world_3d().direct_space_state
+	var origin := Vector2i(roundi(start.x / STEP), roundi(start.z / STEP))
+	var seen := {origin: true}
+	var open: Array[Vector2i] = [origin]
+	var found := {}
+	while not open.is_empty():
+		var cell: Vector2i = open.pop_back()
+		var at := Vector2(cell) * STEP
+		found[at] = true
+		for offset in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next: Vector2i = cell + offset
+			if seen.has(next) or absf(next.x * STEP) > 40.0 or absf(next.y * STEP) > 40.0:
+				continue
+			seen[next] = true
+			var point := Vector2(next) * STEP
+			if shut.any(func(area): return area.has_point(point)):
+				continue
+			query.transform.origin = Vector3(point.x, 0.95, point.y)
+			if space.intersect_shape(query, 1).is_empty():
+				open.append(next)
+	return found
+
+func body_query(level: Node3D) -> PhysicsShapeQueryParameters3D:
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.32
+	shape.height = 1.8
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	for member in level.get_children():
+		if member is CharacterBody3D:
+			query.exclude = query.exclude + [(member as CharacterBody3D).get_rid()]
+	return query
+
+static func near(floor_points: Dictionary, target: Vector3, reach: float) -> bool:
+	return floor_points.keys().any(func(point): return point.distance_to(Vector2(target.x, target.z)) <= reach)
+
+func check_hotel_layout(hotel: Node3D) -> void:
+	var mission: Node = hotel.get_node("Mission")
+	var intel: Vector3 = mission.get("intel_point")
+	var spawn: Vector3 = mission.get("exit_point")
+	var front := Rect2(-1.8, 11.4, 3.6, 1.2)
+	var kitchen := Rect2(-13.4, 11.4, 2.8, 1.2)
+	var terrace := Rect2(10.6, 11.4, 2.8, 1.2)
+	var passage_door := Rect2(-10.4, -4.6, 2.8, 1.2)
+	var back_door := Rect2(-16.4, -12.6, 2.8, 1.2)
+	var none: Array[Rect2] = []
+	check(near(reachable_floor(hotel, spawn, none), intel, 1.3), "the file can be walked to from the street")
+	for entrance in [front, kitchen, terrace, passage_door, back_door]:
+		var shut: Array[Rect2] = [entrance]
+		check(near(reachable_floor(hotel, spawn, shut), intel, 1.3), "no single door gates the file: " + str(entrance.position))
+	var office: Array[Rect2] = [passage_door, back_door]
+	check(not near(reachable_floor(hotel, spawn, office), intel, 1.3), "the office has only its two doors")
+	var outside: Array[Rect2] = [front, kitchen, terrace]
+	check(not near(reachable_floor(hotel, spawn, outside), intel, 1.3), "the building has only its three entrances")
+	var query := body_query(hotel)
+	for member in hotel.get_children():
+		if not member.is_in_group("field_security"):
+			continue
+		var route: Array = member.get("patrol_points")
+		var blocked := Vector3.INF
+		for i in range(route.size()):
+			var from: Vector3 = route[i]
+			var to: Vector3 = route[(i + 1) % route.size()]
+			for k in range(ceili(from.distance_to(to) / 0.2) + 1):
+				var point := from.move_toward(to, k * 0.2)
+				query.transform.origin = Vector3(point.x, 0.95, point.z)
+				if not hotel.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+					blocked = point
+		check(blocked == Vector3.INF, "%s patrols a clear route (blocked at %s)" % [member.name, blocked])
 
 func check_civilians(hotel: Node) -> void:
 	var mission: Node = hotel.get_node("Mission")
@@ -1222,7 +1299,7 @@ func check_civilians(hotel: Node) -> void:
 	check(is_instance_valid(clerk) and is_instance_valid(hotel.get_node_or_null("Guest")), "hotel has civilians")
 	if not is_instance_valid(clerk):
 		return
-	check(mission.call("security_summary")["count"] == 1, "civilians are not field security")
+	check(mission.call("security_summary")["count"] == 4, "civilians are not field security")
 	# Reset the guard: earlier checks leave it in assorted states.
 	guard.set("health", 3)
 	guard.set("state", 0)

@@ -29,7 +29,7 @@ static func description_for(operation: String, intel_choice: String, relay_route
 		if intel_choice == "share":
 			return "Your handler supplied access intelligence. Recover the archive ledger and return to extraction."
 		return "You retained the hotel file. Use your independent lead to recover the archive ledger and return to extraction."
-	return "Recover the intelligence file at hotel reception and return to extraction. Avoid unnecessary confrontation. A security patrol may compromise the operation."
+	return "Recover the intelligence file from the manager's office in the hotel's west wing and return to extraction. Avoid unnecessary confrontation. A security patrol may compromise the operation."
 
 static func report_summary(completed: bool, report: Dictionary) -> String:
 	if not completed:

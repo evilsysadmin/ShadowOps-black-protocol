@@ -8,6 +8,7 @@ var waypoint := 1
 var suspicion := 0.0
 var health := 3
 const VisualRig = preload("res://scripts/character_visual.gd")
+const NavGrid = preload("res://scripts/nav_grid.gd")
 var body: VisualRig
 var status: Label3D
 var pause_time := 0.0
@@ -24,6 +25,10 @@ var last_seen_position := Vector3.ZERO
 var has_last_seen := false
 var search_moving := false
 const SEARCH_DURATION := 4.0
+# A guard with far to walk searches for longer, up to this.
+const SEARCH_LIMIT := 20.0
+var route: Array[Vector3] = []
+var route_goal := Vector3.INF
 const ATTACK_INTERVAL := 1.35
 const ATTACK_DAMAGE := 15
 
@@ -132,6 +137,7 @@ func investigate_alarm(at: Vector3) -> void:
 	receive_security_alert()
 	remember_sighting(at)
 	search_moving = true
+	plan_search_time()
 	if is_instance_valid(status):
 		update_status()
 
@@ -151,6 +157,32 @@ func begin_search(from_alert: bool) -> void:
 	search_moving = from_alert and has_last_seen
 	velocity.x = 0.0
 	velocity.z = 0.0
+	route.clear()
+	plan_search_time()
+
+# Allow for the walk there, then a moment to look around.
+func plan_search_time() -> void:
+	if not search_moving or not is_inside_tree():
+		return
+	route_goal = last_seen_position
+	route = NavGrid.for_level(get_parent()).route(global_position, route_goal)
+	var length := 0.0
+	var from := global_position
+	for point in route:
+		length += Vector2(point.x - from.x, point.z - from.z).length()
+		from = point
+	search_remaining = clampf(length / SPEED + 2.5, SEARCH_DURATION, SEARCH_LIMIT)
+
+# The next point to walk to on the way to "goal", around walls where needed.
+func steer(at: Vector3, goal: Vector3) -> Vector3:
+	if not is_inside_tree():
+		return goal
+	if route.is_empty() or not route_goal.is_equal_approx(goal):
+		route_goal = goal
+		route = NavGrid.for_level(get_parent()).route(at, goal)
+	while route.size() > 1 and Vector2(route[0].x - at.x, route[0].z - at.z).length() < 0.2:
+		route.remove_at(0)
+	return route[0]
 
 func remember_sighting(at: Vector3) -> void:
 	last_seen_position = at
@@ -167,12 +199,15 @@ func advance_search(delta: float, at: Vector3) -> void:
 		has_last_seen = false
 		velocity.x = 0.0
 		velocity.z = 0.0
+		route.clear()
 		return
 	if search_moving:
 		var offset := last_seen_position - at
 		offset.y = 0.0
 		if offset.length() > 0.45 and search_remaining > 1.5:
-			facing = offset.normalized()
+			var heading := steer(at, last_seen_position) - at
+			heading.y = 0.0
+			facing = heading.normalized()
 			velocity.x = facing.x * SPEED
 			velocity.z = facing.z * SPEED
 			return
@@ -206,7 +241,9 @@ func patrol(delta: float) -> void:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		return
-	facing = offset.normalized()
+	var heading := steer(global_position, target) - global_position
+	heading.y = 0.0
+	facing = heading.normalized()
 	velocity.x = facing.x * SPEED
 	velocity.z = facing.z * SPEED
 
@@ -225,6 +262,7 @@ func observe_patrol_progress(delta: float, commanded: bool, progress_speed: floa
 		waypoint = (waypoint + 1) % patrol_points.size()
 		pause_time = 0.8
 		patrol_stall_time = 0.0
+		route.clear()
 		velocity.x = 0.0
 		velocity.z = 0.0
 

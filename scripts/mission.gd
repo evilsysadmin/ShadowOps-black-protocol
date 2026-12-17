@@ -6,6 +6,10 @@ const Handler = preload("res://scripts/handler_dialogue.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const IncidentLog = preload("res://scripts/incident_log.gd")
 var incident_log := IncidentLog.new()
+const GuardNet = preload("res://scripts/guard_net.gd")
+var guard_net := GuardNet.new()
+var net_label: Label
+var net_heard := 0
 var incident_panel: Label
 var radio_label: Label
 var radio_remaining := 0.0
@@ -134,9 +138,40 @@ func _ready() -> void:
 		show_radio(sender + " / Locate the relay drive and return to the entry point.")
 	else:
 		show_radio(Handler.deployment_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))
+	build_guard_net(hud)
 	build_operation_intro(hud)
 	build_incident_panel(hud)
 	refresh_objective()
+
+# Bottom left, clear of the health bar and narrower than the intro card's margin.
+func build_guard_net(hud: CanvasLayer) -> void:
+	net_label = Label.new()
+	net_label.name = "GuardNet"
+	net_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	net_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	FieldHud.dress(net_label, 14, FieldHud.TEXT)
+	net_label.add_theme_stylebox_override("normal", FieldHud.surface(FieldHud.AMBER, 0.82))
+	hud.add_child(net_label)
+	net_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	net_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	net_label.offset_left = 24
+	net_label.offset_right = 344
+	net_label.offset_bottom = -92
+	net_label.offset_top = -92
+	net_label.hide()
+
+func advance_guard_net(delta: float) -> void:
+	if not bool(player.get("controls_enabled")):
+		return
+	guard_net.advance(delta, get_parent())
+	if guard_net.text.is_empty():
+		net_label.hide()
+		return
+	net_label.text = "INTERCEPT · GUARD NET\n%s / %s" % [guard_net.speaker, guard_net.text]
+	net_label.show()
+	if guard_net.exchanges_started > net_heard:
+		net_heard = guard_net.exchanges_started
+		player.call("play_cue", "squelch")
 
 func build_incident_panel(hud: CanvasLayer) -> void:
 	incident_panel = Label.new()
@@ -316,6 +351,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		advance_operation_intro(delta)
 	advance_radio(delta)
+	advance_guard_net(delta)
 	var target := intel_point if stage == Stage.RECOVER else exit_point
 	var reachable := can_reach(target)
 	prompt.text = ""
@@ -398,6 +434,7 @@ func refresh_objective() -> void:
 	if stage == Stage.DEBRIEF or stage == Stage.COMPLETE or stage == Stage.FAILED:
 		hide_operation_intro()
 		clear_radio()
+		net_label.hide()
 		security_label.hide()
 		refresh_report()
 	match stage:

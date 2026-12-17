@@ -167,6 +167,7 @@ func _ready() -> void:
 
 func build_model() -> void:
 	model = VisualRig.new()
+	model.authored = true
 	add_child(model)
 	model.build(SUIT, TROUSERS, false, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
 

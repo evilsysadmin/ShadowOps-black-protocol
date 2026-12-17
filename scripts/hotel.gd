@@ -61,17 +61,17 @@ func _ready() -> void:
 
 func build_civilians() -> void:
 	# Behind the desk, facing the lobby; off the guard's patrol line.
-	civilian("Receptionist", Vector3(-3.2, 0.0, -5.6), PI, Color(0.24, 0.08, 0.10), "agent", "Good evening. Checking in?")
-	civilian("Guest", Vector3(3.3, 0.0, -1.6), PI * 0.5, Color(0.30, 0.25, 0.17), "rook", "Terrible weather tonight.")
+	civilian("Receptionist", Vector3(-3.2, 0.0, -5.6), PI, Color(0.24, 0.08, 0.10), "clerk", "Good evening. Checking in?")
+	civilian("Guest", Vector3(3.3, 0.0, -1.6), PI * 0.5, Color(0.30, 0.25, 0.17), "guest", "Terrible weather tonight.")
 
-func civilian(node_name: String, at: Vector3, yaw: float, tint: Color, profile: String, greeting: String) -> void:
+func civilian(node_name: String, at: Vector3, yaw: float, tint: Color, look: String, greeting: String) -> void:
 	var person := StaticBody3D.new()
 	person.name = node_name
 	person.set_script(preload("res://scripts/civilian.gd"))
 	person.position = at
 	person.set("home_yaw", yaw)
 	person.set("uniform", tint)
-	person.set("profile", profile)
+	person.set("look", look)
 	person.set("greeting", greeting)
 	add_child(person)
 

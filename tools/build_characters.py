@@ -1,7 +1,10 @@
-"""Builds assets/characters/agent.glb, the original field agent model.
+"""Builds the original character models in assets/characters.
 
-Run with Blender 4.x/5.x:  blender -b -P tools/build_agent.py
-or with the bpy module:    python tools/build_agent.py
+agent.glb holds the shared body and the agent's suit; wardrobe.glb holds only
+what guards and civilians wear differently.
+
+Run with Blender 4.x/5.x:  blender -b -P tools/build_characters.py
+or with the bpy module:    python tools/build_characters.py
 
 Every object is authored in the local space of the rig joint it hangs from
 (see character_visual.gd), so the existing animation drives it unchanged.
@@ -15,7 +18,7 @@ import bmesh
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-OUT = Path(__file__).resolve().parents[1] / "assets" / "characters" / "agent.glb"
+OUT = Path(__file__).resolve().parents[1] / "assets" / "characters"
 
 COLORS = {
     "skin": (0.58, 0.39, 0.29), "hair": (0.075, 0.060, 0.048),
@@ -23,6 +26,8 @@ COLORS = {
     "shirt": (0.55, 0.57, 0.56), "tie": (0.20, 0.045, 0.055),
     "lapel": (0.075, 0.095, 0.115), "leather": (0.045, 0.050, 0.055),
     "sole": (0.025, 0.025, 0.028), "metal": (0.40, 0.43, 0.45),
+    "vest": (0.085, 0.095, 0.080), "cap": (0.090, 0.115, 0.095),
+    "scarf": (0.36, 0.12, 0.09),
 }
 
 
@@ -175,9 +180,8 @@ def torso():
         ring = [(0.016 + 0.011 * math.cos(math.tau * i / 10), y + 0.011 * math.sin(math.tau * i / 10))
                 for i in range(10)]
         decal("Button%d" % index, ring, "leather", jacket, 0.010, 1)
-    hips = [loft([(0.10, 0.172, 0.118, 0), (0.0, 0.186, 0.128, 0), (-0.07, 0.150, 0.110, 0),
-                  (-0.09, 0.090, 0.072, 0)])]
-    hips += [ellipsoid((side * 0.070, -0.035, 0.040), (0.076, 0.070, 0.074)) for side in (-1, 1)]
+    hips = [loft([(0.10, 0.170, 0.116, 0), (0.0, 0.180, 0.126, 0), (-0.045, 0.156, 0.110, 0),
+                  (-0.066, 0.080, 0.072, 0)])]
     sculpt(hips, "Pelvis", "trousers", 0.007, 4, 900)
     sculpt(limb([((0, 0.60, 0.008), 0.066), ((0, 0.75, 0.010), 0.055)]), "Neck", "skin", 0.006, 3, 400)
 
@@ -206,7 +210,8 @@ def head():
     # Short cut: crown, back and temples, leaving the face open.
     hair = [ellipsoid((0, 0.100, 0.020), (0.108, 0.060, 0.112)),
             ellipsoid((0, 0.045, 0.050), (0.107, 0.092, 0.078)),
-            ellipsoid((0.020, 0.128, -0.030), (0.062, 0.028, 0.062))]
+            ellipsoid((0.020, 0.128, -0.030), (0.062, 0.028, 0.062)),
+            ellipsoid((0, 0.004, 0.056), (0.086, 0.064, 0.064))]  # nape, seen by the chase camera
     sculpt(hair, "Hair", "hair", 0.0045, 3, 1800)
 
 
@@ -229,7 +234,7 @@ def arms_and_legs():
         hand += limb([((-side * 0.008, -0.262, -0.024), 0.016), ((-side * 0.017, -0.298, -0.047), 0.012),
                       ((-side * 0.022, -0.325, -0.052), 0.009)])
         sculpt(hand, "Hand" + tag, "skin", 0.0032, 2, 1300)
-        sculpt(limb([((0, 0.0, 0), 0.074), ((0, -0.16, 0), 0.079), ((0, -0.42, 0), 0.061)]),
+        sculpt(limb([((-side * 0.008, -0.008, 0), 0.074), ((0, -0.16, 0), 0.079), ((0, -0.42, 0), 0.061)]),
                "Thigh" + tag, "trousers", 0.007, 4, 800)
         sculpt(limb([((0, 0.008, 0), 0.061), ((0, -0.11, 0.012), 0.064), ((0, -0.27, 0.004), 0.050),
                      ((0, -0.355, 0), 0.049)]), "Shin" + tag, "trousers", 0.006, 4, 800)
@@ -253,16 +258,80 @@ def sole_slab():
     return new_object("part", bm)
 
 
+def guard_kit(shirt_front):
+    vest = sculpt([loft([(0.525, 0.205, 0.166, 0), (0.45, 0.246, 0.172, 0), (0.30, 0.206, 0.152, 0),
+                         (0.165, 0.190, 0.140, 0)])], "Vest", "vest", 0.006, 3, 1400)
+    for side, tag in ((-1, "L"), (1, "R")):
+        decal("Strap" + tag, [(side * 0.085, 0.50), (side * 0.140, 0.50), (side * 0.125, 0.625),
+                              (side * 0.080, 0.645)], "vest", shirt_front, 0.010, 5)
+        decal("Collar" + tag, [(side * 0.008, 0.645), (side * 0.070, 0.668), (side * 0.072, 0.615),
+                               (side * 0.030, 0.600)], "cap", shirt_front, 0.014, 4)
+    for index, x in enumerate((-0.085, 0.0, 0.085)):
+        pouch = limb([((x, 0.245, -0.158), 0.030), ((x, 0.195, -0.155), 0.030)])
+        sculpt(pouch, "Pouch%d" % index, "leather", 0.004, 2, 260)
+    radio = limb([((-0.135, 0.455, -0.172), 0.024), ((-0.135, 0.405, -0.170), 0.024)])
+    radio += limb([((-0.150, 0.470, -0.170), 0.006), ((-0.152, 0.560, -0.165), 0.005)])
+    sculpt(radio, "Radio", "leather", 0.003, 1, 300)
+    decal("Badge", [(0.072, 0.455), (0.128, 0.455), (0.124, 0.410), (0.100, 0.392), (0.076, 0.410)],
+          "metal", vest, 0.004, 3)
+    sculpt([loft([(0.135, 0.190, 0.136, 0), (0.085, 0.194, 0.140, 0)])], "Belt", "leather", 0.004, 1, 500)
+    cap = [ellipsoid((0, 0.122, 0.014), (0.114, 0.050, 0.120)),
+           loft([(0.118, 0.110, 0.118, 0.012), (0.082, 0.110, 0.117, 0.012)])]
+    sculpt(cap, "Cap", "cap", 0.0045, 3, 1100)
+    sculpt([ellipsoid((0, 0.088, -0.098), (0.078, 0.009, 0.062))], "Brim", "leather", 0.003, 1, 300)
+    sculpt([ellipsoid((0, 0.060, 0.036), (0.109, 0.085, 0.096))], "Crop", "hair", 0.0045, 3, 700)
+    for tag in "LR":
+        sculpt(limb([((0, 0.075, 0), 0.058), ((0, -0.040, 0), 0.060)]), "Boot" + tag, "leather", 0.004, 2, 300)
+
+
+def clerk_kit(jacket):
+    hair = [ellipsoid((0, 0.100, 0.020), (0.112, 0.062, 0.116)),
+            ellipsoid((0, 0.030, 0.052), (0.114, 0.108, 0.084)),
+            ellipsoid((0, 0.030, 0.140), (0.052, 0.048, 0.046))]
+    hair += limb([((side * 0.096, 0.080, -0.030), 0.022) for side in (-1,)] +
+                 [((-0.104, 0.000, 0.020), 0.020)])
+    hair += limb([((0.096, 0.080, -0.030), 0.022), ((0.104, 0.000, 0.020), 0.020)])
+    sculpt(hair, "Bun", "hair", 0.0045, 3, 2000)
+    decal("NameBadge", [(0.098, 0.430), (0.166, 0.430), (0.166, 0.405), (0.098, 0.405)],
+          "metal", jacket, 0.014, 3)
+
+
+def guest_kit(jacket):
+    skirt = loft([(0.035, 0.194, 0.141, 0), (-0.04, 0.213, 0.153, 0), (-0.17, 0.222, 0.160, 0),
+                  (-0.32, 0.238, 0.170, 0)])
+    sculpt([skirt], "CoatSkirt", "jacket", 0.008, 3, 900)
+    wrap = [loft([(0.690, 0.072, 0.074, 0.006), (0.645, 0.096, 0.098, 0.006), (0.615, 0.092, 0.096, 0.004)])]
+    sculpt(wrap, "Scarf", "scarf", 0.004, 3, 700)
+    decal("ScarfEnd", [(0.018, 0.625), (0.072, 0.625), (0.080, 0.340), (0.030, 0.340)],
+          "scarf", jacket, 0.018, 6)
+
+
+def export(name):
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / name
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_yup=True,
+                              export_animations=False, export_texcoords=False)
+    triangles = sum(len(p.vertices) - 2 for o in bpy.data.objects for p in o.data.polygons)
+    print("%s objects=%d triangles=%d bytes=%d" % (name, len(bpy.data.objects), triangles, path.stat().st_size))
+
+
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     torso()
     head()
     arms_and_legs()
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_yup=True,
-                              export_animations=False, export_texcoords=False)
-    triangles = sum(len(p.vertices) - 2 for o in bpy.data.objects for p in o.data.polygons)
-    print("AGENT objects=%d triangles=%d bytes=%d" % (len(bpy.data.objects), triangles, OUT.stat().st_size))
+    export("agent.glb")
+    # The wardrobe is draped over the same torso, which is then left out.
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    torso()
+    body = list(bpy.data.objects)
+    chest = bpy.data.objects["Chest"]
+    guard_kit(chest)
+    clerk_kit(chest)
+    guest_kit(chest)
+    for obj in body:
+        bpy.data.objects.remove(obj)
+    export("wardrobe.glb")
 
 
 build()

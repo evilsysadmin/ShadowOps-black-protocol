@@ -3,13 +3,13 @@ extends RefCounted
 # with nothing: worn, loud and slow. Better ones are bought in the armory.
 # Game numbers only; radii are planar metres (see noise.gd).
 
-const STARTER := "surplus_pistol"
-const ORDER := ["surplus_pistol", "service_pistol", "suppressed_pistol"]
+const STARTER := "kyonshang_2000"
+const ORDER := ["kyonshang_2000", "service_pistol", "suppressed_pistol"]
 const CATALOG := {
-	"surplus_pistol": {
-		"name": "Surplus pistol", "cost": 0, "magazine": 6, "damage": 1, "cooldown": 0.42, "reload": 1.60,
-		"noise": 16.0, "flash": 1.0, "model": "res://assets/weapons/pistol_surplus.glb",
-		"note": "Worn export surplus with a taped grip. Slow, loud, and it will do for now."},
+	"kyonshang_2000": {
+		"name": "Kyonshang 2000", "cost": 0, "magazine": 7, "damage": 1, "cooldown": 0.42, "reload": 1.60,
+		"noise": 16.0, "flash": 1.0, "model": "res://assets/weapons/pistol_kyonshang.glb",
+		"note": "Entry-tier export pistol with a taped grip. Slow and loud, but it was cheap, and it will do for now."},
 	"service_pistol": {
 		"name": "Service pistol", "cost": 90, "magazine": 10, "damage": 2, "cooldown": 0.26, "reload": 1.20,
 		"noise": 14.0, "flash": 1.0, "model": "res://assets/weapons/pistol.glb",

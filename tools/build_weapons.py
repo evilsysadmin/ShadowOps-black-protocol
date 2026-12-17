@@ -3,8 +3,8 @@
 Run with Blender 4.x/5.x:  blender -b -P tools/build_weapons.py
 or with the bpy module:    python tools/build_weapons.py
 
-Three generic pistols, not any particular maker's design: a worn surplus
-pistol (the starting sidearm), a service pistol and a suppressed pistol.
+Three generic pistols, not any particular maker's design: the Kyonshang 2000, a
+worn entry-tier pistol (the starting sidearm), a service pistol and a suppressed pistol.
 Authored in Blender axes: X right, Y forward (muzzle), Z up, origin at the
 middle of the grip.  The glTF exporter turns that into Godot's Y up, -Z
 forward, and character_visual.gd lays it into the hand.
@@ -187,8 +187,8 @@ def export(name):
     print("%s objects=%d triangles=%d bytes=%d" % (name, len(bpy.data.objects), triangles, path.stat().st_size))
 
 
-def surplus_pistol():
-    """Short, fat, scuffed: cheap steel with a taped grip and no refinements."""
+def kyonshang_2000():
+    """The starting sidearm. Short, fat, scuffed: cheap steel with a taped grip and no refinements."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     slide = box("Slide", (0, 0.036, 0.0290), (0.0100, 0.0770, 0.0160), "worn", bevel=0.0032)
     grooves = [box("g%d" % i, (0, -0.0300 + i * 0.0060, 0.0290), (0.0125, 0.0015, 0.0130), "worn", bevel=0)
@@ -212,11 +212,11 @@ def surplus_pistol():
         centre = Vector((0.0, 0.0, 0.0120)) + Matrix.Rotation(-math.radians(9), 3, "X") @ centre
         box("Tape%d" % i, (0, centre.y, centre.z), (0.0136, 0.0314, 0.0036), "tape", bevel=0.0006,
             tilt=-math.radians(9) + (0.04 if i % 2 else -0.03), pivot=tuple(centre))
-    export("pistol_surplus.glb")
+    export("pistol_kyonshang.glb")
 
 
 def build():
-    surplus_pistol()
+    kyonshang_2000()
     service_pistol("pistol.glb", suppressed=False)
     service_pistol("pistol_suppressed.glb", suppressed=True)
 

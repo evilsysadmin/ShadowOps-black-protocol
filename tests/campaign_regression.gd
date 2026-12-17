@@ -359,7 +359,7 @@ func run_regression() -> void:
 		check(is_instance_valid(combat), "field combat exists")
 		if is_instance_valid(combat):
 			check(int(combat.get("reserve")) == 16, "unselected utility rig inactive")
-			check(String(combat.get("weapon_id")) == "surplus_pistol" and int(combat.get("magazine_size")) == 6 and int(combat.get("rounds")) == 6, "the field starts with the cheap pistol's magazine")
+			check(String(combat.get("weapon_id")) == "kyonshang_2000" and int(combat.get("magazine_size")) == 7 and int(combat.get("rounds")) == 7, "the field starts with the Kyonshang 2000's magazine")
 			var ammo: Label = combat.get("ammo_label")
 			check(ammo.text.begins_with("AMMO") and ammo.has_theme_stylebox_override("normal") and ammo.mouse_filter == Control.MOUSE_FILTER_IGNORE, "ammo HUD has a passive styled panel")
 			var mark: MeshInstance3D = combat.get("impact_mark")

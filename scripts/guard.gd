@@ -125,6 +125,15 @@ func receive_security_alert() -> void:
 	if is_instance_valid(status):
 		update_status()
 
+func investigate_alarm(at: Vector3) -> void:
+	if health <= 0 or state == GuardState.ALERT or (state == GuardState.SEARCH and search_from_alert):
+		return
+	receive_security_alert()
+	remember_sighting(at)
+	search_moving = true
+	if is_instance_valid(status):
+		update_status()
+
 # Fictional one-charge gadget: causes a temporary investigation, never erases alert history.
 func request_distraction() -> bool:
 	if health <= 0 or state not in [GuardState.PATROL, GuardState.SUSPICIOUS]:

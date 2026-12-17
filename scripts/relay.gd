@@ -69,7 +69,7 @@ func _ready() -> void:
 	var route := Campaign.relay_recorded_route if favour_assignment else Campaign.relay_route()
 	var spawn := spawn_for(route)
 	signage("RELAY CONTROL", Vector3(0, 2.3, -9.7))
-	signage("WEST ACCESS" if route == "handler" else ("EAST ACCESS" if route == "rook" else "SOUTH ACCESS"), spawn + Vector3(0, 2.1, 0))
+	signage("WEST ACCESS" if route == "handler" else ("EAST ACCESS" if route == "rook" else "SOUTH ACCESS"), spawn + Vector3(0, 2.1, 0), 4.5)
 	var player := CharacterBody3D.new()
 	player.name = "Agent"
 	player.set_script(preload("res://scripts/agent.gd"))
@@ -209,12 +209,13 @@ func build_live_infrastructure() -> void:
 	fill.shadow_enabled = false
 	relay_art.add_child(fill)
 
-func signage(content: String, at: Vector3) -> void:
+func signage(content: String, at: Vector3, hide_within := 0.0) -> void:
 	var label := Label3D.new()
 	label.text = content
 	label.position = at
 	label.font_size = 42
 	label.pixel_size = 0.005
+	label.visibility_range_begin = hide_within
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(label)
 

@@ -127,6 +127,8 @@ The first operation is now described through a shared catalog. Silent Archive un
 
 - All four 3D scenes now have original locally synthesized periodic ambience, spatially emitted from a scene-owned AudioStreamPlayer3D. Hotel, archive, relay and safehouse have distinct low-frequency tonal profiles. The loop has no external assets, follows the independently saved ambience volume, mutes at zero and is owned by the scene lifecycle. Regression checks loop bounds, zero volume and relay profile. This is a provisional room-tone layer, not a musical soundtrack; listening and performance checks remain pending.
 
+- Unexpected Guest has two unarmed civilians: a receptionist and a guest. Holding aim on one in line of sight (0.8 s, within 6 m) or firing within 14 m makes them raise their hands; 1.2 s later they call security, which records a full alert and sends the guard to the witness position. They do not count as field security and cannot be harmed. Regression covers the grace window and the alarm; balance needs interactive playtesting.
+
 ## Development policy
 
 Local-first POC. Small PRs and local playtests. No automated CI, deployments, ShadowOps ID or backend until playable POC approval. All geometry and character animation are provisional. Locomotion changes still require runtime validation.

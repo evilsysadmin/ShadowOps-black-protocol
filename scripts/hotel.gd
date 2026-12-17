@@ -53,6 +53,23 @@ func _ready() -> void:
 	guard.set_script(preload("res://scripts/guard.gd"))
 	guard.position = Vector3(0.8, 0.05, -6.0)
 	add_child(guard)
+	build_civilians()
+
+func build_civilians() -> void:
+	# Behind the desk, facing the lobby; off the guard's patrol line.
+	civilian("Receptionist", Vector3(-3.2, 0.0, -5.6), PI, Color(0.24, 0.08, 0.10), "agent", "Good evening. Checking in?")
+	civilian("Guest", Vector3(3.3, 0.0, -1.6), PI * 0.5, Color(0.30, 0.25, 0.17), "rook", "Terrible weather tonight.")
+
+func civilian(node_name: String, at: Vector3, yaw: float, tint: Color, profile: String, greeting: String) -> void:
+	var person := StaticBody3D.new()
+	person.name = node_name
+	person.set_script(preload("res://scripts/civilian.gd"))
+	person.position = at
+	person.set("home_yaw", yaw)
+	person.set("uniform", tint)
+	person.set("profile", profile)
+	person.set("greeting", greeting)
+	add_child(person)
 
 func build_shell() -> void:
 	box(Vector3(0, -0.15, 0), Vector3(12, 0.3, 24), STONE)

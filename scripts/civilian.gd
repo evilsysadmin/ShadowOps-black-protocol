@@ -72,7 +72,7 @@ func advance(delta: float, threatened: bool) -> void:
 		if alarm_remaining <= 0.0:
 			mood = Mood.ALARMED
 			speech.text = "SECURITY!"
-			mission.call("raise_civilian_alarm", self)
+			mission.call("raise_external_alarm", global_position, "AGENT / A civilian raised the alarm.")
 	pose(delta)
 
 func panic() -> void:

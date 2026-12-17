@@ -97,6 +97,7 @@ func _ready() -> void:
 	var reserve_patrol: Array[Vector3] = [Vector3(-6, 0, -7), Vector3(-6, 0, 6)]
 	reserve.set("patrol_points", reserve_patrol)
 	add_child(reserve)
+	build_camera()
 
 func build_visual_details() -> void:
 	# All decorative additions are render-only; the authored collision layout stays intact.
@@ -208,6 +209,15 @@ func build_live_infrastructure() -> void:
 	fill.omni_range = 4.5
 	fill.shadow_enabled = false
 	relay_art.add_child(fill)
+
+# Watches the drive console from the north-east corner, sweeping the aisle.
+func build_camera() -> void:
+	var camera := StaticBody3D.new()
+	camera.name = "CCTV-1"
+	camera.set_script(preload("res://scripts/security_camera.gd"))
+	camera.position = Vector3(2.6, 3.1, -9.6)
+	camera.set("base_yaw", PI - 0.43)
+	add_child(camera)
 
 func signage(content: String, at: Vector3, hide_within := 0.0) -> void:
 	var label := Label3D.new()

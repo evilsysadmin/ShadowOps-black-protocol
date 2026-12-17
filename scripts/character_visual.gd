@@ -51,8 +51,11 @@ var head: Node3D
 var tailoring: Node3D
 var visual_profile := "agent"
 # Set before build() to dress the rig with Blender-authored meshes: "agent",
-# "guard", "clerk" or "guest". Empty keeps the procedural portrait rig.
+# "guard", "clerk", "guest", "handler" or "rook". Empty keeps the procedural rig.
 var look := ""
+const NECK_LIFT := 0.03
+const AUTHORED_SKIN := Color(0.58, 0.39, 0.29)
+const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
 const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb"]
 const SUIT_PARTS := ["Chest", "Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0",
 	"Button1", "Pelvis", "Neck", "Head", "Ears", "Hair"]
@@ -68,9 +71,15 @@ const LOOKS := {
 		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
 	"guest": {"drop": ["Tie", "PocketL", "PocketR"], "add": ["CoatSkirt", "Scarf", "ScarfEnd"], "limb_add": [],
 		"skin": Color(0.64, 0.46, 0.36), "hair": Color(0.36, 0.34, 0.31)},
+	"handler": {"drop": [], "add": ["Glasses"], "limb_add": [],
+		"skin": Color(0.65, 0.46, 0.35), "hair": Color(0.36, 0.36, 0.35)},
+	"rook": {"drop": ["Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1"],
+		"add": ["Beard", "Zip", "FlapL", "FlapR"], "limb_add": [],
+		"skin": Color(0.56, 0.37, 0.27), "hair": Color(0.13, 0.09, 0.065), "shirt": Color(0.075, 0.080, 0.085)},
 }
 static var authored_meshes: Dictionary = {}
 var mouth: MeshInstance3D
+var mouth_rest := 0.011
 var jaw: Node3D
 var eyes: Array[Node3D] = []
 var brows: Array[MeshInstance3D] = []
@@ -190,7 +199,7 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 # Swaps the procedural body for the authored one, keeping the animated face
 # parts, the held prop and the selected equipment.
 func apply_authored(cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
-	seat_face_features()
+	seat_face_features(LOOKS[look])
 	var keep: Array[Node] = [held_prop, outfit, mouth]
 	keep.append_array(eyes)
 	keep.append_array(brows)
@@ -200,7 +209,7 @@ func apply_authored(cloth: StandardMaterial3D, pants: StandardMaterial3D) -> voi
 			mesh.free()
 	var style: Dictionary = LOOKS[look]
 	var tints := {"jacket": cloth, "trousers": pants}
-	for surface in ["skin", "hair"]:
+	for surface in ["skin", "hair", "shirt"]:
 		if style.has(surface):
 			tints[surface] = make_material(style[surface])
 	if style.get("plain_cuffs", false):
@@ -209,7 +218,7 @@ func apply_authored(cloth: StandardMaterial3D, pants: StandardMaterial3D) -> voi
 		if not part in style["drop"]:
 			attach_part(part, head if part in ["Head", "Ears", "Hair"] else torso, tints)
 	for part in style["add"]:
-		attach_part(part, head if part in ["Cap", "Brim", "Crop", "Bun"] else torso, tints)
+		attach_part(part, head if part in ["Cap", "Brim", "Crop", "Bun", "Glasses", "Beard"] else torso, tints)
 	for i in range(2):
 		var tag := "L" if i == 0 else "R"
 		var joints := {"UpperArm": shoulders[i], "Forearm": elbows[i], "Cuff": elbows[i], "Hand": elbows[i],
@@ -231,17 +240,27 @@ func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	host.add_child(mesh)
 
 # The animated eyes, brows and mouth sit on the authored face, which is
-# flatter than the procedural one.
-func seat_face_features() -> void:
+# narrower than the old stacked forms and stands on a visible neck.
+func seat_face_features(style: Dictionary) -> void:
+	head.position.y += NECK_LIFT
+	var skin: Color = style.get("skin", AUTHORED_SKIN)
+	var sclera := make_material(Color(0.47, 0.42, 0.39))
+	var brow_colour := make_material(style.get("hair", AUTHORED_HAIR))
 	for eye in eyes:
 		eye.position.z = -0.088
-		eye.scale = Vector3(0.85, 1.0, 1.0)
+		eye.scale = Vector3(0.82, 1.0, 1.0)
+		var white := eye.get_child(0) as MeshInstance3D
+		white.material_override = sclera
+		white.scale.y *= 0.86
 	for i in range(brows.size()):
 		brows[i].position.z = -0.099
-		brows[i].scale = Vector3(0.044, 0.008, 0.010)
+		brows[i].scale = Vector3(0.039, 0.0078, 0.010)
+		brows[i].material_override = brow_colour
 		brow_rest[i] = brows[i].position
 	mouth.position = Vector3(0, -0.024, -0.119)
-	mouth.scale = Vector3(0.046, 0.006, 0.008)
+	mouth_rest = 0.0048
+	mouth.scale = Vector3(0.036, mouth_rest, 0.007)
+	mouth.material_override = make_material(Color(skin.r * 0.72, skin.g * 0.50, skin.b * 0.50))
 
 # Read at runtime: the editor's scene importer logs a thumbnail error on clean
 # headless imports, which the smoke gate rightly treats as a failure.
@@ -319,7 +338,7 @@ func advance_face(delta: float, speech := 0.0, left_brow := 0.0, right_brow := 0
 		eye.scale.y = openness
 	var amount := clampf(speech, 0.0, 1.0)
 	jaw.rotation.x = amount * 0.12
-	mouth.scale.y = 0.011 + 0.021 * amount
+	mouth.scale.y = mouth_rest + 0.021 * amount
 	for i in range(brows.size()):
 		var lift := clampf(left_brow if i == 0 else right_brow, -1.0, 1.0)
 		brows[i].position = brow_rest[i] + Vector3(0, lift * 0.018, 0)

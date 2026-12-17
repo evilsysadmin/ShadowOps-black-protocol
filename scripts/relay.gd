@@ -112,6 +112,10 @@ func _ready() -> void:
 	add_child(reserve)
 	for entry in map["guards"]:
 		add_child(LevelMap.guard(entry))
+	# Decorative boxes share materials, so they draw in a few batches.
+	var fuser := LevelMap.new()
+	fuser.fuse_children(self)
+	fuser.fuse_children(relay_art)
 	build_camera()
 
 # The hotel's rain, moved over the yard.

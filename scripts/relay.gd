@@ -1,5 +1,8 @@
 extends Node3D
 
+const MeshKit = preload("res://scripts/mesh_kit.gd")
+const SurfaceKit = preload("res://scripts/surface_kit.gd")
+
 # Scene-local immutable resources shared by identical decorative and solid blocks.
 var box_mesh_cache: Dictionary = {}
 var opaque_material_cache: Dictionary = {}
@@ -42,6 +45,7 @@ func _ready() -> void:
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = LIGHT
 	world.environment.ambient_light_energy = 0.48
+	SurfaceKit.grade(world.environment)
 	add_child(world)
 	block(Vector3(0, -0.15, 0), Vector3(16, 0.3, 20), FLOOR)
 	block(Vector3(0, 3.7, 0), Vector3(16, 0.2, 20), WALL)
@@ -240,9 +244,7 @@ func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow :=
 		parent.add_child(root)
 	var mesh := MeshInstance3D.new()
 	if not box_mesh_cache.has(dimensions):
-		var geometry := BoxMesh.new()
-		geometry.size = dimensions
-		box_mesh_cache[dimensions] = geometry
+		box_mesh_cache[dimensions] = MeshKit.beveled_box(dimensions)
 	mesh.mesh = box_mesh_cache[dimensions]
 	mesh.material_override = block_material(tint, glow)
 	if not solid:
@@ -267,5 +269,7 @@ func block_material(tint: Color, glow: bool) -> StandardMaterial3D:
 	if glow:
 		mat.emission_enabled = true
 		mat.emission = tint
+	else:
+		SurfaceKit.finish(mat)
 	materials[tint] = mat
 	return mat

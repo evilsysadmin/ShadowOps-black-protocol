@@ -133,6 +133,8 @@ The first operation is now described through a shared catalog. Silent Archive un
 
 - After any operation ends, press I to read the intercepted post-incident review: a timeline of what the opposition actually noticed, with severity, root cause and action item. A run nobody noticed opens no incident. Presentation only: it never changes rewards or saves.
 
+- Visual pass: chamfered boxes (`scripts/mesh_kit.gd`), lofted torso and limbs, world-space triplanar grain on static scenery generated from noise (`scripts/surface_kit.gd`), filmic tonemapping, glow, light fog and 4x MSAA. No binary assets. Performance on modest hardware and on web has not been measured.
+
 ## Development policy
 
 Local-first POC. Small PRs and local playtests. No automated CI, deployments, ShadowOps ID or backend until playable POC approval. All geometry and character animation are provisional. Locomotion changes still require runtime validation.

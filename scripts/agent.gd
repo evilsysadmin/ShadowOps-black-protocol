@@ -131,6 +131,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
+	controls.visible = not TouchControls.active
 	controls.text = "WASD · Shift sprint (loud) · Ctrl crouch · C cover · Q shoulder · E interact / takedown\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
@@ -190,7 +191,8 @@ func _ready() -> void:
 	pause_menu = CanvasLayer.new()
 	pause_menu.set_script(preload("res://scripts/pause_menu.gd"))
 	add_child(pause_menu)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not TouchControls.active:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func build_model() -> void:
 	model = VisualRig.new()
@@ -208,24 +210,27 @@ func add_contour() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
+	# A tap is also reported as a mouse click; the touch controls speak for it.
+	if TouchControls.active and event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if field_mode and event.physical_keycode == KEY_R and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if field_mode and event.physical_keycode == KEY_R and TouchControls.engaged():
 			combat.request_reload()
-		elif field_mode and event.physical_keycode == KEY_C and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		elif field_mode and event.physical_keycode == KEY_C and TouchControls.engaged():
 			cover_requested = true
 		elif event.physical_keycode == KEY_Q:
 			shoulder *= -1.0
 		elif field_mode and event.physical_keycode == KEY_H:
 			controls_remaining = 0.0 if controls_remaining > 0.0 else CONTROLS_SECONDS
 	elif event is InputEventKey and not event.pressed and field_mode and event.physical_keycode == KEY_F:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if TouchControls.engaged():
 			distraction_requested = true
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if not TouchControls.engaged():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			combat.request_shot()
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseMotion and TouchControls.engaged():
 		var sensitivity := SENSITIVITY * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
 		rotate_y(-event.relative.x * sensitivity)
 		pivot.rotation.x = clampf(pivot.rotation.x - event.relative.y * sensitivity, -0.65, 0.55)
@@ -234,22 +239,24 @@ func _physics_process(delta: float) -> void:
 	damage_flash = move_toward(damage_flash, 0.0, delta * 1.8)
 	damage_overlay.color.a = damage_flash
 	var axes := Vector2.ZERO
-	aiming = field_mode and controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	if controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	aiming = field_mode and controls_enabled and TouchControls.engaged() and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if controls_enabled and TouchControls.engaged():
 		axes = Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 		).limit_length()
+		if TouchControls.active:
+			axes = (axes + TouchControls.move).limit_length()
 	advance_controls_hint(delta)
 	advance_distraction_feedback(delta)
 	advance_cover_feedback(delta)
 	advance_lure_marker(delta)
 	if distraction_requested:
 		distraction_requested = false
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if TouchControls.engaged():
 			use_distraction()
 	update_cover()
-	update_stance(controls_enabled and (cover_active and not aiming or (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_physical_key_pressed(KEY_CTRL))), delta)
+	update_stance(controls_enabled and (cover_active and not aiming or (TouchControls.engaged() and Input.is_physical_key_pressed(KEY_CTRL))), delta)
 	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not crouched
 	var speed := crouch_speed if crouched else (2.0 if aiming else (sprint_speed if sprint else WALK_SPEED))
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
@@ -281,7 +288,7 @@ func _physics_process(delta: float) -> void:
 	var actual_speed := planar_motion.length()
 	advance_sprint_noise(delta, actual_speed)
 	update_camera_shoulder(delta)
-	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, actual_speed, sprint_speed, crouched, cover_active)
+	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and TouchControls.engaged(), actual_speed, sprint_speed, crouched, cover_active)
 	var camera_blend := 1.0 - exp(-10.0 * delta)
 	boom.spring_length = lerpf(boom.spring_length, framing.x, camera_blend)
 	camera.fov = lerpf(camera.fov, framing.y, camera_blend)
@@ -381,7 +388,7 @@ func update_cover() -> void:
 		if not cover_contact():
 			leave_cover()
 		else:
-			cover_label.text = "IN COVER | C exit · RMB aim"
+			cover_label.text = "IN COVER" if TouchControls.active else "IN COVER | C exit · RMB aim"
 	elif cover_feedback_remaining <= 0.0:
 		cover_label.text = ""
 
@@ -473,12 +480,16 @@ func eye_height() -> float:
 func advance_controls_hint(delta: float) -> void:
 	if not field_mode or not is_instance_valid(controls_label):
 		return
+	if TouchControls.active:
+		controls_label.hide()
+		return
 	controls_remaining = maxf(0.0, controls_remaining - delta)
 	controls_label.modulate.a = minf(1.0, controls_remaining)
 	controls_label.visible = controls_remaining > 0.0
 
 func refresh_distraction() -> void:
-	distraction_label.text = "LURE [hold F] · %d available" % distraction_charges if distraction_charges > 0 else "LURE · spent"
+	var how := "" if TouchControls.active else " [hold F]"
+	distraction_label.text = "LURE%s · %d available" % [how, distraction_charges] if distraction_charges > 0 else "LURE · spent"
 	distraction_label.modulate = Color(0.75, 0.89, 0.85) if distraction_charges > 0 else Color(0.65, 0.69, 0.70)
 
 func show_distraction_feedback(accepted: bool) -> void:
@@ -516,7 +527,7 @@ func advance_lure_marker(delta: float) -> void:
 	if not is_instance_valid(lure_marker):
 		return
 	lure_marker_remaining = maxf(0.0, lure_marker_remaining - delta)
-	var previewing := controls_enabled and distraction_charges > 0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_physical_key_pressed(KEY_F)
+	var previewing := controls_enabled and distraction_charges > 0 and TouchControls.engaged() and Input.is_physical_key_pressed(KEY_F)
 	if previewing:
 		var spot := aimed_floor_point()
 		lure_marker.global_position = spot + Vector3(0, 0.05, 0)

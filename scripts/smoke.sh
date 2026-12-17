@@ -47,4 +47,9 @@ if ! grep -Fxq "CAMPAIGN REGRESSION PASSED" "$log"; then
   echo "Campaign regression did not finish successfully." >&2
   exit 1
 fi
-echo "Local Godot import, startup and campaign regression passed."
+run_checked --headless --path . res://tests/touch_regression.tscn --quit-after 900 -- --touch
+if ! grep -Fxq "TOUCH REGRESSION PASSED" "$log"; then
+  echo "Touch regression did not finish successfully." >&2
+  exit 1
+fi
+echo "Local Godot import, startup, campaign and touch regressions passed."

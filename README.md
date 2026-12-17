@@ -146,3 +146,9 @@ The first operation is now described through a shared catalog. Silent Archive un
 Local-first POC. Small PRs and local playtests. No automated CI, deployments, ShadowOps ID or backend until playable POC approval. All geometry and character animation are provisional. Locomotion changes still require runtime validation.
 
 - Field HUD: the key list fades after ten seconds (H brings it back; it also appears in the pause menu). An on-screen marker shows the objective or exit with its distance, pinned to the border when out of view. Guards show "?" while suspicious or searching and "!" when alerted, with an arc around the crosshair pointing at whoever currently sees the agent. Searching guards are not marked through walls. The security line appears only after a full alert.
+
+## Browser and phone build
+
+`bash scripts/export-web.sh` writes a static site to `export/web` (Godot 4.4.1 plus its web export templates). It publishes nothing. The engine is shipped gzipped and inflated by `web/boot.js`, to stay under the Cloudflare Pages per-file limit.
+
+On Android and iOS browsers the game shows touch controls: a floating stick on the left, drag elsewhere to look, and buttons for aim/fire, crouch, cover, lure, run, shoulder and pause. The prompt becomes a button and debrief decisions are tappable. To try the controls on a desktop build, start the game with `-- --touch`.

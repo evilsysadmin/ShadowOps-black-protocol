@@ -36,7 +36,7 @@ func _ready() -> void:
 	if bool(agent.get("field_mode")):
 		var keys := Label.new()
 		keys.name = "PauseControls"
-		keys.text = "WASD move · Shift sprint (loud) · Ctrl crouch · C cover · Q shoulder\nE interact / takedown · hold F lure · RMB aim · LMB fire · R reload"
+		keys.text = "WASD move · Shift sprint (loud) · Ctrl / V sneak · C cover · Q shoulder\nE interact / takedown · hold F lure · RMB aim · LMB fire · R reload"
 		keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		keys.add_theme_font_size_override("font_size", 14)
 		keys.add_theme_color_override("font_color", Color(0.68, 0.76, 0.78))

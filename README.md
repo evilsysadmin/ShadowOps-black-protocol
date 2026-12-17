@@ -24,7 +24,7 @@ Run `bash scripts/smoke.sh` before playtesting. Set `GODOT_BIN=/path/to/Godot` i
 
 ## Local smoke checklist
 
-- Game starts in the walkable safehouse. Approach the operations desk and press E to open the briefing; review objectives, deploy or return to the safehouse without starting the mission; no combat in the safehouse. R after mission completion/failure returns to the safehouse. Verify that campaign state is retained and a new deployment resets mission resources.
+- Game starts in the walkable safehouse. Approach the operations desk and press E to open the briefing; review objectives, deploy or return to the safehouse without starting the mission (mission on the left, agent and loadout on the right, both scroll; Deploy and Return stay pinned at the bottom); no combat in the safehouse. R after mission completion/failure returns to the safehouse. Verify that campaign state is retained and a new deployment resets mission resources.
 
 - Initial hotel scene loads and renders (confirmed by user screenshot on initial bootstrap).
 - Check forward, backward and diagonal movement, sprint and stopping.

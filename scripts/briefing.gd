@@ -3,6 +3,7 @@ extends Control
 const HOTEL_SCENE := "res://scenes/hotel.tscn"
 const ARCHIVE_SCENE := "res://scenes/archive.tscn"
 const Operations = preload("res://scripts/operation_catalog.gd")
+const FieldHud = preload("res://scripts/field_hud_style.gd")
 const SAFEHOUSE_SCENE := "res://scenes/safehouse.tscn"
 var transitioning := false
 var error_label: Label
@@ -30,14 +31,24 @@ func _ready() -> void:
 	background.color = Color(0.055, 0.085, 0.10)
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := VBoxContainer.new()
-	panel.custom_minimum_size = Vector2(560, 0)
-	panel.add_theme_constant_override("separation", 7)
-	center.add_child(panel)
-	add_line(panel, "SHADOWOPS / OPERATIONS DIVISION", 18, Color(0.50, 0.80, 0.75))
+	var margin := MarginContainer.new()
+	add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 56)
+	for side in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 12)
+	margin.add_child(page)
+	add_line(page, "SHADOWOPS / OPERATIONS DIVISION", 18, Color(0.50, 0.80, 0.75))
+	# The mission on the left, the agent on the right, the way out always below.
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 20)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(columns)
+	var panel := add_column(columns, "Mission", 1.25)
+	var loadout := add_column(columns, "Loadout", 1.0)
 	operation_ids = Campaign.available_operations()
 	operation_selection = OptionButton.new()
 	for operation in operation_ids:
@@ -49,6 +60,8 @@ func _ready() -> void:
 	operation_status = add_line(panel, "", 17, Color(0.75, 0.64, 0.43))
 	relay_route_picker = OptionButton.new()
 	relay_route_picker.custom_minimum_size.y = 36
+	relay_route_picker.fit_to_longest_item = false
+	relay_route_picker.clip_text = true
 	relay_route_ids = Campaign.available_relay_routes()
 	for route in relay_route_ids:
 		var name := "South / Independent" if route == "independent" else ("West / Handler" if route == "handler" else "East / Rook")
@@ -59,6 +72,7 @@ func _ready() -> void:
 	relay_route_picker.item_selected.connect(preview_relay_route)
 	panel.add_child(relay_route_picker)
 	intel_button = Button.new()
+	intel_button.clip_text = true
 	intel_button.pressed.connect(request_intel)
 	panel.add_child(intel_button)
 	intel_confirmation = ConfirmationDialog.new()
@@ -69,19 +83,18 @@ func _ready() -> void:
 	var initial := operation_ids.size() - 1
 	operation_selection.select(initial)
 	update_operation(initial)
-	agent_status = add_line(panel, "", 18, Color(0.66, 0.83, 0.80))
+	agent_status = add_line(loadout, "", 17, Color(0.66, 0.83, 0.80))
 	refresh_agent_status()
 	if Campaign.has_skill_point():
-		build_specialization_row(panel)
-	add_line(panel, "FIELD CONTROLS\nWASD move · Ctrl crouch · C cover · Shift sprint · E interact / takedown\nRMB aim · LMB fire · R reload · hold F lure", 17, Color(0.68, 0.73, 0.76))
-	add_line(panel, "DEPLOYMENT KIT", 16, Color(0.75, 0.64, 0.43))
+		build_specialization_row(loadout)
+	add_line(loadout, "DEPLOYMENT KIT", 16, Color(0.75, 0.64, 0.43))
 	kit_selection = OptionButton.new()
 	kit_selection.add_item("Standard")
 	kit_selection.add_item("Protection")
 	kit_selection.add_item("Supplies")
 	kit_selection.custom_minimum_size.y = 36
-	panel.add_child(kit_selection)
-	kit_description = add_line(panel, "", 17, Color(0.68, 0.83, 0.80))
+	loadout.add_child(kit_selection)
+	kit_description = add_line(loadout, "", 16, Color(0.68, 0.83, 0.80))
 	kit_selection.item_selected.connect(update_kit_description)
 	kit_selection.select(0)
 	update_kit_description(0)
@@ -99,27 +112,61 @@ func _ready() -> void:
 					equipment_selection.add_item("Movement kit (+0.25 crouch speed)")
 		var previous := equipment_ids.find(Campaign.deployment_equipment)
 		equipment_selection.select(previous if previous >= 0 else 1)
-		panel.add_child(equipment_selection)
+		loadout.add_child(equipment_selection)
 	var audio_settings := VBoxContainer.new()
 	audio_settings.set_script(preload("res://scripts/audio_settings.gd"))
-	panel.add_child(audio_settings)
+	loadout.add_child(HSeparator.new())
+	loadout.add_child(audio_settings)
+	add_line(panel, "FIELD CONTROLS\nWASD move · Ctrl crouch · C cover · Shift sprint\nE interact / takedown · RMB aim · LMB fire · R reload · hold F lure", 14, Color(0.60, 0.66, 0.70))
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
-	panel.add_child(actions)
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	page.add_child(actions)
+	error_label = add_line(actions, "", 16, Color(1.0, 0.4, 0.35))
+	error_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var back := Button.new()
 	back.text = "Return to safehouse"
-	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	back.custom_minimum_size.y = 44
+	back.custom_minimum_size = Vector2(240, 46)
 	back.pressed.connect(_go.bind(SAFEHOUSE_SCENE))
 	actions.add_child(back)
 	var deploy := Button.new()
-	deploy.text = "Deploy"
-	deploy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deploy.custom_minimum_size.y = 44
+	deploy.text = "DEPLOY"
+	deploy.custom_minimum_size = Vector2(240, 46)
 	deploy.pressed.connect(_deploy)
+	mark_primary(deploy)
 	actions.add_child(deploy)
-	error_label = add_line(panel, "", 16, Color(1.0, 0.4, 0.35))
 	deploy.grab_focus()
+
+# The one button that starts the mission is filled, the rest stay quiet.
+func mark_primary(button: Button) -> void:
+	for state in ["normal", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = FieldHud.ACCENT.lightened(0.15) if state == "hover" else (FieldHud.ACCENT.darkened(0.2) if state == "pressed" else FieldHud.ACCENT)
+		style.set_corner_radius_all(3)
+		button.add_theme_stylebox_override(state, style)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, Color(0.03, 0.09, 0.09))
+	button.add_theme_font_size_override("font_size", 19)
+
+# A framed column that scrolls when its contents outgrow the screen.
+func add_column(parent: HBoxContainer, column_name: String, share: float) -> VBoxContainer:
+	var frame := PanelContainer.new()
+	frame.name = column_name
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.size_flags_stretch_ratio = share
+	var style := FieldHud.surface(FieldHud.ACCENT, 0.72)
+	style.set_content_margin_all(18.0)
+	frame.add_theme_stylebox_override("panel", style)
+	parent.add_child(frame)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	frame.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 9)
+	scroll.add_child(box)
+	return box
 
 func update_operation(index: int) -> void:
 	var operation := operation_ids[index]
@@ -231,7 +278,7 @@ func update_kit_description(index: int) -> void:
 		2:
 			kit_description.text = "40 reserve rounds · no health bonus"
 
-func add_line(parent: VBoxContainer, message: String, font_size: int, tint: Color) -> Label:
+func add_line(parent: BoxContainer, message: String, font_size: int, tint: Color) -> Label:
 	var label := Label.new()
 	label.text = message
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

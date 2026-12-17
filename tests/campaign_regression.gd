@@ -574,6 +574,7 @@ func run_regression() -> void:
 	get_tree().paused = true
 	check(SceneTransition.request("res://scenes/safehouse.tscn") == ERR_BUSY, "transition does not steal existing pause")
 	get_tree().paused = false
+	await check_briefing_fits()
 	var safehouse: Node = preload("res://scenes/safehouse.tscn").instantiate()
 	add_child(safehouse)
 	await get_tree().physics_frame
@@ -668,6 +669,22 @@ func run_regression() -> void:
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
 	get_tree().quit(0 if failures == 0 else 1)
+
+# Deploying must never require a taller window than the game asks for.
+func check_briefing_fits() -> void:
+	var briefing: Control = preload("res://scenes/briefing.tscn").instantiate()
+	add_child(briefing)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var screen := Rect2(Vector2.ZERO, briefing.get_viewport_rect().size)
+	var found := 0
+	for button in briefing.find_children("*", "Button", true, false):
+		if button.text == "DEPLOY" or button.text == "Return to safehouse":
+			found += 1
+			check(screen.encloses(button.get_global_rect()), "%s stays on screen" % button.text)
+	check(found == 2, "briefing offers deploy and return")
+	remove_child(briefing)
+	briefing.queue_free()
 
 func check_contact_portrait() -> void:
 	var previous_balance := Campaign.available_credits()

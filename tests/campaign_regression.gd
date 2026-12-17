@@ -1084,6 +1084,7 @@ func check_relay_scene() -> void:
 			check(aggregate["count"] == 2 and aggregate["down"] == 1 and aggregate["alerted"], "aggregate security state")
 			var report: Dictionary = mission.call("measure_field_report")
 			check(report.get("alerted", false) and report.get("guard_down", false), "canonical report aggregates both guards")
+	await check_camera_and_review(relay)
 	relay.queue_free()
 	await get_tree().process_frame
 
@@ -1112,4 +1113,35 @@ func check_civilians(hotel: Node) -> void:
 	check(clerk.get("mood") == 2, "panicked civilian raises alarm")
 	check(guard.get("ever_alerted") and guard.get("search_moving"), "guard investigates the alarm")
 	check(Vector3(guard.get("last_seen_position")).is_equal_approx((clerk as Node3D).global_position), "alarm shares witness position only")
+	await get_tree().process_frame
+
+func check_camera_and_review(relay: Node) -> void:
+	var camera: Node = relay.get_node_or_null("CCTV-1")
+	check(is_instance_valid(camera), "relay camera exists")
+	if not is_instance_valid(camera):
+		return
+	camera.set("exposure", 0.0)
+	camera.set("triggered", false)
+	camera.call("advance", 1.0, true, true)
+	check(not camera.get("triggered"), "crouching buys time under the camera")
+	camera.call("advance", 3.0, false, false)
+	check(is_zero_approx(float(camera.get("exposure"))), "camera forgets when the agent hides")
+	camera.call("advance", 1.7, true, false)
+	check(camera.get("triggered") and camera.get("ever_triggered"), "sustained exposure raises the camera alarm")
+	camera.call("receive_hit", 1)
+	camera.call("advance", 5.0, true, false)
+	check(int(camera.get("health")) == 0 and is_zero_approx(float(camera.get("exposure"))), "shot camera stays offline")
+	var log_script := preload("res://scripts/incident_log.gd")
+	var clean := log_script.new()
+	check(clean.compose("TEST", 40.0, false).contains("NO INCIDENT OPENED"), "ghost run opens no incident")
+	var noisy := log_script.new()
+	noisy.observe(65.0, relay)
+	noisy.observe(90.0, relay)
+	var review := noisy.compose("TEST", 120.0, false)
+	check(review.contains("T+01:05") and not review.contains("T+01:30"), "events are logged once, when first seen")
+	check(review.contains("CCTV-1 feed lost"), "review records the dead camera")
+	for i in range(12):
+		noisy.record(100.0 + i, "extra", str(i), "entry %d" % i)
+	check(noisy.compose("TEST", 130.0, false).contains("more entries"), "long reviews are trimmed")
+	check(log_script.new().compose("TEST", 8.0, true).contains("Closing ticket"), "failed run closes the ticket")
 	await get_tree().process_frame

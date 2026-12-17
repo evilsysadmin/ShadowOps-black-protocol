@@ -4,6 +4,9 @@ const SceneAmbience = preload("res://scripts/scene_ambience.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const IncidentLog = preload("res://scripts/incident_log.gd")
+var incident_log := IncidentLog.new()
+var incident_panel: Label
 var radio_label: Label
 var radio_remaining := 0.0
 const INTRO_DURATION := 2.8
@@ -132,7 +135,34 @@ func _ready() -> void:
 	else:
 		show_radio(Handler.deployment_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))
 	build_operation_intro(hud)
+	build_incident_panel(hud)
 	refresh_objective()
+
+func build_incident_panel(hud: CanvasLayer) -> void:
+	incident_panel = Label.new()
+	incident_panel.name = "IncidentReview"
+	incident_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	incident_panel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	FieldHud.dress(incident_panel, 17, FieldHud.TEXT, true)
+	incident_panel.add_theme_stylebox_override("normal", FieldHud.surface(FieldHud.CRITICAL, 0.97))
+	hud.add_child(incident_panel)
+	incident_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	incident_panel.offset_left = -360
+	incident_panel.offset_right = 360
+	incident_panel.offset_top = -230
+	incident_panel.offset_bottom = 230
+	incident_panel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	incident_panel.hide()
+
+func toggle_incident_review() -> void:
+	if stage != Stage.COMPLETE and stage != Stage.FAILED and stage != Stage.DEBRIEF:
+		return
+	if incident_panel.visible:
+		incident_panel.hide()
+		return
+	incident_log.observe(elapsed_seconds, get_parent())
+	incident_panel.text = incident_log.compose(Operations.title_for(operation_id), elapsed_seconds, stage == Stage.FAILED)
+	incident_panel.show()
 
 static func intro_heading(operation: String, is_favour: bool) -> String:
 	return "RETURN FAVOUR" if is_favour else Operations.title_for(operation)
@@ -226,6 +256,12 @@ func place_security_label() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if event.physical_keycode == KEY_I:
+		toggle_incident_review()
+		return
+	# The review covers the debrief; no blind choices underneath it.
+	if incident_panel.visible and event.physical_keycode != KEY_R:
+		return
 	if stage == Stage.DEBRIEF:
 		if favour_assignment:
 			match event.physical_keycode:
@@ -274,6 +310,7 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 		return
 	elapsed_seconds += delta
+	incident_log.observe(elapsed_seconds, get_parent())
 	if stage != Stage.RECOVER or alert_announced or bool(player.get("aiming")) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or interact_requested:
 		hide_operation_intro()
 	else:
@@ -292,6 +329,7 @@ func _physics_process(delta: float) -> void:
 			intel.hide()
 			exit.show()
 		else:
+			incident_log.observe(elapsed_seconds, get_parent())
 			final_field_report = measure_field_report()
 			if favour_assignment:
 				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
@@ -431,13 +469,13 @@ func notify_security_alert(source: Node) -> void:
 		if member != source and member.has_method("receive_security_alert"):
 			member.call("receive_security_alert")
 
-# A witness alarm sends guards to the witness, never to the hidden agent.
-func raise_civilian_alarm(witness: Node3D) -> void:
+# Witness and camera alarms send guards to what was actually reported.
+func raise_external_alarm(at: Vector3, message: String) -> void:
 	record_security_alert()
-	show_radio("AGENT / A civilian raised the alarm.")
+	show_radio(message)
 	for member in security_roster():
 		if member.has_method("investigate_alarm"):
-			member.call("investigate_alarm", witness.global_position)
+			member.call("investigate_alarm", at)
 
 func security_summary() -> Dictionary:
 	var roster := security_roster()
@@ -480,6 +518,7 @@ func refresh_report() -> void:
 		if not contract.is_empty():
 			report_label.text += "\n" + ("Archived contract: " if campaign_replay else "Contract: ") + contract
 			report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	report_label.text += "\n[I] Intercepted enemy report"
 	report_label.show()
 
 func show_radio(message: String) -> void:

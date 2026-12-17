@@ -129,6 +129,10 @@ The first operation is now described through a shared catalog. Silent Archive un
 
 - Unexpected Guest has two unarmed civilians: a receptionist and a guest. Holding aim on one in line of sight (0.8 s, within 6 m) or firing within 14 m makes them raise their hands; 1.2 s later they call security, which records a full alert and sends the guard to the witness position. They do not count as field security and cannot be harmed. Regression covers the grace window and the alarm; balance needs interactive playtesting.
 
+- Night Relay has a sweeping CCTV camera covering the drive console. Its light cone turns amber while it sees the agent; 1.6 s of exposure (2.6 s crouched) records a full alert and sends guards to the sighting. One shot disables it. It is not counted as field security.
+
+- After any operation ends, press I to read the intercepted post-incident review: a timeline of what the opposition actually noticed, with severity, root cause and action item. A run nobody noticed opens no incident. Presentation only: it never changes rewards or saves.
+
 ## Development policy
 
 Local-first POC. Small PRs and local playtests. No automated CI, deployments, ShadowOps ID or backend until playable POC approval. All geometry and character animation are provisional. Locomotion changes still require runtime validation.

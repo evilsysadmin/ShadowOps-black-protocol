@@ -635,6 +635,7 @@ func run_regression() -> void:
 	await check_contact_portrait()
 	await check_rook_portrait()
 	check(Campaign.select_deployment_equipment("quiet_kit") and Campaign.equipment_active("quiet_kit"), "switch to owned movement kit")
+	await check_guard_navigation()
 	await check_relay_openings()
 	await check_relay_scene()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
@@ -1291,6 +1292,50 @@ func check_hotel_layout(hotel: Node3D) -> void:
 				if not hotel.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
 					blocked = point
 		check(blocked == Vector3.INF, "%s patrols a clear route (blocked at %s)" % [member.name, blocked])
+
+# Walk a guard kinematically, so routing is tested without waiting on frames.
+func walk_guard(guard: CharacterBody3D, query: PhysicsShapeQueryParameters3D, advance: Callable, going: Callable) -> bool:
+	const STEP := 1.0 / 30.0
+	var space := guard.get_world_3d().direct_space_state
+	var clear := true
+	for i in range(1200):
+		if not going.call():
+			break
+		advance.call(STEP)
+		guard.global_position += Vector3(guard.velocity.x, 0, guard.velocity.z) * STEP
+		query.transform.origin = Vector3(guard.global_position.x, 0.95, guard.global_position.z)
+		clear = clear and space.intersect_shape(query, 1).is_empty()
+	return clear
+
+func check_guard_navigation() -> void:
+	var guard_script = preload("res://scripts/guard.gd")
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var guard := hotel.get_node("GuardRestaurant") as CharacterBody3D
+	guard.set_physics_process(false)
+	var query := body_query(hotel)
+	(query.shape as CapsuleShape3D).radius = 0.28
+	# From the restaurant to a noise in the lobby: there is a wall in the way.
+	var noise := Vector3(-3.0, 0.05, 1.0)
+	guard.call("investigate_alarm", noise)
+	var window: float = guard.get("search_remaining")
+	check(window > guard_script.SEARCH_DURATION and window <= guard_script.SEARCH_LIMIT, "a distant alarm allows time to walk there (%.1f s)" % window)
+	var clear := walk_guard(guard, query,
+		func(step): guard.call("advance_search", step, guard.global_position),
+		func(): return bool(guard.get("search_moving")))
+	var gap := guard.global_position.distance_to(noise)
+	check(clear and gap < 0.6, "guard walks round the walls to the alarm (ended %.2f m away, clear %s)" % [gap, clear])
+	guard.call("advance_search", 60.0, guard.global_position)
+	check(int(guard.get("state")) == guard_script.GuardState.PATROL, "search still ends")
+	var route: Array = guard.get("patrol_points")
+	var post: Vector3 = route[int(guard.get("waypoint")) % route.size()]
+	var away := func(): return Vector2(guard.global_position.x - post.x, guard.global_position.z - post.z).length() > 0.15
+	clear = walk_guard(guard, query, func(step): guard.call("patrol", step), away)
+	check(clear and not away.call(), "guard finds the way back to its round")
+	hotel.queue_free()
+	await get_tree().process_frame
 
 func check_civilians(hotel: Node) -> void:
 	var mission: Node = hotel.get_node("Mission")

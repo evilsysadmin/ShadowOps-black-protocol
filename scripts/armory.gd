@@ -57,7 +57,7 @@ func _ready() -> void:
 	line("SHADOWOPS / EQUIPMENT DIVISION", 17, FieldHud.ACCENT)
 	line("ARMORY", 34, FieldHud.TEXT)
 	balance = line("", 20, FieldHud.AMBER)
-	line("SIDEARMS", 17, FieldHud.ACCENT)
+	line("WEAPONS", 17, FieldHud.ACCENT)
 	for id in Weapons.ORDER:
 		weapon_buttons[id] = item_card(Weapons.display_name(id), "%s\n%s" % [Weapons.CATALOG[id]["note"], Weapons.stats_line(id)], press_weapon.bind(id))
 	line("FIELD EQUIPMENT", 17, FieldHud.ACCENT)
@@ -277,7 +277,7 @@ func refresh() -> void:
 	elif Campaign.intel_choice.is_empty():
 		status.text = "Complete Unexpected Guest to unlock purchases."
 	elif status.text.is_empty():
-		status.text = "The sidearm you carry is chosen here; field equipment is chosen in the deployment briefing."
+		status.text = "The weapon you carry is chosen here; field equipment is chosen in the deployment briefing."
 
 func request_purchase(item: String) -> void:
 	if transitioning or not ITEMS.has(item) or Campaign.owns_equipment(item):
@@ -295,7 +295,7 @@ func press_weapon(id: String) -> void:
 	if transitioning or not Weapons.known(id):
 		return
 	if Campaign.owns_weapon(id):
-		status.text = "%s in hand." % Weapons.display_name(id) if Campaign.equip_weapon(id) else "Unable to change sidearm."
+		status.text = "%s in hand." % Weapons.display_name(id) if Campaign.equip_weapon(id) else "Unable to change weapon."
 		refresh()
 		return
 	if Campaign.save_blocked or Campaign.available_credits() < Weapons.cost(id):

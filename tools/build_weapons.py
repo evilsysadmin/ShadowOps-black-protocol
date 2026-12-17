@@ -4,7 +4,8 @@ Run with Blender 4.x/5.x:  blender -b -P tools/build_weapons.py
 or with the bpy module:    python tools/build_weapons.py
 
 Three generic pistols, not any particular maker's design: the Kyonshang 2000, a
-worn entry-tier pistol (the starting sidearm), a service pistol and a suppressed pistol.
+worn entry-tier pistol (the starting sidearm), a service pistol and a suppressed pistol,
+plus a compact submachine gun with a vertical foregrip.
 Authored in Blender axes: X right, Y forward (muzzle), Z up, origin at the
 middle of the grip.  The glTF exporter turns that into Godot's Y up, -Z
 forward, and character_visual.gd lays it into the hand.
@@ -215,10 +216,65 @@ def kyonshang_2000():
     export("pistol_kyonshang.glb")
 
 
+def compact_smg():
+    """A compact SMG: boxy receiver, ventilated shroud, vertical foregrip, short collapsed stock.
+    Origin stays at the middle of the pistol grip so it sits in the hand like the handguns."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    # Receiver with an ejection port on the right and a groove along the top.
+    receiver = box("Receiver", (0, 0.0650, 0.0270), (0.0165, 0.1180, 0.0255), "slide", bevel=0.0024)
+    port = [box("port", (0.0150, 0.0300, 0.0330), (0.0050, 0.0260, 0.0070), "slide", bevel=0)]
+    top = [box("channel", (0, 0.0650, 0.0535), (0.0050, 0.1050, 0.0030), "slide", bevel=0)]
+    cut(receiver, port + top)
+    box("Lower", (0, 0.0550, 0.0000), (0.0150, 0.1000, 0.0125), "frame", bevel=0.0018)
+    box("Cap", (0, -0.0600, 0.0270), (0.0150, 0.0100, 0.0230), "frame", bevel=0.0016)
+    # Shroud over the barrel, with vent slots, and a short muzzle brake.
+    shroud = cylinder("Shroud", (0, 0.1700, 0.0280), (0, 0.2950, 0.0280), 0.0155, "frame", sides=18)
+    vents = [box("v%d" % i, (0, 0.1900 + i * 0.0220, 0.0390), (0.0060, 0.0050, 0.0200), "bore", bevel=0)
+             for i in range(5)]
+    cut(shroud, vents)
+    cylinder("Brake", (0, 0.2900, 0.0280), (0, 0.3150, 0.0280), 0.0105, "steel", sides=14)
+    cylinder("Bore", (0, 0.3140, 0.0280), (0, 0.3170, 0.0280), 0.0050, "bore", sides=10)
+    # Iron sights on the receiver and the shroud.
+    box("SightFront", (0, 0.2800, 0.0480), (0.0018, 0.0060, 0.0100), "slide", bevel=0.0006)
+    box("SightGuardL", (-0.0070, 0.2800, 0.0450), (0.0012, 0.0070, 0.0090), "slide", bevel=0.0004)
+    box("SightGuardR", (0.0070, 0.2800, 0.0450), (0.0012, 0.0070, 0.0090), "slide", bevel=0.0004)
+    box("SightRearL", (-0.0070, -0.0300, 0.0620), (0.0030, 0.0070, 0.0100), "slide", bevel=0.0006)
+    box("SightRearR", (0.0070, -0.0300, 0.0620), (0.0030, 0.0070, 0.0100), "slide", bevel=0.0006)
+    box("Handle", (0, -0.0200, 0.0620), (0.0100, 0.0160, 0.0040), "steel", bevel=0.0010)
+    # Collapsed stock, a plain strut and a pad.
+    box("StockStrut", (0, -0.0900, 0.0300), (0.0050, 0.0200, 0.0090), "frame", bevel=0.0010)
+    box("StockPad", (0, -0.1120, 0.0260), (0.0125, 0.0050, 0.0260), "frame", bevel=0.0016)
+    # Trigger group and the pistol grip, raked like the handguns.
+    box("GuardFront", (0, 0.0460, -0.0140), (0.0040, 0.0045, 0.0170), "frame", bevel=0.0010)
+    box("GuardBottom", (0, 0.0120, -0.0290), (0.0040, 0.0360, 0.0045), "frame", bevel=0.0010)
+    box("Trigger", (0, 0.0190, -0.0100), (0.0024, 0.0042, 0.0125), "steel", bevel=0.0006, tilt=math.radians(-10))
+    grip = box("Grip", (0, 0.0, -0.0560), (0.0128, 0.0290, 0.0690), "frame", bevel=0.0020,
+               tilt=-RAKE, pivot=(0, 0.0, 0.0120))
+    cutters = []
+    for i in range(8):
+        u = -0.016 - i * 0.0100
+        for side in (-1, 1):
+            cutters.append(box("t%d%d" % (i, side), (side * 0.0126, 0.0, u), (0.0014, 0.0300, 0.0019), "frame",
+                               bevel=0, tilt=-RAKE, pivot=(0, 0.0, 0.0120)))
+    cut(grip, cutters)
+    # A long straight magazine seated in the grip, raked with it.
+    box("Magazine", (0, 0.0, -0.1500), (0.0120, 0.0240, 0.0600), "steel", bevel=0.0014,
+        tilt=-RAKE, pivot=(0, 0.0, 0.0120))
+    box("Baseplate", (0, 0.0, -0.2130), (0.0135, 0.0270, 0.0045), "frame", bevel=0.0010,
+        tilt=-RAKE, pivot=(0, 0.0, 0.0120))
+    # Vertical foregrip under the shroud: this is where the support hand goes.
+    box("ForegripStem", (0, 0.1400, -0.0100), (0.0100, 0.0160, 0.0090), "frame", bevel=0.0012)
+    box("Foregrip", (0, 0.1400, -0.0560), (0.0125, 0.0140, 0.0450), "frame", bevel=0.0024)
+    for i in range(4):
+        box("Rib%d" % i, (0, 0.1400, -0.0260 - i * 0.0200), (0.0132, 0.0150, 0.0035), "scuffed", bevel=0.0006)
+    export("smg_compact.glb")
+
+
 def build():
     kyonshang_2000()
     service_pistol("pistol.glb", suppressed=False)
     service_pistol("pistol_suppressed.glb", suppressed=True)
+    compact_smg()
 
 
 build()

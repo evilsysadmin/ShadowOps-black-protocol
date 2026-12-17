@@ -100,6 +100,10 @@ func _ready() -> void:
 	impact_mark.top_level = true
 	impact_mark.hide()
 
+# Automatic weapons keep firing while the button is held and the weapon is raised.
+func holding_fire(aiming: bool) -> bool:
+	return aiming and bool(weapon.get("auto", false)) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+
 func request_shot() -> void:
 	pending = true
 
@@ -145,7 +149,7 @@ func _physics_process(delta: float) -> void:
 	elif reload_requested and rounds < magazine_size and reserve > 0:
 		reload_remaining = reload_duration
 		agent.call("play_cue", "reload")
-	elif pending and aiming and cooldown <= 0.0:
+	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
 		if rounds > 0:
 			rounds -= 1
 			shots_fired += 1

@@ -60,6 +60,10 @@ var head: Node3D
 var look := "agent"
 # glTF of the sidearm in hand; set before build().
 var weapon_model := DEFAULT_WEAPON_MODEL
+# Where the support hand closes on the carried weapon; set before build, from the catalog.
+var support_grip := SUPPORT_GRIP
+# Extra chest turn for a weapon the support hand has to reach further along.
+var blade_extra := 0.0
 # Joint height that leaves a visible neck under the authored head.
 const HEAD_HEIGHT := 0.79
 const MOUTH_HEIGHT := 0.0048
@@ -541,8 +545,8 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# shooting arm long and the support arm folded in to meet it.
 	hips.position.y -= 0.08 * aim_blend * (1.0 - stance)
 	hips.rotation.y += -0.55 * aim_blend
-	torso.rotation.y += 0.34 * aim_blend
-	head.rotation.y += WEAVER_BLADE * aim_blend
+	torso.rotation.y += (0.34 + blade_extra) * aim_blend
+	head.rotation.y += (WEAVER_BLADE + blade_extra) * aim_blend
 	torso.rotation.x -= 0.08 * aim_blend
 	var flinch := impact_pose * impact_pose
 	var impact := impact_angles(impact_direction) * flinch
@@ -575,7 +579,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		# into it, so a crouch brings them forward.
 		var carry := swing * arm_reach + 0.10 * run_blend + 0.55 * stance
 		# The two-hand solve may twist the support shoulder; the firing arm turns back onto the target.
-		shoulders[i].rotation.y = WEAVER_BLADE * aim_blend if i == 1 else 0.0
+		shoulders[i].rotation.y = (WEAVER_BLADE + blade_extra) * aim_blend if i == 1 else 0.0
 		shoulders[i].rotation.x = lerpf(carry, (1.40 if i == 1 else 0.95) + 0.45 * stance, aim_blend) + 0.12 * brake
 		var out := (-0.05 if i == 0 else 0.05) * free_upper
 		shoulders[i].rotation.z = clampf(out - side * 0.15 * free_upper, -0.13, 0.13) + (-0.30 if i == 1 else 0.66) * aim_blend
@@ -624,7 +628,7 @@ func hold_with_support_hand() -> void:
 # Support hand goal in torso space.
 func support_hand_target() -> Vector3:
 	var chain := shoulders[1].transform * elbows[1].transform * held_prop.transform
-	return chain * SUPPORT_GRIP
+	return chain * support_grip
 
 # Steps per second: people take longer strides before they take quicker ones.
 static func gait_cadence(speed: float) -> float:

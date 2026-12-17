@@ -1,10 +1,10 @@
 extends RefCounted
-# The sidearms an agent can carry. The first is what a freelancer can afford
+# The weapons an agent can carry. The first is what a freelancer can afford
 # with nothing: worn, loud and slow. Better ones are bought in the armory.
 # Game numbers only; radii are planar metres (see noise.gd).
 
 const STARTER := "kyonshang_2000"
-const ORDER := ["kyonshang_2000", "service_pistol", "suppressed_pistol"]
+const ORDER := ["kyonshang_2000", "service_pistol", "suppressed_pistol", "compact_smg"]
 const CATALOG := {
 	"kyonshang_2000": {
 		"name": "Kyonshang 2000", "cost": 0, "magazine": 7, "damage": 1, "cooldown": 0.42, "reload": 1.60,
@@ -18,7 +18,25 @@ const CATALOG := {
 		"name": "Suppressed pistol", "cost": 150, "magazine": 8, "damage": 2, "cooldown": 0.34, "reload": 1.35,
 		"noise": 5.0, "flash": 0.35, "model": "res://assets/weapons/pistol_suppressed.glb",
 		"note": "Threaded barrel and a can. Shots barely carry past the room."},
+	"compact_smg": {
+		"name": "Compact SMG", "cost": 260, "magazine": 24, "damage": 1, "cooldown": 0.10, "reload": 1.90,
+		"noise": 22.0, "flash": 1.3, "auto": true, "model": "res://assets/weapons/smg_compact.glb",
+		"support": Vector3(-0.024, -0.095, 0.036), "blade": 0.20,
+		"note": "Machine pistol with a foregrip. Hold fire to spray; very loud."},
 }
+
+# Where the support hand closes on a weapon, in the held prop's frame.
+const DEFAULT_SUPPORT := Vector3(-0.058, -0.030, 0.0)
+
+static func support_grip(id: String) -> Vector3:
+	return definition(id).get("support", DEFAULT_SUPPORT)
+
+# Extra chest turn so the support hand can reach a foregrip.
+static func blade(id: String) -> float:
+	return float(definition(id).get("blade", 0.0))
+
+static func automatic(id: String) -> bool:
+	return bool(definition(id).get("auto", false))
 
 static func known(id: String) -> bool:
 	return CATALOG.has(id)
@@ -36,4 +54,5 @@ static func display_name(id: String) -> String:
 static func stats_line(id: String) -> String:
 	var weapon := definition(id)
 	var hits := int(ceil(3.0 / float(weapon["damage"])))
-	return "%d rounds · %d hits to drop a guard · %.2fs between shots · heard %d m" % [int(weapon["magazine"]), hits, float(weapon["cooldown"]), int(weapon["noise"])]
+	var rate := "full auto" if automatic(id) else "%.2fs between shots" % float(weapon["cooldown"])
+	return "%d rounds · %d hits to drop a guard · %s · heard %d m" % [int(weapon["magazine"]), hits, rate, int(weapon["noise"])]

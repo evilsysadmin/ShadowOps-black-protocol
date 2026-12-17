@@ -864,6 +864,10 @@ func check_weapon_progression() -> void:
 	var quiet := weapons.definition("suppressed_pistol")
 	check(weapons.cost(weapons.STARTER) == 0 and int(starter["magazine"]) < int(service["magazine"]) and int(starter["damage"]) < int(service["damage"]) and float(starter["cooldown"]) > float(service["cooldown"]), "the starter is the weakest sidearm")
 	check(float(quiet["noise"]) < float(service["noise"]) and float(quiet["noise"]) < float(starter["noise"]) and weapons.cost("suppressed_pistol") > weapons.cost("service_pistol"), "the suppressed pistol is quieter and dearer")
+	var smg := weapons.definition("compact_smg")
+	check(weapons.automatic("compact_smg") and not weapons.automatic(weapons.STARTER) and weapons.cost("compact_smg") > weapons.cost("suppressed_pistol"), "the SMG is automatic and the dearest weapon")
+	check(int(smg["magazine"]) > int(service["magazine"]) and float(smg["cooldown"]) < float(service["cooldown"]) and float(smg["noise"]) > float(service["noise"]), "the SMG trades noise for volume of fire")
+	check(weapons.support_grip("compact_smg") != weapons.support_grip(weapons.STARTER), "the SMG is held further forward than a pistol")
 	check(weapons.definition("nonsense") == starter, "an unknown sidearm falls back to the starter")
 	for id in weapons.ORDER:
 		check(ResourceLoader.exists(weapons.definition(id)["model"]) or FileAccess.file_exists(weapons.definition(id)["model"]), "sidearm model exists: " + id)
@@ -1605,6 +1609,23 @@ func check_gestures() -> void:
 	palm = shooter.shoulders[0].transform * (shooter.elbows[0].transform * Vector3(0.0, -shooter.PALM_REACH, 0.0))
 	check(palm.distance_to(shooter.support_hand_target()) < 0.03, "both hands stay on the gun through recoil")
 	shooter.free()
+	var carried_smg := preload("res://scripts/weapons.gd")
+	var gunner := script.new()
+	gunner.weapon_model = carried_smg.definition("compact_smg")["model"]
+	gunner.support_grip = carried_smg.support_grip("compact_smg")
+	gunner.blade_extra = carried_smg.blade("compact_smg")
+	add_child(gunner)
+	gunner.build(Color.BLACK, Color.BLACK, "")
+	for i in range(60):
+		gunner.animate_pose(0.033, 0.0, false, true)
+	palm = gunner.shoulders[0].transform * (gunner.elbows[0].transform * Vector3(0.0, -gunner.PALM_REACH, 0.0))
+	check(palm.distance_to(gunner.support_hand_target()) < 0.03, "the support hand reaches the SMG's foregrip")
+	for i in range(20):
+		gunner.shot_pose = 1.0
+		gunner.animate_pose(0.033, 0.0, false, true)
+	palm = gunner.shoulders[0].transform * (gunner.elbows[0].transform * Vector3(0.0, -gunner.PALM_REACH, 0.0))
+	check(palm.distance_to(gunner.support_hand_target()) < 0.03, "both hands stay on the SMG through recoil")
+	gunner.free()
 	var runner := script.new()
 	add_child(runner)
 	runner.build(Color.BLACK, Color.BLACK, "")
@@ -1670,7 +1691,10 @@ func check_agent_back() -> void:
 		add_child(armed)
 		armed.build(Color(0.1, 0.13, 0.16), Color(0.08, 0.1, 0.12), "")
 		var held := armed.held_prop.get_node_or_null("Pistol")
-		check(held != null and held.get_node_or_null("Slide") != null and held.get_child_count() >= 12, "%s is modelled in hand" % id)
+		var body := "Receiver" if id == "compact_smg" else "Slide"
+		check(held != null and held.get_node_or_null(body) != null and held.get_child_count() >= 12, "%s is modelled in hand" % id)
+		if id == "compact_smg":
+			check(held != null and held.get_node_or_null("Foregrip") != null and held.get_node_or_null("Magazine") != null, "the SMG shows its foregrip and magazine")
 		if id == "suppressed_pistol":
 			check(held != null and held.get_node_or_null("Suppressor") != null, "the suppressed pistol shows its can")
 		armed.free()

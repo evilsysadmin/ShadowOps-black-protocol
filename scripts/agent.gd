@@ -216,6 +216,8 @@ func _ready() -> void:
 func build_model() -> void:
 	model = VisualRig.new()
 	model.weapon_model = Weapons.definition(Campaign.current_weapon())["model"]
+	model.support_grip = Weapons.support_grip(Campaign.current_weapon())
+	model.blade_extra = Weapons.blade(Campaign.current_weapon())
 	add_child(model)
 	model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
 	add_contour()

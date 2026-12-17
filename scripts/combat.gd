@@ -44,9 +44,15 @@ func _ready() -> void:
 	reticle.add_theme_font_size_override("font_size", 23)
 	reticle.hide()
 	feedback = Label.new()
-	feedback.position = Vector2(24, 180)
+	feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	FieldHud.dress(feedback, 15, FieldHud.AMBER)
 	hud.add_child(feedback)
+	feedback.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	feedback.offset_left = -200
+	feedback.offset_right = 200
+	feedback.offset_top = 30
+	feedback.offset_bottom = 54
 	ammo_label = Label.new()
 	ammo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(ammo_label)

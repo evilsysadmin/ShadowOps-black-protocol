@@ -54,6 +54,9 @@ var sprint_noise_remaining := 0.0
 const SPRINT_NOISE_EVERY := 0.25
 const Earshot = preload("res://scripts/noise.gd")
 var distraction_label: Label
+var controls_label: Label
+const CONTROLS_SECONDS := 10.0
+var controls_remaining := CONTROLS_SECONDS
 var distraction_feedback_remaining := 0.0
 const DISTRACTION_FEEDBACK_SECONDS := 1.5
 const MAX_HEALTH := 100
@@ -125,12 +128,15 @@ func _ready() -> void:
 		label.text = "BLACK PROTOCOL  /  SAFEHOUSE"
 	FieldHud.dress(label, 15, FieldHud.ACCENT)
 	var controls := Label.new()
+	controls_label = controls
 	controls.name = "ControlsHint"
-	controls.position = Vector2(24, 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl crouch · C cover · Q shoulder · E interact / takedown\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.position = Vector2(24, 120 if field_mode else 42)
+	controls.text = "WASD · Shift sprint (loud) · Ctrl crouch · C cover · Q shoulder · E interact / takedown\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
+	# In the field the objective takes that corner.
+	label.visible = not field_mode
 	health_label = Label.new()
 	health_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(health_label)
@@ -152,13 +158,26 @@ func _ready() -> void:
 	health_meter.visible = field_mode
 	refresh_health()
 	cover_label = Label.new()
-	cover_label.position = Vector2(24, 210)
+	cover_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	FieldHud.dress(cover_label, 14, FieldHud.TEXT)
 	hud.add_child(cover_label)
+	cover_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	cover_label.offset_left = -220
+	cover_label.offset_right = 220
+	cover_label.offset_top = -100
+	cover_label.offset_bottom = -78
 	distraction_label = Label.new()
-	distraction_label.position = Vector2(24, 232)
+	distraction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	distraction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	FieldHud.dress(distraction_label, 14, FieldHud.TEXT)
 	hud.add_child(distraction_label)
+	distraction_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	distraction_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	distraction_label.offset_left = -420
+	distraction_label.offset_right = -24
+	distraction_label.offset_top = -106
+	distraction_label.offset_bottom = -82
 	distraction_label.visible = field_mode
 	refresh_distraction()
 	cover_label.visible = field_mode
@@ -196,6 +215,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			cover_requested = true
 		elif event.physical_keycode == KEY_Q:
 			shoulder *= -1.0
+		elif field_mode and event.physical_keycode == KEY_H:
+			controls_remaining = 0.0 if controls_remaining > 0.0 else CONTROLS_SECONDS
 	elif event is InputEventKey and not event.pressed and field_mode and event.physical_keycode == KEY_F:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			distraction_requested = true
@@ -219,6 +240,7 @@ func _physics_process(delta: float) -> void:
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 		).limit_length()
+	advance_controls_hint(delta)
 	advance_distraction_feedback(delta)
 	advance_cover_feedback(delta)
 	advance_lure_marker(delta)
@@ -446,6 +468,14 @@ func refresh_health() -> void:
 func eye_height() -> float:
 	return 0.88 if crouched else 1.45
 
+
+# The key list is a reminder, not furniture: it fades, and H brings it back.
+func advance_controls_hint(delta: float) -> void:
+	if not field_mode or not is_instance_valid(controls_label):
+		return
+	controls_remaining = maxf(0.0, controls_remaining - delta)
+	controls_label.modulate.a = minf(1.0, controls_remaining)
+	controls_label.visible = controls_remaining > 0.0
 
 func refresh_distraction() -> void:
 	distraction_label.text = "LURE [hold F] · %d available" % distraction_charges if distraction_charges > 0 else "LURE · spent"

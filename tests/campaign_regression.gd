@@ -95,6 +95,17 @@ func check_planted_gait(script: Script) -> void:
 		rig.free()
 	check(script.stance_fraction(1.45) > 0.45 and script.stance_fraction(5.6) < 0.3, "walking stays grounded, running takes off")
 
+func check_field_overlay(script: Script) -> void:
+	var area := Vector2(1280, 720)
+	check(script.edge_anchor(Vector2(700, 300), false, area, 46.0).is_equal_approx(Vector2(700, 300)), "a visible objective is marked where it is")
+	var right: Vector2 = script.edge_anchor(Vector2(5000, 360), false, area, 46.0)
+	check(is_equal_approx(right.x, 1234.0) and is_equal_approx(right.y, 360.0), "an off-screen objective pins to the edge")
+	var back: Vector2 = script.edge_anchor(Vector2(900, 360), true, area, 46.0)
+	check(back.x < 640.0 and back.y > 600.0, "an objective behind sits low on the opposite side (%s)" % back)
+	var view := Basis.IDENTITY
+	check(is_zero_approx(script.bearing(view, Vector3.ZERO, Vector3(0, 0, -3))), "straight ahead reads as zero")
+	check(is_equal_approx(script.bearing(view, Vector3.ZERO, Vector3(3, 0, 0)), PI * 0.5), "right is positive")
+
 func check_guard_net() -> void:
 	var script := preload("res://scripts/guard_net.gd")
 	var scene := Node.new()
@@ -1440,6 +1451,17 @@ func check_stealth_tools() -> void:
 	listener.set("search_from_alert", false)
 	listener.set("ever_alerted", false)
 	listener.global_position = Vector3(11.8, 0.05, 0.0)
+	var overlay_script = preload("res://scripts/field_overlay.gd")
+	check_field_overlay(overlay_script)
+	check(overlay_script.mood_of(listener) == "", "a calm guard carries no marker")
+	listener.set("suspicion", 0.4)
+	check(overlay_script.mood_of(listener) == "curious", "suspicion is shown as it builds")
+	listener.set("suspicion", 0.0)
+	check(overlay_script.mood_of(victim) == "", "a downed guard carries no marker")
+	var hint: Label = agent.get("controls_label")
+	check(hint.visible, "key reminder starts visible")
+	agent.call("advance_controls_hint", 30.0)
+	check(not hint.visible, "key reminder fades away")
 	check(noise_script.emit(hotel, Vector3(11.8, 0.05, 9.0), noise_script.SPRINT) == 0, "running is not heard across a room")
 	listener.set("watching", true)
 	check(noise_script.emit(hotel, Vector3(11.8, 0.05, 3.0), noise_script.SPRINT) == 0, "noise cannot pull a watching guard away")

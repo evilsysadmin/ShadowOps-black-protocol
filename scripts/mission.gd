@@ -5,6 +5,8 @@ const Operations = preload("res://scripts/operation_catalog.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const IncidentLog = preload("res://scripts/incident_log.gd")
+const FieldOverlay = preload("res://scripts/field_overlay.gd")
+var overlay: Control
 var incident_log := IncidentLog.new()
 const GuardNet = preload("res://scripts/guard_net.gd")
 var guard_net := GuardNet.new()
@@ -63,16 +65,22 @@ func _ready() -> void:
 	var hud := CanvasLayer.new()
 	hud.layer = 2
 	add_child(hud)
+	# First, so every written panel stays on top of the markers.
+	overlay = FieldOverlay.new()
+	overlay.set("player", player)
+	hud.add_child(overlay)
 	objective = Label.new()
-	objective.position = Vector2(24, 88)
+	objective.position = Vector2(24, 20)
 	objective.size.x = 640
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	FieldHud.dress(objective, 17, FieldHud.ACCENT, true)
+	FieldHud.dress(objective, 16, FieldHud.ACCENT, true)
 	hud.add_child(objective)
 	security_label = Label.new()
 	security_label.position = Vector2(24, 147)
 	FieldHud.dress(security_label, 14, FieldHud.MUTED)
 	security_label.text = "SECURITY | No full alert recorded"
+	# Silence is the normal case; the line appears when it stops being true.
+	security_label.hide()
 	hud.add_child(security_label)
 	objective.resized.connect(place_security_label)
 	prompt = Label.new()
@@ -286,7 +294,7 @@ func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node
 	return root
 
 func place_security_label() -> void:
-	security_label.position.y = maxf(147.0, objective.position.y + objective.size.y + 6.0)
+	security_label.position.y = objective.position.y + objective.size.y + 6.0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -352,6 +360,7 @@ func _physics_process(delta: float) -> void:
 		advance_operation_intro(delta)
 	advance_radio(delta)
 	advance_guard_net(delta)
+	refresh_overlay()
 	var mark := takedown_target()
 	if is_instance_valid(mark) and interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		perform_takedown(mark)
@@ -441,6 +450,11 @@ func can_reach(target: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func refresh_objective() -> void:
+	compose_objective()
+	# Heading on one line, instruction under it.
+	objective.text = objective.text.replace(" | ", "\n")
+
+func compose_objective() -> void:
 	if stage == Stage.DEBRIEF or stage == Stage.COMPLETE or stage == Stage.FAILED:
 		hide_operation_intro()
 		clear_radio()
@@ -514,6 +528,14 @@ func perform_takedown(mark: Node3D) -> bool:
 	player.call("play_cue", "takedown")
 	return true
 
+# The overlay only reads; the mission decides what it is allowed to show.
+func refresh_overlay() -> void:
+	overlay.set("guards", security_roster())
+	var playing := stage == Stage.RECOVER or stage == Stage.EXTRACT
+	overlay.set("objective", (intel_point if stage == Stage.RECOVER else exit_point) if playing else FieldOverlay.OBJECTIVE_HIDDEN)
+	overlay.set("objective_name", "OBJECTIVE" if stage == Stage.RECOVER else "EXIT")
+	overlay.set("objective_tint", FieldHud.ACCENT if stage == Stage.RECOVER else FieldHud.AMBER)
+
 func security_roster() -> Array[Node]:
 	var result: Array[Node] = []
 	for member in get_parent().get_children():
@@ -526,6 +548,7 @@ func record_security_alert() -> void:
 	if not alert_announced:
 		alert_announced = true
 		if is_instance_valid(security_label):
+			security_label.show()
 			security_label.text = "SECURITY | Full alert recorded"
 			security_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.32))
 

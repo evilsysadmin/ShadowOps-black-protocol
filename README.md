@@ -144,3 +144,5 @@ The first operation is now described through a shared catalog. Silent Archive un
 ## Development policy
 
 Local-first POC. Small PRs and local playtests. No automated CI, deployments, ShadowOps ID or backend until playable POC approval. All geometry and character animation are provisional. Locomotion changes still require runtime validation.
+
+- Field HUD: the key list fades after ten seconds (H brings it back; it also appears in the pause menu). An on-screen marker shows the objective or exit with its distance, pinned to the border when out of view. Guards show "?" while suspicious or searching and "!" when alerted, with an arc around the crosshair pointing at whoever currently sees the agent. Searching guards are not marked through walls. The security line appears only after a full alert.

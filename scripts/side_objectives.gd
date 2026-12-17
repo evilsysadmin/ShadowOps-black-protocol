@@ -19,6 +19,7 @@ func setup(entries: Array, hud: CanvasLayer) -> void:
 	checklist = Label.new()
 	FieldHud.dress(checklist, 14, FieldHud.TEXT, true)
 	hud.add_child(checklist)
+	checklist.visible = not jobs.is_empty()
 	# Right-hand column, under the handler's radio; the left one is full.
 	checklist.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	checklist.offset_left = -390

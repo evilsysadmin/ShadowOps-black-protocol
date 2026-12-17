@@ -1,0 +1,38 @@
+{
+	"tiles": "res://data/tiles/interior.json",
+	"side_objectives": [
+		{"label": "Splice the uplink trunk", "action": "Splice the trunk", "at": [7.72, 1.35, 2.0], "seconds": 3.5},
+		{"label": "Copy the maintenance log", "action": "Copy the log", "at": [-7.5, 0.94, -9.38], "seconds": 2.0},
+		{"label": "Pull a drive log", "action": "Pull the log", "at": [3.5, 1.06, 2.42], "seconds": 2.5}
+	],
+	"place": [
+		{"tile": "door_z", "at": [0, 0, 9.85]},
+		{"tile": "door_x", "at": [-7.85, 0, -4.0]},
+		{"tile": "door_x", "at": [7.85, 0, -5.5]},
+		{"tile": "wall_screens", "at": [-4.9, 1.95, -9.85]},
+		{"tile": "wall_screens", "at": [4.9, 1.95, -9.85]},
+		{"tile": "side_desk", "at": [-7.2, 0, -9.45]},
+		{"tile": "workbench_x", "at": [7.4, 0, 6.4]},
+		{"lamp": {"range": 3.4, "energy": 1.0}, "at": [6.9, 2.0, 6.4], "color": "amber"},
+		{"lamp": {"range": 3.2, "energy": 0.8}, "at": [-4.9, 2.2, -8.9], "color": "phosphor"},
+		{"tile": "server_case", "at": [7.3, 0, 2.9]},
+		{"tile": "server_case", "at": [7.3, 0, 3.9]},
+		{"tile": "server_case", "at": [7.3, 0.63, 3.4]},
+		{"tile": "server_case", "at": [-7.3, 0, 1.6]},
+		{"tile": "server_case", "at": [6.9, 0, -9.3]},
+		{"tile": "box_pile", "at": [-7.2, 0, 9.3]},
+		{"tile": "box_pile", "at": [6.6, 0, 9.3]},
+		{"tile": "push_cart", "at": [-7.1, 0, 4.6]},
+		{"tile": "extinguisher", "at": [7.72, 0, -3.9]},
+		{"tile": "extinguisher", "at": [-7.72, 0, -2.4]},
+		{"tile": "extinguisher", "at": [1.5, 0, 9.7]},
+		{"tile": "paper_scatter", "at": [-5.0, 0, -8.2]},
+		{"tile": "junction_x", "at": [7.8, 1.35, 2.0]},
+		{"box": [0.07, 0.018, 8.6], "at": [-1.45, 0.012, -4.4], "color": "ink", "art": true},
+		{"box": [0.07, 0.018, 8.6], "at": [-1.33, 0.012, -4.4], "color": "ink", "art": true},
+		{"box": [0.07, 0.018, 8.6], "at": [1.38, 0.012, -4.4], "color": "ink", "art": true},
+		{"cylinder": {"top": 0.1, "bottom": 0.1, "height": 19.5}, "at": [6.3, 3.42, 0], "color": "pipe", "art": true, "turn": [1.5708, 0, 0]},
+		{"cylinder": {"top": 0.05, "bottom": 0.05, "height": 19.5}, "at": [6.65, 3.47, 0], "color": "pipe", "art": true, "turn": [1.5708, 0, 0]},
+		{"cylinder": {"top": 0.08, "bottom": 0.08, "height": 19.5}, "at": [-6.3, 3.42, 0], "color": "pipe", "art": true, "turn": [1.5708, 0, 0]}
+	]
+}

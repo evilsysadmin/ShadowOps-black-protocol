@@ -2,6 +2,8 @@ extends Node3D
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const LevelMap = preload("res://scripts/level_map.gd")
+const MAP_PATH := "res://data/maps/archive.json"
 
 # Scene-local immutable resources shared by identical decorative and solid blocks.
 var box_mesh_cache: Dictionary = {}
@@ -57,6 +59,8 @@ func _ready() -> void:
 		block(Vector3(0, 3.32, z), Vector3(3.0, 0.07, 0.17), LIGHT, false, true)
 	build_visual_details()
 	build_restricted_facility_art()
+	var map := LevelMap.read(MAP_PATH)
+	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
 	var assisted := Campaign.intel_choice == "share"
 	var spawn := ASSISTED_SPAWN if assisted else INDEPENDENT_SPAWN
 	add_wayfinding(assisted)
@@ -71,6 +75,7 @@ func _ready() -> void:
 	mission.set("operation_id", "silent_archive")
 	mission.set("intel_point", LEDGER_POINT)
 	mission.set("exit_point", Vector3(spawn.x, 0.65, spawn.z))
+	mission.set("side_entries", map.get("side_objectives", []))
 	add_child(mission)
 	var guard := CharacterBody3D.new()
 	guard.name = "Guard"
@@ -207,7 +212,7 @@ func add_wayfinding(assisted: bool) -> void:
 	add_child(entry)
 	var records := Label3D.new()
 	records.text = "RECORDS / B-02"
-	records.position = Vector3(-3.0, 2.25, -6.9)
+	records.position = Vector3(-3.0, 1.72, -6.9)
 	records.font_size = 48
 	records.pixel_size = 0.006
 	add_child(records)

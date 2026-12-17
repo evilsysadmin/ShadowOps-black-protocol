@@ -1401,14 +1401,32 @@ func check_side_objectives() -> void:
 	check(records.summary("hotel", path) == "BEST RUN · SHADOW · optional 3/3", "the best of each is kept")
 	DirAccess.remove_absolute(path)
 
-	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
-	add_child(hotel)
-	var agent := hotel.get_node("Agent") as CharacterBody3D
-	var side: Node = hotel.get_node("Mission").get("side")
+	var bare: Node3D = preload("res://scripts/side_objectives.gd").new()
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	add_child(bare)
+	bare.call("setup", [], layer)
+	check(not bare.checklist.visible, "no jobs, no empty checklist")
+	bare.queue_free()
+	layer.queue_free()
+	for level in ["hotel", "archive", "relay", "return_favour"]:
+		await check_level_jobs(level, 0 if level == "return_favour" else 3)
+
+func check_level_jobs(level: String, expected: int) -> void:
+	# The favour scene bounces to the safehouse unless the campaign offers it.
+	if level == "return_favour" and not Campaign.can_attempt_favour_assignment():
+		return
+	var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
+	add_child(scene)
+	var agent := scene.get_node("Agent") as CharacterBody3D
+	var side: Node = scene.get_node("Mission").get("side")
 	agent.set_physics_process(false)
+	for member in scene.get_node("Mission").call("security_roster"):
+		member.set_physics_process(false)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	check(side.jobs.size() == 3, "the hotel lists three optional jobs")
+	check(side.jobs.size() == expected, "%s lists %d optional jobs" % [level, expected])
+	check(side.checklist.visible == (expected > 0), level + " shows a checklist only when there are jobs")
 	var body: CollisionShape3D = agent.find_children("*", "CollisionShape3D", false, false)[0]
 	for i in range(side.jobs.size()):
 		var job: Dictionary = side.jobs[i]
@@ -1435,8 +1453,8 @@ func check_side_objectives() -> void:
 		side.call("advance", 0.1, agent, true)
 		side.call("advance", float(job["seconds"]) + 0.1, agent, false)
 		check(job["done"] and side.call("reachable", agent) == -1, "standing still finishes: " + str(job["label"]))
-	check(side.call("done_count") == 3, "all optional jobs can be completed")
-	hotel.queue_free()
+	check(side.call("done_count") == expected, level + ": every optional job can be completed")
+	scene.queue_free()
 	await get_tree().process_frame
 
 func check_stealth_tools() -> void:

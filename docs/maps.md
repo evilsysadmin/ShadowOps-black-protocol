@@ -3,7 +3,8 @@
 A level's static scenery is data. `data/maps/<level>.json` places things;
 `data/tiles/<library>.json` defines the reusable tiles and the colour palette.
 `scripts/level_map.gd` reads both and builds the scene. The hotel is the first
-level on this format; the other levels are still built in code.
+level on this format. Archive and Relay still build their shell in code and
+take their fittings and optional jobs from their own map file.
 
 ## Map file
 
@@ -22,7 +23,7 @@ Every entry has `at` (`[x, y, z]`, metres) and exactly one of:
 | `"tile": "name"` | All the parts of that tile, offset by `at` |
 | `"box": [w, h, d]` | Bevelled box. Collides unless `"solid": false` |
 | `"lamp": {"range", "energy"}` | Omni light |
-| `"sign": "TEXT"` (+ `size`) | Wall lettering |
+| `"sign": "TEXT"` (+ `size`, `turn`) | Wall lettering |
 | `"cylinder"` (+ `turn`), `"leaf"` | Round pieces: stems, wheels, puddles |
 | `"foliage": [w, h, d]` (+ `"form": "cone"`) | A clump of leaf cards as one mesh. Render-only: pair it with a hidden box to collide |
 

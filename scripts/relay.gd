@@ -2,6 +2,8 @@ extends Node3D
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const LevelMap = preload("res://scripts/level_map.gd")
+const MAP_PATH := "res://data/maps/relay.json"
 
 # Scene-local immutable resources shared by identical decorative and solid blocks.
 var box_mesh_cache: Dictionary = {}
@@ -72,6 +74,8 @@ func _ready() -> void:
 		block(Vector3(0, 3.53, z), Vector3(4, 0.08, 0.18), LIGHT, false, true)
 	build_visual_details()
 	build_live_infrastructure()
+	var map := LevelMap.read(MAP_PATH)
+	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
 	var route := Campaign.relay_recorded_route if favour_assignment else Campaign.relay_route()
 	var spawn := spawn_for(route)
 	signage("RELAY CONTROL", Vector3(0, 2.3, -9.7))
@@ -88,6 +92,8 @@ func _ready() -> void:
 	mission.set("favour_assignment", favour_assignment)
 	mission.set("intel_point", FAVOUR_PACKAGE if favour_assignment else DRIVE_POINT)
 	mission.set("exit_point", Vector3(spawn.x, 0.65, spawn.z))
+	# The favour is someone else's errand: nothing optional on the side.
+	mission.set("side_entries", [] if favour_assignment else map.get("side_objectives", []))
 	add_child(mission)
 	var guard := CharacterBody3D.new()
 	guard.name = "Guard"

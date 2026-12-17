@@ -563,8 +563,8 @@ func run_regression() -> void:
 	await check_civilians(hotel)
 	hotel.queue_free()
 	await get_tree().process_frame
-	await check_archive_route("retain", Vector3(5.5, 0.05, 7.0))
-	await check_archive_route("share", Vector3(-5.5, 0.05, -3.5))
+	await check_archive_route("retain", Vector3(0.0, 0.05, 17.4))
+	await check_archive_route("share", Vector3(-17.0, 0.05, 7.6))
 	Campaign.load_campaign()
 	check(Campaign.intel_choice == "retain", "route test restores canonical saved choice")
 	check(not SceneTransition.busy and not SceneTransition.curtain.visible, "transition initially idle and hidden")
@@ -661,6 +661,7 @@ func run_regression() -> void:
 	await check_guard_navigation()
 	await check_stealth_tools()
 	await check_side_objectives()
+	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
@@ -1161,7 +1162,7 @@ func check_relay_scene() -> void:
 		block_a.queue_free()
 		block_b.queue_free()
 		var summary: Dictionary = mission.call("security_summary")
-		check(summary["count"] == 2 and not summary["alerted"] and summary["down"] == 0, "relay security roster")
+		check(summary["count"] == 5 and not summary["alerted"] and summary["down"] == 0, "relay security roster")
 		var reserve := relay.get_node_or_null("GuardReserve") as CharacterBody3D
 		check(is_instance_valid(reserve), "second relay guard exists")
 		if is_instance_valid(reserve):
@@ -1239,7 +1240,7 @@ func check_relay_scene() -> void:
 			down_visual.call("advance_collapse", 1.0)
 			check(is_equal_approx(down_visual.rotation.z, -PI * 0.5), "settled collapse stays frozen")
 			var aggregate: Dictionary = mission.call("security_summary")
-			check(aggregate["count"] == 2 and aggregate["down"] == 1 and aggregate["alerted"], "aggregate security state")
+			check(aggregate["count"] == 5 and aggregate["down"] == 1 and aggregate["alerted"], "aggregate security state")
 			var report: Dictionary = mission.call("measure_field_report")
 			check(report.get("alerted", false) and report.get("guard_down", false), "canonical report aggregates both guards")
 	await check_camera_and_review(relay)
@@ -1385,6 +1386,68 @@ func check_guard_navigation() -> void:
 	await get_tree().process_frame
 
 # Takedowns, bodies and noise, on the real hotel floor with time stepped by hand.
+# The bigger Archive and Relay: every entrance leads everywhere, patrols are
+# clear, and nobody spots an agent who has only just arrived.
+func check_wing_layouts() -> void:
+	var relay_script = preload("res://scripts/relay.gd")
+	var archive_script = preload("res://scripts/archive.gd")
+	var entrances := {
+		"archive": [archive_script.ASSISTED_SPAWN, archive_script.INDEPENDENT_SPAWN],
+		"relay": [relay_script.spawn_for("independent"), relay_script.spawn_for("handler"), relay_script.spawn_for("rook")],
+	}
+	for level in entrances:
+		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
+		add_child(scene)
+		var agent := scene.get_node("Agent") as CharacterBody3D
+		var mission: Node = scene.get_node("Mission")
+		var guards: Array = mission.call("security_roster")
+		agent.set_physics_process(false)
+		for member in guards:
+			member.set_physics_process(false)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		check_light_budget(scene, level)
+		var targets: Array = [mission.get("intel_point")]
+		for job in mission.get("side").jobs:
+			targets.append(job["at"])
+		targets.append_array(entrances[level])
+		for spawn in entrances[level]:
+			var floor_points := reachable_floor(scene, spawn, [] as Array[Rect2])
+			for target in targets:
+				check(near(floor_points, target, 1.4), "%s: %s is reachable from %s" % [level, str(target), str(spawn)])
+		var query := body_query(scene)
+		for member in guards:
+			var route: Array = member.get("patrol_points")
+			var blocked := Vector3.INF
+			for i in range(route.size()):
+				var from: Vector3 = route[i]
+				var to: Vector3 = route[(i + 1) % route.size()]
+				for k in range(ceili(from.distance_to(to) / 0.2) + 1):
+					var point := from.move_toward(to, k * 0.2)
+					query.transform.origin = Vector3(point.x, 0.95, point.z)
+					if not scene.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+						blocked = point
+			check(blocked == Vector3.INF, "%s %s patrols a clear route (blocked at %s)" % [level, member.name, blocked])
+		var posts: Array = guards.map(func(member): return [member.global_position, member.get("facing")])
+		for spawn in entrances[level]:
+			agent.global_position = spawn
+			for i in range(guards.size()):
+				guards[i].global_position = posts[i][0]
+				guards[i].set("facing", posts[i][1])
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var seen := ""
+			# Five seconds of everyone's rounds, stepped by hand.
+			for tick in range(150):
+				for member in guards:
+					if member.call("sees_player"):
+						seen = member.name
+					member.call("patrol", 1.0 / 30.0)
+					member.global_position += Vector3(member.velocity.x, 0, member.velocity.z) / 30.0
+			check(seen == "", "%s: %s can stand at %s unseen" % [level, seen, str(spawn)])
+		scene.queue_free()
+		await get_tree().process_frame
+
 func check_side_objectives() -> void:
 	var records = preload("res://scripts/field_records.gd")
 	var clean := {"alerted": false, "shots": 0, "damage": 0, "guard_down": false}

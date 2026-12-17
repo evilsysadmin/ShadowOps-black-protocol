@@ -20,8 +20,8 @@ const GRAPHITE := Color(0.075, 0.10, 0.12)
 const CONDUIT := Color(0.34, 0.38, 0.39)
 const SAFETY_AMBER := Color(0.90, 0.59, 0.20)
 var archive_art: Node3D
-const ASSISTED_SPAWN := Vector3(-5.5, 0.05, -3.5)
-const INDEPENDENT_SPAWN := Vector3(5.5, 0.05, 7.0)
+const ASSISTED_SPAWN := Vector3(-17.0, 0.05, 7.6)
+const INDEPENDENT_SPAWN := Vector3(0.0, 0.05, 17.4)
 const LEDGER_POINT := Vector3(-3.0, 1.10, -5.75)
 
 func _ready() -> void:
@@ -31,23 +31,12 @@ func _ready() -> void:
 	world.environment.background_color = Color(0.04, 0.06, 0.08)
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = LIGHT
-	world.environment.ambient_light_energy = 0.47
+	world.environment.ambient_light_energy = 0.72
 	SurfaceKit.grade(world.environment)
 	add_child(world)
-	block(Vector3(0, -0.15, 0), Vector3(14, 0.3, 18), STONE)
-	block(Vector3(0, 3.5, 0), Vector3(14, 0.2, 18), STEEL)
-	for side in [-1.0, 1.0]:
-		block(Vector3(side * 7, 1.75, 0), Vector3(0.25, 3.5, 18), STONE)
-		block(Vector3(0, 1.75, side * 9), Vector3(14, 3.5, 0.25), STONE)
-	for x in [-4.4, 4.4]:
-		for z in [-1.8, 1.8]:
-			block(Vector3(x, 1.05, z), Vector3(1.0, 2.1, 2.5), STEEL)
-			for y in [0.4, 1.0, 1.6]:
-				block(Vector3(x, y, z), Vector3(1.05, 0.06, 2.55), Color(0.38, 0.43, 0.44), false)
-	for x in [-2.4, 2.4]:
-		var cover := block(Vector3(x, 0.54, -3.2), Vector3(1.8, 1.08, 0.55), STEEL)
-		cover.add_to_group("low_cover")
-	block(Vector3(-3.0, 0.5, -6.4), Vector3(2.0, 1.0, 0.9), STEEL)
+	# Walls, floors and furniture come from the map; the vault's fine detail is below.
+	var map := LevelMap.read(MAP_PATH)
+	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
 	for z in [-6.0, 0.0, 6.0]:
 		var light := OmniLight3D.new()
 		light.position = Vector3(0, 3.0, z)
@@ -59,8 +48,7 @@ func _ready() -> void:
 		block(Vector3(0, 3.32, z), Vector3(3.0, 0.07, 0.17), LIGHT, false, true)
 	build_visual_details()
 	build_restricted_facility_art()
-	var map := LevelMap.read(MAP_PATH)
-	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
+	build_concrete(map["concrete"])
 	var assisted := Campaign.intel_choice == "share"
 	var spawn := ASSISTED_SPAWN if assisted else INDEPENDENT_SPAWN
 	add_wayfinding(assisted)
@@ -84,6 +72,8 @@ func _ready() -> void:
 	var route: Array[Vector3] = [Vector3(0, 0, -6), Vector3(0, 0, 5), Vector3(2, 0, 5), Vector3(0, 0, 5)]
 	guard.set("patrol_points", route)
 	add_child(guard)
+	for entry in map["guards"]:
+		add_child(LevelMap.guard(entry))
 
 func build_visual_details() -> void:
 	# Archive shelves remain solid; thin face panels and labels are decorative only.
@@ -98,9 +88,6 @@ func build_visual_details() -> void:
 					block(Vector3(front - signf(x) * 0.024, y + 0.27, file_z), Vector3(0.012, 0.055, 0.22), BRONZE, false)
 			for edge in [-1.20, 1.20]:
 				block(Vector3(front, 1.05, z + edge), Vector3(0.045, 2.08, 0.06), STEEL, false)
-	for side in [-1.0, 1.0]:
-		block(Vector3(side * 6.84, 0.16, 0), Vector3(0.045, 0.25, 17.6), STEEL, false)
-		block(Vector3(side * 6.83, 2.6, 0), Vector3(0.04, 0.07, 17.6), BRONZE, false)
 	for z in range(-8, 9, 2):
 		block(Vector3(0, 0.004, float(z)), Vector3(13.7, 0.008, 0.025), STEEL, false)
 	block(Vector3(-3.0, 1.02, -6.4), Vector3(1.84, 0.025, 0.77), FOLDER, false)
@@ -126,6 +113,21 @@ static func concrete_image() -> Image:
 			image.set_pixel(x, y, Color(tone * 0.91, tone, tone * 1.04))
 	image.generate_mipmaps()
 	return image
+
+# The same concrete over the wing floors, at the vault's grain.
+func build_concrete(rects: Array) -> void:
+	var vault := archive_art.get_node("ConcreteSurface") as MeshInstance3D
+	for rect in rects:
+		var surface := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(rect[2], rect[3])
+		surface.mesh = plane
+		var material := vault.material_override.duplicate() as StandardMaterial3D
+		material.uv1_scale = Vector3(plane.size.x / 13.72, plane.size.y / 17.72, 1.0)
+		surface.material_override = material
+		surface.position = Vector3(rect[0], 0.002, rect[1])
+		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		archive_art.add_child(surface)
 
 func art_block(at: Vector3, dimensions: Vector3, tint: Color, glow := false) -> Node3D:
 	return block(at, dimensions, tint, false, glow, archive_art)
@@ -166,8 +168,7 @@ func build_restricted_facility_art() -> void:
 		for z in [-6.0, -3.0, 0.0, 3.0, 6.0]:
 			art_block(Vector3(side * 2.7, 3.36, z), Vector3(0.55, 0.13, 0.12), STEEL)
 		# Wall expansion joints, electrical conduits and ventilation panels.
-		art_block(Vector3(side * 6.79, 2.94, 0), Vector3(0.08, 0.09, 17.4), CONDUIT)
-		for z in [-6.0, 0.0, 6.0]:
+		for z in [-6.2, 0.0, 8.0]:
 			art_block(Vector3(side * 6.80, 1.95, z), Vector3(0.06, 1.22, 1.05), GRAPHITE)
 			for i in range(7):
 				art_block(Vector3(side * 6.755, 1.52 + float(i) * 0.14, z), Vector3(0.025, 0.045, 0.88), CONDUIT)

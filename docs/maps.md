@@ -3,8 +3,9 @@
 A level's static scenery is data. `data/maps/<level>.json` places things;
 `data/tiles/<library>.json` defines the reusable tiles and the colour palette.
 `scripts/level_map.gd` reads both and builds the scene. The hotel is the first
-level on this format. Archive and Relay still build their shell in code and
-take their fittings and optional jobs from their own map file.
+level on this format. Archive and Relay take walls, floors, furniture, extra
+guards and optional jobs from their map files; their fine detail, lighting and
+first guards are still in code.
 
 ## Map file
 
@@ -12,7 +13,7 @@ take their fittings and optional jobs from their own map file.
 | --- | --- |
 | `tiles` | Path of the tile library |
 | `place` | List of entries, built in order |
-| `spawn`, `training_target`, `guards`, `civilians`, `floor_inlay` | Read by the level script (`hotel.gd`) |
+| `spawn`, `training_target`, `guards`, `civilians`, `floor_inlay`, `concrete` | Read by the level script |
 
 ## Entries
 

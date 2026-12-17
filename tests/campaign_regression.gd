@@ -17,7 +17,19 @@ func check(condition: bool, message: String) -> void:
 		failures += 1
 		printerr("REGRESSION FAIL: " + message)
 
+func check_authored_agent() -> void:
+	var rig := preload("res://scripts/character_visual.gd").new()
+	rig.authored = true
+	add_child(rig)
+	rig.build(Color.BLACK, Color.BLACK, false, "light_armor")
+	for part in ["Chest", "Head", "HandL", "HandR", "ShoeL", "ShoeR"]:
+		check(rig.find_child("Authored" + part, true, false) != null, "authored agent has " + part)
+	check(rig.outfit.get_child_count() == 4 and rig.eyes.size() == 2, "authored agent keeps equipment and face rig")
+	rig.animate_pose(0.1, 3.6, false, false)
+	rig.free()
+
 func run_regression() -> void:
+	check_authored_agent()
 	var agent_script := preload("res://scripts/agent.gd")
 	check(agent_script.camera_framing(false, true, 0.0, 5.6).is_equal_approx(Vector2(2.65, 70.0)), "blocked sprint keeps walking framing")
 	check(agent_script.camera_framing(false, true, 5.6, 5.6).is_equal_approx(Vector2(2.85, 74.0)), "full sprint opens framing")

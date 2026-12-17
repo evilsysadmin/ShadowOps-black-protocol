@@ -50,6 +50,10 @@ var outfit: Node3D
 var head: Node3D
 var tailoring: Node3D
 var visual_profile := "agent"
+# Set before build() to dress the rig with the Blender-authored agent meshes.
+var authored := false
+const AUTHORED_AGENT := "res://assets/characters/agent.glb"
+static var authored_meshes: Dictionary = {}
 var mouth: MeshInstance3D
 var jaw: Node3D
 var eyes: Array[Node3D] = []
@@ -164,6 +168,85 @@ func build(uniform: Color, trousers: Color, security := false, equipment := "", 
 			for side in [-1.0, 1.0]:
 				cuboid(outfit, Vector3(side * 0.19, 0.24, 0.04), Vector3(0.075, 0.14, 0.19), trim)
 			cuboid(outfit, Vector3(0, 0.50, 0.18), Vector3(0.18, 0.10, 0.07), leather)
+	if authored:
+		apply_authored(cloth, pants)
+
+# Swaps the procedural body for the authored one, keeping the animated face
+# parts, the held prop and the selected equipment.
+func apply_authored(cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
+	seat_face_features()
+	var keep: Array[Node] = [held_prop, outfit, mouth]
+	keep.append_array(eyes)
+	keep.append_array(brows)
+	for mesh in find_children("*", "MeshInstance3D", true, false):
+		if not keep.any(func(node: Node) -> bool: return node == mesh or node.is_ancestor_of(mesh)):
+			mesh.get_parent().remove_child(mesh)
+			mesh.free()
+	var hosts := {
+		"Chest": torso, "Shirt": torso, "Tie": torso, "Pelvis": torso, "Neck": torso,
+		"LapelL": torso, "LapelR": torso, "PocketL": torso, "PocketR": torso,
+		"Button0": torso, "Button1": torso, "Head": head, "Ears": head, "Hair": head,
+	}
+	for i in range(2):
+		var tag := "L" if i == 0 else "R"
+		hosts["UpperArm" + tag] = shoulders[i]
+		for part in ["Forearm", "Cuff", "Hand"]:
+			hosts[part + tag] = elbows[i]
+		hosts["Thigh" + tag] = thighs[i]
+		hosts["Shin" + tag] = knees[i]
+		for part in ["Shoe", "Sole"]:
+			hosts[part + tag] = ankles[i]
+	var meshes := load_authored_meshes()
+	for part in meshes:
+		var host: Node3D = hosts.get(part)
+		if host == null:
+			push_warning("Unmapped agent part: " + str(part))
+			continue
+		var mesh := MeshInstance3D.new()
+		mesh.name = "Authored" + str(part)
+		mesh.mesh = meshes[part]
+		# Deployment colours still come from the rig's caller.
+		var surface: String = mesh.mesh.surface_get_material(0).resource_name
+		if surface == "jacket":
+			mesh.material_override = cloth
+		elif surface == "trousers":
+			mesh.material_override = pants
+		host.add_child(mesh)
+
+# The animated eyes, brows and mouth sit on the authored face, which is
+# flatter than the procedural one.
+func seat_face_features() -> void:
+	for eye in eyes:
+		eye.position.z = -0.088
+		eye.scale = Vector3(0.85, 1.0, 1.0)
+	for i in range(brows.size()):
+		brows[i].position.z = -0.099
+		brows[i].scale = Vector3(0.044, 0.008, 0.010)
+		brow_rest[i] = brows[i].position
+	mouth.position = Vector3(0, -0.024, -0.119)
+	mouth.scale = Vector3(0.046, 0.006, 0.008)
+
+# Read at runtime: the editor's scene importer logs a thumbnail error on clean
+# headless imports, which the smoke gate rightly treats as a failure.
+static func load_authored_meshes() -> Dictionary:
+	if not authored_meshes.is_empty():
+		return authored_meshes
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if document.append_from_file(AUTHORED_AGENT, state) != OK:
+		push_error("Cannot read " + AUTHORED_AGENT)
+		return authored_meshes
+	var source := document.generate_scene(state)
+	for part in source.find_children("*", "", true, false):
+		var found: Mesh = null
+		if part is MeshInstance3D:
+			found = part.mesh
+		elif part is ImporterMeshInstance3D:
+			found = part.mesh.get_mesh()
+		if found != null:
+			authored_meshes[str(part.name)] = found
+	source.free()
+	return authored_meshes
 
 # Sculpted layered forms within the original head envelope. Original stylized art.
 func build_face(skin: StandardMaterial3D, hair: StandardMaterial3D, dark: StandardMaterial3D) -> void:

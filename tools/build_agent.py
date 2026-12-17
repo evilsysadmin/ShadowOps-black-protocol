@@ -1,0 +1,268 @@
+"""Builds assets/characters/agent.glb, the original field agent model.
+
+Run with Blender 4.x/5.x:  blender -b -P tools/build_agent.py
+or with the bpy module:    python tools/build_agent.py
+
+Every object is authored in the local space of the rig joint it hangs from
+(see character_visual.gd), so the existing animation drives it unchanged.
+Coordinates below are Godot's: Y up, -Z forward.
+"""
+import math
+from pathlib import Path
+
+import bpy  # must precede bmesh and mathutils under the bpy module
+import bmesh
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+OUT = Path(__file__).resolve().parents[1] / "assets" / "characters" / "agent.glb"
+
+COLORS = {
+    "skin": (0.58, 0.39, 0.29), "hair": (0.075, 0.060, 0.048),
+    "jacket": (0.105, 0.135, 0.16), "trousers": (0.085, 0.105, 0.12),
+    "shirt": (0.55, 0.57, 0.56), "tie": (0.20, 0.045, 0.055),
+    "lapel": (0.075, 0.095, 0.115), "leather": (0.045, 0.050, 0.055),
+    "sole": (0.025, 0.025, 0.028), "metal": (0.40, 0.43, 0.45),
+}
+
+
+def to_blender(p):
+    return Vector((p[0], -p[2], p[1]))
+
+
+def material(name):
+    mat = bpy.data.materials.get(name)
+    if mat is None:
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        shader = mat.node_tree.nodes["Principled BSDF"]
+        linear = [c ** 2.2 for c in COLORS[name]]
+        shader.inputs["Base Color"].default_value = (*linear, 1.0)
+        shader.inputs["Roughness"].default_value = 0.8
+    return mat
+
+
+def new_object(name, bm):
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def ellipsoid(center, radii):
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0)
+    scale = Vector((radii[0], radii[2], radii[1]))
+    for v in bm.verts:
+        v.co = Vector((v.co.x * scale.x, v.co.y * scale.y, v.co.z * scale.z)) + to_blender(center)
+    return new_object("part", bm)
+
+
+def loft(rings, sides=24, roundness=0.82):
+    """Rings run top to bottom as (y, half_width, half_depth, z_offset)."""
+    bm = bmesh.new()
+    loops = []
+    for y, rx, rz, z0 in rings:
+        loop = []
+        for i in range(sides):
+            a = math.tau * i / sides
+            c, s = math.cos(a), math.sin(a)
+            x = math.copysign(abs(c) ** roundness, c) * rx
+            z = math.copysign(abs(s) ** roundness, s) * rz + z0
+            loop.append(bm.verts.new(to_blender((x, y, z))))
+        loops.append(loop)
+    for upper, lower in zip(loops, loops[1:]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            bm.faces.new((upper[i], lower[i], lower[j], upper[j]))
+    bm.faces.new(loops[0])
+    bm.faces.new(list(reversed(loops[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return new_object("part", bm)
+
+
+def limb(points):
+    """Tapered chain of (position, radius): balls joined by cone segments."""
+    parts = [ellipsoid(p, (r, r, r)) for p, r in points]
+    for (p0, r0), (p1, r1) in zip(points, points[1:]):
+        a, b = to_blender(p0), to_blender(p1)
+        axis = b - a
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=20, radius1=r0, radius2=r1, depth=axis.length)
+        turn = Vector((0, 0, 1)).rotation_difference(axis.normalized())
+        for v in bm.verts:
+            v.co = turn @ v.co + (a + b) / 2
+        parts.append(new_object("part", bm))
+    return parts
+
+
+def select_only(objects):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objects:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+
+
+def sculpt(parts, name, mat, voxel, smooth=4, triangles=1200):
+    """Fuses overlapping primitives into one continuous smooth surface."""
+    select_only(parts)
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    obj = bpy.context.view_layer.objects.active
+    obj.name = name
+    remesh = obj.modifiers.new("fuse", "REMESH")
+    remesh.mode = "VOXEL"
+    remesh.voxel_size = voxel
+    bpy.ops.object.modifier_apply(modifier=remesh.name)
+    soften = obj.modifiers.new("soften", "SMOOTH")
+    soften.factor = 0.6
+    soften.iterations = smooth
+    bpy.ops.object.modifier_apply(modifier=soften.name)
+    count = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    if count > triangles:
+        reduce = obj.modifiers.new("reduce", "DECIMATE")
+        reduce.ratio = triangles / count
+        bpy.ops.object.modifier_apply(modifier=reduce.name)
+    obj.data.materials.clear()
+    obj.data.materials.append(material(mat))
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
+    return obj
+
+
+def decal(name, outline, mat, surface, lift, cuts=7):
+    """A flat panel draped over the front of a sculpted surface."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    tree = BVHTree.FromObject(surface, depsgraph)
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new(Vector((x, 0.0, y))) for x, y in outline])
+    bmesh.ops.triangulate(bm, faces=[face])
+    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=cuts, use_grid_fill=True)
+    for v in bm.verts:
+        hit = tree.ray_cast(Vector((v.co.x, 1.0, v.co.z)), Vector((0, -1, 0)))
+        if hit[0] is None:
+            hit = tree.find_nearest(Vector((v.co.x, 0.15, v.co.z)))
+        v.co.y = hit[0].y + lift
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.y < 0:
+            f.normal_flip()
+        f.smooth = True
+    obj = new_object(name, bm)
+    obj.data.materials.append(material(mat))
+    return obj
+
+
+def torso():
+    body = [loft([(0.665, 0.068, 0.068, 0), (0.63, 0.14, 0.098, 0.004), (0.555, 0.252, 0.138, 0.004),
+                  (0.45, 0.250, 0.155, 0), (0.30, 0.196, 0.134, 0), (0.16, 0.174, 0.120, 0),
+                  (0.06, 0.186, 0.134, 0), (-0.035, 0.206, 0.146, 0)])]
+    for side in (-1, 1):
+        body += limb([((0.0, 0.655, 0.012), 0.050), ((side * 0.215, 0.545, 0.012), 0.052)])
+    jacket = sculpt(body, "Chest", "jacket", 0.007, 5, 3200)
+    decal("Shirt", [(-0.056, 0.652), (0.056, 0.652), (0.004, 0.375), (-0.004, 0.375)], "shirt", jacket, 0.003)
+    decal("Tie", [(-0.020, 0.636), (0.020, 0.636), (0.012, 0.606), (0.025, 0.425), (0.0, 0.392),
+                  (-0.025, 0.425), (-0.012, 0.606)], "tie", jacket, 0.008)
+    for side, tag in ((-1, "L"), (1, "R")):
+        decal("Lapel" + tag, [(side * x, y) for x, y in
+              [(0.052, 0.662), (0.094, 0.640), (0.108, 0.588), (0.078, 0.575), (0.102, 0.548),
+               (0.010, 0.355), (0.003, 0.375), (0.040, 0.560)]], "lapel", jacket, 0.011)
+        decal("Pocket" + tag, [(side * 0.070, 0.175), (side * 0.155, 0.175), (side * 0.155, 0.158),
+                               (side * 0.070, 0.158)], "lapel", jacket, 0.006, 4)
+    for index, y in enumerate((0.315, 0.245)):
+        ring = [(0.016 + 0.011 * math.cos(math.tau * i / 10), y + 0.011 * math.sin(math.tau * i / 10))
+                for i in range(10)]
+        decal("Button%d" % index, ring, "leather", jacket, 0.010, 1)
+    hips = [loft([(0.10, 0.172, 0.118, 0), (0.0, 0.186, 0.128, 0), (-0.07, 0.150, 0.110, 0),
+                  (-0.09, 0.090, 0.072, 0)])]
+    hips += [ellipsoid((side * 0.070, -0.035, 0.040), (0.076, 0.070, 0.074)) for side in (-1, 1)]
+    sculpt(hips, "Pelvis", "trousers", 0.007, 4, 900)
+    sculpt(limb([((0, 0.60, 0.008), 0.066), ((0, 0.75, 0.010), 0.055)]), "Neck", "skin", 0.006, 3, 400)
+
+
+def head():
+    # One profile from crown to chin, so cheeks and jaw stay a single surface.
+    skin = [loft([(0.146, 0.022, 0.028, 0.015), (0.134, 0.068, 0.076, 0.016), (0.105, 0.095, 0.100, 0.014),
+                  (0.070, 0.104, 0.111, 0.012), (0.045, 0.103, 0.109, 0.009), (0.015, 0.100, 0.104, 0.009),
+                  (-0.015, 0.097, 0.101, 0.006), (-0.048, 0.086, 0.094, 0.001), (-0.076, 0.066, 0.080, -0.013),
+                  (-0.095, 0.044, 0.060, -0.030), (-0.107, 0.020, 0.030, -0.052)], 32, 0.9)]
+    for side in (-1, 1):
+        skin += limb([((side * 0.014, 0.047, -0.092), 0.009), ((side * 0.062, 0.043, -0.079), 0.008)])
+    skin += limb([((0, 0.030, -0.094), 0.008), ((0, -0.026, -0.111), 0.011)])
+    skin += [ellipsoid((side * 0.009, -0.031, -0.101), (0.008, 0.008, 0.010)) for side in (-1, 1)]
+    skin += limb([((-0.020, -0.059, -0.088), 0.008), ((0.020, -0.059, -0.088), 0.008)])
+    face = sculpt(skin, "Head", "skin", 0.0036, 4, 4200)
+    # Shallow sockets for the animated eyes.
+    for vertex in face.data.vertices:
+        x, y, z = vertex.co.x, vertex.co.z, -vertex.co.y
+        if z < -0.05:
+            for side in (-1, 1):
+                reach = ((x - side * 0.044) / 0.022) ** 2 + ((y - 0.022) / 0.014) ** 2
+                vertex.co.y -= 0.009 * math.exp(-reach)
+    ears = [ellipsoid((side * 0.100, -0.004, 0.012), (0.011, 0.029, 0.020)) for side in (-1, 1)]
+    sculpt(ears, "Ears", "skin", 0.003, 2, 500)
+    # Short cut: crown, back and temples, leaving the face open.
+    hair = [ellipsoid((0, 0.100, 0.020), (0.108, 0.060, 0.112)),
+            ellipsoid((0, 0.045, 0.050), (0.107, 0.092, 0.078)),
+            ellipsoid((0.020, 0.128, -0.030), (0.062, 0.028, 0.062))]
+    sculpt(hair, "Hair", "hair", 0.0045, 3, 1800)
+
+
+def arms_and_legs():
+    for side, tag in ((-1, "L"), (1, "R")):
+        upper = [ellipsoid((0, -0.012, 0), (0.062, 0.070, 0.072))]
+        upper += limb([((side * 0.028, -0.045, 0), 0.062), ((side * 0.033, -0.16, 0), 0.054),
+                       ((side * 0.035, -0.29, 0), 0.047)])
+        sculpt(upper, "UpperArm" + tag, "jacket", 0.006, 4, 800)
+        sculpt(limb([((0, 0.005, 0), 0.049), ((0, -0.06, 0), 0.052), ((0, -0.235, 0), 0.036)]),
+               "Forearm" + tag, "jacket", 0.005, 3, 700)
+        sculpt([loft([(-0.232, 0.033, 0.035, 0), (-0.258, 0.032, 0.034, 0)], 20, 1.0)],
+               "Cuff" + tag, "shirt", 0.003, 1, 300)
+        # Palm faces the body; four fingers and an opposed thumb.
+        hand = [loft([(-0.250, 0.020, 0.027, 0), (-0.285, 0.019, 0.040, 0), (-0.322, 0.015, 0.038, 0)])]
+        for index, z in enumerate((-0.028, -0.009, 0.010, 0.029)):
+            reach = (0.040, 0.050, 0.047, 0.034)[index]
+            hand += limb([((0, -0.315, z), 0.0100), ((-side * 0.004, -0.315 - reach * 0.6, z), 0.0092),
+                          ((-side * 0.014, -0.315 - reach, z), 0.0082)])
+        hand += limb([((-side * 0.008, -0.262, -0.024), 0.016), ((-side * 0.017, -0.298, -0.047), 0.012),
+                      ((-side * 0.022, -0.325, -0.052), 0.009)])
+        sculpt(hand, "Hand" + tag, "skin", 0.0032, 2, 1300)
+        sculpt(limb([((0, 0.0, 0), 0.074), ((0, -0.16, 0), 0.079), ((0, -0.42, 0), 0.061)]),
+               "Thigh" + tag, "trousers", 0.007, 4, 800)
+        sculpt(limb([((0, 0.008, 0), 0.061), ((0, -0.11, 0.012), 0.064), ((0, -0.27, 0.004), 0.050),
+                     ((0, -0.355, 0), 0.049)]), "Shin" + tag, "trousers", 0.006, 4, 800)
+        upper_shoe = [ellipsoid((0, -0.047, -0.070), (0.060, 0.038, 0.118)),
+                      ellipsoid((0, -0.034, 0.012), (0.055, 0.052, 0.058)),
+                      ellipsoid((0, -0.052, -0.142), (0.055, 0.028, 0.058))]
+        sculpt(upper_shoe, "Shoe" + tag, "leather", 0.004, 3, 800)
+        sculpt([sole_slab()], "Sole" + tag, "sole", 0.004, 1, 500)
+
+
+def sole_slab():
+    """Foot outline seen from above, extruded into a thin sole."""
+    outline = [(0.040, 0.068), (0.060, 0.030), (0.055, -0.040), (0.068, -0.120), (0.052, -0.180),
+               (0.020, -0.202), (-0.020, -0.202), (-0.052, -0.180), (-0.068, -0.120),
+               (-0.055, -0.040), (-0.060, 0.030), (-0.040, 0.068)]
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new(to_blender((x, -0.088, z))) for x, z in outline])
+    top = bmesh.ops.extrude_face_region(bm, geom=[face])["geom"]
+    bmesh.ops.translate(bm, vec=(0, 0, 0.022), verts=[v for v in top if isinstance(v, bmesh.types.BMVert)])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return new_object("part", bm)
+
+
+def build():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    torso()
+    head()
+    arms_and_legs()
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_yup=True,
+                              export_animations=False, export_texcoords=False)
+    triangles = sum(len(p.vertices) - 2 for o in bpy.data.objects for p in o.data.polygons)
+    print("AGENT objects=%d triangles=%d bytes=%d" % (len(bpy.data.objects), triangles, OUT.stat().st_size))
+
+
+build()

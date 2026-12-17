@@ -55,6 +55,7 @@ func capture_suite() -> void:
 	key.shadow_enabled = true
 	stage.add_child(key)
 	var rig := VisualRig.new()
+	rig.authored = true
 	stage.add_child(rig)
 	rig.build(Color(0.105, 0.135, 0.16), Color(0.085, 0.105, 0.12))
 	var camera := Camera3D.new()

@@ -199,6 +199,7 @@ func add_wayfinding(assisted: bool) -> void:
 	entry.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	entry.font_size = 36
 	entry.pixel_size = 0.004
+	entry.visibility_range_begin = 4.5
 	add_child(entry)
 	var records := Label3D.new()
 	records.text = "RECORDS / B-02"

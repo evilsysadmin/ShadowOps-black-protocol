@@ -457,6 +457,7 @@ func run_regression() -> void:
 		check(not bool(field_agent.get("cover_active")) and cover_hint.text == "NO COVER NEARBY", "cover request explains a missing nearby barrier")
 		field_agent.call("advance_cover_feedback", 2.0)
 		check(cover_hint.text.is_empty(), "missing-cover feedback expires without leaving stale HUD text")
+	await check_civilians(hotel)
 	hotel.queue_free()
 	await get_tree().process_frame
 	await check_archive_route("retain", Vector3(5.5, 0.05, 7.0))
@@ -1084,4 +1085,31 @@ func check_relay_scene() -> void:
 			var report: Dictionary = mission.call("measure_field_report")
 			check(report.get("alerted", false) and report.get("guard_down", false), "canonical report aggregates both guards")
 	relay.queue_free()
+	await get_tree().process_frame
+
+func check_civilians(hotel: Node) -> void:
+	var mission: Node = hotel.get_node("Mission")
+	var guard: Node = hotel.get_node("Guard")
+	var clerk: Node = hotel.get_node_or_null("Receptionist")
+	check(is_instance_valid(clerk) and is_instance_valid(hotel.get_node_or_null("Guest")), "hotel has civilians")
+	if not is_instance_valid(clerk):
+		return
+	check(mission.call("security_summary")["count"] == 1, "civilians are not field security")
+	# Reset the guard: earlier checks leave it in assorted states.
+	guard.set("health", 3)
+	guard.set("state", 0)
+	guard.set("search_from_alert", false)
+	guard.set("ever_alerted", false)
+	clerk.set("mood", 0)
+	clerk.set("aim_seen", 0.0)
+	clerk.call("advance", 0.5, true)
+	clerk.call("advance", 0.1, false)
+	clerk.call("advance", 0.5, true)
+	check(clerk.get("mood") == 0, "brief aim is forgiven")
+	clerk.call("advance", 0.4, true)
+	check(clerk.get("mood") == 1 and not guard.get("ever_alerted"), "panic precedes alarm")
+	clerk.call("advance", 2.0, false)
+	check(clerk.get("mood") == 2, "panicked civilian raises alarm")
+	check(guard.get("ever_alerted") and guard.get("search_moving"), "guard investigates the alarm")
+	check(Vector3(guard.get("last_seen_position")).is_equal_approx((clerk as Node3D).global_position), "alarm shares witness position only")
 	await get_tree().process_frame

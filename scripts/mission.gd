@@ -58,7 +58,7 @@ func _ready() -> void:
 	add_child(hud)
 	objective = Label.new()
 	objective.position = Vector2(24, 88)
-	objective.size.x = 480
+	objective.size.x = 640
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	FieldHud.dress(objective, 17, FieldHud.ACCENT, true)
 	hud.add_child(objective)
@@ -67,6 +67,7 @@ func _ready() -> void:
 	FieldHud.dress(security_label, 14, FieldHud.MUTED)
 	security_label.text = "SECURITY | No full alert recorded"
 	hud.add_child(security_label)
+	objective.resized.connect(place_security_label)
 	prompt = Label.new()
 	hud.add_child(prompt)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -218,6 +219,9 @@ func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node
 	label.modulate = tint
 	root.add_child(label)
 	return root
+
+func place_security_label() -> void:
+	security_label.position.y = maxf(147.0, objective.position.y + objective.size.y + 6.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -413,16 +417,27 @@ func security_roster() -> Array[Node]:
 			result.append(member)
 	return result
 
-func notify_security_alert(source: Node) -> void:
+func record_security_alert() -> void:
 	hide_operation_intro()
 	if not alert_announced:
 		alert_announced = true
 		if is_instance_valid(security_label):
 			security_label.text = "SECURITY | Full alert recorded"
 			security_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.32))
+
+func notify_security_alert(source: Node) -> void:
+	record_security_alert()
 	for member in security_roster():
 		if member != source and member.has_method("receive_security_alert"):
 			member.call("receive_security_alert")
+
+# A witness alarm sends guards to the witness, never to the hidden agent.
+func raise_civilian_alarm(witness: Node3D) -> void:
+	record_security_alert()
+	show_radio("AGENT / A civilian raised the alarm.")
+	for member in security_roster():
+		if member.has_method("investigate_alarm"):
+			member.call("investigate_alarm", witness.global_position)
 
 func security_summary() -> Dictionary:
 	var roster := security_roster()

@@ -1,0 +1,109 @@
+extends StaticBody3D
+# Unarmed bystander. Watches the agent, panics at a drawn weapon or gunfire and,
+# after a short hesitation, raises the alarm. Never counts as field security.
+
+const VisualRig = preload("res://scripts/character_visual.gd")
+const AIM_RANGE := 6.0
+const HEARING_RANGE := 14.0
+const NOTICE_RANGE := 3.2
+# A briefly raised weapon can be lowered before anyone reacts.
+const AIM_GRACE := 0.8
+const ALARM_DELAY := 1.2
+const EYE_HEIGHT := 1.5
+
+enum Mood { CALM, PANIC, ALARMED }
+
+var uniform := Color(0.20, 0.09, 0.11)
+var trousers := Color(0.07, 0.07, 0.08)
+var profile := "agent"
+var greeting := "Good evening."
+var home_yaw := 0.0
+var mood: Mood = Mood.CALM
+var aim_seen := 0.0
+var alarm_remaining := 0.0
+var heard_shots := 0
+var player: CharacterBody3D
+var mission: Node
+var body: VisualRig
+var speech: Label3D
+
+func _ready() -> void:
+	add_to_group("civilians")
+	player = get_parent().get_node("Agent") as CharacterBody3D
+	mission = get_parent().get_node("Mission")
+	var collider := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.32
+	shape.height = 1.8
+	collider.shape = shape
+	collider.position.y = 0.9
+	add_child(collider)
+	body = VisualRig.new()
+	add_child(body)
+	body.build(uniform, trousers, false, "", profile)
+	body.rotation.y = home_yaw
+	speech = Label3D.new()
+	speech.position.y = 2.05
+	speech.font_size = 36
+	speech.pixel_size = 0.004
+	speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	speech.modulate = Color(0.86, 0.92, 0.91)
+	add_child(speech)
+
+func _physics_process(delta: float) -> void:
+	if not bool(player.get("controls_enabled")):
+		return
+	var combat: Node = player.get("combat")
+	var shots := int(combat.get("shots_fired")) if is_instance_valid(combat) else 0
+	if shots > heard_shots:
+		heard_shots = shots
+		if global_position.distance_to(player.global_position) <= HEARING_RANGE:
+			panic()
+	advance(delta, bool(player.get("aiming")) and sees_agent(AIM_RANGE))
+
+# Time-stepped reaction, separate from perception so it can be tested.
+func advance(delta: float, threatened: bool) -> void:
+	if mood == Mood.CALM:
+		aim_seen = aim_seen + delta if threatened else 0.0
+		if aim_seen >= AIM_GRACE:
+			panic()
+	elif mood == Mood.PANIC:
+		alarm_remaining -= delta
+		if alarm_remaining <= 0.0:
+			mood = Mood.ALARMED
+			speech.text = "SECURITY!"
+			mission.call("raise_civilian_alarm", self)
+	pose(delta)
+
+func panic() -> void:
+	if mood != Mood.CALM:
+		return
+	mood = Mood.PANIC
+	alarm_remaining = ALARM_DELAY
+	speech.text = "!"
+	speech.modulate = Color(1.0, 0.64, 0.24)
+
+func pose(delta: float) -> void:
+	var cowering := mood != Mood.CALM
+	# Stay upright: a crouched clerk would vanish behind the desk.
+	body.animate_pose(delta, 0.0, false, false)
+	if cowering:
+		# Hands up; animate_pose rewrites joints from rest every frame.
+		for i in range(body.shoulders.size()):
+			body.shoulders[i].rotation.x = 2.3
+			body.elbows[i].rotation.x = 0.7
+		return
+	var offset := player.global_position - global_position
+	var near := Vector2(offset.x, offset.z).length() <= NOTICE_RANGE
+	var yaw := atan2(-offset.x, -offset.z) if near else home_yaw
+	body.rotation.y = lerp_angle(body.rotation.y, yaw, 1.0 - exp(-5.0 * delta))
+	speech.text = greeting if near else ""
+
+func sees_agent(reach: float) -> bool:
+	var origin := global_position + Vector3(0, EYE_HEIGHT, 0)
+	var target := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
+	if origin.distance_to(target) > reach:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(origin, target)
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).get("collider") == player

@@ -17,6 +17,16 @@ func check(condition: bool, message: String) -> void:
 		failures += 1
 		printerr("REGRESSION FAIL: " + message)
 
+func check_level_maps() -> void:
+	var level_map = preload("res://scripts/level_map.gd")
+	for file_name in DirAccess.get_files_at("res://data/maps"):
+		var map: Dictionary = level_map.read("res://data/maps/" + file_name)
+		var problems: PackedStringArray = level_map.problems(map, level_map.read(map.get("tiles", "")))
+		check(not map.is_empty() and problems.is_empty(), "%s is valid: %s" % [file_name, "; ".join(problems)])
+	var library := {"palette": {"grey": [0.5, 0.5, 0.5]}, "tiles": {"crate": [{"box": [1, 1, 1], "at": [0, 0, 0], "color": "gray"}]}}
+	var broken := {"place": [{"tile": "crat", "at": [0, 0, 0]}, {"box": [1, 1, 1], "at": [0, 0], "color": "grey"}]}
+	check(level_map.problems(broken, library).size() == 3, "map typos are reported")
+
 func check_authored_agent() -> void:
 	var script := preload("res://scripts/character_visual.gd")
 	var meshes: Dictionary = script.load_authored_meshes()
@@ -84,6 +94,7 @@ func check_guard_net() -> void:
 	scene.free()
 
 func run_regression() -> void:
+	check_level_maps()
 	check_authored_agent()
 	check_guard_net()
 	var agent_script := preload("res://scripts/agent.gd")

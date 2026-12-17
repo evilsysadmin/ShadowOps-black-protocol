@@ -123,6 +123,7 @@ func _ready() -> void:
 		combat.set_script(preload("res://scripts/combat.gd"))
 		add_child(combat)
 		build_lure_marker()
+	add_child(preload("res://scripts/screen_grade.gd").new())
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	var label := Label.new()

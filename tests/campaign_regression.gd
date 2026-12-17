@@ -665,6 +665,7 @@ func run_regression() -> void:
 	await check_sneak()
 	await check_awareness()
 	await check_gestures()
+	await check_contact_shade()
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
@@ -1570,6 +1571,25 @@ func check_gestures() -> void:
 		effects.dust(level, Vector3.ZERO)
 	check(level.get_child_count() <= effects.MAX_LIVE, "effects are capped")
 	level.queue_free()
+	await get_tree().process_frame
+
+# Props and walls standing on the floor get a soft contact skirt; floors and glass do not.
+func check_contact_shade() -> void:
+	var map := {"place": [
+		{"box": [2.0, 1.0, 1.0], "at": [0.0, 0.5, 0.0], "color": "x"},
+		{"box": [8.0, 0.1, 8.0], "at": [0.0, 0.0, 0.0], "color": "x"},
+		{"box": [1.0, 1.0, 1.0], "at": [3.0, 0.5, 0.0], "color": "x", "glow": true},
+		{"box": [1.0, 1.0, 1.0], "at": [5.0, 2.5, 0.0], "color": "x"}]}
+	var library := {"palette": {"x": [0.5, 0.5, 0.5]}, "tiles": {}}
+	var host := Node3D.new()
+	add_child(host)
+	var level := preload("res://scripts/level_map.gd").new()
+	level.build(host, map, library, "Art")
+	check(level.shade_rects.size() == 1, "only the grounded solid prop is shaded (%d)" % level.shade_rects.size())
+	var shade := host.get_node("Art").find_child("ContactShade", true, false) as MeshInstance3D
+	check(shade != null and shade.mesh.get_surface_count() == 1 and shade.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "the skirt is one shadowless mesh")
+	check(shade != null and shade.mesh.surface_get_array_len(0) == 24, "a skirt is eight triangles per prop")
+	host.queue_free()
 	await get_tree().process_frame
 
 # Failing shows what to do next, and trying again is one key away.

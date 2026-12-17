@@ -20,6 +20,13 @@ var fusable: Array[MeshInstance3D] = []
 var mesh_cache := {}
 var material_cache := {}
 var luminous_cache := {}
+# Floor footprints of what stands on the floor, for the soft contact shading
+# that grounds it. Each is [centre x, floor y, centre z, width, depth].
+var shade_rects: Array = []
+const SHADE_MARGIN := 0.6
+const SHADE_ALPHA := 0.40
+const SHADE_MIN_HEIGHT := 0.3
+const SHADE_MAX_BOTTOM := 0.15
 
 static func read(path: String) -> Dictionary:
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -86,6 +93,7 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 	for entry in map.get("place", []):
 		place(entry)
 	fuse()
+	build_contact_shade()
 
 # "repeat" steps copies along a vector; "mirror_x" adds the twin across x = 0.
 func place(entry: Dictionary) -> void:
@@ -183,6 +191,10 @@ func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 	root.rotation.x = part.get("tilt_x", 0.0)
 	if part.has("group"):
 		root.add_to_group(part["group"])
+	if solid and not part.get("glow", false) and not part.has("tilt_x") and dimensions.y >= SHADE_MIN_HEIGHT:
+		var bottom := position.y - dimensions.y * 0.5
+		if bottom <= SHADE_MAX_BOTTOM and bottom >= -0.3:
+			shade_rects.append([position.x, bottom, position.z, dimensions.x, dimensions.z])
 	if not part.get("hidden", false):
 		var mesh := MeshInstance3D.new()
 		if not mesh_cache.has(dimensions):
@@ -306,3 +318,48 @@ func material(key: String, glow := false) -> StandardMaterial3D:
 		SurfaceKit.finish(mat)
 	cache[key] = mat
 	return mat
+
+# A soft dark skirt on the floor round everything that stands on it, so props
+# and walls sit in the room and do not float over it. One mesh per square of
+# floor; unshaded, so it never counts against the light limit.
+func build_contact_shade() -> void:
+	if shade_rects.is_empty():
+		return
+	var squares := {}
+	for rect in shade_rects:
+		var key := Vector2i((Vector2(rect[0], rect[2]) / (CHUNK * 2.0)).floor())
+		if not squares.has(key):
+			squares[key] = []
+		squares[key].append(rect)
+	var shade := StandardMaterial3D.new()
+	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.vertex_color_use_as_albedo = true
+	shade.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shade.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	for key in squares:
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for rect in squares[key]:
+			add_shade_ring(tool, rect)
+		var instance := MeshInstance3D.new()
+		instance.name = "ContactShade"
+		instance.mesh = tool.commit()
+		instance.material_override = shade
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		art.add_child(instance)
+
+static func add_shade_ring(tool: SurfaceTool, rect: Array) -> void:
+	var y: float = float(rect[1]) + 0.025
+	var half_x: float = float(rect[3]) * 0.5
+	var half_z: float = float(rect[4]) * 0.5
+	var inner := [Vector3(rect[0] - half_x, y, rect[2] - half_z), Vector3(rect[0] + half_x, y, rect[2] - half_z), Vector3(rect[0] + half_x, y, rect[2] + half_z), Vector3(rect[0] - half_x, y, rect[2] + half_z)]
+	var outer := [Vector3(rect[0] - half_x - SHADE_MARGIN, y, rect[2] - half_z - SHADE_MARGIN), Vector3(rect[0] + half_x + SHADE_MARGIN, y, rect[2] - half_z - SHADE_MARGIN), Vector3(rect[0] + half_x + SHADE_MARGIN, y, rect[2] + half_z + SHADE_MARGIN), Vector3(rect[0] - half_x - SHADE_MARGIN, y, rect[2] + half_z + SHADE_MARGIN)]
+	var dark := Color(0.0, 0.0, 0.0, SHADE_ALPHA)
+	var clear := Color(0.0, 0.0, 0.0, 0.0)
+	for i in range(4):
+		var j := (i + 1) % 4
+		for corner in [[inner[i], dark], [outer[i], clear], [outer[j], clear], [inner[i], dark], [outer[j], clear], [inner[j], dark]]:
+			tool.set_color(corner[1])
+			tool.set_normal(Vector3.UP)
+			tool.add_vertex(corner[0])

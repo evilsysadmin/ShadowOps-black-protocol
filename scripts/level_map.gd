@@ -4,7 +4,7 @@ extends RefCounted
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
-const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf"]
+const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf", "foliage"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
 # Small boxes sharing a material are fused per square of floor this wide: fewer
@@ -136,6 +136,10 @@ func prop(part: Dictionary) -> MeshInstance3D:
 		cylinder.bottom_radius = part["cylinder"]["bottom"]
 		cylinder.height = part["cylinder"]["height"]
 		mesh.mesh = cylinder
+		if part.has("turn"):
+			mesh.rotation = vec(part["turn"])
+	elif part.has("foliage"):
+		mesh.mesh = MeshKit.foliage(vec(part["foliage"]), part.get("form", "box"))
 	else:
 		var sphere := SphereMesh.new()
 		sphere.radial_segments = 12
@@ -144,6 +148,14 @@ func prop(part: Dictionary) -> MeshInstance3D:
 		mesh.scale = vec(part["leaf"]["scale"])
 		mesh.rotation = vec(part["leaf"]["turn"])
 	mesh.material_override = material(part["color"])
+	if part.has("foliage"):
+		# Leaves are flat cards, lit from either side.
+		var leaves := material(part["color"]).duplicate() as StandardMaterial3D
+		leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
+		leaves.vertex_color_use_as_albedo = true
+		leaves.normal_enabled = false
+		leaves.albedo_texture = null
+		mesh.material_override = leaves
 	return mesh
 
 # Art is render-only. Other boxes collide unless "solid" is false.

@@ -69,3 +69,32 @@ static func add_triangle(tool: SurfaceTool, a: Array, b: Array, c: Array) -> voi
 	for vertex in order:
 		tool.set_normal(vertex[1])
 		tool.add_vertex(vertex[0])
+
+# A clump of small leaf cards filling a box or a cone, as one mesh. Seeded by its
+# size, so the same plant comes out every run.
+static func foliage(size: Vector3, form := "box") -> ArrayMesh:
+	var random := RandomNumberGenerator.new()
+	random.seed = hash([size, form])
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := int(clampf((size.x * size.y + size.z * size.y + size.x * size.z) * 170.0, 80.0, 1600.0))
+	for i in range(count):
+		var at := Vector3(random.randf() - 0.5, random.randf() - 0.5, random.randf() - 0.5)
+		# Crowd the leaves toward the surface, where they can be seen.
+		var reach := maxf(absf(at.x), maxf(absf(at.y), absf(at.z)))
+		at *= lerpf(1.0, 0.5 / maxf(reach, 0.01), random.randf() * 0.7)
+		if form == "cone":
+			var taper := clampf(0.5 - at.y, 0.08, 1.0)
+			at.x *= taper
+			at.z *= taper
+		at *= size
+		var outward := (at / size + Vector3(0, 0.25, 0)).normalized()
+		var side := outward.cross(Vector3(random.randf() - 0.5, random.randf() - 0.5, random.randf() - 0.5)).normalized()
+		var along := outward.cross(side).normalized()
+		var long := random.randf_range(0.06, 0.11)
+		var shade := random.randf_range(0.65, 1.2)
+		tool.set_color(Color(shade, shade, shade))
+		for corner in [at - along * long, at + side * long * 0.55, at + along * long, at - along * long, at + along * long, at - side * long * 0.55]:
+			tool.set_normal(outward)
+			tool.add_vertex(corner)
+	return tool.commit()

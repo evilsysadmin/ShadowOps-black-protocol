@@ -622,6 +622,7 @@ func run_regression() -> void:
 	await check_contact_portrait()
 	await check_rook_portrait()
 	check(Campaign.select_deployment_equipment("quiet_kit") and Campaign.equipment_active("quiet_kit"), "switch to owned movement kit")
+	await check_relay_openings()
 	await check_relay_scene()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
 	check(Campaign.select_deployment_equipment("") and not Campaign.equipment_active("utility_rig"), "empty slot accepted")
@@ -1033,6 +1034,29 @@ func check_contract_branches() -> void:
 	old_terms.free()
 	invalid.free()
 
+func check_relay_openings() -> void:
+	var relay_script = preload("res://scripts/relay.gd")
+	for route in ["independent", "handler", "rook"]:
+		var relay: Node = preload("res://scenes/relay.tscn").instantiate()
+		add_child(relay)
+		var agent: CharacterBody3D = relay.get_node("Agent")
+		agent.position = relay_script.spawn_for(route)
+		var guards: Array[Node] = [relay.get_node("Guard"), relay.get_node("GuardReserve")]
+		for guard in guards:
+			guard.set_physics_process(false)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		# The smoke gate caps frames, so step the guards through the grace period here
+		# while the agent stands still.
+		var step := 1.0 / Engine.physics_ticks_per_second
+		for i in range(int(relay_script.OPENING_GRACE * Engine.physics_ticks_per_second)):
+			for guard in guards:
+				guard.call("_physics_process", step)
+		for guard_name in ["Guard", "GuardReserve"]:
+			check(int(relay.get_node(guard_name).get("state")) == 0, route + " entrance stays unnoticed during the opening: " + guard_name)
+		relay.queue_free()
+		await get_tree().process_frame
+
 func check_relay_scene() -> void:
 	var relay_script = preload("res://scripts/relay.gd")
 	check(relay_script.spawn_for("handler") != relay_script.spawn_for("rook"), "sponsor entrances differ")
@@ -1086,6 +1110,8 @@ func check_relay_scene() -> void:
 		check(is_instance_valid(reserve), "second relay guard exists")
 		if is_instance_valid(reserve):
 			reserve.set_physics_process(false)
+			# Send the reserve north so the busy lead guard is the one a distraction picks.
+			reserve.position = Vector3(-6.0, 0.05, -7.0)
 		check(bool(guard.call("request_distraction")), "guard can investigate before agent request")
 		check(not bool(agent.call("use_distraction")) and bool(agent.get("distraction_available")), "rejected use retains charge")
 		var gadget_label: Label = agent.get("distraction_label")

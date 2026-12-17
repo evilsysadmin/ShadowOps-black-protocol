@@ -2,6 +2,7 @@ extends Node
 
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Earshot = preload("res://scripts/noise.gd")
+const Effects = preload("res://scripts/effects.gd")
 
 var agent: CharacterBody3D
 var reticle: Label
@@ -154,8 +155,11 @@ func fire() -> void:
 	shot.exclude = [agent.get_rid()]
 	var impact := space.intersect_ray(shot)
 	feedback.text = "MISS"
+	var along := (aim_point - muzzle).normalized()
+	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along)
 	if not impact.is_empty():
 		var position_hit: Vector3 = impact.get("position")
+		Effects.sparks(agent.get_parent(), position_hit, impact.get("normal", Vector3.UP))
 		impact_mark.global_position = position_hit
 		impact_time = 0.14
 		impact_mark.show()

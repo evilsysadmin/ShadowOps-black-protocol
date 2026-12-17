@@ -9,6 +9,7 @@ var suspicion := 0.0
 var health := 3
 const VisualRig = preload("res://scripts/character_visual.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
+const Effects = preload("res://scripts/effects.gd")
 var body: VisualRig
 var status: Label3D
 var pause_time := 0.0
@@ -88,6 +89,7 @@ func _physics_process(delta: float) -> void:
 		update_detection(delta, bool(player.get("crouched")))
 		if state == GuardState.ALERT and attack_timer <= 0.0:
 			body.trigger_shot()
+			Effects.muzzle_flash(get_parent(), global_position + Vector3(0, 1.3, 0) + facing * 0.7, facing)
 			player.call("receive_damage", ATTACK_DAMAGE, player.global_position - global_position)
 			attack_timer = ATTACK_INTERVAL
 	elif state == GuardState.ALERT:
@@ -110,8 +112,16 @@ func _physics_process(delta: float) -> void:
 	var actual_motion := get_real_velocity()
 	var actual_speed := Vector2(actual_motion.x, actual_motion.z).length()
 	observe_patrol_progress(delta, patrol_commanded, forward_progress(commanded_motion, actual_motion))
+	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	body.animate_pose(delta, actual_speed, false, state == GuardState.ALERT and visible)
 	update_status()
+
+# How much a guard sweeps their head: a searching guard standing at the last
+# sighting looks all around, one walking there only glances about.
+func scan_target() -> float:
+	if state != GuardState.SEARCH:
+		return 0.0
+	return 0.35 if search_moving else 1.0
 
 # A curious guard must identify the player; a recently alerted guard can reacquire immediately.
 func update_detection(delta: float, player_crouched: bool) -> void:
@@ -131,6 +141,8 @@ func enter_alert(reset_attack: bool) -> void:
 	suspicion = 1.0
 	if reset_attack:
 		attack_timer = ATTACK_INTERVAL
+	if new_alert and is_instance_valid(body):
+		body.trigger_startle()
 	if new_alert and is_instance_valid(mission):
 		mission.call("notify_security_alert", self)
 
@@ -199,6 +211,7 @@ func open_to_takedown(from: Vector3) -> bool:
 func take_down(from: Vector3) -> bool:
 	if not open_to_takedown(from):
 		return false
+	Effects.puff(get_parent(), global_position)
 	fall(global_position - from)
 	return true
 

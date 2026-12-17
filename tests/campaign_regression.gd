@@ -664,6 +664,7 @@ func run_regression() -> void:
 	await check_failure_screen()
 	await check_sneak()
 	await check_awareness()
+	await check_gestures()
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
@@ -1506,6 +1507,69 @@ func check_awareness() -> void:
 			hud_node = node
 	check(hud_node != null and hud_node.get("agent") == agent, "the agent carries the exposure readout")
 	hotel.queue_free()
+	await get_tree().process_frame
+
+# Gestures, startle and scanning ride on the gait without ever snapping, and effects clean up.
+func check_gestures() -> void:
+	var script := preload("res://scripts/character_visual.gd")
+	check(script.act_envelope("reach", 0.0) == Vector2.ZERO and script.act_envelope("reach", 5.0) == Vector2.ZERO and script.act_envelope("nonsense", 0.2) == Vector2.ZERO, "gestures start and end at rest")
+	check(script.act_envelope("reach", 0.4).x > 0.9 and script.act_envelope("lunge", 0.2).x > 0.9 and script.act_envelope("lunge", 0.45).y > 0.9, "gestures peak mid-way, the lunge draws back after")
+	var rig := script.new()
+	add_child(rig)
+	rig.build(Color.BLACK, Color.BLACK, "")
+	rig.animate_pose(0.05, 0.0, false, false)
+	var rest_torso: float = rig.torso.rotation.x
+	var rest_arm: float = rig.shoulders[1].rotation.x
+	rig.trigger_act("reach")
+	for i in range(6):
+		rig.animate_pose(0.05, 0.0, false, false)
+	check(rig.shoulders[1].rotation.x > rest_arm + 0.5 and rig.torso.rotation.x < rest_torso - 0.1, "reaching extends the arm and leans in")
+	for i in range(30):
+		rig.animate_pose(0.05, 0.0, false, false)
+	check(rig.act_kind == "" and absf(rig.shoulders[1].rotation.x - rest_arm) < 0.08, "the gesture ends and the pose settles")
+	rig.trigger_startle()
+	rig.animate_pose(0.02, 0.0, false, false)
+	var jolted: float = rig.torso.rotation.x
+	for i in range(40):
+		rig.animate_pose(0.05, 0.0, false, false)
+	check(jolted > rest_torso + 0.05 and absf(rig.torso.rotation.x - rest_torso) < 0.03, "a startle jolts, then settles")
+	rig.scan = 1.0
+	var swing := 0.0
+	for i in range(80):
+		rig.animate_pose(0.05, 0.0, false, false)
+		swing = maxf(swing, absf(rig.head.rotation.y))
+	check(swing > 0.4, "a searching guard sweeps their head")
+	rig.free()
+	var shooter := script.new()
+	add_child(shooter)
+	shooter.build(Color.BLACK, Color.BLACK, "")
+	for i in range(60):
+		shooter.animate_pose(0.033, 0.0, false, true)
+	check(shooter.hips.rotation.y < -0.4 and shooter.torso.rotation.y > 0.3, "aiming blades the body (weaver)")
+	check(shooter.thighs[0].rotation.x > shooter.thighs[1].rotation.x + 0.2, "the support foot is forward of the firing foot")
+	check(shooter.elbows[1].rotation.x < 0.3 and shooter.elbows[0].rotation.x > 0.6, "the firing arm is long and the support arm folds in")
+	shooter.free()
+	var runner := script.new()
+	add_child(runner)
+	runner.build(Color.BLACK, Color.BLACK, "")
+	var high := -10.0
+	var low := 10.0
+	for i in range(240):
+		runner.animate_pose(1.0 / 60.0, 5.6, false, false)
+		if i > 120:
+			high = maxf(high, runner.hips.position.y)
+			low = minf(low, runner.hips.position.y)
+	check(high - low > 0.07, "a run rises and sinks with each stride (%.3f)" % (high - low))
+	runner.free()
+	var level := Node3D.new()
+	add_child(level)
+	var effects = preload("res://scripts/effects.gd")
+	effects.pickup(level, Vector3.ZERO)
+	check(level.get_child_count() == 1 and level.get_child(0) is CPUParticles3D, "an effect appears")
+	for i in range(80):
+		effects.dust(level, Vector3.ZERO)
+	check(level.get_child_count() <= effects.MAX_LIVE, "effects are capped")
+	level.queue_free()
 	await get_tree().process_frame
 
 # Failing shows what to do next, and trying again is one key away.

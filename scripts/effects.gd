@@ -1,0 +1,79 @@
+extends RefCounted
+# Small one-shot particle effects. Purely visual: nothing here touches gameplay,
+# and every effect frees itself.
+
+const MAX_LIVE := 24
+
+static func burst(level: Node, at: Vector3, tint: Color, amount: int, speed: float, life: float, size: float, gravity: float, direction := Vector3.UP, spread := 180.0, glow := false, radius := 0.0) -> CPUParticles3D:
+	if not level is Node3D or not (level as Node3D).is_inside_tree():
+		return null
+	# A long firefight must not pile up effects.
+	var live := 0
+	for child in level.get_children():
+		if child is CPUParticles3D and child.is_in_group("fx"):
+			live += 1
+	if live >= MAX_LIVE:
+		return null
+	var particles := CPUParticles3D.new()
+	particles.add_to_group("fx")
+	particles.one_shot = true
+	particles.explosiveness = 0.95
+	particles.amount = amount
+	particles.lifetime = life
+	if radius > 0.0:
+		particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		particles.emission_sphere_radius = radius
+	particles.direction = direction
+	particles.spread = spread
+	particles.initial_velocity_min = speed * 0.5
+	particles.initial_velocity_max = speed
+	particles.gravity = Vector3(0, gravity, 0)
+	particles.scale_amount_min = 0.6
+	particles.scale_amount_max = 1.2
+	var mesh := SphereMesh.new()
+	mesh.radius = size
+	mesh.height = size * 2.0
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.vertex_color_use_as_albedo = true
+	if glow:
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.albedo_color = tint
+	mesh.material = material
+	particles.mesh = mesh
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	particles.color_ramp = fade
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Placed before it enters the tree: a particle system moved afterwards can
+	# keep emitting from the origin.
+	particles.position = (level as Node3D).to_local(at)
+	particles.local_coords = true
+	level.add_child(particles)
+	particles.emitting = true
+	particles.finished.connect(particles.queue_free)
+	return particles
+
+# Soft pale puff kicked up by a running step.
+static func dust(level: Node, at: Vector3) -> void:
+	burst(level, at + Vector3(0, 0.05, 0), Color(0.62, 0.66, 0.70, 0.45), 3, 0.9, 0.45, 0.06, -0.6, Vector3.UP, 70.0)
+
+# Rises off the agent when a job is done.
+static func pickup(level: Node, at: Vector3) -> void:
+	burst(level, at, Color(0.45, 0.95, 0.88, 0.9), 26, 1.6, 1.0, 0.032, 1.4, Vector3.UP, 55.0, true, 0.45)
+
+# Heavier cloud where a guard goes down.
+static func puff(level: Node, at: Vector3) -> void:
+	burst(level, at + Vector3(0, 0.2, 0), Color(0.55, 0.58, 0.60, 0.55), 12, 1.4, 0.7, 0.14, -0.8, Vector3.UP, 85.0, false, 0.25)
+
+# Where a round lands.
+static func sparks(level: Node, at: Vector3, normal: Vector3) -> void:
+	burst(level, at, Color(1.0, 0.78, 0.38, 1.0), 10, 3.6, 0.35, 0.035, -9.0, normal if normal.length_squared() > 0.01 else Vector3.UP, 50.0, true)
+
+# A short bright burst at a muzzle, thrown forward.
+static func muzzle_flash(level: Node, at: Vector3, direction: Vector3) -> void:
+	burst(level, at, Color(1.0, 0.86, 0.50, 1.0), 8, 3.0, 0.14, 0.07, 0.0, direction, 22.0, true)

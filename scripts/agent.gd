@@ -56,6 +56,7 @@ var lure_marker_remaining := 0.0
 var sprint_noise_remaining := 0.0
 const SPRINT_NOISE_EVERY := 0.25
 const Earshot = preload("res://scripts/noise.gd")
+const Effects = preload("res://scripts/effects.gd")
 var distraction_label: Label
 var controls_label: Label
 const CONTROLS_SECONDS := 10.0
@@ -493,6 +494,11 @@ func receive_damage(amount: int, incoming_world := Vector3.ZERO) -> void:
 func play_cue(key: String) -> void:
 	if key == "fire" and is_instance_valid(model):
 		model.trigger_shot()
+	elif key == "objective" and is_instance_valid(model):
+		model.trigger_act("reach")
+		Effects.pickup(get_parent(), global_position + Vector3(0, 1.1, 0))
+	elif key == "takedown" and is_instance_valid(model):
+		model.trigger_act("lunge")
 	if is_instance_valid(event_audio):
 		event_audio.cue(key)
 
@@ -626,3 +632,4 @@ func advance_sprint_noise(delta: float, speed: float) -> void:
 		return
 	sprint_noise_remaining = SPRINT_NOISE_EVERY
 	Earshot.emit(get_parent(), global_position, Earshot.SPRINT)
+	Effects.dust(get_parent(), global_position)

@@ -35,6 +35,15 @@ var reload_pose := 0.0
 var reload_visual_progress := 0.0
 var impact_pose := 0.0
 var impact_direction := Vector2.ZERO
+# A short gesture on top of the walk: "reach" to take something, "lunge" to
+# take a guard down. Startle is the jolt of being found; scan is how much a
+# searching guard sweeps their head about.
+const ACT_SECONDS := {"reach": 0.9, "lunge": 0.65}
+var act_kind := ""
+var act_time := 0.0
+var startle := 0.0
+var scan := 0.0
+var scan_clock := 0.0
 const COLLAPSE_DURATION := 0.55
 var collapsing := false
 var collapse_elapsed := 0.0
@@ -237,6 +246,25 @@ func advance_face(delta: float, speech := 0.0, left_brow := 0.0, right_brow := 0
 func trigger_shot() -> void:
 	shot_pose = 1.0
 
+func trigger_act(kind: String) -> void:
+	if ACT_SECONDS.has(kind) and not collapsing:
+		act_kind = kind
+		act_time = 0.0
+
+func trigger_startle() -> void:
+	startle = 1.0
+
+# How far into a gesture: x is the reach out (arms forward, body leaning in),
+# y the draw back. Both ease in and out, so a gesture never snaps.
+static func act_envelope(kind: String, seconds: float) -> Vector2:
+	var length: float = ACT_SECONDS.get(kind, 0.0)
+	if length <= 0.0 or seconds < 0.0 or seconds >= length:
+		return Vector2.ZERO
+	var t := seconds / length
+	if kind == "lunge":
+		return Vector2(smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.35, 0.55, t)), smoothstep(0.3, 0.5, t) * (1.0 - smoothstep(0.7, 1.0, t)))
+	return Vector2(smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.62, 1.0, t)), 0.0)
+
 func trigger_impact(local_travel := Vector2.ZERO) -> void:
 	if not collapsing:
 		impact_pose = 1.0
@@ -408,16 +436,20 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	var brace := cover_blend * free_upper
 	# Walking rises over the planted leg; running sinks into it and takes off.
 	var wave := cos(2.0 * (phase - PI * duty))
-	var bob := lerpf(0.018, -0.030, airborne) * wave * gait_weight * (1.0 - stance * 0.6) * (1.0 - 0.35 * brace)
-	var drop := 0.075 * gait_weight * (1.0 - stance)
+	# A runner sinks into each landing and springs off it: more vertical travel
+	# and bent knees, where a straight-legged glide looks like walking on stilts.
+	var bob := lerpf(0.018, -0.030, airborne) * wave * gait_weight * (1.0 - stance * 0.6) * (1.0 - 0.35 * brace) * lerpf(1.0, 2.0, run_blend)
+	var drop := (0.075 + 0.03 * run_blend) * gait_weight * (1.0 - stance)
 	hips.position.y = lerpf(HIP_HEIGHT - drop, CROUCH_HIP_HEIGHT, stance) + bob + sin(idle_phase) * idle_weight * 0.004
 	# Weight shifts over the supporting foot; stays in collider envelope.
-	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55)
-	var lean := lerpf(0.035, 0.20, clampf((speed - 1.5) / 4.0, 0.0, 1.0)) * gait_weight
+	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55) * (1.0 - 0.7 * run_blend)
+	var lean := (lerpf(0.035, 0.20, clampf((speed - 1.5) / 4.0, 0.0, 1.0)) + 0.10 * run_blend) * gait_weight
 	torso.rotation.x = lerpf(0.0, -0.68, stance) - lean * (1.0 - aim_blend * 0.75) + sin(idle_phase) * idle_weight * 0.014
-	torso.rotation.z = cos(phase - PI * duty) * gait_weight * 0.022 * free_upper
+	torso.rotation.z = cos(phase - PI * duty) * gait_weight * 0.022 * free_upper * (1.0 - 0.6 * run_blend)
+	# The pelvis turns against the shoulders; a rigid trunk reads as a machine.
+	hips.rotation.y = -cos(phase) * gait_weight * 0.07 * run_blend * free_upper
 	# Shoulders counter the legs: the side opposite the leading foot comes forward.
-	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.12, run_blend) * free_upper
+	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.16, run_blend) * free_upper
 	# Stay low and slightly forward without translating into the wall.
 	torso.rotation.x -= 0.08 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace
@@ -434,6 +466,33 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# A small downward glance and torso turn accompany the timed visual gesture.
 	head.rotation.x += reload_act.w * 0.6
 	torso.rotation.y += reload_act.w * 0.45
+	var act := Vector2.ZERO
+	if act_kind != "":
+		act_time += delta
+		act = act_envelope(act_kind, act_time)
+		if act_time >= float(ACT_SECONDS.get(act_kind, 0.0)):
+			act_kind = ""
+	var act_weight := (1.0 - aim_blend) * (1.0 - reload_pose) * (1.0 - stance * 0.4)
+	var lunging := act_kind == "lunge"
+	hips.position.y -= (0.03 * act.x + 0.02 * act.y) * act_weight
+	torso.rotation.x += (-0.22 if not lunging else -0.30) * act.x * act_weight + 0.10 * act.y * act_weight
+	head.rotation.x += (0.28 * act.x if not lunging else -0.1 * act.x) * act_weight
+	startle = move_toward(startle, 0.0, delta * 2.6)
+	var jolt := startle * startle
+	torso.rotation.x += 0.15 * jolt
+	head.rotation.x -= 0.22 * jolt
+	hips.position.y += 0.02 * jolt
+	if scan > 0.0:
+		scan_clock += delta
+		head.rotation.y += sin(scan_clock * 2.1) * 0.75 * scan
+		torso.rotation.y += sin(scan_clock * 2.1 - 0.7) * 0.18 * scan
+		head.rotation.x += sin(scan_clock * 1.3) * 0.05 * scan
+	# Weaver stance: bladed to the target, support foot forward, knees soft, the
+	# shooting arm long and the support arm folded in to meet it.
+	hips.position.y -= 0.08 * aim_blend * (1.0 - stance)
+	hips.rotation.y += -0.55 * aim_blend
+	torso.rotation.y += 0.50 * aim_blend
+	torso.rotation.x -= 0.08 * aim_blend
 	var flinch := impact_pose * impact_pose
 	var impact := impact_angles(impact_direction) * flinch
 	torso.rotation += impact
@@ -445,7 +504,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		var turn := fposmod(phase / TAU + float(i) * 0.5, 1.0)
 		var foot := foot_path(turn, duty, reach * gait_weight, lift_height)
 		# Crouched and still, one foot leads instead of squatting square.
-		var stagger := (0.15 if i == 0 else -0.13) * stance * (1.0 - gait_weight)
+		var stagger := ((0.15 if i == 0 else -0.13) * stance + (0.20 if i == 0 else -0.20) * aim_blend) * (1.0 - gait_weight)
 		var forward := -gait_direction.y * foot.x + stagger
 		var side := gait_direction.x * foot.x
 		var down := maxf(0.2, hips.position.y - ANKLE_FLOOR_HEIGHT - foot.y)
@@ -460,15 +519,15 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		ankles[i].rotation.z = -thighs[i].rotation.z
 		# Each arm swings against its own leg.
 		var swing := -cos(phase + float(i) * PI) * gait_weight * -gait_direction.y
-		var arm_reach := lerpf(lerpf(0.30, 0.55, airborne), 0.85, run_blend) * lerpf(1.0, 0.45, stance)
+		var arm_reach := lerpf(lerpf(0.30, 0.55, airborne), 1.0, run_blend) * lerpf(1.0, 0.45, stance)
 		# A leaning torso would leave the arms trailing on the floor, or aiming
 		# into it, so a crouch brings them forward.
 		var carry := swing * arm_reach + 0.10 * run_blend + 0.55 * stance
-		shoulders[i].rotation.x = lerpf(carry, 0.95 + 0.60 * stance, aim_blend) + 0.12 * brake
+		shoulders[i].rotation.x = lerpf(carry, (1.40 if i == 1 else 0.95) + 0.45 * stance, aim_blend) + 0.12 * brake
 		var out := (-0.05 if i == 0 else 0.05) * free_upper
-		shoulders[i].rotation.z = clampf(out - side * 0.15 * free_upper, -0.13, 0.13)
+		shoulders[i].rotation.z = clampf(out - side * 0.15 * free_upper, -0.13, 0.13) + (-0.30 if i == 1 else 0.66) * aim_blend
 		var bent_elbow := lerpf(lerpf(0.12, 0.95, airborne * gait_weight), 1.40, run_blend)
-		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, swing) * 0.35 + 0.75 * stance, 0.62, aim_blend)
+		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, swing) * 0.35 + 0.75 * stance, 0.15 if i == 1 else 0.90, aim_blend)
 		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.32 + reload_act.x
 		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * 0.38 + (reload_act.y if i == 0 else reload_act.z)
 		shoulders[i].rotation.z += (0.12 if i == 0 else -0.07) * reload_act.x
@@ -476,6 +535,12 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 0.42 if i == 0 else 0.29, brace)
 		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.70 if i == 0 else 0.58, brace)
 		shoulders[i].rotation.z += impact.z * (0.32 if i == 0 else 0.24)
+		# Gestures sit on top of whatever the arms were doing.
+		if act_weight > 0.0 and (act.x > 0.0 or act.y > 0.0):
+			var used := 1.0 if (lunging or i == 1) else 0.15
+			shoulders[i].rotation.x += (1.05 if not lunging else 1.25) * act.x * used * act_weight
+			elbows[i].rotation.x += (0.35 * act.x + 0.95 * act.y) * used * act_weight
+		shoulders[i].rotation.z += (0.20 if i == 0 else -0.20) * jolt
 
 # Steps per second: people take longer strides before they take quicker ones.
 static func gait_cadence(speed: float) -> float:

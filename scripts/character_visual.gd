@@ -11,13 +11,10 @@ var ankles: Array[Node3D] = []
 const UPPER_LEG := 0.42
 const LOWER_LEG := 0.365
 const ANKLE_FLOOR_HEIGHT := 0.09
-const FOOT_MAX_HEIGHT_DELTA := 0.12
-const FOOT_MIN_NORMAL_Y := 0.995
-var foot_anchors: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
-var foot_planted: Array[bool] = [false, false]
-var foot_released: Array[bool] = [false, false]
-var foot_weights: Array[float] = [0.0, 0.0]
-var foot_ik_blend := 0.0
+const HIP_HEIGHT := 0.89
+const CROUCH_HIP_HEIGHT := 0.53
+# Furthest a planted foot travels under the hips; the legs cannot reach more.
+const STANCE_REACH := 0.60
 var shoulders: Array[Node3D] = []
 var elbows: Array[Node3D] = []
 var phase := 0.0
@@ -256,7 +253,6 @@ func begin_collapse(local_travel := Vector2.ZERO) -> void:
 	if collapsing:
 		return
 	collapsing = true
-	clear_foot_contacts()
 	collapse_elapsed = 0.0
 	shot_pose = 0.0
 	impact_pose = 0.0
@@ -393,19 +389,35 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	var reload_act := reload_acting(reload_visual_progress) * reload_pose
 	held_prop.rotation.z = reload_act.w
 	held_prop.visible = aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
-	# Longer steps at sprint speed; cadence remains tied to actual travel.
-	phase = fmod(phase + delta * speed * lerpf(2.1, 1.85, run_blend), TAU)
+	# One phase turn is two steps. Cadence follows actual travel, so a planted
+	# foot moves backwards exactly as fast as the body moves forwards.
+	var cadence := gait_cadence(speed)
+	if speed > 0.05:
+		phase = fmod(phase + delta * PI * cadence, TAU)
 	idle_phase = fmod(idle_phase + delta * 1.7, TAU)
+	var gait_weight := clampf(stride * 2.5, 0.0, 1.0)
+	var duty := stance_fraction(speed)
+	var reach := duty * speed * 2.0 / cadence
+	# Speeds below a slow walk shuffle; the pose still eases in and out.
+	if speed <= 0.05:
+		reach = STANCE_REACH * gait_weight
+	# Above half a cycle on the ground it is a walk, below it a run.
+	var airborne := clampf((0.5 - duty) / 0.2, 0.0, 1.0)
 	var idle_weight := (1.0 - clampf(stride, 0.0, 1.0)) * (1.0 - aim_blend * 0.8) * (1.0 - reload_pose)
 	var free_upper := (1.0 - aim_blend) * (1.0 - reload_pose)
 	var brace := cover_blend * free_upper
-	var bob := lerpf(0.020, 0.038, run_blend) * lerpf(1.0, 0.50, stance) * (1.0 - 0.35 * brace)
-	hips.position.y = lerpf(0.89, 0.49, stance) + absf(sin(phase)) * stride * bob + sin(idle_phase) * idle_weight * 0.006
-	# Small weight transfer instead of a rigid central pivot; stays in collider envelope.
-	hips.position.x = sin(phase) * stride * lerpf(0.018, 0.026, run_blend) * free_upper * (1.0 - stance * 0.55)
-	torso.rotation.x = lerpf(0.0, -0.72, stance) - stride * lerpf(0.035, 0.14, run_blend) * (1.0 - aim_blend * 0.75) + sin(idle_phase) * idle_weight * 0.012
-	torso.rotation.z = -sin(phase) * stride * lerpf(0.025, 0.035, run_blend) * free_upper
-	torso.rotation.y = sin(phase) * stride * lerpf(0.045, 0.085, run_blend) * free_upper
+	# Walking rises over the planted leg; running sinks into it and takes off.
+	var wave := cos(2.0 * (phase - PI * duty))
+	var bob := lerpf(0.018, -0.030, airborne) * wave * gait_weight * (1.0 - stance * 0.6) * (1.0 - 0.35 * brace)
+	var drop := 0.075 * gait_weight * (1.0 - stance)
+	hips.position.y = lerpf(HIP_HEIGHT - drop, CROUCH_HIP_HEIGHT, stance) + bob + sin(idle_phase) * idle_weight * 0.004
+	# Weight shifts over the supporting foot; stays in collider envelope.
+	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55)
+	var lean := lerpf(0.035, 0.20, clampf((speed - 1.5) / 4.0, 0.0, 1.0)) * gait_weight
+	torso.rotation.x = lerpf(0.0, -0.68, stance) - lean * (1.0 - aim_blend * 0.75) + sin(idle_phase) * idle_weight * 0.014
+	torso.rotation.z = cos(phase - PI * duty) * gait_weight * 0.022 * free_upper
+	# Shoulders counter the legs: the side opposite the leading foot comes forward.
+	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.12, run_blend) * free_upper
 	# Stay low and slightly forward without translating into the wall.
 	torso.rotation.x -= 0.08 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace
@@ -416,9 +428,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	hips.position.y -= 0.035 * brake
 	torso.rotation.x += 0.12 * brake
 	torso.rotation.z += 0.10 * bank
-	# Short, non-stacking recoil of the visual torso; no movement or aim penalty.
-	head.rotation.y = sin(idle_phase * 0.52) * idle_weight * 0.045
-	head.rotation.x = sin(idle_phase * 0.7) * idle_weight * 0.018
+	# The head stays level and looks ahead while the body works beneath it.
+	head.rotation.y = sin(idle_phase * 0.52) * idle_weight * 0.045 - torso.rotation.y * 0.8
+	head.rotation.x = sin(idle_phase * 0.7) * idle_weight * 0.018 - torso.rotation.x * 0.6 * (1.0 - stance * 0.2)
 	# A small downward glance and torso turn accompany the timed visual gesture.
 	head.rotation.x += reload_act.w * 0.6
 	torso.rotation.y += reload_act.w * 0.45
@@ -428,25 +440,35 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# Restrained counter-motion of the head, not a change to aim direction.
 	head.rotation.x -= impact.x * 0.30
 	head.rotation.y -= impact.y * 0.40
+	var lift_height := lerpf(lerpf(0.10, 0.34, clampf((speed - 1.5) / 4.0, 0.0, 1.0)), 0.08, stance) * gait_weight
 	for i in range(2):
-		var cycle := phase + float(i) * PI
-		var swing := sin(cycle) * stride
-		var forward_swing := -gait_direction.y * swing
-		var side_swing := gait_direction.x * swing
-		thighs[i].rotation.x = lerpf(0.0, 1.0, stance) + forward_swing * lerpf(lerpf(0.55, 0.72, run_blend), 0.24, stance)
+		var turn := fposmod(phase / TAU + float(i) * 0.5, 1.0)
+		var foot := foot_path(turn, duty, reach * gait_weight, lift_height)
+		# Crouched and still, one foot leads instead of squatting square.
+		var stagger := (0.15 if i == 0 else -0.13) * stance * (1.0 - gait_weight)
+		var forward := -gait_direction.y * foot.x + stagger
+		var side := gait_direction.x * foot.x
+		var down := maxf(0.2, hips.position.y - ANKLE_FLOOR_HEIGHT - foot.y)
+		var angles := solve_leg_angles(forward, down)
+		thighs[i].rotation.x = angles.x + 0.08 * brake
 		# Small lateral steps keep feet separated even in crouched cover.
-		thighs[i].rotation.z = clampf(side_swing * lerpf(0.18, 0.12, stance), -0.22, 0.22)
-		var knee_lift := maxf(0.0, sin(cycle)) * stride * lerpf(0.25 + 0.25 * absf(gait_direction.y), 0.73, run_blend)
-		knees[i].rotation.x = lerpf(0.0, -1.9, stance) - knee_lift - 0.16 * brake
-		thighs[i].rotation.x += 0.08 * brake
-		# Counter-rotate the foot against the lower leg for a less rigid silhouette.
-		ankles[i].rotation.x = clampf(-(thighs[i].rotation.x + knees[i].rotation.x) * 0.55, -0.45, 0.55)
-		ankles[i].rotation.z = -thighs[i].rotation.z * 0.65
-		var arm_swing := -forward_swing * lerpf(0.32, 0.56, run_blend) * lerpf(1.0, 0.55, stance)
-		shoulders[i].rotation.x = lerpf(arm_swing, 0.95, aim_blend) + 0.12 * brake
-		shoulders[i].rotation.z = clampf(-side_swing * 0.10 * free_upper, -0.13, 0.13)
-		var bent_elbow := lerpf(0.12, 0.68, run_blend)
-		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, -forward_swing) * 0.32, 0.62, aim_blend)
+		thighs[i].rotation.z = clampf(atan2(side, down), -0.22, 0.22)
+		knees[i].rotation.x = angles.y - 0.16 * brake
+		# Sole flat while planted; heel leaves first, toes come up to land.
+		var roll := foot_roll(turn, duty) * gait_weight * -gait_direction.y
+		ankles[i].rotation.x = clampf(-(thighs[i].rotation.x + knees[i].rotation.x) + roll, -0.9, 1.25)
+		ankles[i].rotation.z = -thighs[i].rotation.z
+		# Each arm swings against its own leg.
+		var swing := -cos(phase + float(i) * PI) * gait_weight * -gait_direction.y
+		var arm_reach := lerpf(lerpf(0.30, 0.55, airborne), 0.85, run_blend) * lerpf(1.0, 0.45, stance)
+		# A leaning torso would leave the arms trailing on the floor, or aiming
+		# into it, so a crouch brings them forward.
+		var carry := swing * arm_reach + 0.10 * run_blend + 0.55 * stance
+		shoulders[i].rotation.x = lerpf(carry, 0.95 + 0.60 * stance, aim_blend) + 0.12 * brake
+		var out := (-0.05 if i == 0 else 0.05) * free_upper
+		shoulders[i].rotation.z = clampf(out - side * 0.15 * free_upper, -0.13, 0.13)
+		var bent_elbow := lerpf(lerpf(0.12, 0.95, airborne * gait_weight), 1.40, run_blend)
+		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, swing) * 0.35 + 0.75 * stance, 0.62, aim_blend)
 		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.32 + reload_act.x
 		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * 0.38 + (reload_act.y if i == 0 else reload_act.z)
 		shoulders[i].rotation.z += (0.12 if i == 0 else -0.07) * reload_act.x
@@ -454,6 +476,38 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 0.42 if i == 0 else 0.29, brace)
 		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.70 if i == 0 else 0.58, brace)
 		shoulders[i].rotation.z += impact.z * (0.32 if i == 0 else 0.24)
+
+# Steps per second: people take longer strides before they take quicker ones.
+static func gait_cadence(speed: float) -> float:
+	return clampf(1.9 + 0.36 * speed, 1.9, 3.9)
+
+# Share of a cycle each foot spends on the ground.
+static func stance_fraction(speed: float) -> float:
+	var travel := maxf(speed, 0.001) * 2.0 / gait_cadence(speed)
+	return minf(0.62, STANCE_REACH / travel)
+
+# Ankle path under the hip over one cycle: x along the direction of travel,
+# y above the floor. The first "duty" share is planted and slides straight
+# back; the rest swings through the air to the next footfall.
+static func foot_path(turn: float, duty: float, reach: float, lift: float) -> Vector2:
+	if turn < duty:
+		return Vector2(reach * (0.5 - turn / duty), 0.0)
+	var s := (turn - duty) / (1.0 - duty)
+	# Cubic that leaves and lands already moving backwards, without a jerk.
+	var exit := -reach * minf((1.0 - duty) / duty, 1.0)
+	var s2 := s * s
+	var s3 := s2 * s
+	var along := (2.0 * s3 - 3.0 * s2 + 1.0) * -0.5 * reach + (s3 - 2.0 * s2 + s) * exit + (-2.0 * s3 + 3.0 * s2) * 0.5 * reach + (s3 - s2) * exit
+	# The heel kicks up early in the swing.
+	return Vector2(along, lift * sin(PI * pow(s, 0.75)))
+
+# Ankle pitch relative to the floor: positive lifts the toes.
+static func foot_roll(turn: float, duty: float) -> float:
+	if turn < duty:
+		var s := turn / duty
+		return 0.22 * (1.0 - smoothstep(0.0, 0.2, s)) - 0.42 * smoothstep(0.65, 1.0, s)
+	var s := (turn - duty) / (1.0 - duty)
+	return lerpf(-0.42, 0.22, smoothstep(0.0, 0.85, s))
 
 # Two-link sagittal IK for the existing leg joints. Input coordinates are
 # forward distance and positive downward distance from the hip joint.
@@ -463,89 +517,6 @@ static func solve_leg_angles(forward: float, down: float) -> Vector2:
 	var hip_offset := acos(clampf((UPPER_LEG * UPPER_LEG + distance * distance - LOWER_LEG * LOWER_LEG) / (2.0 * UPPER_LEG * distance), -1.0, 1.0))
 	var bend := acos(clampf((distance * distance - UPPER_LEG * UPPER_LEG - LOWER_LEG * LOWER_LEG) / (2.0 * UPPER_LEG * LOWER_LEG), -1.0, 1.0))
 	return Vector2(atan2(target.x, target.y) + hip_offset, -bend)
-
-func clear_foot_contacts() -> void:
-	for i in range(2):
-		foot_planted[i] = false
-		foot_released[i] = false
-		foot_weights[i] = 0.0
-	foot_ik_blend = 0.0
-
-# First controlled experiment: upright, nearly straight forward walking.
-# The owner probes static terrain in its physics step. An empty sample means
-# there is no trustworthy support, never an invented floor.
-static func valid_foot_sample(hit: Dictionary, reference_y: float) -> bool:
-	if not hit.has("position") or not hit.has("normal"):
-		return false
-	var point: Vector3 = hit["position"]
-	var normal: Vector3 = hit["normal"]
-	return absf(point.y - reference_y) <= FOOT_MAX_HEIGHT_DELTA and normal.dot(Vector3.UP) >= FOOT_MIN_NORMAL_Y
-
-# The solver is sagittal, so lateral disagreement and excessive longitudinal
-# correction must fade out rather than drag the leg towards a stale anchor.
-static func foot_anchor_weight(lateral_error: float, forward_error: float) -> float:
-	var lateral := 1.0 - smoothstep(0.035, 0.14, absf(lateral_error))
-	var longitudinal := 1.0 - smoothstep(0.18, 0.34, absf(forward_error))
-	return lateral * longitudinal
-
-func foot_probe_position(index: int) -> Vector3:
-	return foot_anchors[index] if foot_planted[index] else ankles[index].global_position
-
-func apply_flat_ground_ik(delta: float, enabled: bool, ground_y: float, samples: Array[Dictionary]) -> void:
-	if not enabled or collapsing:
-		clear_foot_contacts()
-		return
-	var dt := maxf(delta, 0.0)
-	var has_support := false
-	for i in range(2):
-		var support := sin(phase + float(i) * PI) <= 0.0
-		if not support:
-			foot_released[i] = false
-		elif not foot_released[i] and i < samples.size() and valid_foot_sample(samples[i], ground_y):
-			has_support = true
-	foot_ik_blend = lerpf(foot_ik_blend, 1.0 if has_support else 0.0, 1.0 - exp(-10.0 * dt))
-	# Keep a little knee flexion available only when a support sample exists.
-	hips.position.y -= 0.055 * foot_ik_blend
-	for i in range(2):
-		var cycle := phase + float(i) * PI
-		var support := sin(cycle) <= 0.0
-		var current := ankles[i].global_position
-		var valid := support and not foot_released[i] and i < samples.size() and valid_foot_sample(samples[i], ground_y)
-		if not valid:
-			# Once support is lost, wait for the next swing before replanting.
-			if support:
-				foot_released[i] = true
-			foot_planted[i] = false
-			foot_weights[i] = 0.0
-			continue
-		var point: Vector3 = samples[i]["position"]
-		if not foot_planted[i]:
-			foot_anchors[i] = Vector3(point.x, point.y + ANKLE_FLOOR_HEIGHT, point.z)
-			foot_planted[i] = true
-		else:
-			# Retain the planted horizontal coordinates. Only sample height changes.
-			foot_anchors[i].y = move_toward(foot_anchors[i].y, point.y + ANKLE_FLOOR_HEIGHT, dt * 0.6)
-		# Fade in/out inside the support phase, never drag a swinging foot.
-		var weight := clampf(-sin(cycle) * 3.0, 0.0, 1.0) if support else 0.0
-		var anchor := hips.to_local(foot_anchors[i])
-		var hip := thighs[i].position
-		var current_local := hips.to_local(current)
-		var reach_weight := foot_anchor_weight(anchor.x - hip.x, anchor.z - current_local.z)
-		foot_weights[i] = weight * foot_ik_blend * reach_weight
-		if reach_weight <= 0.0:
-			foot_released[i] = true
-			foot_planted[i] = false
-		if foot_weights[i] <= 0.0:
-			continue
-		# Limit correction to 20cm; unreachable anchors degrade gracefully.
-		var target_z := clampf(anchor.z, current_local.z - 0.20, current_local.z + 0.20)
-		var angles := solve_leg_angles(hip.z - target_z, hip.y - anchor.y)
-		var mix_weight := foot_weights[i]
-		thighs[i].rotation.x = lerpf(thighs[i].rotation.x, angles.x, mix_weight)
-		thighs[i].rotation.z = lerpf(thighs[i].rotation.z, 0.0, mix_weight)
-		knees[i].rotation.x = lerpf(knees[i].rotation.x, angles.y, mix_weight)
-		ankles[i].rotation.x = lerpf(ankles[i].rotation.x, -thighs[i].rotation.x - knees[i].rotation.x, mix_weight)
-		ankles[i].rotation.z = lerpf(ankles[i].rotation.z, -thighs[i].rotation.z, mix_weight)
 
 func joint(parent: Node3D, at: Vector3) -> Node3D:
 	var node := Node3D.new()

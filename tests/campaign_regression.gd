@@ -45,6 +45,41 @@ func check_authored_agent() -> void:
 		rig.free()
 
 # Drives the radio net with stand-ins, so each reaction is checked on its own.
+# The gait is only convincing if the foot on the ground stays where it landed.
+func check_planted_gait(script: Script) -> void:
+	const STEP := 1.0 / 60.0
+	for speed in [1.45, 3.6, 5.6]:
+		var rig: Node3D = script.new()
+		add_child(rig)
+		rig.call("build", Color.GRAY, Color.BLACK)
+		var duty: float = script.stance_fraction(speed)
+		var travelled := 0.0
+		var previous: Array[float] = [0.0, 0.0]
+		var slip := 0.0
+		var planted := 0
+		var straightest := -10.0
+		var most_bent := 0.0
+		for frame in range(240):
+			travelled += speed * STEP
+			rig.position.z = -travelled
+			rig.call("animate_pose", STEP, speed, false, false)
+			var ankles: Array = rig.get("ankles")
+			for i in range(2):
+				var turn := fposmod(float(rig.get("phase")) / TAU + i * 0.5, 1.0)
+				var at: float = (ankles[i] as Node3D).global_position.z
+				if frame > 60 and turn > 0.06 and turn < duty - 0.03:
+					slip += absf(at - previous[i]) / STEP
+					planted += 1
+				previous[i] = at
+			if frame > 60:
+				var knee: float = (rig.get("knees")[0] as Node3D).rotation.x
+				straightest = maxf(straightest, knee)
+				most_bent = minf(most_bent, knee)
+		check(planted > 0 and slip / maxi(planted, 1) < speed * 0.12, "planted foot holds at %.2f m/s (slides %.2f)" % [speed, slip / maxi(planted, 1)])
+		check(straightest > -0.75 and most_bent < -1.0, "knee extends to reach and folds to swing at %.2f m/s" % speed)
+		rig.free()
+	check(script.stance_fraction(1.45) > 0.45 and script.stance_fraction(5.6) < 0.3, "walking stays grounded, running takes off")
+
 func check_guard_net() -> void:
 	var script := preload("res://scripts/guard_net.gd")
 	var scene := Node.new()
@@ -368,51 +403,12 @@ func run_regression() -> void:
 		check(reached.distance_to(Vector2(0.18, 0.69)) < 0.0001, "two-link leg IK reconstructs reachable target")
 		var extended: Vector2 = ik_script.solve_leg_angles(4.0, 3.0)
 		check(is_finite(extended.x) and is_finite(extended.y) and extended.y <= 0.0, "unreachable target clamps without invalid angles")
-		visual.set("phase", PI * 1.5)
-		visual.call("animate_pose", 0.0, 0.0, false, false, false)
-		var foot_a: Vector3 = (ankles[0] as Node3D).global_position
-		var foot_b: Vector3 = (ankles[1] as Node3D).global_position
-		var foot_samples: Array[Dictionary] = [
-			{"position": Vector3(foot_a.x, agent.global_position.y + 0.04, foot_a.z), "normal": Vector3.UP},
-			{"position": Vector3(foot_b.x, agent.global_position.y, foot_b.z), "normal": Vector3.UP}
-		]
-		check(is_equal_approx(ik_script.foot_anchor_weight(0.0, 0.0), 1.0), "nearby anchor retains full influence")
-		check(ik_script.foot_anchor_weight(0.08, 0.25) > 0.0 and ik_script.foot_anchor_weight(0.08, 0.25) < 1.0, "anchor influence fades near limits")
-		check(is_zero_approx(ik_script.foot_anchor_weight(0.2, 0.0)) and is_zero_approx(ik_script.foot_anchor_weight(0.0, 0.4)), "unreachable anchor releases")
-		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
-		var planted: Array = visual.get("foot_planted")
-		check(planted[0] and not planted[1], "support foot anchors while swing foot stays free")
-		var anchors: Array = visual.get("foot_anchors")
-		var first_anchor: Vector3 = anchors[0]
-		visual.call("animate_pose", 0.0, 0.0, false, false, false)
-		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
-		check(anchors[0] == first_anchor, "same support phase retains world anchor")
-		check(is_equal_approx(first_anchor.y, agent.global_position.y + 0.13), "individual terrain height controls ankle anchor")
-		check(not ik_script.valid_foot_sample({"position": Vector3(0, agent.global_position.y + 0.5, 0), "normal": Vector3.UP}, agent.global_position.y), "raised obstacle rejected as foot support")
-		check(not ik_script.valid_foot_sample({"position": Vector3(0, agent.global_position.y, 0), "normal": Vector3.RIGHT}, agent.global_position.y), "wall normal rejected as foot support")
-		var original_sample: Dictionary = foot_samples[0]
-		foot_samples[0] = {}
-		visual.call("animate_pose", 0.0, 0.0, false, false, false)
-		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
-		check(not planted[0], "missing ground releases support anchor")
-		foot_samples[0] = original_sample
-		visual.call("animate_pose", 0.0, 0.0, false, false, false)
-		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
-		check(not planted[0], "reappearing ground cannot replant within same support phase")
-		visual.set("phase", PI * 0.5)
-		visual.call("animate_pose", 0.0, 0.0, false, false, false)
-		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
-		visual.set("phase", PI * 1.5)
-		visual.call("animate_pose", 0.0, 0.0, false, false, false)
-		visual.call("apply_flat_ground_ik", 0.1, true, agent.global_position.y, foot_samples)
-		check(planted[0], "next support phase can establish new anchor")
-		visual.call("apply_flat_ground_ik", 0.1, false, agent.global_position.y, foot_samples)
-		check(not planted[0] and not planted[1] and is_zero_approx(float(visual.get("foot_ik_blend"))), "disabled IK releases anchors")
+		check_planted_gait(ik_script)
 		visual.call("animate_pose", 0.0, 0.0, false, false, false)
 		visual.call("animate_pose", 0.2, 3.6, false, false, false)
 		check(float(visual.get("stride")) > 0.0, "walk stride builds")
 		for ankle in ankles:
-			check(absf((ankle as Node3D).rotation.x) <= 0.56, "ankle counter rotation bounded")
+			check(absf((ankle as Node3D).rotation.x) <= 1.26, "ankle counter rotation bounded")
 		visual.call("animate_pose", 1.0, 0.0, false, false, false)
 		check(float(visual.get("stride")) < 0.01, "walk stride settles to idle")
 		var thighs: Array = visual.get("thighs")

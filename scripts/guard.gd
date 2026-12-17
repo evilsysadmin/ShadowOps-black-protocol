@@ -85,7 +85,8 @@ func _physics_process(delta: float) -> void:
 		suspicion = maxf(0.0, suspicion - delta * 0.3)
 		state = GuardState.SUSPICIOUS if suspicion > 0.0 else GuardState.PATROL
 		patrol(delta)
-	rotation.y = atan2(-facing.x, -facing.z)
+	# Perception uses "facing" at once; the body takes a moment to turn.
+	rotation.y = lerp_angle(rotation.y, atan2(-facing.x, -facing.z), 1.0 - exp(-9.0 * delta))
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 	else:

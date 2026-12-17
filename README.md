@@ -113,7 +113,7 @@ The first operation is now described through a shared catalog. Silent Archive un
 
 - Procedural character models gain facial features, suit lapels and distinct security uniform details. The selected armor, utility rig or movement kit has a separate visual silhouette, applied only to field deployments. Geometry is presentation-only and does not change collision or combat attributes. Local regression checks armor and safehouse outfit separation; visual review remains pending.
 
-- Shared procedural locomotion gains ankle joints with bounded foot counter-rotation, subtle body sway while walking, and an idle breathing cycle that fades during aiming, movement and reload. Animation is visual only and uses the existing real movement speed and combat state. Regression checks joint count, rotation bounds and idle settling. No authored skeletal assets or runtime visual validation yet.
+- Shared procedural locomotion plants each foot: a stance and swing path per leg, solved with two-link IK, with cadence and ground contact following the real movement speed, so walking, jogging and sprinting read differently without feet sliding. Guards turn their bodies smoothly. Regression measures slide of the planted foot and knee range; authored skeletal animation is still not used.
 
 - Night Relay art pass: panelized server faces, warm and cool status accents, floor seams and aisle markings, wall trim, control displays and a single shadow-enabled main lamp plus non-shadow accent. All added meshes are render-only. Existing collision layout, objective coordinates and patrol routes are unchanged. Visual quality and frame rate require local Godot validation.
 

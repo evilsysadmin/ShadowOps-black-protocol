@@ -3,6 +3,7 @@ extends Control
 const HOTEL_SCENE := "res://scenes/hotel.tscn"
 const ARCHIVE_SCENE := "res://scenes/archive.tscn"
 const Operations = preload("res://scripts/operation_catalog.gd")
+const FieldRecords = preload("res://scripts/field_records.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const SAFEHOUSE_SCENE := "res://scenes/safehouse.tscn"
 var transitioning := false
@@ -177,6 +178,9 @@ func update_operation(index: int) -> void:
 	operation_status.text = "REPLAY — original campaign record preserved." if completed else "NEW OPERATION"
 	if operation == Operations.RELAY and not completed and Campaign.relay_uses_favour(previewed_relay_route()):
 		operation_status.text += "\nPersonal favour: your contact will expect repayment after successful extraction."
+	var best := FieldRecords.summary(operation)
+	if not best.is_empty():
+		operation_status.text += "\n" + best
 	intel_button.visible = operation == Operations.ARCHIVE
 	if operation == Operations.ARCHIVE:
 		if Campaign.rook_contract_accepted:

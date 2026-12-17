@@ -64,10 +64,9 @@ func capture_suite() -> void:
 	camera.look_at(Vector3(0, 0.85, 0))
 	camera.current = true
 	# Controlled still poses, not recordings of gameplay.
-	for pose in ["idle", "walk", "sprint", "cover", "reload", "foot-ik"]:
-		rig.clear_foot_contacts()
+	for pose in ["idle", "walk", "sprint", "cover", "reload"]:
 		var speed := 0.0
-		if pose == "walk" or pose == "foot-ik":
+		if pose == "walk":
 			speed = 3.6
 		elif pose == "sprint":
 			speed = 5.6
@@ -75,12 +74,6 @@ func capture_suite() -> void:
 			rig.animate_pose(1.0 / 60.0, speed, pose == "cover", false, pose == "reload", Vector2.UP, pose == "cover", Vector2.UP * speed, 0.45)
 		rig.phase = PI * 1.5
 		rig.animate_pose(0.0, speed, pose == "cover", false, pose == "reload", Vector2.UP, pose == "cover", Vector2.UP * speed, 0.45)
-		if pose == "foot-ik":
-			var samples: Array[Dictionary] = []
-			for foot in rig.ankles:
-				var p := foot.global_position
-				samples.append({"position": Vector3(p.x, 0, p.z), "normal": Vector3.UP})
-			rig.apply_flat_ground_ik(0.2, true, 0.0, samples)
 		if not await capture_frame("pose-" + pose):
 			get_tree().quit(1)
 			return

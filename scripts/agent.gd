@@ -180,6 +180,11 @@ func _ready() -> void:
 		stance_label.offset_top = -94
 		stance_label.offset_bottom = -72
 		stance_label.text = stance_text(false, false, false)
+	if field_mode:
+		var awareness := Control.new()
+		awareness.set_script(preload("res://scripts/awareness_hud.gd"))
+		awareness.set("agent", self)
+		hud.add_child(awareness)
 	distraction_label = Label.new()
 	distraction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	distraction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

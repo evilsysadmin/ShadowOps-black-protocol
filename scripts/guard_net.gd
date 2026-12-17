@@ -39,7 +39,7 @@ const EVENTS := {
 	"blind": [2, [["DISPATCH: We lost {who}.", "DISPATCH: Probably DNS."]]],
 	"contact": [3, [["{who}: Contact! Armed intruder!", "DISPATCH: Copy. We never scheduled this drill."],
 		["{who}: Intruder! Right in front of me!", "DISPATCH: All units, converge."]]],
-	"witness": [3, [["DISPATCH: Front desk is on the panic line. Move."]]],
+	"witness": [3, [["DISPATCH: Someone is on the panic line. Move."]]],
 	"camera": [3, [["DISPATCH: {who} has a live one. Go."]]],
 	"hit": [3, [["{who}: Taking fire!"]]],
 	"down": [4, [["DISPATCH: {who}, respond.", "DISPATCH: {who}? ...That is not like them."],

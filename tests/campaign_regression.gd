@@ -26,6 +26,21 @@ func check_level_maps() -> void:
 	var library := {"palette": {"grey": [0.5, 0.5, 0.5]}, "tiles": {"crate": [{"box": [1, 1, 1], "at": [0, 0, 0], "color": "gray"}]}}
 	var broken := {"place": [{"tile": "crat", "at": [0, 0, 0]}, {"box": [1, 1, 1], "at": [0, 0], "color": "grey"}]}
 	check(level_map.problems(broken, library).size() == 3, "map typos are reported")
+	# Neighbouring boxes of one colour draw as one mesh and still collide apart.
+	var crate := {"box": [1, 1, 1], "color": "grey"}
+	var places := [[1, 0, 1], [3, 0, 1], [20, 0, 1]].map(func(at): return crate.merged({"at": at}))
+	places.append(crate.merged({"at": [2, 0, 3], "tag": "moving"}))
+	var host := Node3D.new()
+	add_child(host)
+	level_map.new().build(host, {"place": places}, {"palette": {"grey": [0.5, 0.5, 0.5]}}, "Art")
+	var drawn := host.find_children("*", "MeshInstance3D", true, false)
+	check(drawn.size() == 3, "two near boxes fuse; the far and the tagged one stay (%d meshes)" % drawn.size())
+	check(host.find_children("*", "CollisionShape3D", true, false).size() == 4, "fusing keeps every collider")
+	var span := 0.0
+	for node in drawn:
+		span = maxf(span, ((node as MeshInstance3D).mesh as Mesh).get_aabb().size.x)
+	check(is_equal_approx(span, 3.0), "the fused mesh covers both boxes where they stood")
+	host.free()
 
 func check_authored_agent() -> void:
 	var script := preload("res://scripts/character_visual.gd")

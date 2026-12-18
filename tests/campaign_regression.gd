@@ -824,6 +824,11 @@ func check_rook_portrait() -> void:
 	var armory_script = preload("res://scripts/armory.gd")
 	check(armory_script.rook_acting("sarcastic", 0.5).y > 0.0 and armory_script.rook_acting("aggressive", 0.5).y < 0.0, "Rook reactions distinguish approaches")
 	check(Campaign.available_credits() == previous_balance and Campaign.rook_reputation() == previous_reputation and Campaign.rook_contract_accepted == previous_contract, "portrait never mutates campaign")
+	# Every weapon on offer has icon art, and the armory shows it.
+	var icon_catalog = preload("res://scripts/weapons.gd")
+	for weapon_id in icon_catalog.ORDER:
+		check(ResourceLoader.exists("res://assets/ui/weapon_icons/%s.png" % weapon_id), weapon_id + " has icon art")
+	check(armory.find_children("Icon", "TextureRect", true, false).size() == icon_catalog.ORDER.size(), "the armory shows an icon for each weapon")
 	armory.queue_free()
 	await get_tree().process_frame
 

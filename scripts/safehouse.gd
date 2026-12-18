@@ -125,6 +125,20 @@ func build_visual_details() -> void:
 		for offset in [-0.37, 0.37]:
 			block(Vector3(2.39, 0.97, z + offset), Vector3(0.035, 1.65, 0.69), WALL, false)
 			block(Vector3(2.36, 0.97, z + offset + 0.21), Vector3(0.04, 0.22, 0.035), BRASS, false)
+	# The lockers' ends face the room: vent slats and a number plate, so the
+	# view from the doorway is not a flat slab.
+	for z in [-0.58, 1.82]:
+		for i in range(6):
+			block(Vector3(2.95, 1.50 + i * 0.065, z), Vector3(0.72, 0.022, 0.03), Color(0.045, 0.055, 0.060), false)
+		block(Vector3(2.95, 1.10, z), Vector3(0.30, 0.12, 0.03), BRASS, false)
+		block(Vector3(2.95, 0.07, z), Vector3(1.0, 0.12, 0.03), Color(0.045, 0.055, 0.060), false)
+	# A pinboard over the lockers: cards and one red thread, no real data.
+	block(Vector3(3.86, 2.52, 0), Vector3(0.04, 0.86, 2.3), BRASS, false)
+	block(Vector3(3.84, 2.52, 0), Vector3(0.04, 0.78, 2.22), Color(0.30, 0.22, 0.16), false)
+	var cards := [[-0.8, 2.72, 0.30, 0.22], [-0.35, 2.60, 0.26, 0.30], [0.12, 2.74, 0.34, 0.20], [0.62, 2.56, 0.24, 0.28], [-0.55, 2.38, 0.30, 0.18], [0.35, 2.36, 0.28, 0.20]]
+	for card in cards:
+		block(Vector3(3.82, card[1], card[0]), Vector3(0.03, card[3], card[2]), Color(0.78, 0.76, 0.68), false)
+	block(Vector3(3.80, 2.54, -0.20), Vector3(0.02, 0.012, 1.05), Color(0.70, 0.12, 0.10), false)
 	for z in [0.82, 1.5, 2.18]:
 		block(Vector3(-2.85, 0.76, z), Vector3(0.83, 0.10, 0.59), Color(0.22, 0.34, 0.34), false)
 	# Operations board: abstract charts, not fictional campaign statistics.

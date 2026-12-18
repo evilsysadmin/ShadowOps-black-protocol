@@ -4,6 +4,7 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Earshot = preload("res://scripts/noise.gd")
 const Effects = preload("res://scripts/effects.gd")
 const Weapons = preload("res://scripts/weapons.gd")
+const Gear = preload("res://scripts/gear.gd")
 
 var agent: CharacterBody3D
 var reticle: Label
@@ -14,6 +15,11 @@ var feedback_time := 0.0
 # Handling comes from the sidearm in hand (weapons.gd).
 var weapon_id := Weapons.STARTER
 var weapon: Dictionary = Weapons.definition(Weapons.STARTER)
+# The weapon as fitted: ammunition grade and accessories applied (gear.gd).
+var loadout: Dictionary = Gear.effective(Weapons.STARTER, [])
+var rng := RandomNumberGenerator.new()
+var forced_draw := -1.0
+var jams := 0
 var magazine_size := 6
 var reload_duration := 1.6
 var rounds := 6
@@ -31,8 +37,9 @@ func _ready() -> void:
 	agent = get_parent() as CharacterBody3D
 	weapon_id = Campaign.current_weapon()
 	weapon = Weapons.definition(weapon_id)
-	magazine_size = int(weapon["magazine"])
-	reload_duration = float(weapon["reload"])
+	loadout = Campaign.current_loadout()
+	magazine_size = int(loadout["magazine"])
+	reload_duration = float(loadout["reload"])
 	rounds = magazine_size
 	reserve = Campaign.kit_reserve()
 	if Campaign.equipment_active("utility_rig"):
@@ -77,7 +84,7 @@ func _ready() -> void:
 	var weapon_label := Label.new()
 	weapon_label.name = "WeaponName"
 	weapon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	weapon_label.text = Weapons.display_name(weapon_id).to_upper()
+	weapon_label.text = "%s · %s" % [Weapons.display_name(weapon_id).to_upper(), Gear.tag(loadout)]
 	hud.add_child(weapon_label)
 	weapon_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	weapon_label.offset_left = -280
@@ -152,11 +159,20 @@ func _physics_process(delta: float) -> void:
 	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
 		if rounds > 0:
 			rounds -= 1
-			shots_fired += 1
-			agent.call("play_cue", "fire")
-			fire()
-			Earshot.emit(agent.get_parent(), agent.global_position, float(weapon["noise"]))
-			cooldown = float(weapon["cooldown"])
+			var draw := forced_draw if forced_draw >= 0.0 else rng.randf()
+			if Gear.jams(float(loadout["jam"]), draw):
+				# A jam wastes the round and makes no report, only a click.
+				jams += 1
+				agent.call("play_cue", "reload")
+				feedback.text = "JAM — CLEARING"
+				feedback_time = Gear.JAM_RECOVERY
+				cooldown = Gear.JAM_RECOVERY
+			else:
+				shots_fired += 1
+				agent.call("play_cue", "fire")
+				fire()
+				Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]))
+				cooldown = float(weapon["cooldown"])
 		else:
 			feedback.text = "EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO"
 			feedback_time = 0.65
@@ -181,7 +197,7 @@ func fire() -> void:
 	var impact := space.intersect_ray(shot)
 	feedback.text = "MISS"
 	var along := (aim_point - muzzle).normalized()
-	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(weapon["flash"]))
+	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(loadout["flash"]))
 	if not impact.is_empty():
 		var position_hit: Vector3 = impact.get("position")
 		Effects.sparks(agent.get_parent(), position_hit, impact.get("normal", Vector3.UP))

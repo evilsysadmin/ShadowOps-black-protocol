@@ -360,6 +360,27 @@ func run_regression() -> void:
 		if is_instance_valid(combat):
 			check(int(combat.get("reserve")) == 16, "unselected utility rig inactive")
 			check(String(combat.get("weapon_id")) == "kyonshang_2000" and int(combat.get("magazine_size")) == 7 and int(combat.get("rounds")) == 7, "the field starts with the Kyonshang 2000's magazine")
+			var field_gear: Dictionary = combat.get("loadout")
+			check(String(field_gear["ammo"]) == "surplus_rounds" and is_equal_approx(float(field_gear["jam"]), 0.08), "the field starts on surplus rounds")
+			var was_active: Variant = agent.get("controls_enabled")
+			var was_aiming: Variant = agent.get("aiming")
+			var kept_rounds := int(combat.get("rounds"))
+			var kept_shots := int(combat.get("shots_fired"))
+			agent.set("controls_enabled", true)
+			agent.set("aiming", true)
+			combat.set("forced_draw", 0.0)
+			combat.set("cooldown", 0.0)
+			combat.set("pending", true)
+			combat.call("_physics_process", 0.016)
+			check(int(combat.get("jams")) == 1 and int(combat.get("rounds")) == kept_rounds - 1 and int(combat.get("shots_fired")) == kept_shots, "a jam wastes the round and fires nothing")
+			check(is_equal_approx(float(combat.get("cooldown")), 0.9) and (combat.get("feedback") as Label).text.begins_with("JAM"), "a jam locks the weapon while it is cleared")
+			combat.set("forced_draw", -1.0)
+			combat.set("jams", 0)
+			combat.set("rounds", kept_rounds)
+			combat.set("cooldown", 0.0)
+			combat.set("pending", false)
+			agent.set("controls_enabled", was_active)
+			agent.set("aiming", was_aiming)
 			var ammo: Label = combat.get("ammo_label")
 			check(ammo.text.begins_with("AMMO") and ammo.has_theme_stylebox_override("normal") and ammo.mouse_filter == Control.MOUSE_FILTER_IGNORE, "ammo HUD has a passive styled panel")
 			var mark: MeshInstance3D = combat.get("impact_mark")
@@ -675,6 +696,7 @@ func run_regression() -> void:
 	check(Campaign.select_deployment_equipment("") and not Campaign.equipment_active("utility_rig"), "empty slot accepted")
 	check_contract_branches()
 	check_weapon_progression()
+	check_gear()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
@@ -902,6 +924,90 @@ func check_weapon_progression() -> void:
 	var restore := campaign_script.new()
 	check(restore.record_intel("retain", clean), "later tests start from a clean save")
 	for spent_instance in [campaign, again, tampered, uncarried, restore]:
+		spent_instance.free()
+
+func check_gear() -> void:
+	var gear := preload("res://scripts/gear.gd")
+	var weapons := preload("res://scripts/weapons.gd")
+	var campaign_script := preload("res://scripts/campaign.gd")
+	var base := weapons.definition("service_pistol")
+	var plain: Dictionary = gear.effective("service_pistol", [])
+	check(String(plain["ammo"]) == gear.DEFAULT_AMMO and int(plain["magazine"]) == int(base["magazine"]) and is_equal_approx(float(plain["noise"]), float(base["noise"])) and float(plain["jam"]) > 0.0, "bare weapons run on jam-prone surplus")
+	var match_ammo: Dictionary = gear.effective("service_pistol", ["match_rounds"])
+	check(is_zero_approx(float(match_ammo["jam"])) and float(gear.effective("service_pistol", ["service_rounds"])["jam"]) < float(plain["jam"]), "better ammunition jams less")
+	var subsonic: Dictionary = gear.effective("service_pistol", ["subsonic_rounds"])
+	check(is_equal_approx(float(subsonic["noise"]), float(base["noise"]) * 0.6) and is_equal_approx(float(subsonic["flash"]), float(base["flash"])), "subsonic rounds cut the noise but not the flash")
+	var canned: Dictionary = gear.effective("service_pistol", ["suppressor"])
+	check(is_equal_approx(float(canned["noise"]), float(base["noise"]) * 0.35) and is_equal_approx(float(canned["flash"]), float(base["flash"]) * 0.4) and bool(canned["suppressor"]), "a suppressor cuts noise and flash")
+	var quiet_stack: Dictionary = gear.effective("service_pistol", ["suppressor", "subsonic_rounds"])
+	check(float(quiet_stack["noise"]) < float(canned["noise"]) and float(quiet_stack["noise"]) >= 2.0, "can and subsonic rounds stack, with a floor")
+	var long_mag: Dictionary = gear.effective("service_pistol", ["extended_magazine"])
+	check(int(long_mag["magazine"]) == int(round(float(base["magazine"]) * 1.5)) and float(long_mag["reload"]) > float(base["reload"]) and bool(long_mag["extended"]), "an extended magazine holds more and reloads slower")
+	var built_in: Dictionary = gear.effective("suppressed_pistol", ["suppressor"])
+	check(not gear.compatible("suppressed_pistol", "suppressor") and not bool(built_in["suppressor"]) and is_equal_approx(float(built_in["noise"]), float(weapons.definition("suppressed_pistol")["noise"])), "a weapon with a built-in can takes no second one")
+	check(gear.effective("service_pistol", ["suppressor", "suppressor"])["noise"] == canned["noise"] and gear.effective("compact_smg", ["match_rounds", "service_rounds"])["ammo"] == "match_rounds", "one item per slot counts")
+	check(gear.jams(0.08, 0.05) and not gear.jams(0.08, 0.5) and not gear.jams(0.0, 0.0) and not gear.jams(0.5, -1.0), "jam rolls follow the chance")
+	for id in gear.ORDER:
+		check(gear.known(id) and not gear.display_name(id).is_empty(), "gear is described: " + id)
+	for id in weapons.ORDER:
+		var def := weapons.definition(id)
+		check(FileAccess.file_exists(def["ext_model"]) and def.has("muzzle"), "accessory fittings exist: " + id)
+	check(FileAccess.file_exists(preload("res://scripts/character_visual.gd").SUPPRESSOR_MODEL), "the suppressor model exists")
+	var rig_script := preload("res://scripts/character_visual.gd")
+	var fitted_rig = rig_script.new()
+	fitted_rig.weapon_model = weapons.definition("service_pistol")["model"]
+	fitted_rig.fit_suppressor = true
+	fitted_rig.fit_extension = weapons.definition("service_pistol")["ext_model"]
+	fitted_rig.weapon_muzzle = weapons.definition("service_pistol")["muzzle"]
+	add_child(fitted_rig)
+	fitted_rig.build(Color.BLACK, Color.BLACK, "")
+	var shown = fitted_rig.held_prop.get_node_or_null("Pistol")
+	check(shown != null and shown.get_node_or_null("Suppressor") != null and shown.get_node("Suppressor").get_child_count() >= 6, "a fitted can is on the muzzle")
+	check(shown != null and shown.get_node_or_null("MagExtension") != null and shown.get_node_or_null("Baseplate") == null, "a longer magazine replaces the floor plate")
+	fitted_rig.free()
+	var bare_rig = rig_script.new()
+	bare_rig.weapon_model = weapons.definition("service_pistol")["model"]
+	add_child(bare_rig)
+	bare_rig.build(Color.BLACK, Color.BLACK, "")
+	check(bare_rig.held_prop.get_node("Pistol").get_node_or_null("Suppressor") == null and bare_rig.held_prop.get_node("Pistol").get_node_or_null("Baseplate") != null, "a bare weapon shows no accessories")
+	bare_rig.free()
+	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	var campaign := campaign_script.new()
+	check(campaign.owns_gear(gear.DEFAULT_AMMO) and campaign.gear_is_fitted(gear.DEFAULT_AMMO) and not campaign.buy_gear("service_rounds"), "gear is locked before the first mission")
+	check(campaign.record_intel("retain", clean), "first mission recorded for the gear tests")
+	var credits := campaign.available_credits()
+	check(not campaign.buy_gear(gear.DEFAULT_AMMO) and not campaign.buy_gear("night_vision") and not campaign.fit_gear("suppressor"), "the default is not for sale; unknown or unowned gear cannot be fitted")
+	check(campaign.buy_gear("service_rounds") and campaign.available_credits() == credits - gear.cost("service_rounds"), "buying ammunition debits its price")
+	check(not campaign.buy_gear("service_rounds") and campaign.available_credits() == credits - gear.cost("service_rounds"), "gear is bought once")
+	check(campaign.buy_gear("extended_magazine") and not campaign.buy_gear("match_rounds") and not campaign.buy_gear("subsonic_rounds") and campaign.available_credits() == credits - gear.cost("service_rounds") - gear.cost("extended_magazine"), "gear is never bought on credit")
+	check(campaign.gear_is_fitted(gear.DEFAULT_AMMO) and campaign.fit_gear("service_rounds") and campaign.gear_is_fitted("service_rounds") and not campaign.gear_is_fitted(gear.DEFAULT_AMMO), "owned ammunition can be loaded")
+	check(String(campaign.current_loadout()["ammo"]) == "service_rounds", "the carried weapon fires what is loaded")
+	var again := campaign_script.new()
+	again.load_campaign()
+	check(not again.save_blocked and again.gear_is_fitted("service_rounds") and again.owns_gear("service_rounds") and again.available_credits() == credits - gear.cost("service_rounds") - gear.cost("extended_magazine"), "gear and the balance survive a reload")
+	check(again.fit_gear(gear.DEFAULT_AMMO) and again.gear_is_fitted(gear.DEFAULT_AMMO) and again.owns_gear("service_rounds") and again.gear_fitted.is_empty(), "switching back keeps the purchase")
+	var config := ConfigFile.new()
+	config.load("user://campaign.cfg")
+	var variants := [
+		["gear_owned", ["service_rounds", "subsonic_rounds", "match_rounds", "extended_magazine", "suppressor"], [], "gear beyond the earned credits is refused"],
+		["gear_owned", ["night_vision"], [], "unknown gear is refused"],
+		["gear_owned", [gear.DEFAULT_AMMO], [], "the default ammunition is never owned"],
+		["gear_owned", ["service_rounds", "service_rounds"], [], "duplicate gear is refused"],
+		["gear_owned", ["service_rounds"], ["match_rounds"], "gear that is not owned cannot be fitted"],
+		["gear_owned", ["service_rounds", "subsonic_rounds"], ["service_rounds", "subsonic_rounds"], "two kinds of ammunition cannot be loaded at once"],
+		["gear_owned", ["service_rounds"], ["service_rounds", "service_rounds"], "fitting the same gear twice is refused"],
+	]
+	for variant in variants:
+		config.set_value("economy", "gear_owned", variant[1])
+		config.set_value("economy", "gear_fitted", variant[2])
+		config.save("user://campaign.cfg")
+		var tampered := campaign_script.new()
+		tampered.load_campaign()
+		check(tampered.save_blocked, String(variant[3]))
+		tampered.free()
+	var restore := campaign_script.new()
+	check(restore.record_intel("retain", clean), "later tests start from a clean save")
+	for spent_instance in [campaign, again, restore]:
 		spent_instance.free()
 
 func check_contract_branches() -> void:

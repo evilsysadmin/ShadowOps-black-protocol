@@ -4,6 +4,8 @@ const PATH := "user://settings.cfg"
 const TEMP_PATH := "user://settings.tmp"
 var effects_volume := 0.8
 var ambient_volume := 0.35
+# Cheaper rendering for phones and handhelds: no edge smoothing, no bloom.
+var light_graphics := false
 
 func _ready() -> void:
 	var config := ConfigFile.new()
@@ -14,6 +16,8 @@ func _ready() -> void:
 		var ambient: Variant = config.get_value("audio", "ambient_volume", 0.35)
 		if ambient is float or ambient is int:
 			ambient_volume = clampf(float(ambient), 0.0, 1.0)
+		light_graphics = config.get_value("video", "light_graphics", false) == true
+	apply_graphics()
 
 func save_effects_volume(value: float) -> bool:
 	return save_audio_volumes(value, ambient_volume)
@@ -38,3 +42,27 @@ func save_audio_volumes(effects: float, ambient: float) -> bool:
 	effects_volume = bounded
 	ambient_volume = bounded_ambient
 	return true
+
+func save_light_graphics(on: bool) -> bool:
+	var config := ConfigFile.new()
+	if FileAccess.file_exists(PATH) and config.load(PATH) != OK:
+		return false
+	config.set_value("video", "light_graphics", on)
+	if config.save(TEMP_PATH) != OK:
+		return false
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP_PATH), ProjectSettings.globalize_path(PATH)) != OK:
+		return false
+	light_graphics = on
+	apply_graphics()
+	return true
+
+# Applies to the running game at once: the window's smoothing and every
+# environment already in the tree. New scenes read the flag when they grade.
+func apply_graphics() -> void:
+	if not is_inside_tree():
+		return
+	get_tree().root.msaa_3d = Viewport.MSAA_DISABLED if light_graphics else Viewport.MSAA_2X
+	for node in get_tree().root.find_children("*", "WorldEnvironment", true, false):
+		var world := node as WorldEnvironment
+		if world.environment != null:
+			world.environment.glow_enabled = not light_graphics

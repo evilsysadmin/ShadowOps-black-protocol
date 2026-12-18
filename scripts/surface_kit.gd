@@ -78,7 +78,7 @@ static func grade(environment: Environment) -> void:
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 1.18
 	environment.tonemap_white = 2.5
-	environment.glow_enabled = true
+	environment.glow_enabled = not GameSettings.light_graphics
 	environment.glow_intensity = 0.7
 	environment.glow_bloom = 0.04
 	environment.glow_hdr_threshold = 0.9

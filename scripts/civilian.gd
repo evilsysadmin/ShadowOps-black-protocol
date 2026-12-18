@@ -40,6 +40,7 @@ func _ready() -> void:
 	add_child(collider)
 	body = VisualRig.new()
 	body.look = look
+	body.armed = false
 	add_child(body)
 	body.build(uniform, trousers)
 	body.rotation.y = home_yaw

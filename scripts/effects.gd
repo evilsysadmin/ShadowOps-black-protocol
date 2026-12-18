@@ -77,3 +77,37 @@ static func sparks(level: Node, at: Vector3, normal: Vector3) -> void:
 # A short bright burst at a muzzle, thrown forward.
 static func muzzle_flash(level: Node, at: Vector3, direction: Vector3, strength := 1.0) -> void:
 	burst(level, at, Color(1.0, 0.86, 0.50, 1.0), maxi(2, int(round(8.0 * strength))), 3.0 * strength, 0.14, 0.07 * strength, 0.0, direction, 22.0, true)
+
+const MAX_TRACERS := 10
+
+# A bullet's path for a moment: a thin bright streak from muzzle to the point it ends.
+static func tracer(level: Node, from: Vector3, to: Vector3, tint := Color(1.0, 0.82, 0.45), life := 0.07) -> MeshInstance3D:
+	if not level is Node3D or not (level as Node3D).is_inside_tree() or from.distance_to(to) < 0.1:
+		return null
+	var live := 0
+	for child in level.get_children():
+		if child.is_in_group("tracer"):
+			live += 1
+	if live >= MAX_TRACERS:
+		return null
+	var streak := MeshInstance3D.new()
+	streak.add_to_group("tracer")
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.03, 0.03, 1.0)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.albedo_color = tint
+	mesh.material = material
+	streak.mesh = mesh
+	streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	streak.top_level = true
+	level.add_child(streak)
+	var direction := (to - from).normalized()
+	var up := Vector3.UP if absf(direction.y) < 0.95 else Vector3.RIGHT
+	streak.global_transform = Transform3D(Basis.looking_at(direction, up).scaled(Vector3(1, 1, from.distance_to(to))), (from + to) * 0.5)
+	var timer := level.get_tree().create_timer(life)
+	timer.timeout.connect(func() -> void:
+		if is_instance_valid(streak):
+			streak.queue_free())
+	return streak

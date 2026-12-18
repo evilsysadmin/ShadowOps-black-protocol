@@ -1,0 +1,28 @@
+extends RefCounted
+# How a guard's shot resolves. Fire is telegraphed, then can miss: distance,
+# crouching, cover and running all spoil the aim. Game numbers only.
+
+const TELEGRAPH := 0.45
+const RUNNING_SPEED := 3.6
+const NEAR := 2.0
+const FAR := 6.5
+
+static func hit_chance(distance: float, crouched: bool, in_cover: bool, speed: float) -> float:
+	var chance := lerpf(0.92, 0.55, clampf((distance - NEAR) / (FAR - NEAR), 0.0, 1.0))
+	if crouched:
+		chance -= 0.12
+	if in_cover:
+		chance -= 0.28
+	if speed > RUNNING_SPEED:
+		chance -= 0.10
+	return clampf(chance, 0.15, 0.95)
+
+# The roll is a draw in [0, 1) supplied by the caller.
+static func resolves_hit(chance: float, draw: float) -> bool:
+	return draw >= 0.0 and draw < chance
+
+# 0 when the telegraph has just begun, 1 at the shot.
+static func warning_level(attack_timer: float) -> float:
+	if attack_timer > TELEGRAPH:
+		return 0.0
+	return clampf(1.0 - attack_timer / TELEGRAPH, 0.0, 1.0)

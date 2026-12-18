@@ -41,6 +41,13 @@ const BODY_REPORT_DELAY := 1.8
 const TAKEDOWN_REACH := 1.3
 const ATTACK_INTERVAL := 1.35
 const ATTACK_DAMAGE := 15
+const GuardFire = preload("res://scripts/guard_fire.gd")
+# The red line a guard paints on the agent just before firing.
+var aim_line: MeshInstance3D
+var rng := RandomNumberGenerator.new()
+var forced_draw := -1.0
+var shots_hit := 0
+var shots_missed := 0
 
 func _ready() -> void:
 	add_to_group("field_security")
@@ -57,6 +64,20 @@ func _ready() -> void:
 	body.look = "guard"
 	add_child(body)
 	body.build(Color(0.22, 0.28, 0.22), Color(0.11, 0.14, 0.12))
+	aim_line = MeshInstance3D.new()
+	var line_mesh := BoxMesh.new()
+	line_mesh.size = Vector3(0.012, 0.012, 1.0)
+	var line_material := StandardMaterial3D.new()
+	line_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	line_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	line_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	line_material.albedo_color = Color(1.0, 0.18, 0.12, 0.0)
+	line_mesh.material = line_material
+	aim_line.mesh = line_mesh
+	aim_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	aim_line.top_level = true
+	aim_line.visible = false
+	add_child(aim_line)
 	status = Label3D.new()
 	status.position.y = 2.05
 	status.font_size = 42
@@ -66,6 +87,7 @@ func _ready() -> void:
 	update_status()
 
 func _physics_process(delta: float) -> void:
+	aim_line.visible = false
 	if health <= 0:
 		velocity = Vector3.ZERO
 		body.advance_collapse(delta)
@@ -87,11 +109,12 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0.0
 		face_player()
 		update_detection(delta, bool(player.get("crouched")))
-		if state == GuardState.ALERT and attack_timer <= 0.0:
-			body.trigger_shot()
-			Effects.muzzle_flash(get_parent(), global_position + Vector3(0, 1.3, 0) + facing * 0.7, facing)
-			player.call("receive_damage", ATTACK_DAMAGE, player.global_position - global_position)
-			attack_timer = ATTACK_INTERVAL
+		if state == GuardState.ALERT:
+			if attack_timer <= 0.0:
+				fire_at_player()
+				attack_timer = ATTACK_INTERVAL
+			elif attack_timer <= GuardFire.TELEGRAPH:
+				show_aim_line()
 	elif state == GuardState.ALERT:
 		begin_search(true)
 	elif state == GuardState.SEARCH:
@@ -115,6 +138,51 @@ func _physics_process(delta: float) -> void:
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	body.animate_pose(delta, actual_speed, false, state == GuardState.ALERT and visible)
 	update_status()
+
+func muzzle_point() -> Vector3:
+	return global_position + Vector3(0, 1.3, 0) + facing * 0.7
+
+func target_point() -> Vector3:
+	return player.global_position + Vector3(0, float(player.call("eye_height")) * 0.8, 0)
+
+# Just before the shot a red line shows where it will go, brightening as it nears.
+func show_aim_line() -> void:
+	var from := muzzle_point()
+	var to := target_point()
+	var length := from.distance_to(to)
+	if length < 0.2:
+		return
+	var direction := (to - from).normalized()
+	var up := Vector3.UP if absf(direction.y) < 0.95 else Vector3.RIGHT
+	aim_line.global_transform = Transform3D(Basis.looking_at(direction, up).scaled(Vector3(1, 1, length)), (from + to) * 0.5)
+	var material := (aim_line.mesh as BoxMesh).material as StandardMaterial3D
+	material.albedo_color.a = 0.25 + 0.75 * GuardFire.warning_level(attack_timer)
+	aim_line.visible = true
+
+# One shot at the agent. It can miss, and a miss still cracks past: the streak
+# ends beside the agent. Returns whether it hit.
+func fire_at_player(draw := -1.0) -> bool:
+	var level := get_parent()
+	var from := muzzle_point()
+	var to := target_point()
+	body.trigger_shot()
+	Effects.muzzle_flash(level, from, facing)
+	var flat := Vector2(to.x - from.x, to.z - from.z).length()
+	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
+	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed)
+	var roll := draw if draw >= 0.0 else (forced_draw if forced_draw >= 0.0 else rng.randf())
+	if GuardFire.resolves_hit(chance, roll):
+		shots_hit += 1
+		Effects.tracer(level, from, to)
+		player.call("receive_damage", ATTACK_DAMAGE, player.global_position - global_position)
+		return true
+	shots_missed += 1
+	var direction := (to - from).normalized()
+	var side := direction.cross(Vector3.UP).normalized() * (0.7 if roll >= 0.5 else -0.7)
+	var past := to + side + direction * 1.5
+	Effects.tracer(level, from, past)
+	Effects.sparks(level, past, -direction)
+	return false
 
 # How much a guard sweeps their head: a searching guard standing at the last
 # sighting looks all around, one walking there only glances about.

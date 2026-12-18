@@ -2048,6 +2048,35 @@ func check_civilians(hotel: Node) -> void:
 	clerk.call("advance", 2.0, false)
 	check(clerk.get("mood") == 2, "panicked civilian raises alarm")
 	check(guard.get("ever_alerted") and guard.get("search_moving"), "guard investigates the alarm")
+	# Guard fire is telegraphed and can miss.
+	var fire := preload("res://scripts/guard_fire.gd")
+	var guard_script := preload("res://scripts/guard.gd")
+	var agent := hotel.get_node("Agent")
+	var steady := fire.hit_chance(3.0, false, false, 0.0)
+	check(fire.hit_chance(6.0, false, false, 0.0) < steady and fire.hit_chance(1.0, false, false, 0.0) >= steady, "farther shots miss more")
+	check(fire.hit_chance(3.0, true, false, 0.0) < steady and fire.hit_chance(3.0, false, true, 0.0) < fire.hit_chance(3.0, true, false, 0.0) and fire.hit_chance(3.0, false, false, 5.0) < steady, "crouching, cover and running spoil the aim")
+	check(fire.hit_chance(0.5, false, false, 0.0) <= 0.95 and fire.hit_chance(9.0, true, true, 6.0) >= 0.15, "the chance is always bounded")
+	check(fire.resolves_hit(0.5, 0.2) and not fire.resolves_hit(0.5, 0.7) and not fire.resolves_hit(0.5, -1.0), "draws resolve against the chance")
+	check(is_zero_approx(fire.warning_level(1.0)) and is_equal_approx(fire.warning_level(0.0), 1.0) and fire.warning_level(0.2) > 0.0 and fire.warning_level(0.2) < 1.0, "the warning builds towards the shot")
+	var shot_from: Vector3 = guard.global_position
+	var shot_at: Vector3 = agent.global_position
+	var kept_health := int(agent.get("health"))
+	var kept_controls: Variant = agent.get("controls_enabled")
+	agent.set("controls_enabled", true)
+	agent.set("health", 100)
+	agent.global_position = guard.global_position + Vector3(0, 0, 3.0)
+	guard.set("facing", Vector3(0, 0, 1))
+	check(bool(guard.call("fire_at_player", 0.0)) and int(agent.get("health")) == 100 - guard_script.ATTACK_DAMAGE and get_tree().get_nodes_in_group("tracer").size() >= 1, "a shot that lands hurts and leaves a streak")
+	check(not bool(guard.call("fire_at_player", 0.999)) and int(agent.get("health")) == 100 - guard_script.ATTACK_DAMAGE and int(guard.get("shots_hit")) == 1 and int(guard.get("shots_missed")) == 1, "a shot that misses hurts nobody")
+	guard.set("attack_timer", 0.2)
+	guard.call("show_aim_line")
+	var warning: MeshInstance3D = guard.get("aim_line")
+	check(warning.visible and ((warning.mesh as BoxMesh).material as StandardMaterial3D).albedo_color.a > 0.25, "the guard paints a line before firing")
+	warning.visible = false
+	agent.set("health", kept_health)
+	agent.set("controls_enabled", kept_controls)
+	agent.global_position = shot_at
+	guard.global_position = shot_from
 	check(Vector3(guard.get("last_seen_position")).is_equal_approx((clerk as Node3D).global_position), "alarm shares witness position only")
 	await get_tree().process_frame
 

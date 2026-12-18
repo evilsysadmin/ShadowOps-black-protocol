@@ -197,8 +197,8 @@ func _ready() -> void:
 	distraction_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	distraction_label.offset_left = -420
 	distraction_label.offset_right = -24
-	distraction_label.offset_top = -106
-	distraction_label.offset_bottom = -82
+	distraction_label.offset_top = -132
+	distraction_label.offset_bottom = -108
 	distraction_label.visible = field_mode
 	refresh_distraction()
 	cover_label.visible = field_mode

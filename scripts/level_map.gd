@@ -71,6 +71,7 @@ static func guard(entry: Dictionary) -> CharacterBody3D:
 	var sentry := CharacterBody3D.new()
 	sentry.name = entry["name"]
 	sentry.set_script(load("res://scripts/guard.gd"))
+	sentry.set("kind", entry.get("kind", "patrol"))
 	sentry.position = vec(entry["at"])
 	var patrol: Array[Vector3] = []
 	for point in entry["patrol"]:

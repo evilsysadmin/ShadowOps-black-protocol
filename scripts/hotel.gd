@@ -83,15 +83,7 @@ func spawn_actors(map: Dictionary) -> void:
 	target.position = LevelMap.vec(map["training_target"])
 	add_child(target)
 	for entry in map["guards"]:
-		var guard := CharacterBody3D.new()
-		guard.name = entry["name"]
-		guard.set_script(preload("res://scripts/guard.gd"))
-		guard.position = LevelMap.vec(entry["at"])
-		var patrol: Array[Vector3] = []
-		for point in entry["patrol"]:
-			patrol.append(Vector3(point[0], 0, point[1]))
-		guard.set("patrol_points", patrol)
-		add_child(guard)
+		add_child(LevelMap.guard(entry))
 	for entry in map["civilians"]:
 		civilian(entry)
 

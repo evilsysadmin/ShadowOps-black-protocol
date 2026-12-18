@@ -7,6 +7,16 @@ var mission: Node
 var waypoint := 1
 var suspicion := 0.0
 var health := 3
+# What sort of sentry this is: "patrol" or "heavy" (see KINDS). Set before the
+# guard enters the tree; the level data names it with "kind".
+var kind := "patrol"
+var walk_speed := SPEED
+var damage := ATTACK_DAMAGE
+const KINDS := {
+	"patrol": {"health": 3, "speed": 1.45, "damage": 15},
+	# Armoured and slow: a tough fight, answered by going round or by a takedown from behind.
+	"heavy": {"health": 5, "speed": 1.2, "damage": 24, "uniform": Color(0.38, 0.14, 0.12), "trousers": Color(0.12, 0.09, 0.09), "build": 1.07},
+}
 const VisualRig = preload("res://scripts/character_visual.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const Effects = preload("res://scripts/effects.gd")
@@ -64,7 +74,11 @@ func _ready() -> void:
 	body = VisualRig.new()
 	body.look = "guard"
 	add_child(body)
-	var kit := uniform_for(String(name))
+	var spec: Dictionary = KINDS.get(kind, KINDS["patrol"])
+	health = int(spec["health"])
+	walk_speed = float(spec["speed"])
+	damage = int(spec["damage"])
+	var kit := kit_for(String(name), kind)
 	body.build(kit[0], kit[1])
 	# A little height between guards, so a patrol is not four copies.
 	body.scale = Vector3.ONE * float(kit[2])
@@ -180,6 +194,13 @@ static func uniform_for(guard_name: String) -> Array:
 	var pair: Array = UNIFORMS[seed % UNIFORMS.size()]
 	return [pair[0], pair[1], BUILDS[(seed / UNIFORMS.size()) % BUILDS.size()]]
 
+# Heavies share one armoured look; everyone else varies by name.
+static func kit_for(guard_name: String, guard_kind: String) -> Array:
+	var spec: Dictionary = KINDS.get(guard_kind, KINDS["patrol"])
+	if spec.has("uniform"):
+		return [spec["uniform"], spec["trousers"], float(spec["build"])]
+	return uniform_for(guard_name)
+
 func muzzle_point() -> Vector3:
 	return global_position + Vector3(0, 1.3, 0) + facing * 0.7
 
@@ -216,7 +237,7 @@ func fire_at_player(draw := -1.0) -> bool:
 	if GuardFire.resolves_hit(chance, roll):
 		shots_hit += 1
 		Effects.tracer(level, from, to)
-		player.call("receive_damage", ATTACK_DAMAGE, player.global_position - global_position)
+		player.call("receive_damage", damage, player.global_position - global_position)
 		return true
 	shots_missed += 1
 	var direction := (to - from).normalized()
@@ -396,7 +417,7 @@ func plan_search_time() -> void:
 	for point in route:
 		length += Vector2(point.x - from.x, point.z - from.z).length()
 		from = point
-	search_remaining = clampf(length / SPEED + 2.5, SEARCH_DURATION, SEARCH_LIMIT)
+	search_remaining = clampf(length / walk_speed + 2.5, SEARCH_DURATION, SEARCH_LIMIT)
 
 # The next point to walk to on the way to "goal", around walls where needed.
 func steer(at: Vector3, goal: Vector3) -> Vector3:
@@ -435,8 +456,8 @@ func advance_search(delta: float, at: Vector3) -> void:
 			# The end of the route can fall short of a target inside furniture.
 			if heading.length() > 0.05:
 				facing = heading.normalized()
-				velocity.x = facing.x * SPEED
-				velocity.z = facing.z * SPEED
+				velocity.x = facing.x * walk_speed
+				velocity.z = facing.z * walk_speed
 				return
 		search_moving = false
 	velocity.x = 0.0
@@ -471,8 +492,8 @@ func patrol(delta: float) -> void:
 	var heading := steer(global_position, target) - global_position
 	heading.y = 0.0
 	facing = heading.normalized()
-	velocity.x = facing.x * SPEED
-	velocity.z = facing.z * SPEED
+	velocity.x = facing.x * walk_speed
+	velocity.z = facing.z * walk_speed
 
 # Sideways sliding or backward displacement is not progress toward the waypoint.
 static func forward_progress(commanded: Vector3, actual: Vector3) -> float:
@@ -481,7 +502,7 @@ static func forward_progress(commanded: Vector3, actual: Vector3) -> float:
 
 # Recover a stalled authored waypoint without teleporting or bypassing collisions.
 func observe_patrol_progress(delta: float, commanded: bool, progress_speed: float) -> void:
-	if not commanded or progress_speed >= SPEED * 0.2 or patrol_points.size() < 2:
+	if not commanded or progress_speed >= walk_speed * 0.2 or patrol_points.size() < 2:
 		patrol_stall_time = 0.0
 		return
 	patrol_stall_time += maxf(0.0, delta)

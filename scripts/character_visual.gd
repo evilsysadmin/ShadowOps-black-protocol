@@ -117,6 +117,9 @@ var eyes: Array[Node3D] = []
 var brows: Array[MeshInstance3D] = []
 var brow_rest: Array[Vector3] = []
 var facial_clock := 0.0
+# Cloth that lights up for an instant when a round lands (guards only).
+var flash_fabrics: Array[StandardMaterial3D] = []
+const HIT_FLASH := Color(1.0, 0.80, 0.62)
 const BLINK_PERIOD := 4.7
 
 func build(uniform: Color, trousers: Color, equipment := "") -> void:
@@ -131,6 +134,10 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 		fabric.rim_enabled = true
 		fabric.rim = 0.45
 		fabric.rim_tint = 0.5
+		if look == "guard":
+			fabric.emission_enabled = true
+			fabric.emission = Color.BLACK
+			flash_fabrics.append(fabric)
 	var leather := make_material(Color(0.055, 0.065, 0.07))
 	var trim := make_material(Color(0.28, 0.32, 0.34))
 	leather.roughness = 0.48
@@ -359,6 +366,19 @@ static func act_envelope(kind: String, seconds: float) -> Vector2:
 		return Vector2(smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.35, 0.55, t)), smoothstep(0.3, 0.5, t) * (1.0 - smoothstep(0.7, 1.0, t)))
 	return Vector2(smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.62, 1.0, t)), 0.0)
 
+# Brightest right at the hit, gone in a fraction of a second, well before the
+# stagger itself settles.
+static func hit_flash_level(impact: float) -> float:
+	return clampf((impact - 0.65) / 0.35, 0.0, 1.0)
+
+func apply_hit_flash() -> void:
+	if flash_fabrics.is_empty():
+		return
+	var level := hit_flash_level(impact_pose)
+	var glow := HIT_FLASH * (0.20 * level)
+	for fabric in flash_fabrics:
+		fabric.emission = glow
+
 func trigger_impact(local_travel := Vector2.ZERO) -> void:
 	if not collapsing:
 		impact_pose = 1.0
@@ -505,6 +525,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	aim_blend = lerpf(aim_blend, 1.0 if aiming and not reloading else 0.0, blend)
 	shot_pose = move_toward(shot_pose, 0.0, delta * 7.0)
 	impact_pose = move_toward(impact_pose, 0.0, delta * 3.8)
+	apply_hit_flash()
 	reload_pose = lerpf(reload_pose, 1.0 if reloading else 0.0, blend)
 	# The combat timer is authoritative; there is no independent animation clock.
 	reload_visual_progress = clampf(reload_progress, 0.0, 1.0) if reloading else 0.0

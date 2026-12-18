@@ -26,3 +26,12 @@ static func warning_level(attack_timer: float) -> float:
 	if attack_timer > TELEGRAPH:
 		return 0.0
 	return clampf(1.0 - attack_timer / TELEGRAPH, 0.0, 1.0)
+
+# An alerted guard closes in between shots, then plants itself to aim.
+const HOLD_DISTANCE := 3.8
+const ADVANCE_SPEED := 2.4
+
+static func advance_speed(distance: float, attack_timer: float) -> float:
+	if distance <= HOLD_DISTANCE or attack_timer <= TELEGRAPH:
+		return 0.0
+	return ADVANCE_SPEED

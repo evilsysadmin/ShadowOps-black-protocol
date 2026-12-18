@@ -34,6 +34,8 @@ var event_audio: EventAudio
 var combat: Node
 var pause_menu: CanvasLayer
 var tactical_map: CanvasLayer
+# Set by the mission while a body is being dragged: slow and quiet-footed work.
+var dragging := false
 var aiming := false
 var boom: SpringArm3D
 var body_collider: CollisionShape3D
@@ -142,7 +144,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown / drag body · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -315,6 +317,8 @@ func _physics_process(delta: float) -> void:
 	if field_mode and is_instance_valid(stance_label):
 		refresh_stance(sprint and Vector2(velocity.x, velocity.z).length() > WALK_SPEED + 0.2)
 	var speed := crouch_speed if crouched else (2.0 if aiming else (sprint_speed if sprint else WALK_SPEED))
+	if dragging:
+		speed = minf(speed, preload("res://scripts/body_drag.gd").DRAG_SPEED)
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
 	if cover_active:
 		direction = direction.slide(cover_normal)

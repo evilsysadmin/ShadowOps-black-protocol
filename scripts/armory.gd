@@ -335,7 +335,7 @@ func press_weapon(id: String) -> void:
 	if Campaign.save_blocked or not Campaign.weapon_for_sale(id) or Campaign.available_credits() < Weapons.cost(id):
 		return
 	pending = "weapon:" + id
-	confirmation.dialog_text = "Purchase the %s for %d credits?" % [Weapons.display_name(id).to_lower(), Weapons.cost(id)]
+	confirmation.dialog_text = "Purchase the %s for %d credits?" % [Weapons.display_name(id), Weapons.cost(id)]
 	confirmation.popup_centered()
 
 # Owned ammunition and accessories are loaded or fitted at once; new ones ask first.

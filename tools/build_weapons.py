@@ -4,8 +4,8 @@ Run with Blender 4.x/5.x:  blender -b -P tools/build_weapons.py
 or with the bpy module:    python tools/build_weapons.py
 
 Three generic pistols, not any particular maker's design: the Kyonshang 2000, a
-worn entry-tier pistol (the starting sidearm), a service pistol and a suppressed pistol,
-plus a compact submachine gun with a vertical foregrip.
+worn entry-tier pistol (the starting sidearm), a duty pistol and its suppressed variant,
+plus a compact machine pistol with a vertical foregrip.
 Authored in Blender axes: X right, Y forward (muzzle), Z up, origin at the
 middle of the grip.  The glTF exporter turns that into Godot's Y up, -Z
 forward, and character_visual.gd lays it into the hand.
@@ -170,6 +170,18 @@ def service_pistol(name, suppressed):
     box("Baseplate", (0, base_top.y, base_top.z), (0.0132, 0.0300, 0.0060), "steel", bevel=0.0012,
         tilt=-RAKE, pivot=(0, base_top.y, base_top.z))
 
+    # Controls and the small parts a real duty pistol shows: slide stop, magazine
+    # release, takedown lever, the striker plate on the rear face and a lanyard loop.
+    box("SlideStop", (-0.0114, 0.0150, 0.0140), (0.0022, 0.0105, 0.0036), "steel", bevel=0.0007)
+    box("MagRelease", (-0.0108, -0.0010, -0.0046), (0.0030, 0.0046, 0.0050), "steel", bevel=0.0010)
+    box("Takedown", (-0.0108, 0.0430, 0.0058), (0.0020, 0.0085, 0.0030), "steel", bevel=0.0006)
+    box("StrikerPlate", (0, -0.0480, 0.0300), (0.0062, 0.0016, 0.0095), "steel", bevel=0.0006)
+    box("Extractor", (0.0104, 0.0520, 0.0378), (0.0010, 0.0085, 0.0016), "steel", bevel=0.0004)
+    box("Lanyard", (0, -0.0140, -0.1180), (0.0022, 0.0080, 0.0040), "steel", bevel=0.0008,
+        tilt=-RAKE, pivot=(0, 0.0, 0.0120))
+    for i in range(3):
+        box("FrontSerration%d" % i, (0, 0.1100 + i * 0.0050, 0.0300), (0.0111, 0.0011, 0.0120), "bore", bevel=0)
+
     if suppressed:
         # Threaded adapter and a long matte can over the barrel.
         cylinder("Adapter", (0, 0.1520, 0.0235), (0, 0.1700, 0.0235), 0.0070, "steel")
@@ -267,6 +279,19 @@ def compact_smg():
     box("Foregrip", (0, 0.1400, -0.0560), (0.0125, 0.0140, 0.0450), "frame", bevel=0.0024)
     for i in range(4):
         box("Rib%d" % i, (0, 0.1400, -0.0260 - i * 0.0200), (0.0132, 0.0150, 0.0035), "scuffed", bevel=0.0006)
+    # Selector and safety on the left of the receiver, a sling loop at the back,
+    # a swivel under the shroud, retaining screws and ribs down the magazine.
+    box("Selector", (-0.0172, 0.0260, 0.0100), (0.0028, 0.0100, 0.0042), "steel", bevel=0.0008)
+    box("SafetyPad", (-0.0175, 0.0260, 0.0100), (0.0012, 0.0040, 0.0060), "dot", bevel=0)
+    box("SlingLoop", (0, -0.0780, 0.0420), (0.0040, 0.0050, 0.0110), "steel", bevel=0.0010)
+    box("Swivel", (0, 0.2400, 0.0120), (0.0035, 0.0060, 0.0050), "steel", bevel=0.0008)
+    for i, y in enumerate((-0.0400, 0.0300, 0.1050)):
+        for side in (-1, 1):
+            cylinder("Screw%d%d" % (i, side), (side * 0.0165, y, 0.0360), (side * 0.0178, y, 0.0360), 0.0028, "steel", sides=10)
+    for i in range(5):
+        box("MagRib%d" % i, (0, 0.0, -0.0950 - i * 0.0200), (0.0124, 0.0246, 0.0028), "frame", bevel=0.0006,
+            tilt=-RAKE, pivot=(0, 0.0, 0.0120))
+    box("BoltCover", (0, 0.0850, 0.0560), (0.0110, 0.0600, 0.0016), "steel", bevel=0.0006)
     export("smg_compact.glb")
 
 

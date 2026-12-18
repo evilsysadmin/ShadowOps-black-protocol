@@ -12,21 +12,21 @@ const CATALOG := {
 		"muzzle": Vector3(0.0, 0.1170, 0.0225), "ext_model": "res://assets/weapons/ext_kyonshang.glb",
 		"note": "Entry-tier export pistol with a taped grip. Slow and loud, but it was cheap, and it will do for now."},
 	"service_pistol": {
-		"name": "Service pistol", "cost": 90, "magazine": 10, "damage": 2, "cooldown": 0.26, "reload": 1.20,
+		"name": "Orlan DP-9", "cost": 90, "magazine": 10, "damage": 2, "cooldown": 0.26, "reload": 1.20,
 		"noise": 14.0, "flash": 1.0, "model": "res://assets/weapons/pistol.glb",
 		"muzzle": Vector3(0.0, 0.1560, 0.0235), "ext_model": "res://assets/weapons/ext_service.glb",
-		"note": "A proper duty handgun. Two hits put a guard down."},
+		"note": "The Orlan duty pistol, a proper service handgun. Two hits put a guard down."},
 	"suppressed_pistol": {
-		"name": "Suppressed pistol", "cost": 150, "magazine": 8, "damage": 2, "cooldown": 0.34, "reload": 1.35,
+		"name": "Orlan DP-9S", "cost": 150, "magazine": 8, "damage": 2, "cooldown": 0.34, "reload": 1.35,
 		"noise": 5.0, "flash": 0.35, "model": "res://assets/weapons/pistol_suppressed.glb", "built_in_suppressor": true, "restricted": true,
 		"muzzle": Vector3(0.0, 0.2950, 0.0235), "ext_model": "res://assets/weapons/ext_service.glb",
-		"note": "Threaded barrel and a can. Shots barely carry past the room. Not sold openly: Rook's channel only."},
+		"note": "The DP-9 with a threaded barrel and a can. Shots barely carry past the room. Not sold openly: Rook's channel only."},
 	"compact_smg": {
-		"name": "Compact SMG", "cost": 260, "magazine": 24, "damage": 1, "cooldown": 0.10, "reload": 1.90,
+		"name": "Vesko PM-24", "cost": 260, "magazine": 24, "damage": 1, "cooldown": 0.10, "reload": 1.90,
 		"noise": 22.0, "flash": 1.3, "auto": true, "model": "res://assets/weapons/smg_compact.glb",
 		"support": Vector3(-0.024, -0.095, 0.036), "blade": 0.20,
 		"muzzle": Vector3(0.0, 0.2950, 0.0280), "ext_model": "res://assets/weapons/ext_smg.glb",
-		"note": "Machine pistol with a foregrip. Hold fire to spray; very loud."},
+		"note": "Vesko compact machine pistol with a foregrip. Hold fire to spray; very loud."},
 }
 
 # Where the support hand closes on a weapon, in the held prop's frame.

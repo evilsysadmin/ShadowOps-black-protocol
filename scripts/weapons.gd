@@ -18,9 +18,9 @@ const CATALOG := {
 		"note": "A proper duty handgun. Two hits put a guard down."},
 	"suppressed_pistol": {
 		"name": "Suppressed pistol", "cost": 150, "magazine": 8, "damage": 2, "cooldown": 0.34, "reload": 1.35,
-		"noise": 5.0, "flash": 0.35, "model": "res://assets/weapons/pistol_suppressed.glb", "built_in_suppressor": true,
+		"noise": 5.0, "flash": 0.35, "model": "res://assets/weapons/pistol_suppressed.glb", "built_in_suppressor": true, "restricted": true,
 		"muzzle": Vector3(0.0, 0.2950, 0.0235), "ext_model": "res://assets/weapons/ext_service.glb",
-		"note": "Threaded barrel and a can. Shots barely carry past the room."},
+		"note": "Threaded barrel and a can. Shots barely carry past the room. Not sold openly: Rook's channel only."},
 	"compact_smg": {
 		"name": "Compact SMG", "cost": 260, "magazine": 24, "damage": 1, "cooldown": 0.10, "reload": 1.90,
 		"noise": 22.0, "flash": 1.3, "auto": true, "model": "res://assets/weapons/smg_compact.glb",
@@ -38,6 +38,10 @@ static func support_grip(id: String) -> Vector3:
 # Extra chest turn so the support hand can reach a foregrip.
 static func blade(id: String) -> float:
 	return float(definition(id).get("blade", 0.0))
+
+# Restricted weapons are not sold over the counter; they need an independent supplier.
+static func restricted(id: String) -> bool:
+	return bool(definition(id).get("restricted", false))
 
 static func automatic(id: String) -> bool:
 	return bool(definition(id).get("auto", false))

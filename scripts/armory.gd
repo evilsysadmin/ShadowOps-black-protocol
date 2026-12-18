@@ -269,6 +269,10 @@ func refresh() -> void:
 		elif Campaign.owns_weapon(id):
 			weapon_button.text = "Carry this one"
 			weapon_button.disabled = Campaign.save_blocked
+		elif not Campaign.weapon_for_sale(id):
+			weapon_button.text = "Locked"
+			weapon_button.tooltip_text = "Requires independent leverage"
+			weapon_button.disabled = true
 		else:
 			weapon_button.text = "Purchase · %d credits" % cost
 			weapon_button.disabled = Campaign.save_blocked or Campaign.intel_choice.is_empty() or Campaign.available_credits() < cost
@@ -328,7 +332,7 @@ func press_weapon(id: String) -> void:
 		status.text = "%s in hand." % Weapons.display_name(id) if Campaign.equip_weapon(id) else "Unable to change weapon."
 		refresh()
 		return
-	if Campaign.save_blocked or Campaign.available_credits() < Weapons.cost(id):
+	if Campaign.save_blocked or not Campaign.weapon_for_sale(id) or Campaign.available_credits() < Weapons.cost(id):
 		return
 	pending = "weapon:" + id
 	confirmation.dialog_text = "Purchase the %s for %d credits?" % [Weapons.display_name(id).to_lower(), Weapons.cost(id)]

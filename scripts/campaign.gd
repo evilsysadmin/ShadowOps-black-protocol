@@ -116,6 +116,9 @@ func load_campaign() -> void:
 		if not id is String or id == Weapons.STARTER or not Weapons.known(id) or validated_weapons.has(id):
 			save_blocked = true
 			return
+		if Weapons.restricted(id) and saved != "retain" and agreement != "autonomy" and favour_state != "retained":
+			save_blocked = true
+			return
 		validated_weapons.append(id)
 		spent += Weapons.cost(id)
 	var equipped: Variant = config.get_value("economy", "weapon_equipped", "")
@@ -486,8 +489,12 @@ func owns_weapon(id: String) -> bool:
 func current_weapon() -> String:
 	return weapon_equipped if weapons_owned.has(weapon_equipped) else Weapons.STARTER
 
+# Restricted weapons are only for sale through an independent supplier.
+func weapon_for_sale(id: String) -> bool:
+	return Weapons.known(id) and (not Weapons.restricted(id) or independent_supplier_available())
+
 func buy_weapon(id: String) -> bool:
-	if save_blocked or intel_choice.is_empty() or not Weapons.known(id) or owns_weapon(id) or available_credits() < Weapons.cost(id):
+	if save_blocked or intel_choice.is_empty() or not weapon_for_sale(id) or owns_weapon(id) or available_credits() < Weapons.cost(id):
 		return false
 	var next_owned: Array[String] = weapons_owned.duplicate()
 	next_owned.append(id)

@@ -1016,13 +1016,24 @@ func check_gear() -> void:
 	var smuggled := campaign_script.new()
 	smuggled.load_campaign()
 	check(smuggled.save_blocked, "a suppressor in a save with no independent supplier is refused")
+	config.set_value("economy", "gear_owned", [])
+	config.set_value("economy", "weapons_owned", ["suppressed_pistol"])
+	config.save("user://campaign.cfg")
+	var smuggled_gun := campaign_script.new()
+	smuggled_gun.load_campaign()
+	check(smuggled_gun.save_blocked, "a suppressed pistol in a save with no independent supplier is refused")
+	check(not shared.weapon_for_sale("suppressed_pistol") and not shared.buy_weapon("suppressed_pistol") and shared.weapon_for_sale("service_pistol") and weapons.restricted("suppressed_pistol") and not weapons.restricted("service_pistol") and not weapons.restricted("compact_smg"), "only the suppressed pistol is a restricted weapon")
 	var supplied := campaign_script.new()
 	check(supplied.record_intel("retain", clean), "a first mission that keeps the independent channel")
 	var supplied_credits := supplied.available_credits()
 	check(supplied.gear_for_sale("suppressor") and supplied.buy_gear("suppressor") and supplied.available_credits() == supplied_credits - gear.cost("suppressor") and supplied.fit_gear("suppressor") and bool(supplied.current_loadout()["suppressor"]) == gear.compatible(supplied.current_weapon(), "suppressor"), "Rook's channel sells the suppressor")
+	var armed := campaign_script.new()
+	check(armed.record_intel("retain", clean), "a clean save with the independent channel")
+	var armed_credits := armed.available_credits()
+	check(armed.weapon_for_sale("suppressed_pistol") and armed.buy_weapon("suppressed_pistol") and armed.available_credits() == armed_credits - weapons.cost("suppressed_pistol") and armed.equip_weapon("suppressed_pistol"), "Rook's channel sells the suppressed pistol")
 	var restore := campaign_script.new()
 	check(restore.record_intel("retain", clean), "later tests start from a clean save")
-	for spent_instance in [campaign, again, shared, smuggled, supplied, restore]:
+	for spent_instance in [campaign, again, shared, smuggled, smuggled_gun, supplied, armed, restore]:
 		spent_instance.free()
 
 func check_contract_branches() -> void:

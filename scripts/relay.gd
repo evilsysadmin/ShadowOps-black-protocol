@@ -92,6 +92,7 @@ func _ready() -> void:
 	mission.set("exit_point", Vector3(spawn.x, 0.65, spawn.z))
 	# The favour is someone else's errand: nothing optional on the side.
 	mission.set("side_entries", [] if favour_assignment else map.get("side_objectives", []))
+	mission.set("supply_entries", map.get("supplies", []))
 	add_child(mission)
 	var guard := CharacterBody3D.new()
 	guard.name = "Guard"

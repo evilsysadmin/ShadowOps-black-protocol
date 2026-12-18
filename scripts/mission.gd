@@ -13,6 +13,8 @@ var side_entries: Array = []
 var side: Node3D
 var supply_entries: Array = []
 var supplies: Node3D
+const BodyDrag = preload("res://scripts/body_drag.gd")
+var drag := BodyDrag.new()
 var failure_veil: ColorRect
 var overlay: Control
 var incident_log := IncidentLog.new()
@@ -401,14 +403,39 @@ func _physics_process(delta: float) -> void:
 		perform_takedown(mark)
 		mark = null
 		interact_requested = false
+	# A downed guard can be dragged out of sight; E picks one up and puts it down.
+	if drag.active():
+		var motion := Vector3(player.velocity.x, 0, player.velocity.z)
+		var toward_agent: Vector3 = player.global_position - drag.carried.global_position
+		toward_agent.y = 0.0
+		# Standing still, the body stays where it lies instead of swinging round.
+		drag.follow(player, motion if motion.length() > 0.2 else toward_agent, delta)
+	player.set("dragging", drag.active())
+	var body_target := drag.target(player.global_position, security_roster()) if not drag.active() else null
 	var target := intel_point if stage == Stage.RECOVER else exit_point
 	var reachable := can_reach(target)
 	prompt.text = ""
+	if not is_instance_valid(mark) and interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (drag.active() or body_target != null):
+		if drag.active():
+			drag.release()
+			player.set("dragging", false)
+		else:
+			drag.grab(body_target)
+		interact_requested = false
+		reachable = false
+		body_target = null
 	if is_instance_valid(mark):
 		# A guard within arm's reach comes before anything on the desk.
 		prompt.text = "[E] Silent takedown"
 		interact_requested = false
 		reachable = false
+	elif drag.active():
+		prompt.text = "[E] Drop body"
+		interact_requested = false
+		reachable = false
+	elif body_target != null and not reachable:
+		prompt.text = "[E] Drag body"
+		interact_requested = false
 	elif reachable:
 		prompt.text = ("[E] Recover package" if favour_assignment else ("[E] Recover drive" if operation_id == Operations.RELAY else ("[E] Recover ledger" if operation_id == Operations.ARCHIVE else "[E] Recover intel"))) if stage == Stage.RECOVER else "[E] Extract"
 	var asked := interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED

@@ -595,6 +595,7 @@ func run_regression() -> void:
 		field_agent.call("advance_cover_feedback", 2.0)
 		check(cover_hint.text.is_empty(), "missing-cover feedback expires without leaving stale HUD text")
 	await check_civilians(hotel)
+	await check_body_drag(hotel)
 	hotel.queue_free()
 	await get_tree().process_frame
 	await check_archive_route("retain", Vector3(0.0, 0.05, 17.4))
@@ -2074,6 +2075,37 @@ func check_stealth_tools() -> void:
 	check(noise_script.emit(hotel, Vector3(11.8, 0.05, 9.0), noise_script.GUNSHOT) == 1, "a shot carries further")
 	check(int(listener.get("state")) == guard_script.GuardState.SEARCH and not listener.get("ever_alerted"), "heard shots are investigated, not alerts")
 	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_body_drag(hotel: Node) -> void:
+	var drag_script = preload("res://scripts/body_drag.gd")
+	var level_map_script = preload("res://scripts/level_map.gd")
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	var mission: Node = hotel.get_node("Mission")
+	var kept_at: Vector3 = agent.global_position
+	var sentry: CharacterBody3D = level_map_script.guard({"name": "DragTest", "at": [0.0, 0.05, 0.0], "patrol": [[0.0, 0.0], [0.0, 1.0]]})
+	hotel.add_child(sentry)
+	sentry.global_position = kept_at + Vector3(0.0, 0.0, 1.0)
+	await get_tree().physics_frame
+	var drag = drag_script.new()
+	check(drag.target(kept_at, [sentry]) == null, "a standing guard is not a body to drag")
+	check(not drag.grab(sentry), "only a fallen guard can be picked up")
+	sentry.call("fall", Vector3(0, 0, -1))
+	check(drag.target(kept_at, [sentry]) == sentry, "a fallen guard in reach can be dragged")
+	check(drag.target(kept_at + Vector3(4.0, 0.0, 0.0), [sentry]) == null, "a body out of reach cannot")
+	check(drag.grab(sentry) and drag.active() and drag.target(kept_at, [sentry]) == null, "a carried body is not offered again")
+	agent.global_position = kept_at
+	var heading := Vector3(0, 0, -1)
+	for step in 30:
+		drag.follow(agent, heading, 1.0 / 30.0)
+	var gap := Vector2(sentry.global_position.x - kept_at.x, sentry.global_position.z - kept_at.z)
+	check(absf(gap.length() - drag_script.TRAIL) < 0.35 and sentry.global_position.z > kept_at.z, "the body trails behind the agent")
+	check(drag_script.DRAG_SPEED < agent.WALK_SPEED, "dragging is slower than walking")
+	drag.release()
+	check(not drag.active(), "dropping the body lets go")
+	check(mission.get("drag") != null and not bool(agent.get("dragging")), "the mission owns the drag and the agent walks free by default")
+	sentry.queue_free()
+	agent.global_position = kept_at
 	await get_tree().process_frame
 
 func check_civilians(hotel: Node) -> void:

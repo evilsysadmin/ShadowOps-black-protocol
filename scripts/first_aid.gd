@@ -83,7 +83,7 @@ func use(index: int, player: Node3D) -> void:
 	(kits[index]["node"] as Node3D).hide()
 	player.set("health", mini(int(player.get("maximum_health")), int(player.get("health")) + HEAL))
 	player.call("refresh_health")
-	player.call("play_cue", "objective")
+	player.call("play_cue", "heal")
 	Effects.pickup(get_parent().get_parent(), player.global_position + Vector3(0, 0.9, 0))
 
 func remaining() -> int:

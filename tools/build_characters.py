@@ -341,10 +341,23 @@ def guard_kit(shirt_front):
     decal("Badge", [(0.072, 0.455), (0.128, 0.455), (0.124, 0.410), (0.100, 0.392), (0.076, 0.410)],
           "metal", vest, 0.004, 3)
     sculpt([loft([(0.135, 0.190, 0.136, 0), (0.085, 0.194, 0.140, 0)])], "Belt", "leather", 0.004, 1, 500)
+    # The back is what the chase camera sees: an ID panel and two reflective bands.
+    back_decal("VestPlate", [(-0.095, 0.475), (0.095, 0.475), (0.095, 0.385), (-0.095, 0.385)], "metal", vest, 0.006, 6)
+    for index, y in enumerate((0.335, 0.305)):
+        back_decal("VestBand%d" % index, [(-0.150, y + 0.011), (0.150, y + 0.011), (0.150, y - 0.011), (-0.150, y - 0.011)],
+                   "metal", vest, 0.005, 8)
+    # A holster on the right hip, belt-high, with the grip standing proud: an armed guard
+    # reads as armed even while the pistol in hand is stowed.
+    case = loft([(0.075, 0.032, 0.052, 0), (0.0, 0.036, 0.056, 0), (-0.08, 0.032, 0.050, 0), (-0.125, 0.024, 0.040, 0)], 18, 0.9)
+    for v in case.data.vertices:
+        v.co.x += 0.215
+    grip = limb([((0.215, 0.070, 0.0), 0.016), ((0.215, 0.128, 0.012), 0.013)])
+    sculpt([case] + grip, "Holster", "leather", 0.004, 2, 700)
     cap = [ellipsoid((0, 0.122, 0.014), (0.114, 0.050, 0.120)),
            loft([(0.118, 0.110, 0.118, 0.012), (0.082, 0.110, 0.117, 0.012)])]
-    sculpt(cap, "Cap", "cap", 0.0045, 3, 1100)
+    cap_surface = sculpt(cap, "Cap", "cap", 0.0045, 3, 1100)
     sculpt([ellipsoid((0, 0.088, -0.098), (0.078, 0.009, 0.062))], "Brim", "leather", 0.003, 1, 300)
+    decal("CapBadge", [(-0.017, 0.140), (0.017, 0.140), (0.019, 0.120), (0.0, 0.104), (-0.019, 0.120)], "metal", cap_surface, 0.006, 3)
     sculpt([ellipsoid((0, 0.060, 0.036), (0.109, 0.085, 0.096))], "Crop", "hair", 0.0045, 3, 700)
     for tag in "LR":
         sculpt(limb([((0, 0.075, 0), 0.058), ((0, -0.040, 0), 0.060)]), "Boot" + tag, "leather", 0.004, 2, 300)

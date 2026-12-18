@@ -64,7 +64,10 @@ func _ready() -> void:
 	body = VisualRig.new()
 	body.look = "guard"
 	add_child(body)
-	body.build(Color(0.22, 0.28, 0.22), Color(0.11, 0.14, 0.12))
+	var kit := uniform_for(String(name))
+	body.build(kit[0], kit[1])
+	# A little height between guards, so a patrol is not four copies.
+	body.scale = Vector3.ONE * float(kit[2])
 	aim_line = MeshInstance3D.new()
 	var line_mesh := BoxMesh.new()
 	line_mesh.size = Vector3(0.012, 0.012, 1.0)
@@ -163,6 +166,19 @@ func advance_on_player() -> void:
 		return
 	velocity.x = heading.normalized().x * pace
 	velocity.z = heading.normalized().z * pace
+
+# Uniform colours and build by name, so every guard keeps the same look each run.
+const UNIFORMS := [
+	[Color(0.22, 0.28, 0.22), Color(0.11, 0.14, 0.12)],
+	[Color(0.19, 0.24, 0.32), Color(0.10, 0.12, 0.16)],
+	[Color(0.25, 0.25, 0.26), Color(0.11, 0.11, 0.12)],
+	[Color(0.30, 0.27, 0.19), Color(0.13, 0.12, 0.10)]]
+const BUILDS := [1.0, 0.97, 1.04]
+
+static func uniform_for(guard_name: String) -> Array:
+	var seed := absi(guard_name.hash())
+	var pair: Array = UNIFORMS[seed % UNIFORMS.size()]
+	return [pair[0], pair[1], BUILDS[(seed / UNIFORMS.size()) % BUILDS.size()]]
 
 func muzzle_point() -> Vector3:
 	return global_position + Vector3(0, 1.3, 0) + facing * 0.7

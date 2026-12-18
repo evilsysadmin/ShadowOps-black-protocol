@@ -4,6 +4,7 @@ const HandlerDialogue = preload("res://scripts/handler_dialogue.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Weapons = preload("res://scripts/weapons.gd")
+const Gear = preload("res://scripts/gear.gd")
 var rook_viewport: SubViewport
 var rook_rig: VisualRig
 var rook_caption: Label
@@ -24,6 +25,7 @@ var rook_attitude_preview: Label
 var pending_contract_attitude := ""
 var buttons: Dictionary = {}
 var weapon_buttons: Dictionary = {}
+var gear_buttons: Dictionary = {}
 var pending := ""
 var confirmation: ConfirmationDialog
 var transitioning := false
@@ -60,6 +62,12 @@ func _ready() -> void:
 	line("WEAPONS", 17, FieldHud.ACCENT)
 	for id in Weapons.ORDER:
 		weapon_buttons[id] = item_card(Weapons.display_name(id), "%s\n%s" % [Weapons.CATALOG[id]["note"], Weapons.stats_line(id)], press_weapon.bind(id))
+	line("AMMUNITION", 17, FieldHud.ACCENT)
+	for id in Gear.ORDER:
+		if id == "suppressor":
+			line("ACCESSORIES", 17, FieldHud.ACCENT)
+		var detail := Gear.stats_line(id)
+		gear_buttons[id] = item_card(Gear.display_name(id), "%s\n%s" % [Gear.definition(id)["note"], detail] if detail != "" else str(Gear.definition(id)["note"]), press_gear.bind(id))
 	line("FIELD EQUIPMENT", 17, FieldHud.ACCENT)
 	for item in ITEMS:
 		if item == "quiet_kit":
@@ -230,6 +238,8 @@ func item_card(title: String, effect: String, on_press: Callable) -> Button:
 	text.add_child(name_label)
 	var effect_label := Label.new()
 	effect_label.text = effect
+	effect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	effect_label.custom_minimum_size.x = 200
 	effect_label.add_theme_font_size_override("font_size", 15)
 	effect_label.add_theme_color_override("font_color", FieldHud.MUTED)
 	text.add_child(effect_label)
@@ -259,9 +269,33 @@ func refresh() -> void:
 		elif Campaign.owns_weapon(id):
 			weapon_button.text = "Carry this one"
 			weapon_button.disabled = Campaign.save_blocked
+		elif not Campaign.weapon_for_sale(id):
+			weapon_button.text = "Locked"
+			weapon_button.tooltip_text = "Requires independent leverage"
+			weapon_button.disabled = true
 		else:
 			weapon_button.text = "Purchase · %d credits" % cost
 			weapon_button.disabled = Campaign.save_blocked or Campaign.intel_choice.is_empty() or Campaign.available_credits() < cost
+	for id in Gear.ORDER:
+		var gear_button: Button = gear_buttons[id]
+		var price := Gear.cost(id)
+		gear_button.tooltip_text = ""
+		if not Campaign.owns_gear(id) and not Campaign.gear_for_sale(id):
+			gear_button.text = "Locked"
+			gear_button.tooltip_text = "Requires independent leverage"
+			gear_button.disabled = true
+		elif not Campaign.owns_gear(id):
+			gear_button.text = "Purchase · %d credits" % price
+			gear_button.disabled = Campaign.save_blocked or Campaign.intel_choice.is_empty() or Campaign.available_credits() < price
+		elif not Gear.compatible(Campaign.current_weapon(), id):
+			gear_button.text = "Not for this weapon"
+			gear_button.disabled = true
+		elif Gear.is_ammo(id):
+			gear_button.text = "Loaded" if Campaign.gear_is_fitted(id) else "Load these"
+			gear_button.disabled = Campaign.save_blocked or Campaign.gear_is_fitted(id)
+		else:
+			gear_button.text = "Fitted · remove" if Campaign.gear_is_fitted(id) else "Fit to weapon"
+			gear_button.disabled = Campaign.save_blocked
 	for item in ITEMS:
 		var button: Button = buttons[item]
 		var price := int(Campaign.EQUIPMENT_COSTS[item])
@@ -298,10 +332,27 @@ func press_weapon(id: String) -> void:
 		status.text = "%s in hand." % Weapons.display_name(id) if Campaign.equip_weapon(id) else "Unable to change weapon."
 		refresh()
 		return
-	if Campaign.save_blocked or Campaign.available_credits() < Weapons.cost(id):
+	if Campaign.save_blocked or not Campaign.weapon_for_sale(id) or Campaign.available_credits() < Weapons.cost(id):
 		return
 	pending = "weapon:" + id
 	confirmation.dialog_text = "Purchase the %s for %d credits?" % [Weapons.display_name(id).to_lower(), Weapons.cost(id)]
+	confirmation.popup_centered()
+
+# Owned ammunition and accessories are loaded or fitted at once; new ones ask first.
+func press_gear(id: String) -> void:
+	if transitioning or not Gear.known(id):
+		return
+	if Campaign.owns_gear(id):
+		if not Gear.compatible(Campaign.current_weapon(), id):
+			return
+		var done := Campaign.remove_gear(id) if Campaign.gear_is_fitted(id) and not Gear.is_ammo(id) else Campaign.fit_gear(id)
+		status.text = "%s %s." % [Gear.display_name(id), "ready" if done else "could not be changed"]
+		refresh()
+		return
+	if Campaign.save_blocked or not Campaign.gear_for_sale(id) or Campaign.available_credits() < Gear.cost(id):
+		return
+	pending = "gear:" + id
+	confirmation.dialog_text = "Purchase %s for %d credits?" % [Gear.display_name(id).to_lower(), Gear.cost(id)]
 	confirmation.popup_centered()
 
 func clear_pending() -> void:
@@ -310,6 +361,16 @@ func clear_pending() -> void:
 func commit_purchase() -> void:
 	var item := pending
 	clear_pending()
+	if item.begins_with("gear:"):
+		var gear_id := item.trim_prefix("gear:")
+		if not Campaign.buy_gear(gear_id):
+			status.text = "Purchase failed. No credits spent."
+		elif Gear.compatible(Campaign.current_weapon(), gear_id) and Campaign.fit_gear(gear_id):
+			status.text = "%s acquired and fitted." % Gear.display_name(gear_id)
+		else:
+			status.text = "%s acquired." % Gear.display_name(gear_id)
+		refresh()
+		return
 	if item.begins_with("weapon:"):
 		var id := item.trim_prefix("weapon:")
 		if not Campaign.buy_weapon(id) or not Campaign.equip_weapon(id):

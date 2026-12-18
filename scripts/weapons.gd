@@ -9,19 +9,23 @@ const CATALOG := {
 	"kyonshang_2000": {
 		"name": "Kyonshang 2000", "cost": 0, "magazine": 7, "damage": 1, "cooldown": 0.42, "reload": 1.60,
 		"noise": 16.0, "flash": 1.0, "model": "res://assets/weapons/pistol_kyonshang.glb",
+		"muzzle": Vector3(0.0, 0.1170, 0.0225), "ext_model": "res://assets/weapons/ext_kyonshang.glb",
 		"note": "Entry-tier export pistol with a taped grip. Slow and loud, but it was cheap, and it will do for now."},
 	"service_pistol": {
 		"name": "Service pistol", "cost": 90, "magazine": 10, "damage": 2, "cooldown": 0.26, "reload": 1.20,
 		"noise": 14.0, "flash": 1.0, "model": "res://assets/weapons/pistol.glb",
+		"muzzle": Vector3(0.0, 0.1560, 0.0235), "ext_model": "res://assets/weapons/ext_service.glb",
 		"note": "A proper duty handgun. Two hits put a guard down."},
 	"suppressed_pistol": {
 		"name": "Suppressed pistol", "cost": 150, "magazine": 8, "damage": 2, "cooldown": 0.34, "reload": 1.35,
-		"noise": 5.0, "flash": 0.35, "model": "res://assets/weapons/pistol_suppressed.glb",
-		"note": "Threaded barrel and a can. Shots barely carry past the room."},
+		"noise": 5.0, "flash": 0.35, "model": "res://assets/weapons/pistol_suppressed.glb", "built_in_suppressor": true, "restricted": true,
+		"muzzle": Vector3(0.0, 0.2950, 0.0235), "ext_model": "res://assets/weapons/ext_service.glb",
+		"note": "Threaded barrel and a can. Shots barely carry past the room. Not sold openly: Rook's channel only."},
 	"compact_smg": {
 		"name": "Compact SMG", "cost": 260, "magazine": 24, "damage": 1, "cooldown": 0.10, "reload": 1.90,
 		"noise": 22.0, "flash": 1.3, "auto": true, "model": "res://assets/weapons/smg_compact.glb",
 		"support": Vector3(-0.024, -0.095, 0.036), "blade": 0.20,
+		"muzzle": Vector3(0.0, 0.2950, 0.0280), "ext_model": "res://assets/weapons/ext_smg.glb",
 		"note": "Machine pistol with a foregrip. Hold fire to spray; very loud."},
 }
 
@@ -34,6 +38,10 @@ static func support_grip(id: String) -> Vector3:
 # Extra chest turn so the support hand can reach a foregrip.
 static func blade(id: String) -> float:
 	return float(definition(id).get("blade", 0.0))
+
+# Restricted weapons are not sold over the counter; they need an independent supplier.
+static func restricted(id: String) -> bool:
+	return bool(definition(id).get("restricted", false))
 
 static func automatic(id: String) -> bool:
 	return bool(definition(id).get("auto", false))

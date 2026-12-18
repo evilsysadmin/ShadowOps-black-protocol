@@ -60,6 +60,11 @@ var head: Node3D
 var look := "agent"
 # glTF of the sidearm in hand; set before build().
 var weapon_model := DEFAULT_WEAPON_MODEL
+# Accessories shown on the weapon, set before build: a can at the muzzle, a longer magazine.
+const SUPPRESSOR_MODEL := "res://assets/weapons/suppressor.glb"
+var fit_suppressor := false
+var fit_extension := ""
+var weapon_muzzle := Vector3.ZERO
 # Where the support hand closes on the carried weapon; set before build, from the catalog.
 var support_grip := SUPPORT_GRIP
 # Extra chest turn for a weapon the support hand has to reach further along.
@@ -202,12 +207,28 @@ func build_pistol(host: Node3D) -> void:
 	pistol.rotation.x = -PI / 2.0
 	pistol.position = PISTOL_HOLD
 	host.add_child(pistol)
+	add_weapon_parts(pistol, parts)
+	# Accessories: a longer magazine replaces the floor plate, a can goes on the muzzle.
+	if fit_extension != "":
+		var plate := pistol.get_node_or_null("Baseplate")
+		if plate != null:
+			plate.free()
+		add_weapon_parts(pistol, load_weapon_parts(fit_extension))
+	if fit_suppressor:
+		var can := Node3D.new()
+		can.name = "Suppressor"
+		# Authoring axes (y forward, z up) to the exported ones.
+		can.position = Vector3(weapon_muzzle.x, weapon_muzzle.z, -weapon_muzzle.y)
+		pistol.add_child(can)
+		add_weapon_parts(can, load_weapon_parts(SUPPRESSOR_MODEL))
+
+func add_weapon_parts(host: Node3D, parts: Array) -> void:
 	for part in parts:
 		var mesh := MeshInstance3D.new()
 		mesh.name = part["name"]
 		mesh.mesh = part["mesh"]
 		mesh.transform = part["transform"]
-		pistol.add_child(mesh)
+		host.add_child(mesh)
 
 static func load_weapon_parts(path: String) -> Array:
 	if weapon_parts.has(path):

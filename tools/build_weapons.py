@@ -270,11 +270,38 @@ def compact_smg():
     export("smg_compact.glb")
 
 
+def suppressor():
+    """A screw-on can, origin at the muzzle, running along +y. Fitted to any weapon without one."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    cylinder("Adapter", (0, -0.0040, 0), (0, 0.0220, 0), 0.0075, "steel", sides=16)
+    cylinder("Can", (0, 0.0100, 0), (0, 0.1500, 0), 0.0150, "can", sides=20)
+    for i in range(4):
+        cylinder("Band%d" % i, (0, 0.0400 + i * 0.0270, 0), (0, 0.0430 + i * 0.0270, 0), 0.0157, "bore", sides=20)
+    cylinder("Cap", (0, 0.1500, 0), (0, 0.1530, 0), 0.0110, "steel", sides=16)
+    cylinder("Hole", (0, 0.1528, 0), (0, 0.1535, 0), 0.0048, "bore", sides=10)
+    export("suppressor.glb")
+
+
+def extension(name, rake, pivot_z, top, half_x, half_y, drop, steel):
+    """A longer magazine: a block continuing the grip below `top`, then a new floor plate."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    pivot = (0, 0.0, pivot_z)
+    box("MagExtension", (0, 0.0, top - drop / 2), (half_x - 0.0008, half_y - 0.0015, drop / 2), steel,
+        bevel=0.0010, tilt=-rake, pivot=pivot)
+    box("ExtPlate", (0, 0.0, top - drop - 0.0045), (half_x + 0.0004, half_y + 0.0010, 0.0045), steel,
+        bevel=0.0010, tilt=-rake, pivot=pivot)
+    export(name)
+
+
 def build():
     kyonshang_2000()
     service_pistol("pistol.glb", suppressed=False)
     service_pistol("pistol_suppressed.glb", suppressed=True)
     compact_smg()
+    suppressor()
+    extension("ext_service.glb", RAKE, 0.0120, -0.1320, 0.0132, 0.0300, 0.0220, "steel")
+    extension("ext_kyonshang.glb", math.radians(9), 0.0120, -0.1140, 0.0130, 0.0300, 0.0200, "worn")
+    extension("ext_smg.glb", RAKE, 0.0120, -0.2175, 0.0135, 0.0270, 0.0420, "steel")
 
 
 build()

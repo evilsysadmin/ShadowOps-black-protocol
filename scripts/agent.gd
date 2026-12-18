@@ -218,6 +218,11 @@ func build_model() -> void:
 	model.weapon_model = Weapons.definition(Campaign.current_weapon())["model"]
 	model.support_grip = Weapons.support_grip(Campaign.current_weapon())
 	model.blade_extra = Weapons.blade(Campaign.current_weapon())
+	var carried: Dictionary = Weapons.definition(Campaign.current_weapon())
+	var fitted: Dictionary = Campaign.current_loadout()
+	model.fit_suppressor = bool(fitted["suppressor"])
+	model.fit_extension = str(carried["ext_model"]) if bool(fitted["extended"]) else ""
+	model.weapon_muzzle = carried["muzzle"]
 	add_child(model)
 	model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
 	add_contour()

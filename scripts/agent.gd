@@ -33,6 +33,7 @@ const EventAudio = preload("res://scripts/event_audio.gd")
 var event_audio: EventAudio
 var combat: Node
 var pause_menu: CanvasLayer
+var tactical_map: CanvasLayer
 var aiming := false
 var boom: SpringArm3D
 var body_collider: CollisionShape3D
@@ -141,7 +142,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -215,6 +216,10 @@ func _ready() -> void:
 	pause_menu = CanvasLayer.new()
 	pause_menu.set_script(preload("res://scripts/pause_menu.gd"))
 	add_child(pause_menu)
+	if field_mode:
+		tactical_map = CanvasLayer.new()
+		tactical_map.set_script(preload("res://scripts/tactical_map.gd"))
+		add_child(tactical_map)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func build_model() -> void:

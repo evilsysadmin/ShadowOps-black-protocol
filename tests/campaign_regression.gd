@@ -2073,6 +2073,18 @@ func check_civilians(hotel: Node) -> void:
 	var warning: MeshInstance3D = guard.get("aim_line")
 	check(warning.visible and ((warning.mesh as BoxMesh).material as StandardMaterial3D).albedo_color.a > 0.25, "the guard paints a line before firing")
 	warning.visible = false
+	# Between shots a guard closes in; it plants itself to aim and holds its distance.
+	check(fire.advance_speed(6.0, 1.0) > 0.0 and is_zero_approx(fire.advance_speed(6.0, 0.2)) and is_zero_approx(fire.advance_speed(fire.HOLD_DISTANCE - 0.5, 1.0)), "guards advance between shots, not while aiming or at close range")
+	agent.global_position = guard.global_position + Vector3(0, 0, 6.0)
+	guard.set("attack_timer", 1.0)
+	guard.set("velocity", Vector3.ZERO)
+	guard.call("advance_on_player")
+	check(Vector3(guard.get("velocity")).length() > 1.0, "an alerted guard walks towards a distant target")
+	guard.set("velocity", Vector3.ZERO)
+	guard.set("attack_timer", 0.2)
+	guard.call("advance_on_player")
+	check(Vector3(guard.get("velocity")).length() < 0.01, "a guard standing to aim does not move")
+	guard.set("attack_timer", 0.0)
 	agent.set("health", kept_health)
 	agent.set("controls_enabled", kept_controls)
 	agent.global_position = shot_at

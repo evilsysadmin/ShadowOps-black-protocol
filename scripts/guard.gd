@@ -115,6 +115,7 @@ func _physics_process(delta: float) -> void:
 				attack_timer = ATTACK_INTERVAL
 			elif attack_timer <= GuardFire.TELEGRAPH:
 				show_aim_line()
+			advance_on_player()
 	elif state == GuardState.ALERT:
 		begin_search(true)
 	elif state == GuardState.SEARCH:
@@ -138,6 +139,25 @@ func _physics_process(delta: float) -> void:
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	body.animate_pose(delta, actual_speed, false, state == GuardState.ALERT and visible)
 	update_status()
+
+var advance_goal := Vector3.INF
+
+# Alerted guards press forward between shots instead of standing like turrets.
+func advance_on_player() -> void:
+	var gap := player.global_position - global_position
+	gap.y = 0.0
+	var pace := GuardFire.advance_speed(gap.length(), attack_timer)
+	if pace <= 0.0:
+		return
+	if advance_goal == Vector3.INF or advance_goal.distance_to(player.global_position) > 1.0:
+		advance_goal = player.global_position
+		route.clear()
+	var heading := steer(global_position, advance_goal) - global_position
+	heading.y = 0.0
+	if heading.length() < 0.05:
+		return
+	velocity.x = heading.normalized().x * pace
+	velocity.z = heading.normalized().z * pace
 
 func muzzle_point() -> Vector3:
 	return global_position + Vector3(0, 1.3, 0) + facing * 0.7

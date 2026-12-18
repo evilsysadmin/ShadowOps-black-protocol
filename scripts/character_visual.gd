@@ -54,6 +54,9 @@ var collapse_start_hips := Vector3.ZERO
 var collapse_joints: Array[Node3D] = []
 var collapse_rest: Array[Vector3] = []
 var held_prop: Node3D
+var pistol_node: Node3D
+# Seen over the shoulder a handgun is a few pixels: it grows a little as it comes up.
+const AIM_GUN_SCALE := 1.4
 var outfit: Node3D
 var head: Node3D
 # Set before build(): "agent", "guard", "clerk", "guest", "handler" or "rook".
@@ -229,6 +232,7 @@ func build_pistol(host: Node3D) -> void:
 	pistol.name = "Pistol"
 	pistol.rotation.x = -PI / 2.0
 	pistol.position = PISTOL_HOLD
+	pistol_node = pistol
 	host.add_child(pistol)
 	add_weapon_parts(pistol, parts)
 	# Accessories: a longer magazine replaces the floor plate, a can goes on the muzzle.
@@ -532,6 +536,8 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	var reload_act := reload_acting(reload_visual_progress) * reload_pose
 	held_prop.rotation.z = reload_act.w
 	held_prop.visible = aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
+	if pistol_node != null:
+		pistol_node.scale = Vector3.ONE * lerpf(1.0, AIM_GUN_SCALE, maxf(aim_blend, reload_pose))
 	# One phase turn is two steps. Cadence follows actual travel, so a planted
 	# foot moves backwards exactly as fast as the body moves forwards.
 	var cadence := gait_cadence(speed)

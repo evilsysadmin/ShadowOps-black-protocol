@@ -170,7 +170,7 @@ func run_regression() -> void:
 	check(agent_script.camera_framing(false, true, 5.6, 5.6, true).is_equal_approx(Vector2(2.25, 65.0)), "crouch takes precedence over sprint framing")
 	check(agent_script.camera_framing(false, false, 0.0, 5.6, true, true).is_equal_approx(Vector2(2.05, 62.0)), "cover uses compact framing")
 	check(agent_script.camera_framing(true, true, 5.6, 5.6, true, true).is_equal_approx(Vector2(1.9, 55.0)), "aim retains framing precedence in cover")
-	check(is_equal_approx(agent_script.camera_shoulder_offset(-1.0, true, false, false), -0.74), "left shoulder aim opens framing")
+	check(is_equal_approx(agent_script.camera_shoulder_offset(-1.0, true, false, false), -0.98), "left shoulder aim opens framing")
 	check(is_equal_approx(agent_script.camera_shoulder_offset(1.0, true, false, true), 0.46), "cover keeps shoulder tucked when aiming")
 	check(is_equal_approx(agent_script.camera_shoulder_offset(1.0, false, true, false), 0.50), "crouch shoulder near body")
 	check(is_equal_approx(agent_script.camera_shoulder_offset(-1.0, false, false, false), -0.62), "normal left shoulder preserved")
@@ -2172,6 +2172,16 @@ func check_civilians(hotel: Node) -> void:
 	flash_rig.animate_pose(0.5, 0.0, false, false)
 	check(flash_cloth.emission.r == 0.0 and flash_cloth.emission.g == 0.0, "the hit flash clears")
 	check(flash_rig.hit_flash_level(0.6) == 0.0 and is_equal_approx(flash_rig.hit_flash_level(1.0), 1.0), "the flash peaks at the hit and is gone early")
+	# The raised pistol is drawn a little larger so it reads over the shoulder.
+	var aim_rig = preload("res://scripts/character_visual.gd").new()
+	aim_rig.look = "agent"
+	aim_rig.armed = true
+	aim_rig.build(Color(0.10, 0.13, 0.20), Color(0.06, 0.07, 0.10))
+	check(aim_rig.pistol_node != null and is_equal_approx(aim_rig.pistol_node.scale.x, 1.0), "a lowered pistol is drawn at true size")
+	for aim_step in 90:
+		aim_rig.animate_pose(1.0 / 60.0, 0.0, false, true)
+	check(aim_rig.pistol_node.scale.x > 1.3 and aim_rig.pistol_node.scale.x <= aim_rig.AIM_GUN_SCALE + 0.001, "a raised pistol is drawn larger")
+	aim_rig.free()
 	var civilian_rig = preload("res://scripts/character_visual.gd").new()
 	civilian_rig.look = "clerk"
 	civilian_rig.build(Color(0.3, 0.3, 0.3), Color(0.2, 0.2, 0.2))

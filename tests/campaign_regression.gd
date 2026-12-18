@@ -391,6 +391,8 @@ func run_regression() -> void:
 			var confirmation: VBoxContainer = field_menu.get("abandon_confirmation")
 			var credits_before := Campaign.available_credits()
 			check(abandon.visible and not confirmation.visible, "field offers abandonment")
+			var pause_keys: Node = field_menu.find_child("PauseControls", true, false)
+			check(pause_keys != null and pause_keys.get_child_count() == field_menu.BINDINGS.size() * 2, "the pause menu lists every control as a key tag and an action")
 			field_menu.call("request_abandon")
 			check(not confirmation.visible, "cannot request abandonment while playing")
 			field_menu.call("pause_game")

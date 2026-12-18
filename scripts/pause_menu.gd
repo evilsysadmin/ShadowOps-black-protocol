@@ -1,5 +1,8 @@
 extends CanvasLayer
 
+const FieldHud = preload("res://scripts/field_hud_style.gd")
+const BINDINGS := [["WASD", "Move"], ["Shift", "Sprint (loud)"], ["Ctrl / V", "Sneak"], ["C", "Cover"], ["Q", "Swap shoulder"], ["E", "Interact / takedown"], ["Hold F", "Aim lure"], ["RMB", "Aim"], ["LMB", "Fire (loud)"], ["R", "Reload"]]
+
 var agent: CharacterBody3D
 var overlay: ColorRect
 var resume_button: Button
@@ -14,33 +17,69 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 20
 	overlay = ColorRect.new()
-	overlay.color = Color(0.025, 0.045, 0.055, 0.94)
+	overlay.color = Color(0.015, 0.03, 0.04, 0.96)
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	overlay.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := PanelContainer.new()
+	var frame_style := FieldHud.surface(FieldHud.ACCENT, 0.97)
+	frame_style.content_margin_left = 26.0
+	frame_style.content_margin_right = 26.0
+	frame_style.content_margin_top = 20.0
+	frame_style.content_margin_bottom = 22.0
+	frame.add_theme_stylebox_override("panel", frame_style)
+	center.add_child(frame)
 	var panel := VBoxContainer.new()
-	panel.custom_minimum_size.x = 440
-	panel.add_theme_constant_override("separation", 18)
-	center.add_child(panel)
+	panel.custom_minimum_size.x = 520
+	panel.add_theme_constant_override("separation", 12)
+	frame.add_child(panel)
+	var eyebrow := Label.new()
+	eyebrow.text = "SHADOWOPS / FIELD"
+	eyebrow.add_theme_font_size_override("font_size", 14)
+	eyebrow.add_theme_color_override("font_color", FieldHud.ACCENT)
+	panel.add_child(eyebrow)
 	var heading := Label.new()
 	heading.text = "OPERATION PAUSED"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size", 32)
+	heading.add_theme_color_override("font_color", FieldHud.TEXT)
 	panel.add_child(heading)
 	var details := Label.new()
 	details.text = "Simulation suspended. ESC to resume."
-	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	details.add_theme_color_override("font_color", FieldHud.MUTED)
 	panel.add_child(details)
 	if bool(agent.get("field_mode")):
-		var keys := Label.new()
+		panel.add_child(HSeparator.new())
+		var keys := GridContainer.new()
 		keys.name = "PauseControls"
-		keys.text = "WASD move · Shift sprint (loud) · Ctrl / V sneak · C cover · Q shoulder\nE interact / takedown · hold F lure · RMB aim · LMB fire · R reload"
-		keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		keys.add_theme_font_size_override("font_size", 14)
-		keys.add_theme_color_override("font_color", Color(0.68, 0.76, 0.78))
+		keys.columns = 4
+		keys.add_theme_constant_override("h_separation", 10)
+		keys.add_theme_constant_override("v_separation", 6)
 		panel.add_child(keys)
+		# Two bindings a row: a key tag, then what it does.
+		for binding in BINDINGS:
+			var tag := Label.new()
+			tag.text = String(binding[0])
+			tag.custom_minimum_size.x = 66
+			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			FieldHud.dress(tag, 13, FieldHud.ACCENT, true)
+			var tag_style := FieldHud.surface(FieldHud.ACCENT, 0.9)
+			tag_style.border_width_left = 0
+			tag_style.border_width_bottom = 2
+			tag_style.content_margin_left = 6.0
+			tag_style.content_margin_right = 6.0
+			tag_style.content_margin_top = 3.0
+			tag_style.content_margin_bottom = 3.0
+			tag.add_theme_stylebox_override("normal", tag_style)
+			keys.add_child(tag)
+			var action := Label.new()
+			action.text = String(binding[1])
+			action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			action.add_theme_font_size_override("font_size", 15)
+			action.add_theme_color_override("font_color", FieldHud.TEXT)
+			keys.add_child(action)
+		panel.add_child(HSeparator.new())
 	var audio := VBoxContainer.new()
 	audio.set_script(preload("res://scripts/audio_settings.gd"))
 	panel.add_child(audio)
@@ -60,6 +99,7 @@ func _ready() -> void:
 	panel.add_child(abandon_confirmation)
 	abandon_message = Label.new()
 	abandon_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	abandon_message.add_theme_color_override("font_color", FieldHud.AMBER)
 	abandon_confirmation.add_child(abandon_message)
 	var choices := HBoxContainer.new()
 	abandon_confirmation.add_child(choices)

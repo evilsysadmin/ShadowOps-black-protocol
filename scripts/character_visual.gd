@@ -60,6 +60,8 @@ var head: Node3D
 var look := "agent"
 # glTF of the sidearm in hand; set before build().
 var weapon_model := DEFAULT_WEAPON_MODEL
+# Civilians never draw a weapon: skip its sixteen-odd parts entirely.
+var armed := true
 # Accessories shown on the weapon, set before build: a can at the muzzle, a longer magazine.
 const SUPPRESSOR_MODEL := "res://assets/weapons/suppressor.glb"
 var fit_suppressor := false
@@ -81,6 +83,13 @@ const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/char
 const SUIT_PARTS := ["Chest", "Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0",
 	"Button1", "Seam", "Vent", "Pelvis", "Neck", "ShirtCollar", "JacketCollar", "Head", "Ears", "Hair"]
 const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "Hem", "Shoe", "Sole"]
+# Pieces too small to read at range or to matter in a shadow: they stop casting
+# one and drop out beyond DETAIL_RANGE metres, which trims the draw calls of
+# every figure that is not close to the camera.
+const DETAIL_PARTS := ["Button0", "Button1", "Seam", "Vent", "PocketL", "PocketR", "ShirtCollar",
+	"CuffL", "CuffR", "Ears", "SoleL", "SoleR", "Tie", "Zip", "FlapL", "FlapR", "NameBadge", "Badge",
+	"Pouch0", "Pouch1", "Pouch2", "Radio", "Glasses"]
+const DETAIL_RANGE := 15.0
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
 	"agent": {"drop": [], "add": [], "limb_add": []},
@@ -144,7 +153,8 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	dress(style, cloth, pants)
 	# Stylized presentation-only prop, attached to the hand rig.
 	held_prop = joint(elbows[1], Vector3(0, -0.33, -0.035))
-	build_pistol(held_prop)
+	if armed:
+		build_pistol(held_prop)
 	held_prop.hide()
 	outfit = joint(torso, Vector3.ZERO)
 	outfit.name = "FieldOutfit"
@@ -199,6 +209,9 @@ func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	# Deployment colours still come from the rig's caller.
 	var surface: String = mesh.mesh.surface_get_material(0).resource_name
 	mesh.material_override = tints.get(surface)
+	if part in DETAIL_PARTS:
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.visibility_range_end = DETAIL_RANGE
 	host.add_child(mesh)
 
 # The pistol is authored with Y up and -Z forward; the held prop's own frame
@@ -231,6 +244,9 @@ func add_weapon_parts(host: Node3D, parts: Array) -> void:
 		mesh.name = part["name"]
 		mesh.mesh = part["mesh"]
 		mesh.transform = part["transform"]
+		# A handgun's fittings are a few centimetres: no shadow, and gone at range.
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.visibility_range_end = DETAIL_RANGE
 		host.add_child(mesh)
 
 static func load_weapon_parts(path: String) -> Array:

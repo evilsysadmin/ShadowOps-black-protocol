@@ -15,6 +15,14 @@ func _ready() -> void:
 	actions.add_child(apply)
 	status = Label.new()
 	actions.add_child(status)
+	var light := CheckButton.new()
+	light.name = "LightGraphics"
+	light.text = "Light graphics (no bloom or edge smoothing)"
+	light.button_pressed = GameSettings.light_graphics
+	light.toggled.connect(func(on: bool) -> void:
+		status.text = "Saved" if GameSettings.save_light_graphics(on) else "Save failed"
+	)
+	add_child(light)
 
 func add_volume_row(caption: String, initial: float) -> HSlider:
 	var row := HBoxContainer.new()

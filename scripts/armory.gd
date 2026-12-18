@@ -24,6 +24,7 @@ var rook_attitude_picker: OptionButton
 var rook_attitude_preview: Label
 var pending_contract_attitude := ""
 var buttons: Dictionary = {}
+const WEAPON_ICONS := "res://assets/ui/weapon_icons/"
 var weapon_buttons: Dictionary = {}
 var gear_buttons: Dictionary = {}
 var pending := ""
@@ -61,7 +62,7 @@ func _ready() -> void:
 	balance = line("", 20, FieldHud.AMBER)
 	line("WEAPONS", 17, FieldHud.ACCENT)
 	for id in Weapons.ORDER:
-		weapon_buttons[id] = item_card(Weapons.display_name(id), "%s\n%s" % [Weapons.CATALOG[id]["note"], Weapons.stats_line(id)], press_weapon.bind(id))
+		weapon_buttons[id] = item_card(Weapons.display_name(id), "%s\n%s" % [Weapons.CATALOG[id]["note"], Weapons.stats_line(id)], press_weapon.bind(id), WEAPON_ICONS + id + ".png")
 	line("AMMUNITION", 17, FieldHud.ACCENT)
 	for id in Gear.ORDER:
 		if id == "suppressor":
@@ -220,13 +221,24 @@ func line(content: String, size: int, tint := Color(1, 1, 1)) -> Label:
 	return label
 
 # One item: what it is and does on the left, the buy button on the right.
-func item_card(title: String, effect: String, on_press: Callable) -> Button:
+func item_card(title: String, effect: String, on_press: Callable, icon_path := "") -> Button:
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.9))
 	panel.add_child(card)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	card.add_child(row)
+	# Side-view art rendered from the weapon's own model (tools/render_weapon_icons.gd).
+	if icon_path != "" and ResourceLoader.exists(icon_path):
+		var icon := TextureRect.new()
+		icon.name = "Icon"
+		icon.texture = load(icon_path)
+		icon.custom_minimum_size = Vector2(170, 128)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(icon)
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER

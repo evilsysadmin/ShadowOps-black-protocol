@@ -27,6 +27,28 @@ func target(from: Vector3, roster: Array) -> Node3D:
 			best = member as Node3D
 	return best
 
+# How close to a cupboard the agent must stand to put a body in it.
+const STASH_REACH := 1.5
+
+# The cupboard in reach, as the point to stand at, or Vector3.INF if none.
+func stash_near(from: Vector3, stashes: Array) -> Vector3:
+	for entry in stashes:
+		var spot := Vector3(entry[0], from.y, entry[2])
+		if Vector2(spot.x - from.x, spot.z - from.z).length() <= STASH_REACH:
+			return spot
+	return Vector3.INF
+
+# Out of sight for good: nobody comes across a body in a cupboard.
+func stash(body: Node3D) -> bool:
+	if body == null or int(body.get("health")) > 0:
+		return false
+	body.set("stashed", true)
+	body.hide()
+	body.global_position = Vector3(0.0, -40.0, 0.0)
+	if body == carried:
+		carried = null
+	return true
+
 func grab(body: Node3D) -> bool:
 	if carried != null or body == null or int(body.get("health")) > 0:
 		return false

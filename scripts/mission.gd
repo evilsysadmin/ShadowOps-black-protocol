@@ -15,6 +15,7 @@ var supply_entries: Array = []
 var supplies: Node3D
 const BodyDrag = preload("res://scripts/body_drag.gd")
 var drag := BodyDrag.new()
+var stash_entries: Array = []
 var failure_veil: ColorRect
 var overlay: Control
 var incident_log := IncidentLog.new()
@@ -415,9 +416,14 @@ func _physics_process(delta: float) -> void:
 	var target := intel_point if stage == Stage.RECOVER else exit_point
 	var reachable := can_reach(target)
 	prompt.text = ""
+	var cupboard := drag.stash_near(player.global_position, stash_entries) if drag.active() else Vector3.INF
 	if not is_instance_valid(mark) and interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (drag.active() or body_target != null):
 		if drag.active():
-			drag.release()
+			if cupboard != Vector3.INF:
+				drag.stash(drag.carried)
+				player.call("play_cue", "takedown")
+			else:
+				drag.release()
 			player.set("dragging", false)
 		else:
 			drag.grab(body_target)
@@ -430,7 +436,7 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 		reachable = false
 	elif drag.active():
-		prompt.text = "[E] Drop body"
+		prompt.text = "[E] Stash body" if cupboard != Vector3.INF else "[E] Drop body"
 		interact_requested = false
 		reachable = false
 	elif body_target != null and not reachable:

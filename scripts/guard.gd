@@ -7,6 +7,8 @@ var mission: Node
 var waypoint := 1
 var suspicion := 0.0
 var health := 3
+# Put away in a cupboard by the agent: gone from the level for good.
+var stashed := false
 # What sort of sentry this is: "patrol" or "heavy" (see KINDS). Set before the
 # guard enters the tree; the level data names it with "kind".
 var kind := "patrol"

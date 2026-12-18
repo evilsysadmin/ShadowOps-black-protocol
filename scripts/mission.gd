@@ -110,8 +110,9 @@ func _ready() -> void:
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	prompt.offset_left = -280
 	prompt.offset_right = 280
-	prompt.offset_top = -75
-	prompt.offset_bottom = -25
+	# Clear of the exposure bar, which sits along the very bottom edge.
+	prompt.offset_top = -124
+	prompt.offset_bottom = -74
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	FieldHud.dress(prompt, 20, FieldHud.TEXT)
 	prompt.add_theme_color_override("font_shadow_color", Color.BLACK)
@@ -501,7 +502,13 @@ func refresh_objective() -> void:
 	# Heading on one line, instruction under it.
 	objective.text = objective.text.replace(" | ", "\n")
 
+const FAILURE_TINT := Color(1.0, 0.46, 0.40)
+
 func compose_objective() -> void:
+	# A failed run reads as one: red heading and text, calm teal otherwise.
+	var failed := stage == Stage.FAILED
+	objective.add_theme_color_override("font_color", FAILURE_TINT if failed else FieldHud.ACCENT)
+	decision_label.add_theme_color_override("font_color", FAILURE_TINT if failed else FieldHud.TEXT)
 	if stage == Stage.DEBRIEF or stage == Stage.COMPLETE or stage == Stage.FAILED:
 		hide_operation_intro()
 		clear_radio()

@@ -1867,6 +1867,9 @@ func check_failure_screen() -> void:
 	check(mission.get("failure_veil").visible, "failure darkens the screen")
 	var offer: String = mission.get("decision_label").text
 	check(offer.contains("[T]") and offer.contains("[R]"), "failure offers retry and return")
+	var failed_heading: Color = mission.get("objective").get_theme_color("font_color")
+	check(failed_heading.r > 0.9 and failed_heading.g < 0.6, "a failed run is headed in red")
+	check(mission.get("prompt").offset_bottom <= -70, "the prompt sits above the exposure bar")
 	# Never fired here: a retry reloads the running scene, and that is this test.
 	check(mission.call("retry_path") == get_tree().current_scene.scene_file_path, "retry reloads the running scene")
 	hotel.queue_free()

@@ -2110,6 +2110,24 @@ func check_civilians(hotel: Node) -> void:
 	var rigged_guard := hotel.get_node("Guard")
 	var holster: Node = rigged_guard.find_child("AuthoredHolster", true, false)
 	check(holster != null and rigged_guard.find_child("AuthoredCapBadge", true, false) != null and rigged_guard.find_child("AuthoredVestPlate", true, false) != null, "guards wear a holster, cap badge and vest panel")
+	# A round that lands lights the guard's cloth for an instant, then it clears.
+	var flash_rig = preload("res://scripts/character_visual.gd").new()
+	flash_rig.look = "guard"
+	flash_rig.build(Color(0.22, 0.28, 0.22), Color(0.11, 0.14, 0.12))
+	var flash_cloth: StandardMaterial3D = flash_rig.flash_fabrics[0]
+	check(flash_cloth.emission.r == 0.0 and flash_cloth.emission.g == 0.0, "an unhurt guard does not glow")
+	flash_rig.trigger_impact()
+	flash_rig.animate_pose(0.01, 0.0, false, false)
+	check(flash_cloth.emission.r > 0.1, "a hit lights the guard's cloth")
+	flash_rig.animate_pose(0.5, 0.0, false, false)
+	check(flash_cloth.emission.r == 0.0 and flash_cloth.emission.g == 0.0, "the hit flash clears")
+	check(flash_rig.hit_flash_level(0.6) == 0.0 and is_equal_approx(flash_rig.hit_flash_level(1.0), 1.0), "the flash peaks at the hit and is gone early")
+	var civilian_rig = preload("res://scripts/character_visual.gd").new()
+	civilian_rig.look = "clerk"
+	civilian_rig.build(Color(0.3, 0.3, 0.3), Color(0.2, 0.2, 0.2))
+	check(civilian_rig.flash_fabrics.is_empty(), "only guards carry the hit flash")
+	civilian_rig.free()
+	flash_rig.free()
 	# New cues exist and the agent can play every one of them.
 	var kept_seen: Vector3 = guard.get("last_seen_position")
 	var kept_state: Variant = guard.get("state")

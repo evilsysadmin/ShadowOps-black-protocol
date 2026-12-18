@@ -824,6 +824,13 @@ func check_rook_portrait() -> void:
 	var armory_script = preload("res://scripts/armory.gd")
 	check(armory_script.rook_acting("sarcastic", 0.5).y > 0.0 and armory_script.rook_acting("aggressive", 0.5).y < 0.0, "Rook reactions distinguish approaches")
 	check(Campaign.available_credits() == previous_balance and Campaign.rook_reputation() == previous_reputation and Campaign.rook_contract_accepted == previous_contract, "portrait never mutates campaign")
+	# The briefing shows the carried sidearm with its icon.
+	var briefing: Control = preload("res://scenes/briefing.tscn").instantiate()
+	add_child(briefing)
+	var sidearm: Node = briefing.find_child("Sidearm", true, false)
+	check(sidearm != null and sidearm.find_child("Icon", true, false) != null, "the briefing shows the carried sidearm")
+	briefing.queue_free()
+	await get_tree().process_frame
 	# Every weapon on offer has icon art, and the armory shows it.
 	var icon_catalog = preload("res://scripts/weapons.gd")
 	for weapon_id in icon_catalog.ORDER:

@@ -5,6 +5,8 @@ const ARCHIVE_SCENE := "res://scenes/archive.tscn"
 const Operations = preload("res://scripts/operation_catalog.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const Weapons = preload("res://scripts/weapons.gd")
+const WEAPON_ICONS := "res://assets/ui/weapon_icons/"
 const SAFEHOUSE_SCENE := "res://scenes/safehouse.tscn"
 var transitioning := false
 var error_label: Label
@@ -118,6 +120,7 @@ func _ready() -> void:
 	audio_settings.set_script(preload("res://scripts/audio_settings.gd"))
 	loadout.add_child(HSeparator.new())
 	loadout.add_child(audio_settings)
+	build_sidearm_card(panel)
 	add_line(panel, "FIELD CONTROLS\nWASD move · Ctrl / V sneak · C cover · Shift sprint\nE interact / takedown · RMB aim · LMB fire · R reload · hold F lure", 14, Color(0.60, 0.66, 0.70))
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
@@ -281,6 +284,31 @@ func update_kit_description(index: int) -> void:
 			kit_description.text = "+25 maximum health · 16 reserve rounds"
 		2:
 			kit_description.text = "40 reserve rounds · no health bonus"
+
+# The weapon the agent will carry, with the same side-view art as the armory.
+func build_sidearm_card(panel: VBoxContainer) -> void:
+	var carried: String = Campaign.weapon_equipped if Weapons.known(Campaign.weapon_equipped) else Weapons.STARTER
+	add_line(panel, "SIDEARM", 16, Color(0.75, 0.64, 0.43))
+	var row := HBoxContainer.new()
+	row.name = "Sidearm"
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+	var art := WEAPON_ICONS + carried + ".png"
+	if ResourceLoader.exists(art):
+		var icon := TextureRect.new()
+		icon.name = "Icon"
+		icon.texture = load(art)
+		icon.custom_minimum_size = Vector2(150, 112)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(icon)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(text)
+	add_line(text, Weapons.display_name(carried), 22, Color(0.94, 0.94, 0.90))
+	add_line(text, Weapons.stats_line(carried), 15, Color(0.68, 0.83, 0.80))
 
 func add_line(parent: BoxContainer, message: String, font_size: int, tint: Color) -> Label:
 	var label := Label.new()

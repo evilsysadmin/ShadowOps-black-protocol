@@ -79,22 +79,24 @@ const DEFAULT_WEAPON_MODEL := "res://assets/weapons/pistol.glb"
 const PISTOL_HOLD := Vector3(0.0, 0.045, -0.020)
 const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb"]
 const SUIT_PARTS := ["Chest", "Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0",
-	"Button1", "Seam", "Vent", "Pelvis", "Neck", "Head", "Ears", "Hair"]
-const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "Shoe", "Sole"]
+	"Button1", "Seam", "Vent", "Pelvis", "Neck", "ShirtCollar", "JacketCollar", "Head", "Ears", "Hair"]
+const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "Hem", "Shoe", "Sole"]
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
 	"agent": {"drop": [], "add": [], "limb_add": []},
-	"guard": {"drop": ["Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1", "Hair"],
+	"guard": {"drop": ["Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1", "Hair",
+		"ShirtCollar", "JacketCollar", "Hem"],
 		"add": ["Vest", "StrapL", "StrapR", "CollarL", "CollarR", "Pouch0", "Pouch1", "Pouch2", "Radio",
 			"Badge", "Belt", "Cap", "Brim", "Crop"], "limb_add": ["Boot"],
 		"skin": Color(0.46, 0.30, 0.22), "plain_cuffs": true},
 	"clerk": {"drop": ["Hair"], "add": ["Bun", "NameBadge"], "limb_add": [],
 		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
-	"guest": {"drop": ["Tie", "PocketL", "PocketR"], "add": ["CoatSkirt", "Scarf", "ScarfEnd"], "limb_add": [],
+	"guest": {"drop": ["Tie", "PocketL", "PocketR", "ShirtCollar", "JacketCollar"], "add": ["CoatSkirt", "Scarf", "ScarfEnd"], "limb_add": [],
 		"skin": Color(0.64, 0.46, 0.36), "hair": Color(0.36, 0.34, 0.31)},
 	"handler": {"drop": [], "add": ["Glasses"], "limb_add": [],
 		"skin": Color(0.65, 0.46, 0.35), "hair": Color(0.36, 0.36, 0.35)},
-	"rook": {"drop": ["Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1"],
+	"rook": {"drop": ["Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1", "ShirtCollar",
+		"JacketCollar"],
 		"add": ["Beard", "Zip", "FlapL", "FlapR"], "limb_add": [],
 		"skin": Color(0.56, 0.37, 0.27), "hair": Color(0.13, 0.09, 0.065), "shirt": Color(0.075, 0.080, 0.085)},
 }
@@ -181,9 +183,10 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 	for i in range(2):
 		var tag := "L" if i == 0 else "R"
 		var joints := {"UpperArm": shoulders[i], "Forearm": elbows[i], "Cuff": elbows[i], "Hand": elbows[i],
-			"Thigh": thighs[i], "Shin": knees[i], "Shoe": ankles[i], "Sole": ankles[i], "Boot": ankles[i]}
+			"Thigh": thighs[i], "Shin": knees[i], "Hem": knees[i], "Shoe": ankles[i], "Sole": ankles[i], "Boot": ankles[i]}
 		for part in LIMB_PARTS + style["limb_add"]:
-			attach_part(part + tag, joints[part], tints)
+			if not part in style["drop"]:
+				attach_part(part + tag, joints[part], tints)
 
 func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	var meshes := load_authored_meshes()

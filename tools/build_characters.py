@@ -65,7 +65,7 @@ def ellipsoid(center, radii):
     return new_object("part", bm)
 
 
-def loft(rings, sides=24, roundness=0.82):
+def loft(rings, sides=24, roundness=0.82, caps=True, gap=0.0):
     """Rings run top to bottom as (y, half_width, half_depth, z_offset)."""
     bm = bmesh.new()
     loops = []
@@ -81,9 +81,14 @@ def loft(rings, sides=24, roundness=0.82):
     for upper, lower in zip(loops, loops[1:]):
         for i in range(sides):
             j = (i + 1) % sides
+            # An open front (a collar that does not close) skips the faces facing -Z.
+            mid = math.tau * (i + 0.5) / sides
+            if gap and abs(math.atan2(math.sin(mid + math.pi / 2), math.cos(mid + math.pi / 2))) < gap / 2:
+                continue
             bm.faces.new((upper[i], lower[i], lower[j], upper[j]))
-    bm.faces.new(loops[0])
-    bm.faces.new(list(reversed(loops[-1])))
+    if caps:
+        bm.faces.new(loops[0])
+        bm.faces.new(list(reversed(loops[-1])))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return new_object("part", bm)
 
@@ -101,6 +106,22 @@ def limb(points):
             v.co = turn @ v.co + (a + b) / 2
         parts.append(new_object("part", bm))
     return parts
+
+
+def band(name, rings, mat, sides=36, roundness=1.0, gap=0.0):
+    """A thin smooth-shaded tube (collar, cuff, hem); lofted but not remeshed,
+    so its edges stay clean instead of scalloping at voxel size."""
+    obj = loft(rings, sides, roundness, caps=False, gap=gap)
+    obj.name = name
+    select_only([obj])
+    thick = obj.modifiers.new("thick", "SOLIDIFY")
+    thick.thickness = 0.004
+    thick.offset = 0.0
+    bpy.ops.object.modifier_apply(modifier=thick.name)
+    obj.data.materials.append(material(mat))
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
+    return obj
 
 
 def select_only(objects):
@@ -211,6 +232,11 @@ def torso():
                   (-0.066, 0.080, 0.072, 0)])]
     sculpt(hips, "Pelvis", "trousers", 0.007, 4, 900)
     sculpt(limb([((0, 0.59, 0.008), 0.063), ((0, 0.79, 0.014), 0.050)]), "Neck", "skin", 0.006, 3, 400)
+    # Shirt collar band around the neck, and the jacket collar standing behind it.
+    band("ShirtCollar", [(0.684, 0.060, 0.062, 0.010), (0.678, 0.071, 0.073, 0.008), (0.642, 0.074, 0.077, 0.006),
+                         (0.628, 0.070, 0.074, 0.006)], "shirt", 48)
+    band("JacketCollar", [(0.672, 0.082, 0.084, 0.020), (0.662, 0.094, 0.092, 0.018), (0.620, 0.112, 0.106, 0.012),
+                          (0.598, 0.108, 0.104, 0.008)], "jacket", 48, gap=1.9)
 
 
 def head():
@@ -258,8 +284,7 @@ def arms_and_legs():
         sculpt(upper, "UpperArm" + tag, "jacket", 0.006, 4, 800)
         sculpt(limb([((0, 0.005, 0), 0.049), ((0, -0.06, 0), 0.052), ((0, -0.235, 0), 0.036)]),
                "Forearm" + tag, "jacket", 0.005, 3, 700)
-        sculpt([loft([(-0.232, 0.033, 0.035, 0), (-0.258, 0.032, 0.034, 0)], 20, 1.0)],
-               "Cuff" + tag, "shirt", 0.003, 1, 300)
+        band("Cuff" + tag, [(-0.236, 0.034, 0.036, 0), (-0.246, 0.0345, 0.0365, 0), (-0.258, 0.0335, 0.035, 0)], "shirt", 40)
         # Palm faces the body; four fingers and an opposed thumb.
         hand = [loft([(-0.250, 0.020, 0.027, 0), (-0.285, 0.019, 0.040, 0), (-0.322, 0.015, 0.038, 0)])]
         for index, z in enumerate((-0.028, -0.009, 0.010, 0.029)):
@@ -273,6 +298,9 @@ def arms_and_legs():
                "Thigh" + tag, "trousers", 0.007, 4, 800)
         sculpt(limb([((0, 0.008, 0), 0.061), ((0, -0.11, 0.012), 0.064), ((0, -0.27, 0.004), 0.050),
                      ((0, -0.355, 0), 0.049)]), "Shin" + tag, "trousers", 0.006, 4, 800)
+        # Trouser hem: a slightly flared turn-up that breaks over the shoe.
+        band("Hem" + tag, [(-0.318, 0.052, 0.052, 0.004), (-0.332, 0.059, 0.059, 0.004), (-0.372, 0.062, 0.062, 0.002),
+                           (-0.384, 0.058, 0.058, 0.002)], "trousers", 40)
         # Oxford last: round heel cup, instep rising to the ankle, slim tapered toe cap.
         upper_shoe = [ellipsoid((0, -0.046, 0.016), (0.056, 0.050, 0.056)),
                       ellipsoid((0, -0.060, -0.060), (0.056, 0.040, 0.095)),

@@ -131,6 +131,9 @@ func load_campaign() -> void:
 		if not id is String or id == Gear.DEFAULT_AMMO or not Gear.known(id) or validated_gear.has(id):
 			save_blocked = true
 			return
+		if Gear.restricted(id) and saved != "retain" and agreement != "autonomy" and favour_state != "retained":
+			save_blocked = true
+			return
 		validated_gear.append(id)
 		spent += Gear.cost(id)
 	var fitted_gear: Array[String] = []
@@ -519,8 +522,12 @@ func gear_is_fitted(id: String) -> bool:
 func current_loadout() -> Dictionary:
 	return Gear.effective(current_weapon(), gear_fitted)
 
+# Restricted gear is only for sale through an independent supplier.
+func gear_for_sale(id: String) -> bool:
+	return Gear.known(id) and (not Gear.restricted(id) or independent_supplier_available())
+
 func buy_gear(id: String) -> bool:
-	if save_blocked or intel_choice.is_empty() or not Gear.known(id) or owns_gear(id) or available_credits() < Gear.cost(id):
+	if save_blocked or intel_choice.is_empty() or not gear_for_sale(id) or owns_gear(id) or available_credits() < Gear.cost(id):
 		return false
 	var next_owned: Array[String] = gear_owned.duplicate()
 	next_owned.append(id)

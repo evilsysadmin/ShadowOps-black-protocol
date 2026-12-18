@@ -276,7 +276,11 @@ func refresh() -> void:
 		var gear_button: Button = gear_buttons[id]
 		var price := Gear.cost(id)
 		gear_button.tooltip_text = ""
-		if not Campaign.owns_gear(id):
+		if not Campaign.owns_gear(id) and not Campaign.gear_for_sale(id):
+			gear_button.text = "Locked"
+			gear_button.tooltip_text = "Requires independent leverage"
+			gear_button.disabled = true
+		elif not Campaign.owns_gear(id):
 			gear_button.text = "Purchase · %d credits" % price
 			gear_button.disabled = Campaign.save_blocked or Campaign.intel_choice.is_empty() or Campaign.available_credits() < price
 		elif not Gear.compatible(Campaign.current_weapon(), id):
@@ -341,7 +345,7 @@ func press_gear(id: String) -> void:
 		status.text = "%s %s." % [Gear.display_name(id), "ready" if done else "could not be changed"]
 		refresh()
 		return
-	if Campaign.save_blocked or Campaign.available_credits() < Gear.cost(id):
+	if Campaign.save_blocked or not Campaign.gear_for_sale(id) or Campaign.available_credits() < Gear.cost(id):
 		return
 	pending = "gear:" + id
 	confirmation.dialog_text = "Purchase %s for %d credits?" % [Gear.display_name(id).to_lower(), Gear.cost(id)]

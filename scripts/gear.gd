@@ -23,8 +23,8 @@ const CATALOG := {
 		"name": "Match rounds", "slot": "ammo", "cost": 180, "jam": 0.0,
 		"note": "Hand-checked lots, picked round by round."},
 	"suppressor": {
-		"name": "Suppressor", "slot": "muzzle", "cost": 120, "noise_scale": 0.35, "flash_scale": 0.4,
-		"note": "Screws onto the muzzle. Quiet, with almost no flash. Not for a weapon that already has one."},
+		"name": "Suppressor", "slot": "muzzle", "cost": 120, "noise_scale": 0.35, "flash_scale": 0.4, "restricted": true,
+		"note": "Screws onto the muzzle. Quiet, with almost no flash. Nobody sells these openly: only Rook's channel."},
 	"extended_magazine": {
 		"name": "Extended magazine", "slot": "magazine", "cost": 80, "magazine_scale": 1.5, "reload_add": 0.25,
 		"note": "Half again as many rounds, a little slower to reload."},
@@ -41,6 +41,10 @@ static func cost(id: String) -> int:
 
 static func display_name(id: String) -> String:
 	return str(definition(id)["name"])
+
+# Restricted gear is not sold over the counter; it needs an independent supplier.
+static func restricted(id: String) -> bool:
+	return bool(definition(id).get("restricted", false))
 
 static func slot(id: String) -> String:
 	return str(definition(id)["slot"])

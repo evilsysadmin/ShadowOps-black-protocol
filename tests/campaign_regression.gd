@@ -1005,9 +1005,24 @@ func check_gear() -> void:
 		tampered.load_campaign()
 		check(tampered.save_blocked, String(variant[3]))
 		tampered.free()
+	check(gear.restricted("suppressor") and not gear.restricted("service_rounds") and not gear.restricted("extended_magazine"), "only the suppressor is restricted")
+	var shared := campaign_script.new()
+	check(shared.record_intel("share", clean), "a first mission with no independent supplier")
+	check(not shared.gear_for_sale("suppressor") and not shared.buy_gear("suppressor") and shared.gear_for_sale("service_rounds") and shared.buy_gear("service_rounds"), "no supplier, no suppressor: other gear still sells")
+	config.load("user://campaign.cfg")
+	config.set_value("economy", "gear_owned", ["suppressor"])
+	config.set_value("economy", "gear_fitted", [])
+	config.save("user://campaign.cfg")
+	var smuggled := campaign_script.new()
+	smuggled.load_campaign()
+	check(smuggled.save_blocked, "a suppressor in a save with no independent supplier is refused")
+	var supplied := campaign_script.new()
+	check(supplied.record_intel("retain", clean), "a first mission that keeps the independent channel")
+	var supplied_credits := supplied.available_credits()
+	check(supplied.gear_for_sale("suppressor") and supplied.buy_gear("suppressor") and supplied.available_credits() == supplied_credits - gear.cost("suppressor") and supplied.fit_gear("suppressor") and bool(supplied.current_loadout()["suppressor"]) == gear.compatible(supplied.current_weapon(), "suppressor"), "Rook's channel sells the suppressor")
 	var restore := campaign_script.new()
 	check(restore.record_intel("retain", clean), "later tests start from a clean save")
-	for spent_instance in [campaign, again, restore]:
+	for spent_instance in [campaign, again, shared, smuggled, supplied, restore]:
 		spent_instance.free()
 
 func check_contract_branches() -> void:

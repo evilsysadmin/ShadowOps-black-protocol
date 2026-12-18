@@ -2097,6 +2097,19 @@ func check_civilians(hotel: Node) -> void:
 	guard.call("advance_on_player")
 	check(Vector3(guard.get("velocity")).length() < 0.01, "a guard standing to aim does not move")
 	guard.set("attack_timer", 0.0)
+	# Guards differ from one another, the same way every run.
+	var look_a: Array = guard_script.uniform_for("Guard")
+	var look_b: Array = guard_script.uniform_for("Guard")
+	check(look_a == look_b, "a guard keeps the same look each run")
+	var distinct := {}
+	for guard_name in ["Guard", "GuardRestaurant", "GuardService", "GuardBack", "GuardPlant", "GuardReading", "GuardLobby", "GuardHall", "GuardOffice", "GuardYard"]:
+		var kit: Array = guard_script.uniform_for(guard_name)
+		distinct[str(kit[0]) + str(kit[2])] = true
+		check(float(kit[2]) >= 0.95 and float(kit[2]) <= 1.06, guard_name + " has a plausible build")
+	check(distinct.size() >= 4, "the guards do not all look alike")
+	var rigged_guard := hotel.get_node("Guard")
+	var holster: Node = rigged_guard.find_child("AuthoredHolster", true, false)
+	check(holster != null and rigged_guard.find_child("AuthoredCapBadge", true, false) != null and rigged_guard.find_child("AuthoredVestPlate", true, false) != null, "guards wear a holster, cap badge and vest panel")
 	# New cues exist and the agent can play every one of them.
 	var kept_seen: Vector3 = guard.get("last_seen_position")
 	var kept_state: Variant = guard.get("state")

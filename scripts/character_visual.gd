@@ -88,7 +88,7 @@ const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "He
 # every figure that is not close to the camera.
 const DETAIL_PARTS := ["Button0", "Button1", "Seam", "Vent", "PocketL", "PocketR", "ShirtCollar",
 	"CuffL", "CuffR", "Ears", "SoleL", "SoleR", "Tie", "Zip", "FlapL", "FlapR", "NameBadge", "Badge",
-	"Pouch0", "Pouch1", "Pouch2", "Radio", "Glasses"]
+	"Pouch0", "Pouch1", "Pouch2", "Radio", "Glasses", "CapBadge", "VestBand0", "VestBand1"]
 const DETAIL_RANGE := 15.0
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
@@ -96,7 +96,7 @@ const LOOKS := {
 	"guard": {"drop": ["Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1", "Hair",
 		"ShirtCollar", "JacketCollar", "Hem"],
 		"add": ["Vest", "StrapL", "StrapR", "CollarL", "CollarR", "Pouch0", "Pouch1", "Pouch2", "Radio",
-			"Badge", "Belt", "Cap", "Brim", "Crop"], "limb_add": ["Boot"],
+			"Badge", "Belt", "VestPlate", "VestBand0", "VestBand1", "Holster", "Cap", "Brim", "CapBadge", "Crop"], "limb_add": ["Boot"],
 		"skin": Color(0.46, 0.30, 0.22), "plain_cuffs": true},
 	"clerk": {"drop": ["Hair"], "add": ["Bun", "NameBadge"], "limb_add": [],
 		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
@@ -189,7 +189,7 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 		if not part in style["drop"]:
 			attach_part(part, head if part in ["Head", "Ears", "Hair"] else torso, tints)
 	for part in style["add"]:
-		attach_part(part, head if part in ["Cap", "Brim", "Crop", "Bun", "Glasses", "Beard"] else torso, tints)
+		attach_part(part, head if part in ["Cap", "Brim", "CapBadge", "Crop", "Bun", "Glasses", "Beard"] else torso, tints)
 	for i in range(2):
 		var tag := "L" if i == 0 else "R"
 		var joints := {"UpperArm": shoulders[i], "Forearm": elbows[i], "Cuff": elbows[i], "Hand": elbows[i],

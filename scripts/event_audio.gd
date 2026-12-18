@@ -13,6 +13,12 @@ func _ready() -> void:
 	build_cue("distraction", 0.23, 780.0, 360.0, 0.10)
 	build_cue("squelch", 0.07, 1500.0, 1100.0, 0.05)
 	build_cue("takedown", 0.14, 120.0, 55.0, 0.16)
+	# Guard fire: a duller report than the agent's, the crack of a miss going
+	# past, a short tick as a guard starts to aim, and a rising chirp for a kit.
+	build_cue("guard_fire", 0.10, 210.0, 80.0, 0.15)
+	build_cue("whiz", 0.14, 2600.0, 1300.0, 0.07)
+	build_cue("warning", 0.06, 1100.0, 1100.0, 0.05)
+	build_cue("heal", 0.30, 330.0, 700.0, 0.10)
 
 func build_cue(key: String, duration: float, start_hz: float, end_hz: float, amplitude: float) -> void:
 	var frames := int(duration * RATE)

@@ -2097,6 +2097,30 @@ func check_civilians(hotel: Node) -> void:
 	guard.call("advance_on_player")
 	check(Vector3(guard.get("velocity")).length() < 0.01, "a guard standing to aim does not move")
 	guard.set("attack_timer", 0.0)
+	# New cues exist and the agent can play every one of them.
+	var kept_seen: Vector3 = guard.get("last_seen_position")
+	var kept_state: Variant = guard.get("state")
+	var kept_search_moving: Variant = guard.get("search_moving")
+	var voices: Dictionary = (agent.get("event_audio") as Node).get("voices")
+	var cues_ready := true
+	for key in ["guard_fire", "whiz", "warning", "heal"]:
+		cues_ready = cues_ready and voices.has(key)
+		agent.call("play_cue", key)
+	check(cues_ready, "guard fire, near-miss, aim warning and heal cues are built")
+	guard.set("warned", false)
+	guard.set("attack_timer", 0.3)
+	guard.set("state", 2)
+	guard.set("facing", Vector3(0, 0, 1))
+	agent.global_position = guard.global_position + Vector3(0, 0, 3.0)
+	for step in range(2):
+		await get_tree().physics_frame
+	check(bool(guard.get("warned")), "a guard that starts to aim warns once")
+	guard.set("attack_timer", 0.0)
+	await get_tree().physics_frame
+	check(not bool(guard.get("warned")), "the warning re-arms after the shot")
+	guard.set("state", kept_state)
+	guard.set("last_seen_position", kept_seen)
+	guard.set("search_moving", kept_search_moving)
 	# Low health reddens the screen edges; healing clears it.
 	var grade_script := preload("res://scripts/screen_grade.gd")
 	check(is_zero_approx(grade_script.distress_for(100, 100)) and is_zero_approx(grade_script.distress_for(40, 100)) and grade_script.distress_for(20, 100) > 0.0 and grade_script.distress_for(20, 100) < grade_script.distress_for(5, 100) and is_equal_approx(grade_script.distress_for(0, 100), 1.0), "distress grows as health runs out")

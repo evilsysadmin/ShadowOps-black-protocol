@@ -48,6 +48,7 @@ var rng := RandomNumberGenerator.new()
 var forced_draw := -1.0
 var shots_hit := 0
 var shots_missed := 0
+var warned := false
 
 func _ready() -> void:
 	add_to_group("field_security")
@@ -113,8 +114,12 @@ func _physics_process(delta: float) -> void:
 			if attack_timer <= 0.0:
 				fire_at_player()
 				attack_timer = ATTACK_INTERVAL
+				warned = false
 			elif attack_timer <= GuardFire.TELEGRAPH:
 				show_aim_line()
+				if not warned:
+					warned = true
+					player.call("play_cue", "warning")
 			advance_on_player()
 	elif state == GuardState.ALERT:
 		begin_search(true)
@@ -187,6 +192,7 @@ func fire_at_player(draw := -1.0) -> bool:
 	var to := target_point()
 	body.trigger_shot()
 	Effects.muzzle_flash(level, from, facing)
+	player.call("play_cue", "guard_fire")
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
 	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed)
@@ -202,6 +208,7 @@ func fire_at_player(draw := -1.0) -> bool:
 	var past := to + side + direction * 1.5
 	Effects.tracer(level, from, past)
 	Effects.sparks(level, past, -direction)
+	player.call("play_cue", "whiz")
 	return false
 
 # How much a guard sweeps their head: a searching guard standing at the last

@@ -226,8 +226,8 @@ def torso():
                 for i in range(10)]
         decal("Button%d" % index, ring, "leather", jacket, 0.010, 1)
     # The chase camera sees the back most: a centre seam, a vent and a collar.
-    back_decal("Seam", [(-0.0035, 0.628), (0.0035, 0.628), (0.0035, -0.030), (-0.0035, -0.030)], "lapel", jacket, 0.004, 9)
-    back_decal("Vent", [(-0.007, 0.150), (0.007, 0.150), (0.007, -0.030), (-0.007, -0.030)], "sole", jacket, 0.006, 4)
+    back_decal("Seam", [(-0.0025, 0.628), (0.0025, 0.628), (0.0025, -0.030), (-0.0025, -0.030)], "lapel", jacket, 0.004, 9)
+    back_decal("Vent", [(-0.005, 0.150), (0.005, 0.150), (0.005, -0.030), (-0.005, -0.030)], "lapel", jacket, 0.006, 4)
     hips = [loft([(0.10, 0.170, 0.116, 0), (0.0, 0.180, 0.126, 0), (-0.045, 0.156, 0.110, 0),
                   (-0.066, 0.080, 0.072, 0)])]
     sculpt(hips, "Pelvis", "trousers", 0.007, 4, 900)

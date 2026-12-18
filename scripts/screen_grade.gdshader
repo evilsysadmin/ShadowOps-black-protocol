@@ -4,6 +4,8 @@ shader_type canvas_item;
 
 uniform float vignette = 0.32;
 uniform float grain = 0.020;
+// 0..1: edges close in red and pulse when the agent is badly hurt.
+uniform float distress = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -16,5 +18,9 @@ void fragment() {
 	float speckle = (hash(floor(FRAGCOORD.xy) + vec2(fract(TIME * 7.0) * 100.0)) - 0.5) * grain;
 	float alpha = clamp(dark + abs(speckle), 0.0, 1.0);
 	vec3 tone = vec3(speckle > 0.0 ? speckle / max(alpha, 0.0001) : 0.0);
-	COLOR = vec4(tone, alpha);
+	float pulse = 0.5 + 0.5 * sin(TIME * 3.2);
+	float blood = smoothstep(0.26, 0.74, length(centred * vec2(1.0, 0.85))) * distress * (0.50 + 0.22 * pulse);
+	float shown = clamp(alpha + blood, 0.0, 1.0);
+	vec3 colour = (tone * alpha + vec3(0.55, 0.02, 0.02) * blood) / max(shown, 0.0001);
+	COLOR = vec4(colour, shown);
 }

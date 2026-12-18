@@ -73,6 +73,9 @@ var health_label: Label
 var health_meter: ProgressBar
 var damage_overlay: ColorRect
 var damage_flash := 0.0
+const ScreenGrade = preload("res://scripts/screen_grade.gd")
+var screen_grade: ScreenGrade
+var distress := 0.0
 const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.12
 
@@ -124,7 +127,8 @@ func _ready() -> void:
 		combat.set_script(preload("res://scripts/combat.gd"))
 		add_child(combat)
 		build_lure_marker()
-	add_child(preload("res://scripts/screen_grade.gd").new())
+	screen_grade = ScreenGrade.new()
+	add_child(screen_grade)
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	var label := Label.new()
@@ -279,6 +283,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	damage_flash = move_toward(damage_flash, 0.0, delta * 1.8)
 	damage_overlay.color.a = damage_flash
+	var fear := ScreenGrade.distress_for(health, maximum_health) if field_mode and health > 0 else 0.0
+	distress = move_toward(distress, fear, delta * 1.5)
+	screen_grade.set_distress(distress)
 	var axes := Vector2.ZERO
 	aiming = field_mode and controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

@@ -93,6 +93,7 @@ func _ready() -> void:
 	# The favour is someone else's errand: nothing optional on the side.
 	mission.set("side_entries", [] if favour_assignment else map.get("side_objectives", []))
 	mission.set("supply_entries", map.get("supplies", []))
+	mission.set("stash_entries", map.get("stashes", []))
 	add_child(mission)
 	var guard := CharacterBody3D.new()
 	guard.name = "Guard"

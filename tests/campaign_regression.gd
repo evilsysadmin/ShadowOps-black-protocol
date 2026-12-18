@@ -2101,9 +2101,21 @@ func check_body_drag(hotel: Node) -> void:
 	var gap := Vector2(sentry.global_position.x - kept_at.x, sentry.global_position.z - kept_at.z)
 	check(absf(gap.length() - drag_script.TRAIL) < 0.35 and sentry.global_position.z > kept_at.z, "the body trails behind the agent")
 	check(drag_script.DRAG_SPEED < agent.WALK_SPEED, "dragging is slower than walking")
+	var cupboard_at := [kept_at.x + 3.0, 0.05, kept_at.z]
+	check(drag.stash_near(kept_at, [cupboard_at]) == Vector3.INF, "a cupboard out of reach is not offered")
+	check(drag.stash_near(kept_at + Vector3(2.0, 0.0, 0.0), [cupboard_at]) != Vector3.INF, "a cupboard in reach is offered")
+	check(drag.stash(sentry) and sentry.get("stashed") and not sentry.visible and not drag.active(), "a stashed body is out of the level and no longer carried")
+	sentry.show()
+	sentry.set("stashed", false)
+	sentry.global_position = kept_at + Vector3(0.0, 0.0, 1.0)
+	check(drag.grab(sentry), "the body can be picked up again before it is stashed")
 	drag.release()
 	check(not drag.active(), "dropping the body lets go")
 	check(mission.get("drag") != null and not bool(agent.get("dragging")), "the mission owns the drag and the agent walks free by default")
+	for level_name in ["hotel", "archive", "relay"]:
+		var level_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
+		check(level_json.get("stashes", []).size() >= 2, level_name + " has cupboards for bodies")
+	check(mission.get("stash_entries").size() >= 2, "the hotel mission knows its cupboards")
 	sentry.queue_free()
 	agent.global_position = kept_at
 	await get_tree().process_frame

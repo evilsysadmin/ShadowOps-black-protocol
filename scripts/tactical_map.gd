@@ -162,6 +162,9 @@ func draw_markers(mission_node: Node, scale: float, origin: Vector2, font: Font)
 		var at := to_screen(flat(LevelMap.vec(supply)), scale, origin)
 		canvas.draw_rect(Rect2(at - Vector2(5, 1.5), Vector2(10, 3)), Color(0.55, 0.9, 0.6))
 		canvas.draw_rect(Rect2(at - Vector2(1.5, 5), Vector2(3, 10)), Color(0.55, 0.9, 0.6))
+	for stash in mission_node.get("stash_entries"):
+		var cupboard := to_screen(flat(LevelMap.vec(stash)), scale, origin)
+		canvas.draw_rect(Rect2(cupboard - Vector2(4, 4), Vector2(8, 8)), Color(0.62, 0.72, 0.9), false, 1.5)
 	for entry in mission_node.get("side_entries"):
 		var at := to_screen(flat(LevelMap.vec(entry["at"])), scale, origin)
 		canvas.draw_arc(at, 4.5, 0.0, TAU, 16, FieldHud.MUTED, 1.5)
@@ -191,4 +194,4 @@ func draw_agent(scale: float, origin: Vector2) -> void:
 
 func draw_legend(frame: Rect2, font: Font) -> void:
 	var at := frame.position + Vector2(18, frame.size.y - 14)
-	canvas.draw_string(font, at, "Arrow: you   ·   Diamond: objective   ·   Square: exit   ·   +: first aid   ·   Rings: optional   ·   M or ESC to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.MUTED)
+	canvas.draw_string(font, at, "Arrow: you  ·  Diamond: objective  ·  Square: exit  ·  +: first aid  ·  Box: cupboard  ·  Ring: optional  ·  M or ESC: close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.MUTED)

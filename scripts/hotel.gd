@@ -77,6 +77,7 @@ func spawn_actors(map: Dictionary) -> void:
 	mission.set("exit_point", LevelMap.vec(map["exit_point"]))
 	mission.set("side_entries", map.get("side_objectives", []))
 	mission.set("supply_entries", map.get("supplies", []))
+	mission.set("stash_entries", map.get("stashes", []))
 	add_child(mission)
 	var target := StaticBody3D.new()
 	target.set_script(preload("res://scripts/training_target.gd"))

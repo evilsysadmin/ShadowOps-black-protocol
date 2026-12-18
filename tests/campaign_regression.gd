@@ -2112,6 +2112,28 @@ func check_civilians(hotel: Node) -> void:
 	guard.call("advance_on_player")
 	check(Vector3(guard.get("velocity")).length() < 0.01, "a guard standing to aim does not move")
 	guard.set("attack_timer", 0.0)
+	# A heavy is tougher, slower and hits harder; level data names it with "kind".
+	var level_map_script = preload("res://scripts/level_map.gd")
+	var heavy: CharacterBody3D = level_map_script.guard({"name": "HeavyTest", "at": [0.0, 0.05, 5.0], "patrol": [[0.0, 5.0], [0.0, 6.0]], "kind": "heavy"})
+	var plain: CharacterBody3D = level_map_script.guard({"name": "PlainTest", "at": [2.0, 0.05, 5.0], "patrol": [[2.0, 5.0], [2.0, 6.0]]})
+	hotel.add_child(heavy)
+	hotel.add_child(plain)
+	check(int(heavy.get("health")) > int(plain.get("health")) and int(plain.get("health")) == 3, "a heavy takes more hits than a patrol guard")
+	check(float(heavy.get("walk_speed")) < float(plain.get("walk_speed")), "a heavy walks slower")
+	check(int(heavy.get("damage")) > int(plain.get("damage")) and int(plain.get("damage")) == guard_script.ATTACK_DAMAGE, "a heavy hits harder")
+	check(guard_script.kit_for("A", "heavy") == guard_script.kit_for("B", "heavy") and guard_script.kit_for("A", "heavy")[0] != guard_script.kit_for("A", "patrol")[0], "heavies share an armoured look")
+	check(guard_script.kit_for("Guard", "unknown") == guard_script.uniform_for("Guard"), "an unknown kind falls back to a patrol guard")
+	heavy.call("receive_hit", 3)
+	check(int(heavy.get("health")) == 2 and int(heavy.get("state")) != guard_script.GuardState.DOWN, "three hits do not drop a heavy")
+	for level_name in ["archive", "relay"]:
+		var level_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
+		var heavies := 0
+		for sentry in level_data["guards"]:
+			if sentry.get("kind", "patrol") == "heavy":
+				heavies += 1
+		check(heavies >= 1, level_name + " has a heavy on patrol")
+	heavy.queue_free()
+	plain.queue_free()
 	# Guards differ from one another, the same way every run.
 	var look_a: Array = guard_script.uniform_for("Guard")
 	var look_b: Array = guard_script.uniform_for("Guard")

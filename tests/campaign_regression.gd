@@ -831,6 +831,19 @@ func check_rook_portrait() -> void:
 	check(sidearm != null and sidearm.find_child("Icon", true, false) != null, "the briefing shows the carried sidearm")
 	briefing.queue_free()
 	await get_tree().process_frame
+	# The dossier lists each operation as a card with a status, and the stats as chips.
+	var dossier: Control = preload("res://scenes/dossier.tscn").instantiate()
+	add_child(dossier)
+	var ops_found := 0
+	for op_id in ["unexpected_guest", "silent_archive", "night_relay"]:
+		var op_card: Node = dossier.find_child("Operation_" + op_id, true, false)
+		if op_card != null and op_card.find_child("Status", true, false) != null:
+			ops_found += 1
+	check(ops_found == 3, "the dossier shows a status card for every operation")
+	check(dossier.find_child("Trust", true, false) != null and dossier.find_child("Credits", true, false) != null, "the dossier shows stat chips")
+	check(String(dossier.find_child("Operation_unexpected_guest", true, false).find_child("Status", true, false).get("text")) in ["OPEN", "COMPLETE"], "the first operation is never locked")
+	dossier.queue_free()
+	await get_tree().process_frame
 	# Every weapon on offer has icon art, and the armory shows it.
 	var icon_catalog = preload("res://scripts/weapons.gd")
 	for weapon_id in icon_catalog.ORDER:

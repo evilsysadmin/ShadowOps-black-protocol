@@ -2097,6 +2097,18 @@ func check_civilians(hotel: Node) -> void:
 	guard.call("advance_on_player")
 	check(Vector3(guard.get("velocity")).length() < 0.01, "a guard standing to aim does not move")
 	guard.set("attack_timer", 0.0)
+	# Low health reddens the screen edges; healing clears it.
+	var grade_script := preload("res://scripts/screen_grade.gd")
+	check(is_zero_approx(grade_script.distress_for(100, 100)) and is_zero_approx(grade_script.distress_for(40, 100)) and grade_script.distress_for(20, 100) > 0.0 and grade_script.distress_for(20, 100) < grade_script.distress_for(5, 100) and is_equal_approx(grade_script.distress_for(0, 100), 1.0), "distress grows as health runs out")
+	agent.set("health", 10)
+	agent.set("distress", 0.0)
+	agent.call("_physics_process", 0.5)
+	var grade_material: ShaderMaterial = (agent.get("screen_grade") as Object).get("material")
+	check(float(agent.get("distress")) > 0.0 and float(grade_material.get_shader_parameter("distress")) > 0.0, "a badly hurt agent sees red edges")
+	agent.set("health", int(agent.get("maximum_health")))
+	for step in range(4):
+		agent.call("_physics_process", 0.5)
+	check(is_zero_approx(float(grade_material.get_shader_parameter("distress"))), "the red edges clear once healed")
 	# First-aid kits: the only way to recover health in the field.
 	var supplies: Node3D = mission.get_node_or_null("Supplies")
 	check(is_instance_valid(supplies) and int(supplies.call("remaining")) == 2, "the hotel stocks two first-aid kits")

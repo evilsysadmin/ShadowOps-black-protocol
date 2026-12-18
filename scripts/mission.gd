@@ -7,9 +7,12 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const IncidentLog = preload("res://scripts/incident_log.gd")
 const FieldOverlay = preload("res://scripts/field_overlay.gd")
 const SideObjectives = preload("res://scripts/side_objectives.gd")
+const FirstAid = preload("res://scripts/first_aid.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 var side_entries: Array = []
 var side: Node3D
+var supply_entries: Array = []
+var supplies: Node3D
 var failure_veil: ColorRect
 var overlay: Control
 var incident_log := IncidentLog.new()
@@ -84,6 +87,10 @@ func _ready() -> void:
 	side = SideObjectives.new()
 	add_child(side)
 	side.call("setup", side_entries, hud)
+	supplies = FirstAid.new()
+	supplies.name = "Supplies"
+	add_child(supplies)
+	supplies.call("setup", supply_entries)
 	objective = Label.new()
 	objective.position = Vector2(24, 20)
 	objective.size.x = 640
@@ -408,6 +415,10 @@ func _physics_process(delta: float) -> void:
 		var offer: String = side.call("advance", delta, player, asked)
 		if not offer.is_empty():
 			prompt.text = offer
+		else:
+			var aid: String = supplies.call("offer", player, asked)
+			if not aid.is_empty():
+				prompt.text = aid
 	if interact_requested and reachable and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:

@@ -2085,6 +2085,31 @@ func check_civilians(hotel: Node) -> void:
 	guard.call("advance_on_player")
 	check(Vector3(guard.get("velocity")).length() < 0.01, "a guard standing to aim does not move")
 	guard.set("attack_timer", 0.0)
+	# First-aid kits: the only way to recover health in the field.
+	var supplies: Node3D = mission.get_node_or_null("Supplies")
+	check(is_instance_valid(supplies) and int(supplies.call("remaining")) == 2, "the hotel stocks two first-aid kits")
+	if is_instance_valid(supplies):
+		var grid: AStarGrid2D = preload("res://scripts/nav_grid.gd").for_level(hotel).grid
+		var reachable_kits := true
+		for kit in supplies.get("kits"):
+			var spot: Vector3 = kit["at"]
+			var cell := Vector2i(roundi(spot.x / 0.35), roundi(spot.z / 0.35))
+			reachable_kits = reachable_kits and grid.is_in_boundsv(cell) and not grid.is_point_solid(cell)
+		check(reachable_kits, "every kit lies on open floor")
+		var first: Vector3 = supplies.get("kits")[0]["at"]
+		agent.global_position = first + Vector3(0.3, 0, 0)
+		agent.set("health", int(agent.get("maximum_health")))
+		check(String(supplies.call("offer", agent, true)).contains("not hurt") and int(supplies.call("remaining")) == 2, "a healthy agent keeps the kit")
+		agent.set("health", 40)
+		check(String(supplies.call("offer", agent, false)).begins_with("[E]") and int(agent.get("health")) == 40, "a hurt agent is offered the kit")
+		supplies.call("offer", agent, true)
+		check(int(agent.get("health")) == 40 + int(supplies.get("HEAL")) and int(supplies.call("remaining")) == 1, "using a kit heals and spends it")
+		agent.set("health", 40)
+		check(String(supplies.call("offer", agent, true)).is_empty() and int(agent.get("health")) == 40, "a spent kit gives nothing more")
+		agent.set("health", int(agent.get("maximum_health")) - 5)
+		agent.global_position = (supplies.get("kits")[1]["at"] as Vector3) + Vector3(0.2, 0, 0)
+		supplies.call("offer", agent, true)
+		check(int(agent.get("health")) == int(agent.get("maximum_health")), "healing never exceeds the maximum")
 	agent.set("health", kept_health)
 	agent.set("controls_enabled", kept_controls)
 	agent.global_position = shot_at

@@ -3,6 +3,7 @@
 	"floor_inlay": {"size": [11.68, 23.68], "height": 0.002},
 	"spawn": [0, 0.05, 23],
 	"training_target": [2.6, 0, -6.8],
+	"supplies": [[-10.5, 0.05, 16.5], [7.0, 0.05, 5.0]],
 	"side_objectives": [
 		{"label": "Copy the guest register", "action": "Copy the register", "at": [-3.0, 1.22, -4.5], "seconds": 2.5},
 		{"label": "Photograph the delivery manifest", "action": "Photograph the manifest", "at": [-11.0, 0.93, -2.9], "seconds": 1.8},

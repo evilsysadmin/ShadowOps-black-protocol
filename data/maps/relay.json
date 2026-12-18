@@ -5,6 +5,7 @@
 		{"name": "GuardOffice", "at": [10, 0.05, -2.4], "patrol": [[10, -2.4], [17.5, -2.4], [17.5, 0.8], [10, 0.8]]},
 		{"name": "GuardYard", "at": [-6.6, 0.05, 12.4], "patrol": [[-6.6, 12.4], [6.6, 12.4]]}
 	],
+	"supplies": [[3.5, 0.05, 7.3], [-14.0, 0.05, 6.6]],
 	"side_objectives": [
 		{"label": "Splice the uplink trunk", "action": "Splice the trunk", "at": [19.72, 1.35, -7.0], "seconds": 3.5},
 		{"label": "Copy the maintenance log", "action": "Copy the log", "at": [-7.5, 0.94, -9.38], "seconds": 2.0},

@@ -1,0 +1,255 @@
+extends RefCounted
+
+# Layered sound design, built from noise, thumps and short resonant rings
+# rather than pitch sweeps. Original synthesis, not recordings of real
+# weapons. Every cue is deterministic (seeded by its name) and is built once.
+
+const RATE := 32000
+
+static var cache: Dictionary = {}
+
+static func stream(key: String) -> AudioStreamWAV:
+	if not cache.has(key):
+		cache[key] = to_stream(build(key))
+	return cache[key]
+
+static func keys() -> Array:
+	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg",
+		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "dry", "takedown", "objective",
+		"failure", "distraction", "squelch", "warning", "heal", "search", "step0", "step1", "step2"]
+
+static func build(key: String) -> PackedFloat32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key)
+	match key:
+		"fire_kyonshang_2000":
+			# Cheap export pistol: a thin, rattly crack over a soft body.
+			var b := blank(0.55)
+			noise(b, rng, 0.0, 0.03, 0.9, 0.006, 9000.0, 1800.0)
+			noise(b, rng, 0.0, 0.14, 0.8, 0.035, 1400.0, 120.0)
+			thump(b, 0.0, 0.16, 0.7, 0.05, 190.0, 70.0)
+			ring(b, rng, 0.004, 0.12, 2800.0, 0.02)
+			noise(b, rng, 0.012, 0.45, 0.22, 0.17, 700.0, 80.0)
+			echo(b, 0.028, 0.28)
+			return finish(b, 0.9)
+		"fire_service_pistol":
+			var b := blank(0.55)
+			noise(b, rng, 0.0, 0.03, 1.0, 0.005, 11000.0, 2500.0)
+			noise(b, rng, 0.0, 0.12, 0.8, 0.04, 1800.0, 120.0)
+			thump(b, 0.0, 0.16, 0.8, 0.05, 160.0, 60.0)
+			noise(b, rng, 0.01, 0.45, 0.25, 0.16, 800.0, 80.0)
+			echo(b, 0.026, 0.3)
+			return finish(b, 0.9)
+		"fire_suppressed_pistol":
+			# A cough, then the slide working.
+			var b := blank(0.3)
+			noise(b, rng, 0.0, 0.08, 0.45, 0.028, 900.0, 100.0)
+			thump(b, 0.0, 0.1, 0.35, 0.04, 120.0, 60.0)
+			ring(b, rng, 0.022, 0.22, 2400.0, 0.012)
+			noise(b, rng, 0.02, 0.012, 0.3, 0.004, 9000.0, 3000.0)
+			noise(b, rng, 0.02, 0.2, 0.06, 0.09, 500.0, 80.0)
+			return finish(b, 0.5)
+		"fire_compact_smg":
+			var b := blank(0.32)
+			noise(b, rng, 0.0, 0.025, 0.8, 0.0045, 11000.0, 3000.0)
+			noise(b, rng, 0.0, 0.1, 0.8, 0.03, 2200.0, 150.0)
+			thump(b, 0.0, 0.1, 0.6, 0.035, 220.0, 90.0)
+			noise(b, rng, 0.008, 0.25, 0.15, 0.11, 900.0, 100.0)
+			echo(b, 0.018, 0.25)
+			return finish(b, 0.8)
+		"guard_fire":
+			# Heard from further off: duller, with a longer room tail.
+			var b := blank(0.7)
+			noise(b, rng, 0.0, 0.04, 0.55, 0.007, 5000.0, 1200.0)
+			noise(b, rng, 0.0, 0.15, 0.8, 0.05, 1000.0, 100.0)
+			thump(b, 0.0, 0.18, 0.6, 0.06, 130.0, 55.0)
+			noise(b, rng, 0.01, 0.6, 0.3, 0.3, 450.0, 60.0)
+			echo(b, 0.035, 0.35)
+			return finish(b, 0.65)
+		"whiz":
+			var b := blank(0.2)
+			var lp := 0.0
+			var hp := 0.0
+			var n := int(0.16 * RATE)
+			for i in range(n):
+				var t := float(i) / float(n)
+				var cutoff := lerpf(5200.0, 1600.0, t)
+				var x := rng.randf() * 2.0 - 1.0
+				lp += (1.0 - exp(-TAU * cutoff / RATE)) * (x - lp)
+				hp += (1.0 - exp(-TAU * 1400.0 / RATE)) * (lp - hp)
+				b[i] += (lp - hp) * sin(PI * t) * 0.9
+			return finish(b, 0.35)
+		"hit":
+			var b := blank(0.14)
+			noise(b, rng, 0.0, 0.025, 0.5, 0.005, 9000.0, 2500.0)
+			thump(b, 0.0, 0.12, 0.6, 0.04, 120.0, 60.0)
+			noise(b, rng, 0.0, 0.08, 0.35, 0.03, 500.0, 90.0)
+			return finish(b, 0.45)
+		"damage":
+			var b := blank(0.3)
+			thump(b, 0.0, 0.26, 0.8, 0.09, 85.0, 45.0)
+			noise(b, rng, 0.0, 0.2, 0.5, 0.07, 420.0, 70.0)
+			noise(b, rng, 0.03, 0.16, 0.15, 0.09, 2400.0, 700.0)
+			return finish(b, 0.6)
+		"reload":
+			# Magazine out, magazine in.
+			var b := blank(0.5)
+			click(b, rng, 0.0, 0.5, 1600.0)
+			noise(b, rng, 0.05, 0.1, 0.12, 0.06, 3000.0, 900.0)
+			thump(b, 0.3, 0.07, 0.5, 0.03, 150.0, 90.0)
+			click(b, rng, 0.3, 0.4, 2200.0)
+			return finish(b, 0.5)
+		"reload_done":
+			# The slide is racked.
+			var b := blank(0.3)
+			noise(b, rng, 0.0, 0.09, 0.28, 0.06, 4500.0, 1500.0)
+			click(b, rng, 0.1, 0.45, 1900.0)
+			click(b, rng, 0.16, 0.5, 2600.0)
+			return finish(b, 0.5)
+		"dry":
+			var b := blank(0.08)
+			click(b, rng, 0.0, 0.6, 1400.0)
+			return finish(b, 0.4)
+		"takedown":
+			var b := blank(0.3)
+			thump(b, 0.0, 0.2, 0.7, 0.07, 100.0, 50.0)
+			noise(b, rng, 0.0, 0.14, 0.5, 0.06, 350.0, 60.0)
+			noise(b, rng, 0.02, 0.2, 0.12, 0.12, 3500.0, 1200.0)
+			return finish(b, 0.55)
+		"objective":
+			var b := blank(0.55)
+			chime(b, 0.0, 660.0, 0.25, 0.12)
+			chime(b, 0.1, 990.0, 0.25, 0.18)
+			return finish(b, 0.3)
+		"failure":
+			var b := blank(0.75)
+			chime(b, 0.0, 220.0, 0.3, 0.2)
+			chime(b, 0.22, 165.0, 0.3, 0.26)
+			return finish(b, 0.3)
+		"distraction":
+			# A can skittering across the floor.
+			var b := blank(0.45)
+			thump(b, 0.0, 0.06, 0.3, 0.03, 200.0, 100.0)
+			for at in [0.0, 0.06, 0.13, 0.17, 0.26]:
+				ring(b, rng, at, 0.25, rng.randf_range(3200.0, 5200.0), 0.03)
+			return finish(b, 0.4)
+		"squelch":
+			var b := blank(0.08)
+			noise(b, rng, 0.0, 0.06, 0.3, 0.03, 3000.0, 1200.0)
+			return finish(b, 0.2)
+		"warning":
+			var b := blank(0.14)
+			chime(b, 0.0, 1100.0, 0.2, 0.02)
+			chime(b, 0.07, 1100.0, 0.2, 0.02)
+			return finish(b, 0.2)
+		"heal":
+			var b := blank(0.55)
+			chime(b, 0.0, 523.0, 0.2, 0.15)
+			chime(b, 0.07, 659.0, 0.2, 0.15)
+			chime(b, 0.14, 784.0, 0.2, 0.2)
+			return finish(b, 0.3)
+		"search":
+			# Fabric and a little metal.
+			var b := blank(0.38)
+			for at in [0.0, 0.09, 0.19]:
+				noise(b, rng, at, 0.09, 0.22, 0.04, 4200.0, 900.0)
+			ring(b, rng, 0.24, 0.15, 3400.0, 0.02)
+			return finish(b, 0.3)
+		"step0", "step1", "step2":
+			var variant := int(key.substr(4))
+			var b := blank(0.14)
+			var tone := 130.0 - 12.0 * float(variant)
+			thump(b, 0.0, 0.12, 0.5, 0.035, tone, tone * 0.55)
+			noise(b, rng, 0.0, 0.07, 0.5, 0.02, 700.0 + 200.0 * float(variant), 150.0)
+			noise(b, rng, 0.0, 0.02, 0.15, 0.004, 9000.0, 2500.0)
+			return finish(b, 0.4)
+	return blank(0.01)
+
+static func blank(seconds: float) -> PackedFloat32Array:
+	var b := PackedFloat32Array()
+	b.resize(int(seconds * RATE))
+	return b
+
+# Filtered noise with an exponential decay.
+static func noise(b: PackedFloat32Array, rng: RandomNumberGenerator, start: float, length: float, amp: float, decay: float, low_hz: float, high_hz: float) -> void:
+	var first := int(start * RATE)
+	var n := mini(int(length * RATE), b.size() - first)
+	var lp := 0.0
+	var hp := 0.0
+	var a_lp := 1.0 - exp(-TAU * low_hz / RATE)
+	var a_hp := 1.0 - exp(-TAU * high_hz / RATE)
+	for i in range(n):
+		var t := float(i) / RATE
+		var x := rng.randf() * 2.0 - 1.0
+		lp += a_lp * (x - lp)
+		hp += a_hp * (lp - hp)
+		b[first + i] += (lp - hp) * amp * exp(-t / decay) * minf(1.0, t * 3000.0) * minf(1.0, (length - t) / (length * 0.25))
+
+# A low body that falls in pitch.
+static func thump(b: PackedFloat32Array, start: float, length: float, amp: float, decay: float, from_hz: float, to_hz: float) -> void:
+	var first := int(start * RATE)
+	var n := mini(int(length * RATE), b.size() - first)
+	var phase := 0.0
+	for i in range(n):
+		var t := float(i) / RATE
+		var hz := lerpf(from_hz, to_hz, minf(1.0, t / decay))
+		phase += TAU * hz / RATE
+		b[first + i] += sin(phase) * amp * exp(-t / decay) * minf(1.0, t * 2000.0) * minf(1.0, (length - t) / (length * 0.25))
+
+# A struck metal part: a ringing partial with a tick of noise on the front.
+static func ring(b: PackedFloat32Array, rng: RandomNumberGenerator, start: float, amp: float, hz: float, decay: float) -> void:
+	var first := int(start * RATE)
+	var n := mini(int(decay * 6.0 * RATE), b.size() - first)
+	for i in range(maxi(n, 0)):
+		var t := float(i) / RATE
+		var env := exp(-t / decay)
+		b[first + i] += (sin(TAU * hz * t) * 0.7 + sin(TAU * hz * 2.76 * t) * 0.3) * amp * env
+		if i < 40:
+			b[first + i] += (rng.randf() * 2.0 - 1.0) * amp * 0.5 * (1.0 - float(i) / 40.0)
+
+# A mechanical click: a tick and a short ring.
+static func click(b: PackedFloat32Array, rng: RandomNumberGenerator, start: float, amp: float, hz: float) -> void:
+	noise(b, rng, start, 0.012, amp, 0.004, 10000.0, 2000.0)
+	ring(b, rng, start, amp * 0.5, hz, 0.012)
+
+# A soft bell-like note.
+static func chime(b: PackedFloat32Array, start: float, hz: float, amp: float, decay: float) -> void:
+	var first := int(start * RATE)
+	var n := mini(int(decay * 5.0 * RATE), b.size() - first)
+	for i in range(maxi(n, 0)):
+		var t := float(i) / RATE
+		var env := exp(-t / decay) * minf(1.0, t * 400.0)
+		b[first + i] += (sin(TAU * hz * t) + 0.3 * sin(TAU * hz * 2.0 * t)) * amp * env
+
+# Feedback echo: the room answering.
+static func echo(b: PackedFloat32Array, delay: float, gain: float) -> void:
+	var d := int(delay * RATE)
+	for i in range(d, b.size()):
+		b[i] += b[i - d] * gain
+
+# Soft-clip for punch, then scale to the cue's peak.
+static func finish(b: PackedFloat32Array, peak: float) -> PackedFloat32Array:
+	var top := 0.0001
+	for i in range(b.size()):
+		b[i] = tanh(b[i] * 1.4)
+		top = maxf(top, absf(b[i]))
+	var scale := peak / top
+	for i in range(b.size()):
+		b[i] *= scale
+	# Never end on a click.
+	var fade := mini(int(0.004 * RATE), b.size())
+	for i in range(fade):
+		b[b.size() - 1 - i] *= float(i) / float(fade)
+	return b
+
+static func to_stream(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in range(samples.size()):
+		data.encode_s16(i * 2, roundi(clampf(samples[i], -1.0, 1.0) * 32767.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.stereo = false
+	s.data = data
+	return s

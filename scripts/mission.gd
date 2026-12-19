@@ -433,7 +433,7 @@ func _physics_process(delta: float) -> void:
 			var roster := security_roster()
 			loot_notice = BodyLoot.search(loot_target, roster.find(loot_target), player)
 			loot_notice_remaining = 3.0
-			player.call("play_cue", "objective")
+			player.call("play_cue", "search")
 			loot_target = null
 	var target := intel_point if stage == Stage.RECOVER else exit_point
 	var reachable := can_reach(target)

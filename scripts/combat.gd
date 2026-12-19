@@ -153,6 +153,7 @@ func _physics_process(delta: float) -> void:
 			var transferred := mini(magazine_size - rounds, reserve)
 			rounds += transferred
 			reserve -= transferred
+			agent.call("play_cue", "reload_done")
 	elif reload_requested and rounds < magazine_size and reserve > 0:
 		reload_remaining = reload_duration
 		agent.call("play_cue", "reload")
@@ -163,18 +164,19 @@ func _physics_process(delta: float) -> void:
 			if Gear.jams(float(loadout["jam"]), draw):
 				# A jam wastes the round and makes no report, only a click.
 				jams += 1
-				agent.call("play_cue", "reload")
+				agent.call("play_cue", "dry")
 				feedback.text = "JAM — CLEARING"
 				feedback_time = Gear.JAM_RECOVERY
 				cooldown = Gear.JAM_RECOVERY
 			else:
 				shots_fired += 1
-				agent.call("play_cue", "fire")
+				agent.call("play_cue", "fire_" + weapon_id)
 				fire()
 				Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]))
 				cooldown = float(weapon["cooldown"])
 		else:
 			feedback.text = "EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO"
+			agent.call("play_cue", "dry")
 			feedback_time = 0.65
 	pending = false
 	reload_requested = false

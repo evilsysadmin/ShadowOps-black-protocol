@@ -370,6 +370,7 @@ func _physics_process(delta: float) -> void:
 	var reloading := is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0 and controls_enabled
 	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
 	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
+	advance_footsteps(actual_speed)
 
 # The character faces the obstacle with a modest shoulder bias. This is purely
 # visual: neither the collision body nor the aiming/camera direction rotates.
@@ -530,8 +531,22 @@ func receive_damage(amount: int, incoming_world := Vector3.ZERO) -> void:
 	if health == 0:
 		get_parent().get_node("Mission").call("agent_incapacitated")
 
-func play_cue(key: String) -> void:
-	if key == "fire" and is_instance_valid(model):
+# One footfall each time the gait cycle passes a heel strike (every half turn).
+var last_step_half := 0
+func advance_footsteps(actual_speed: float) -> void:
+	var half := floori(model.phase / PI)
+	if half == last_step_half:
+		return
+	last_step_half = half
+	if actual_speed < 0.8 or not is_on_floor() or not is_instance_valid(event_audio):
+		return
+	var loudness := 0.25 if crouched else (0.55 if actual_speed < WALK_SPEED + 0.6 else 1.0)
+	if dragging:
+		loudness = 0.45
+	event_audio.cue("step%d" % randi_range(0, 2), loudness, 0.06)
+
+func play_cue(key: String, loudness := 1.0) -> void:
+	if key.begins_with("fire") and is_instance_valid(model):
 		model.trigger_shot()
 	elif key == "objective" and is_instance_valid(model):
 		model.trigger_act("reach")
@@ -539,7 +554,7 @@ func play_cue(key: String) -> void:
 	elif key == "takedown" and is_instance_valid(model):
 		model.trigger_act("lunge")
 	if is_instance_valid(event_audio):
-		event_audio.cue(key)
+		event_audio.cue(key, loudness)
 
 func refresh_health() -> void:
 	health_label.text = "HEALTH %d / %d" % [health, maximum_health]

@@ -369,7 +369,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		retry_operation()
 	elif event.physical_keycode == KEY_R and (stage == Stage.COMPLETE or stage == Stage.FAILED):
 		return_to_safehouse()
-	elif event.physical_keycode == KEY_E and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event.physical_keycode == KEY_E and pointer_captured():
 		interact_requested = true
 
 func return_to_safehouse() -> void:
@@ -404,7 +404,7 @@ func _physics_process(delta: float) -> void:
 	advance_guard_net(delta)
 	refresh_overlay()
 	var mark := takedown_target()
-	if is_instance_valid(mark) and interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if is_instance_valid(mark) and interact_requested and pointer_captured():
 		perform_takedown(mark)
 		mark = null
 		interact_requested = false
@@ -421,7 +421,7 @@ func _physics_process(delta: float) -> void:
 	var reachable := can_reach(target)
 	prompt.text = ""
 	var cupboard := drag.stash_near(player.global_position, stash_entries) if drag.active() else Vector3.INF
-	if not is_instance_valid(mark) and interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (drag.active() or body_target != null):
+	if not is_instance_valid(mark) and interact_requested and pointer_captured() and (drag.active() or body_target != null):
 		if drag.active():
 			if cupboard != Vector3.INF:
 				drag.stash(drag.carried)
@@ -448,7 +448,7 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 	elif reachable:
 		prompt.text = ("[E] Recover package" if favour_assignment else Operations.recover_prompt(operation_id)) if stage == Stage.RECOVER else "[E] Extract"
-	var asked := interact_requested and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var asked := interact_requested and pointer_captured()
 	if not is_instance_valid(mark) and not reachable:
 		var offer: String = side.call("advance", delta, player, asked)
 		if not offer.is_empty():
@@ -457,7 +457,7 @@ func _physics_process(delta: float) -> void:
 			var aid: String = supplies.call("offer", player, asked)
 			if not aid.is_empty():
 				prompt.text = aid
-	if interact_requested and reachable and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if interact_requested and reachable and pointer_captured():
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
@@ -528,6 +528,12 @@ func agent_incapacitated() -> void:
 	exit.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	refresh_objective()
+
+# Headless runs have no pointer to capture; the flow regression sets the override.
+var assume_pointer_captured := false
+
+func pointer_captured() -> bool:
+	return assume_pointer_captured or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 func can_reach(target: Vector3) -> bool:
 	var origin := player.global_position + Vector3(0, float(player.call("eye_height")), 0)

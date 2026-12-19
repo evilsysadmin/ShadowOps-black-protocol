@@ -104,3 +104,14 @@ static func scene_for(operation: String) -> String:
 		CASINO:
 			return "res://scenes/casino.tscn"
 	return ""
+
+# The map file each operation is built from.
+static func map_for(operation: String) -> String:
+	match operation:
+		ARCHIVE:
+			return "res://data/maps/archive.json"
+		RELAY:
+			return "res://data/maps/relay.json"
+		CASINO:
+			return "res://data/maps/casino.json"
+	return "res://data/maps/hotel.json"

@@ -744,8 +744,28 @@ func check_briefing_fits() -> void:
 			found += 1
 			check(screen.encloses(button.get_global_rect()), "%s stays on screen" % button.text)
 	check(found == 2, "briefing offers deploy and return")
+	var plan: Control = briefing.find_child("SitePlan", true, false)
+	check(plan != null and plan.size.y >= 150.0 and screen.encloses(plan.get_global_rect()), "briefing shows a site plan that fits the screen")
 	remove_child(briefing)
 	briefing.queue_free()
+	check_site_plans()
+
+# Every operation's plan is read from its map file, with the way in on it.
+func check_site_plans() -> void:
+	var Plan = preload("res://scripts/site_plan.gd")
+	var Operations = preload("res://scripts/operation_catalog.gd")
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO]:
+		var plan: Control = Plan.new()
+		var entry := Vector3(1.0, 0.0, 2.0)
+		plan.show_plan(Operations.map_for(operation), entry, "TEST")
+		check(plan.floors.size() >= 3 and plan.solids.size() >= 30, "%s plan has floors and walls from its map" % operation)
+		check(plan.bounds.has_point(Vector2(entry.x, entry.z)), "%s plan frames the way in" % operation)
+		check(plan.bounds.size.x > 10.0 and plan.bounds.size.y > 10.0, "%s plan spans a building" % operation)
+		plan.free()
+	var casino: Control = Plan.new()
+	casino.show_plan(Operations.map_for(Operations.CASINO), Vector3.ZERO, "TEST")
+	check(casino.solids.any(func(rect: Rect2) -> bool: return rect.has_point(Vector2(2.0, -13.3))), "the plan draws the counting room safe")
+	casino.free()
 
 func check_contact_portrait() -> void:
 	var previous_balance := Campaign.available_credits()

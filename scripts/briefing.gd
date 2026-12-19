@@ -5,6 +5,10 @@ const ARCHIVE_SCENE := "res://scenes/archive.tscn"
 const Operations = preload("res://scripts/operation_catalog.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const ArchiveLevel = preload("res://scripts/archive.gd")
+const RelayLevel = preload("res://scripts/relay.gd")
+const CasinoLevel = preload("res://scripts/casino.gd")
+const LevelMap = preload("res://scripts/level_map.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const WEAPON_ICONS := "res://assets/ui/weapon_icons/"
 const SAFEHOUSE_SCENE := "res://scenes/safehouse.tscn"
@@ -27,6 +31,7 @@ var kit_description: Label
 var agent_status: Label
 var specialization_row: HBoxContainer
 var specialization_selection: OptionButton
+var site_plan: Control
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -119,7 +124,24 @@ func _ready() -> void:
 	var audio_settings := VBoxContainer.new()
 	audio_settings.set_script(preload("res://scripts/audio_settings.gd"))
 	loadout.add_child(HSeparator.new())
+	# Rarely touched, and the pause menu has it too: folded away so the site plan gets the room.
+	var audio_toggle := Button.new()
+	audio_toggle.toggle_mode = true
+	audio_toggle.text = "Audio and graphics settings  +"
+	audio_toggle.toggled.connect(func(open: bool) -> void:
+		audio_settings.visible = open
+		audio_toggle.text = "Audio and graphics settings  " + ("−" if open else "+"))
+	loadout.add_child(audio_toggle)
+	audio_settings.visible = false
 	loadout.add_child(audio_settings)
+	site_plan = Control.new()
+	site_plan.set_script(preload("res://scripts/site_plan.gd"))
+	site_plan.name = "SitePlan"
+	site_plan.custom_minimum_size.y = 150
+	site_plan.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	site_plan.resized.connect(site_plan.queue_redraw)
+	loadout.add_child(site_plan)
+	update_site_plan(operation_ids[operation_selection.selected])
 	build_sidearm_card(panel)
 	add_line(panel, "FIELD CONTROLS\nWASD move · Ctrl / V sneak · C cover · Shift sprint\nE interact / takedown · RMB aim · LMB fire · R reload · hold F lure", 14, Color(0.60, 0.66, 0.70))
 	var actions := HBoxContainer.new()
@@ -168,6 +190,7 @@ func add_column(parent: HBoxContainer, column_name: String, share: float) -> VBo
 	frame.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 9)
 	scroll.add_child(box)
 	return box
@@ -184,6 +207,7 @@ func update_operation(index: int) -> void:
 	var best := FieldRecords.summary(operation)
 	if not best.is_empty():
 		operation_status.text += "\n" + best
+	update_site_plan(operation)
 	intel_button.visible = operation == Operations.ARCHIVE
 	if operation == Operations.ARCHIVE:
 		if Campaign.rook_contract_accepted:
@@ -199,6 +223,21 @@ func update_operation(index: int) -> void:
 			intel_button.text = "%s recon (%d credits) · balance %d" % [Campaign.archive_intel_source(), Campaign.archive_intel_price(), Campaign.available_credits()]
 			intel_button.tooltip_text = Campaign.archive_intel_quote_note()
 			intel_button.disabled = Campaign.save_blocked or Campaign.available_credits() < Campaign.archive_intel_price()
+
+# Where the agent comes in, which the briefing may show: the way in is known, what waits inside is not.
+func site_entry(operation: String) -> Vector3:
+	match operation:
+		Operations.CASINO:
+			return CasinoLevel.SPAWN
+		Operations.RELAY:
+			return RelayLevel.spawn_for(previewed_relay_route())
+		Operations.ARCHIVE:
+			return ArchiveLevel.ASSISTED_SPAWN if Campaign.intel_choice == "share" else ArchiveLevel.INDEPENDENT_SPAWN
+	return LevelMap.vec(LevelMap.read(Operations.map_for(operation))["spawn"])
+
+func update_site_plan(operation: String) -> void:
+	if site_plan != null:
+		site_plan.show_plan(Operations.map_for(operation), site_entry(operation), "SITE PLAN / " + Operations.title_for(operation))
 
 func previewed_relay_route() -> String:
 	var index := relay_route_picker.selected

@@ -24,6 +24,8 @@ const VisualRig = preload("res://scripts/character_visual.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 var pivot: Node3D
+var pending_yaw := 0.0
+var pending_pitch := 0.0
 var model: VisualRig
 var camera: Camera3D
 var shoulder := 1.0
@@ -284,10 +286,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			combat.request_shot()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sensitivity := SENSITIVITY * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
-		rotate_y(-event.relative.x * sensitivity)
-		pivot.rotation.x = clampf(pivot.rotation.x - event.relative.y * sensitivity, -0.65, 0.55)
+		# Looking is applied once per physics tick so the interpolated body and
+		# camera turn in even steps instead of whatever the event timing gives.
+		pending_yaw -= event.relative.x * sensitivity
+		pending_pitch -= event.relative.y * sensitivity
+
+func apply_pending_look() -> void:
+	if pending_yaw != 0.0:
+		rotate_y(pending_yaw)
+		pending_yaw = 0.0
+	if pending_pitch != 0.0:
+		pivot.rotation.x = clampf(pivot.rotation.x + pending_pitch, -0.65, 0.55)
+		pending_pitch = 0.0
 
 func _physics_process(delta: float) -> void:
+	apply_pending_look()
 	damage_flash = move_toward(damage_flash, 0.0, delta * 1.8)
 	damage_overlay.color.a = damage_flash
 	var fear := ScreenGrade.distress_for(health, maximum_health) if field_mode and health > 0 else 0.0

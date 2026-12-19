@@ -34,6 +34,9 @@ func _ready() -> void:
 	level.build(self, map, LevelMap.read(map.get("tiles", "")), "NoirDetails")
 	build_floor_inlay(get_node("NoirDetails"), map["floor_inlay"])
 	rain_streaks.assign(level.tagged.get("rain", []))
+	# Window rain is moved every rendered frame, not every physics tick.
+	for streak in rain_streaks:
+		streak.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	advance_window_rain(0.0)
 	spawn_actors(map)
 

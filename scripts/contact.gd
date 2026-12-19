@@ -100,6 +100,7 @@ func build_portrait(parent: HBoxContainer) -> void:
 	portrait_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	display.add_child(portrait_viewport)
 	var stage := Node3D.new()
+	stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	portrait_viewport.add_child(stage)
 	var environment_node := WorldEnvironment.new()
 	var env := Environment.new()

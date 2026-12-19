@@ -202,6 +202,7 @@ func fire() -> void:
 		var position_hit: Vector3 = impact.get("position")
 		Effects.sparks(agent.get_parent(), position_hit, impact.get("normal", Vector3.UP))
 		impact_mark.global_position = position_hit
+		impact_mark.reset_physics_interpolation()
 		impact_time = 0.14
 		impact_mark.show()
 		var target: Object = impact.get("collider")

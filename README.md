@@ -65,7 +65,8 @@ The first operation is now described through a shared catalog. Silent Archive un
 
 - Original synthesized audio cues accompany fired shots, confirmed hits, reload start, damage, objectives and failure. Cues are built once per field deployment, with bounded players and no external audio assets. Check audible feedback and volume during a real playtest; the safehouse remains silent for now.
 
-- Effects volume can be set from the briefing and saved explicitly (0% mutes new cues). Preferences use `user://settings.cfg`, separate from campaign progress. Failed writes are reported and leave the previous setting active.
+- The briefing's right column ends in a SITE PLAN: a floor plan of the selected operation read from its map and tile files (walls, furniture, the way in; never guards or the objective), so it follows the level data. Audio and graphics settings fold behind a toggle to give it room.
+- Effects volume can be set from the briefing (behind the "Audio and graphics settings" toggle) and saved explicitly (0% mutes new cues). Preferences use `user://settings.cfg`, separate from campaign progress. Failed writes are reported and leave the previous setting active.
 
 - Esc opens a real pause overlay in the safehouse and field missions, suspending physics, guards, combat and mission timers. Resume restores mouse capture. Audio settings are accessible while paused. Terminal debrief/failure states are excluded. Local regressions check pause ownership, resume, terminal exclusion and independent settings persistence.
 

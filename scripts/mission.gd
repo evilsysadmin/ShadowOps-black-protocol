@@ -15,6 +15,7 @@ var supply_entries: Array = []
 var supplies: Node3D
 const BodyDrag = preload("res://scripts/body_drag.gd")
 const BodyLoot = preload("res://scripts/body_loot.gd")
+const LootPanel = preload("res://scripts/loot_panel.gd")
 var drag := BodyDrag.new()
 var stash_entries: Array = []
 var failure_veil: ColorRect
@@ -63,6 +64,9 @@ var alert_announced := false
 var prompt: Label
 var interact_requested := false
 var search_requested := false
+var loot_body: Node3D
+var loot_index := 0
+var loot_panel: PanelContainer
 var loot_notice := ""
 var loot_notice_remaining := 0.0
 
@@ -114,6 +118,8 @@ func _ready() -> void:
 	objective.resized.connect(place_security_label)
 	prompt = Label.new()
 	hud.add_child(prompt)
+	loot_panel = LootPanel.new()
+	hud.add_child(loot_panel)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	prompt.offset_left = -280
 	prompt.offset_right = 280
@@ -379,6 +385,43 @@ func _unhandled_input(event: InputEvent) -> void:
 		interact_requested = true
 	elif event.physical_keycode == KEY_G and pointer_captured():
 		search_requested = true
+	elif loot_body != null and pointer_captured() and event.physical_keycode == KEY_T:
+		loot_everything()
+	elif loot_body != null and pointer_captured() and event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9:
+		loot_slot(event.physical_keycode - KEY_1)
+
+func open_loot(body: Node3D, index: int) -> void:
+	loot_body = body
+	loot_index = index
+	player.call("play_cue", "search")
+	refresh_loot()
+
+func close_loot() -> void:
+	loot_body = null
+	if is_instance_valid(loot_panel):
+		loot_panel.hide()
+
+func refresh_loot() -> void:
+	if loot_body == null or not is_instance_valid(loot_panel):
+		return
+	var kind := str(loot_body.get("kind"))
+	loot_panel.call("show_items", "SEARCHING  ·  %s" % ("HEAVY GUARD" if kind == "heavy" else "GUARD"), BodyLoot.items(loot_body, loot_index), str(player.get("combat").get("weapon_id")))
+
+func loot_slot(slot: int) -> void:
+	var note := BodyLoot.take(loot_body, loot_index, slot, player)
+	if not note.is_empty():
+		loot_notice = note
+		loot_notice_remaining = 3.0
+		player.call("play_cue", "search")
+	refresh_loot()
+
+func loot_everything() -> void:
+	var note := BodyLoot.take_all(loot_body, loot_index, player)
+	if not note.is_empty():
+		loot_notice = note
+		loot_notice_remaining = 3.0
+		player.call("play_cue", "search")
+	refresh_loot()
 
 func return_to_safehouse() -> void:
 	var result := SceneTransition.request("res://scenes/safehouse.tscn", return_failed)
@@ -425,16 +468,22 @@ func _physics_process(delta: float) -> void:
 		drag.follow(player, motion if motion.length() > 0.2 else toward_agent, delta)
 	player.set("dragging", drag.active())
 	var body_target := drag.target(player.global_position, security_roster()) if not drag.active() else null
-	var loot_target: Node3D = BodyLoot.target(player.global_position, security_roster()) if not drag.active() else null
+	var roster := security_roster()
+	var loot_target: Node3D = BodyLoot.target(player.global_position, roster) if not drag.active() and loot_body == null else null
 	loot_notice_remaining = maxf(0.0, loot_notice_remaining - delta)
 	if search_requested:
 		search_requested = false
-		if loot_target != null and pointer_captured():
-			var roster := security_roster()
-			loot_notice = BodyLoot.search(loot_target, roster.find(loot_target), player)
-			loot_notice_remaining = 3.0
-			player.call("play_cue", "search")
-			loot_target = null
+		if loot_body != null:
+			close_loot()
+		elif loot_target != null and pointer_captured():
+			open_loot(loot_target, roster.find(loot_target))
+	if loot_body != null:
+		# Walking off, being found or dragging something ends the search.
+		var gap: Vector3 = loot_body.global_position - player.global_position
+		gap.y = 0.0
+		if not is_instance_valid(loot_body) or gap.length() > BodyLoot.REACH + 0.9 or drag.active() or alert_announced:
+			close_loot()
+		loot_target = null
 	var target := intel_point if stage == Stage.RECOVER else exit_point
 	var reachable := can_reach(target)
 	prompt.text = ""

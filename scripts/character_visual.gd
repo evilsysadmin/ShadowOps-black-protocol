@@ -250,6 +250,20 @@ func build_pistol(host: Node3D) -> void:
 		pistol.add_child(can)
 		add_weapon_parts(can, load_weapon_parts(SUPPRESSOR_MODEL))
 
+# Put a different weapon in the hand: rebuilds the held prop and the grips.
+func change_weapon(model_path: String, grip: Vector3, blade: float, muzzle: Vector3, extension: String, suppressor: bool) -> void:
+	weapon_model = model_path
+	support_grip = grip
+	blade_extra = blade
+	weapon_muzzle = muzzle
+	fit_extension = extension
+	fit_suppressor = suppressor
+	if is_instance_valid(pistol_node):
+		pistol_node.free()
+		pistol_node = null
+	if armed and is_instance_valid(held_prop):
+		build_pistol(held_prop)
+
 func add_weapon_parts(host: Node3D, parts: Array) -> void:
 	for part in parts:
 		var mesh := MeshInstance3D.new()

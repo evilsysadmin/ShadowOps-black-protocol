@@ -9,6 +9,7 @@ const Gear = preload("res://scripts/gear.gd")
 var agent: CharacterBody3D
 var reticle: Label
 var feedback: Label
+var weapon_label: Label
 var pending := false
 var cooldown := 0.0
 var feedback_time := 0.0
@@ -81,7 +82,7 @@ func _ready() -> void:
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ammo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	FieldHud.dress(ammo_label, 20, FieldHud.TEXT, true)
-	var weapon_label := Label.new()
+	weapon_label = Label.new()
 	weapon_label.name = "WeaponName"
 	weapon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	weapon_label.text = "%s · %s" % [Weapons.display_name(weapon_id).to_upper(), Gear.tag(loadout)]
@@ -121,6 +122,23 @@ func reload_progress() -> float:
 	if reload_remaining <= 0.0:
 		return 0.0
 	return clampf(1.0 - reload_remaining / reload_duration, 0.0, 1.0)
+
+# Pick up a different weapon: its magazine comes loaded, fitted accessories
+# carry over, and what was in hand is returned so it can be left behind.
+func swap_weapon(id: String) -> String:
+	var old := weapon_id
+	weapon_id = id
+	weapon = Weapons.definition(id)
+	loadout = Gear.effective(id, Campaign.gear_fitted)
+	magazine_size = int(loadout["magazine"])
+	reload_duration = float(loadout["reload"])
+	rounds = magazine_size
+	reload_remaining = 0.0
+	cooldown = 0.3
+	if is_instance_valid(weapon_label):
+		weapon_label.text = "%s · %s" % [Weapons.display_name(weapon_id).to_upper(), Gear.tag(loadout)]
+	update_ammo()
+	return old
 
 func update_ammo() -> void:
 	ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]

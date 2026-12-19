@@ -531,6 +531,15 @@ func receive_damage(amount: int, incoming_world := Vector3.ZERO) -> void:
 	if health == 0:
 		get_parent().get_node("Mission").call("agent_incapacitated")
 
+# Pick up a different weapon in the field; returns the one that was in hand.
+func equip_weapon(id: String) -> String:
+	var old := str(combat.call("swap_weapon", id))
+	var carried: Dictionary = Weapons.definition(id)
+	var fitted: Dictionary = preload("res://scripts/gear.gd").effective(id, Campaign.gear_fitted)
+	model.change_weapon(str(carried["model"]), Weapons.support_grip(id), Weapons.blade(id), carried["muzzle"],
+		str(carried["ext_model"]) if bool(fitted["extended"]) else "", bool(fitted["suppressor"]))
+	return old
+
 # One footfall each time the gait cycle passes a heel strike (every half turn).
 var last_step_half := 0
 func advance_footsteps(actual_speed: float) -> void:

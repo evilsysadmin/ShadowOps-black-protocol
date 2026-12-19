@@ -1,0 +1,67 @@
+extends Node
+# Plays the casino job through the real mission code: take the books, extract,
+# and see the record land in the campaign. Runs in the isolated smoke runner on
+# a campaign with only the earlier operations done.
+
+var failures := 0
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		printerr("MISSION FLOW FAIL: " + message)
+
+func settle(frames := 4) -> void:
+	for i in range(frames):
+		await get_tree().physics_frame
+
+# One press of E, delivered the way the mission reads it.
+func press_interact(mission: Node) -> void:
+	mission.set("assume_pointer_captured", true)
+	mission.set("interact_requested", true)
+	await settle(3)
+
+func _ready() -> void:
+	var root := OS.get_environment("BLACK_PROTOCOL_SMOKE_ROOT")
+	var save_path := ProjectSettings.globalize_path("user://campaign.cfg").simplify_path()
+	if root.is_empty() or not save_path.begins_with(root.simplify_path() + "/"):
+		printerr("Mission flow regression requires the isolated smoke runner.")
+		get_tree().quit(2)
+		return
+	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	check(not Campaign.operation_completed("night_relay"), "the flow starts before the relay is done (clear the save first)")
+	check(Campaign.record_intel("share", clean) and Campaign.record_archive(clean) and Campaign.record_relay(clean), "the earlier operations are on record")
+	check(Campaign.available_operations().has("counting_room") and not Campaign.operation_completed("counting_room"), "the casino is open and not yet done")
+	var earned := Campaign.earned_credits()
+	var casino: Node = load("res://scenes/casino.tscn").instantiate()
+	add_child(casino)
+	await settle(6)
+	var mission: Node = casino.get_node("Mission")
+	var agent: CharacterBody3D = casino.get_node("Agent")
+	for member in get_tree().get_nodes_in_group("field_security"):
+		member.set_physics_process(false)
+	check(int(mission.get("stage")) == 0, "the job starts at the recovery stage")
+	# Into the counting room, in front of the safe.
+	agent.global_position = Vector3(2.0, 0.05, -11.0)
+	agent.velocity = Vector3.ZERO
+	await settle(3)
+	check(bool(mission.call("can_reach", mission.get("intel_point"))), "the books can be reached from in front of the safe")
+	await press_interact(mission)
+	check(int(mission.get("stage")) == 1, "taking the books moves the job to extraction")
+	check(String(mission.get("objective").text).contains("BOOKS SECURED"), "the objective names the books")
+	# Back out the way it came in.
+	agent.global_position = casino.SPAWN
+	agent.velocity = Vector3.ZERO
+	await settle(3)
+	check(bool(mission.call("can_reach", mission.get("exit_point"))), "the service door extraction can be reached")
+	await press_interact(mission)
+	check(int(mission.get("stage")) == 2, "extracting completes the job")
+	check(not bool(mission.get("record_failed")), "the record was written")
+	check(Campaign.operation_completed("counting_room"), "the casino is on the campaign record")
+	check(Campaign.earned_credits() == earned + 180, "a clean casino job pays once")
+	check(String(mission.get("objective").text).contains("The books are yours"), "the complete screen names the casino job")
+	check(not Campaign.save_blocked, "the save is still valid")
+	casino.queue_free()
+	await get_tree().process_frame
+	if failures == 0:
+		print("MISSION FLOW REGRESSION PASSED")
+	get_tree().quit(1 if failures > 0 else 0)

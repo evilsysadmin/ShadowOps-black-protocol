@@ -15,7 +15,7 @@ var checklist: Label
 func setup(entries: Array, hud: CanvasLayer) -> void:
 	for entry in entries:
 		var at := Vector3(entry["at"][0], entry["at"][1], entry["at"][2])
-		jobs.append({"label": entry["label"], "action": entry["action"], "at": at, "seconds": float(entry["seconds"]), "done": false, "glint": build_glint(at)})
+		jobs.append({"label": entry["label"], "action": entry["action"], "at": at, "seconds": float(entry["seconds"]), "done": false, "effect": str(entry.get("effect", "")), "glint": build_glint(at)})
 	checklist = Label.new()
 	FieldHud.dress(checklist, 14, FieldHud.TEXT, true)
 	hud.add_child(checklist)
@@ -93,8 +93,21 @@ func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 	active = -1
 	progress = 0.0
 	player.call("play_cue", "objective")
+	apply_effect(job["effect"], player)
 	refresh()
 	return ""
+
+# A few jobs change the level when they are done.
+func apply_effect(effect: String, player: Node) -> void:
+	if effect != "cctv_off":
+		return
+	var level := get_parent().get_parent()
+	for camera in get_tree().get_nodes_in_group("cctv"):
+		if level.is_ancestor_of(camera):
+			camera.call("receive_hit", 1)
+	var mission := get_parent()
+	if mission.has_method("show_radio"):
+		mission.call("show_radio", "AGENT / Feed cut. The cameras are dark.")
 
 func refresh() -> void:
 	var lines: Array[String] = []

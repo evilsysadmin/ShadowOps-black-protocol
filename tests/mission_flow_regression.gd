@@ -40,6 +40,17 @@ func _ready() -> void:
 	for member in get_tree().get_nodes_in_group("field_security"):
 		member.set_physics_process(false)
 	check(int(mission.get("stage")) == 0, "the job starts at the recovery stage")
+	# The optional security panel: stand at it and hold still, and the cameras go dark.
+	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))
+	check(cameras.size() == 2 and cameras.all(func(node): return int(node.get("health")) > 0), "both cameras start live")
+	agent.global_position = Vector3(-5.6, 0.05, -10.6)
+	agent.velocity = Vector3.ZERO
+	await settle(3)
+	await press_interact(mission)
+	await settle(160)
+	var panel_job: Dictionary = mission.get("side").jobs.filter(func(job): return job["effect"] == "cctv_off")[0]
+	check(panel_job["done"], "holding still at the panel finishes the job")
+	check(cameras.all(func(node): return int(node.get("health")) == 0), "finishing the job puts the cameras offline")
 	# Into the counting room, in front of the safe.
 	agent.global_position = Vector3(2.0, 0.05, -11.0)
 	agent.velocity = Vector3.ZERO

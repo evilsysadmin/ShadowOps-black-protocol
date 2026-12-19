@@ -128,6 +128,8 @@ func build_rook_feed(parent: HBoxContainer) -> void:
 	rook_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	display.add_child(rook_viewport)
 	var stage := Node3D.new()
+	# Animated from _process, so it must not be physics-interpolated.
+	stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	rook_viewport.add_child(stage)
 	var world := WorldEnvironment.new()
 	var env := Environment.new()

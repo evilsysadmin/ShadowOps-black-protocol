@@ -39,6 +39,7 @@ static func show_pulse(level: Node, at: Vector3, radius: float) -> void:
 	ring.name = "NoisePulse"
 	level.add_child(ring)
 	ring.global_position = Vector3(at.x, 0.12, at.z)
+	ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var tween := ring.create_tween().set_parallel(true)
 	tween.tween_property(ring, "scale", Vector3.ONE, 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.7)

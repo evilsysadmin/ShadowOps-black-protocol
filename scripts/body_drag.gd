@@ -45,6 +45,7 @@ func stash(body: Node3D) -> bool:
 	body.set("stashed", true)
 	body.hide()
 	body.global_position = Vector3(0.0, -40.0, 0.0)
+	body.reset_physics_interpolation()
 	if body == carried:
 		carried = null
 	return true

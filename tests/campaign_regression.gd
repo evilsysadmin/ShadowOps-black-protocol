@@ -575,6 +575,14 @@ func run_regression() -> void:
 		field_agent.set_physics_process(false)
 		field_agent.global_position = Vector3(-3.65, 0.05, 6.65)
 		field_agent.rotation.y = 0.0
+		check(bool(ProjectSettings.get_setting("physics/common/physics_interpolation", false)), "physics interpolation is on")
+		field_agent.set("pending_yaw", 0.4)
+		field_agent.set("pending_pitch", 5.0)
+		field_agent.call("apply_pending_look")
+		check(absf(field_agent.rotation.y - 0.4) < 0.0001 and float(field_agent.get("pending_yaw")) == 0.0, "mouse look applies once per physics tick")
+		check(float((field_agent.get("pivot") as Node3D).rotation.x) < 0.551, "mouse pitch stays clamped")
+		field_agent.rotation.y = 0.0
+		(field_agent.get("pivot") as Node3D).rotation.x = -0.10
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		field_agent.set("cover_requested", true)

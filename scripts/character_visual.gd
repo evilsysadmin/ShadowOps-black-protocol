@@ -559,18 +559,18 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	var wave := cos(2.0 * (phase - PI * duty))
 	# A runner sinks into each landing and springs off it: more vertical travel
 	# and bent knees, where a straight-legged glide looks like walking on stilts.
-	var bob := lerpf(0.018, -0.030, airborne) * wave * gait_weight * (1.0 - stance * 0.6) * (1.0 - 0.35 * brace) * lerpf(1.0, 2.0, run_blend)
-	var drop := (0.075 + 0.03 * run_blend) * gait_weight * (1.0 - stance)
+	var bob := lerpf(0.018, -0.030, airborne) * wave * gait_weight * (1.0 - stance * 0.6) * (1.0 - 0.35 * brace) * lerpf(1.0, 2.5, run_blend)
+	var drop := (0.075 + 0.05 * run_blend) * gait_weight * (1.0 - stance)
 	hips.position.y = lerpf(HIP_HEIGHT - drop, CROUCH_HIP_HEIGHT, stance) + bob + sin(idle_phase) * idle_weight * 0.004
 	# Weight shifts over the supporting foot; stays in collider envelope.
-	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55) * (1.0 - 0.7 * run_blend)
+	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55) * (1.0 + 1.1 * run_blend)
 	var lean := (lerpf(0.035, 0.20, clampf((speed - 1.5) / 4.0, 0.0, 1.0)) + 0.10 * run_blend) * gait_weight
 	torso.rotation.x = lerpf(0.0, -0.68, stance) - lean * (1.0 - aim_blend * 0.75) + sin(idle_phase) * idle_weight * 0.014
-	torso.rotation.z = cos(phase - PI * duty) * gait_weight * 0.022 * free_upper * (1.0 - 0.6 * run_blend)
+	torso.rotation.z = cos(phase - PI * duty) * gait_weight * lerpf(0.022, 0.05, run_blend) * free_upper
 	# The pelvis turns against the shoulders; a rigid trunk reads as a machine.
-	hips.rotation.y = -cos(phase) * gait_weight * 0.07 * run_blend * free_upper
+	hips.rotation.y = -cos(phase) * gait_weight * 0.11 * run_blend * free_upper
 	# Shoulders counter the legs: the side opposite the leading foot comes forward.
-	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.16, run_blend) * free_upper
+	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.24, run_blend) * free_upper
 	# Stay low and slightly forward without translating into the wall.
 	torso.rotation.x -= 0.08 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace
@@ -583,6 +583,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	torso.rotation.z += 0.10 * bank
 	# The head stays level and looks ahead while the body works beneath it.
 	head.rotation.y = sin(idle_phase * 0.52) * idle_weight * 0.045 - torso.rotation.y * 0.8
+	head.rotation.z = -torso.rotation.z * 0.7
 	head.rotation.x = sin(idle_phase * 0.7) * idle_weight * 0.018 - torso.rotation.x * 0.6 * (1.0 - stance * 0.2)
 	# A small downward glance and torso turn accompany the timed visual gesture.
 	head.rotation.x += reload_act.w * 0.6
@@ -630,7 +631,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		var forward := -gait_direction.y * foot.x + stagger
 		var side := gait_direction.x * foot.x
 		var down := maxf(0.2, hips.position.y - ANKLE_FLOOR_HEIGHT - foot.y)
-		var angles := solve_leg_angles(forward, down)
+		var angles := solve_leg_angles(forward, down, lerpf(1.0, 0.955, run_blend))
 		thighs[i].rotation.x = angles.x + 0.08 * brake
 		# Small lateral steps keep feet separated even in crouched cover.
 		thighs[i].rotation.z = clampf(atan2(side, down), -0.22, 0.22)
@@ -650,6 +651,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		shoulders[i].rotation.x = lerpf(carry, (1.40 if i == 1 else 0.95) + 0.45 * stance, aim_blend) + 0.12 * brake
 		var out := (-0.05 if i == 0 else 0.05) * free_upper
 		shoulders[i].rotation.z = clampf(out - side * 0.15 * free_upper, -0.13, 0.13) + (-0.30 if i == 1 else 0.66) * aim_blend
+		shoulders[i].rotation.z += (0.30 if i == 0 else -0.30) * maxf(0.0, swing) * run_blend * free_upper * (1.0 - brace)
 		var bent_elbow := lerpf(lerpf(0.12, 0.95, airborne * gait_weight), 1.40, run_blend)
 		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, swing) * 0.35 + 0.75 * stance, 0.15 if i == 1 else 0.90, aim_blend)
 		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.32 + reload_act.x
@@ -713,13 +715,18 @@ static func foot_path(turn: float, duty: float, reach: float, lift: float) -> Ve
 	if turn < duty:
 		return Vector2(reach * (0.5 - turn / duty), 0.0)
 	var s := (turn - duty) / (1.0 - duty)
-	# Cubic that leaves and lands already moving backwards, without a jerk.
-	var exit := -reach * minf((1.0 - duty) / duty, 1.0)
+	# Cubic that leaves and lands moving backwards at the speed of the ground
+	# beneath it (the planted foot's speed, in this share of the cycle), so a
+	# runner's toe-off and landing are not a kink: capped, so a very short
+	# stance cannot fling the heel far behind the body.
+	var exit := -reach * minf((1.0 - duty) / duty, 2.0)
 	var s2 := s * s
 	var s3 := s2 * s
 	var along := (2.0 * s3 - 3.0 * s2 + 1.0) * -0.5 * reach + (s3 - 2.0 * s2 + s) * exit + (-2.0 * s3 + 3.0 * s2) * 0.5 * reach + (s3 - s2) * exit
-	# The heel kicks up early in the swing.
-	return Vector2(along, lift * sin(PI * pow(s, 0.75)))
+	# The heel kicks up early in the swing, rising smoothly from the floor.
+	var skewed := s + 0.3 * s * (1.0 - s)
+	var rise := sin(PI * skewed)
+	return Vector2(along, lift * 1.1 * rise * rise)
 
 # Ankle pitch relative to the floor: positive lifts the toes.
 static func foot_roll(turn: float, duty: float) -> float:
@@ -731,9 +738,17 @@ static func foot_roll(turn: float, duty: float) -> float:
 
 # Two-link sagittal IK for the existing leg joints. Input coordinates are
 # forward distance and positive downward distance from the hip joint.
-static func solve_leg_angles(forward: float, down: float) -> Vector2:
+# "extension" is how much of the full leg length may be used: a straight, locked
+# knee is what makes a gait look like stilts, and the knee angle changes very
+# fast as a leg nears full stretch, so the last stretch is eased out, not cut.
+static func solve_leg_angles(forward: float, down: float, extension := 1.0) -> Vector2:
 	var target := Vector2(forward, maxf(down, 0.01))
-	var distance := clampf(target.length(), absf(UPPER_LEG - LOWER_LEG) + 0.002, UPPER_LEG + LOWER_LEG - 0.002)
+	var longest := (UPPER_LEG + LOWER_LEG) * extension - 0.002
+	var soft_from := longest - 0.06
+	var wanted := target.length()
+	if wanted > soft_from:
+		wanted = soft_from + 0.06 * tanh((wanted - soft_from) / 0.06)
+	var distance := clampf(wanted, absf(UPPER_LEG - LOWER_LEG) + 0.002, longest)
 	var hip_offset := acos(clampf((UPPER_LEG * UPPER_LEG + distance * distance - LOWER_LEG * LOWER_LEG) / (2.0 * UPPER_LEG * distance), -1.0, 1.0))
 	var bend := acos(clampf((distance * distance - UPPER_LEG * UPPER_LEG - LOWER_LEG * LOWER_LEG) / (2.0 * UPPER_LEG * LOWER_LEG), -1.0, 1.0))
 	return Vector2(atan2(target.x, target.y) + hip_offset, -bend)

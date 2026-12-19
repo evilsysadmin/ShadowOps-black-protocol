@@ -63,7 +63,7 @@ func check_authored_agent() -> void:
 # The gait is only convincing if the foot on the ground stays where it landed.
 func check_planted_gait(script: Script) -> void:
 	const STEP := 1.0 / 60.0
-	for speed in [1.45, 3.6, 5.6]:
+	for speed in [1.45, 2.3, 3.6, 5.6]:
 		var rig: Node3D = script.new()
 		add_child(rig)
 		rig.call("build", Color.GRAY, Color.BLACK)
@@ -99,7 +99,7 @@ func check_planted_gait(script: Script) -> void:
 		check(straightest > -0.75 and most_bent < -1.0, "knee extends to reach and folds to swing at %.2f m/s" % speed)
 		check(snap < 0.3, "the knee moves smoothly frame to frame at %.2f m/s (worst change %.2f)" % [speed, snap])
 		rig.free()
-	check(script.stance_fraction(1.45) > 0.45 and script.stance_fraction(5.6) < 0.3, "walking stays grounded, running takes off")
+	check(script.stance_fraction(1.45) > 0.45 and script.stance_fraction(2.3) >= 0.48 and script.stance_fraction(5.6) < 0.3, "walking stays grounded, running takes off")
 
 func check_field_overlay(script: Script) -> void:
 	var area := Vector2(1280, 720)
@@ -168,7 +168,7 @@ func run_regression() -> void:
 	check(agent_script.camera_framing(false, true, 0.0, 5.6).is_equal_approx(Vector2(2.65, 70.0)), "blocked sprint keeps walking framing")
 	check(agent_script.camera_framing(false, true, 5.6, 5.6).is_equal_approx(Vector2(2.85, 74.0)), "full sprint opens framing")
 	check(agent_script.camera_framing(true, true, 5.6, 5.6).is_equal_approx(Vector2(1.9, 55.0)), "aim framing takes precedence")
-	check(agent_script.camera_framing(false, true, 4.6, 5.6).is_equal_approx(Vector2(2.75, 72.0)), "sprint framing interpolates")
+	check(agent_script.camera_framing(false, true, (agent_script.WALK_SPEED + 5.6) * 0.5, 5.6).is_equal_approx(Vector2(2.75, 72.0)), "sprint framing interpolates")
 	check(agent_script.camera_framing(false, false, 5.6, 5.6).is_equal_approx(Vector2(2.65, 70.0)), "movement without sprint stays neutral")
 	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.BACK, 1.0), 0.24), "cover faces obstacle with right shoulder bias")
 	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.BACK, -1.0), -0.24), "cover mirrors left shoulder")

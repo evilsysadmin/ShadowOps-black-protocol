@@ -67,7 +67,7 @@ func capture_suite() -> void:
 	for pose in ["idle", "walk", "sprint", "cover", "reload"]:
 		var speed := 0.0
 		if pose == "walk":
-			speed = 3.6
+			speed = 2.3
 		elif pose == "sprint":
 			speed = 5.6
 		for i in range(30):

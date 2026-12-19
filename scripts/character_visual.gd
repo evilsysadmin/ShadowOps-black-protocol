@@ -16,6 +16,7 @@ const HIP_HEIGHT := 0.89
 const CROUCH_HIP_HEIGHT := 0.53
 # Furthest a planted foot travels under the hips; the legs cannot reach more.
 const STANCE_REACH := 0.60
+const WALK_REACH := 0.95
 var shoulders: Array[Node3D] = []
 var elbows: Array[Node3D] = []
 var phase := 0.0
@@ -703,12 +704,18 @@ func support_hand_target() -> Vector3:
 
 # Steps per second: people take longer strides before they take quicker ones.
 static func gait_cadence(speed: float) -> float:
-	return clampf(1.9 + 0.36 * speed, 1.9, 3.9)
+	# Walking turns over slower than running; the two blend between a brisk
+	# walk and a jog so no speed jumps between them.
+	var walk := 1.65 + 0.33 * speed
+	var run := 1.9 + 0.36 * speed
+	return clampf(lerpf(walk, run, smoothstep(2.4, 3.8, speed)), 1.65, 3.9)
 
-# Share of a cycle each foot spends on the ground.
+# Share of a cycle each foot spends on the ground. A walker keeps one foot down
+# until the other lands, so a longer reach is allowed at walking speed.
 static func stance_fraction(speed: float) -> float:
 	var travel := maxf(speed, 0.001) * 2.0 / gait_cadence(speed)
-	return minf(0.62, STANCE_REACH / travel)
+	var reach := lerpf(WALK_REACH, STANCE_REACH, smoothstep(2.4, 3.8, speed))
+	return minf(0.62, reach / travel)
 
 # Ankle path under the hip over one cycle: x along the direction of travel,
 # y above the floor. The first "duty" share is planted and slides straight

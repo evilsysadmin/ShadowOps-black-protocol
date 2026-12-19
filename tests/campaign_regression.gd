@@ -74,6 +74,9 @@ func check_planted_gait(script: Script) -> void:
 		var planted := 0
 		var straightest := -10.0
 		var most_bent := 0.0
+		# A knee that snaps open or shut between two frames is what reads as stiff.
+		var knee_before := [0.0, 0.0]
+		var snap := 0.0
 		for frame in range(240):
 			travelled += speed * STEP
 			rig.position.z = -travelled
@@ -90,8 +93,11 @@ func check_planted_gait(script: Script) -> void:
 				var knee: float = (rig.get("knees")[0] as Node3D).rotation.x
 				straightest = maxf(straightest, knee)
 				most_bent = minf(most_bent, knee)
+				snap = maxf(snap, absf(knee - 2.0 * knee_before[0] + knee_before[1]))
+			knee_before = [(rig.get("knees")[0] as Node3D).rotation.x, knee_before[0]]
 		check(planted > 0 and slip / maxi(planted, 1) < speed * 0.12, "planted foot holds at %.2f m/s (slides %.2f)" % [speed, slip / maxi(planted, 1)])
 		check(straightest > -0.75 and most_bent < -1.0, "knee extends to reach and folds to swing at %.2f m/s" % speed)
+		check(snap < 0.3, "the knee moves smoothly frame to frame at %.2f m/s (worst change %.2f)" % [speed, snap])
 		rig.free()
 	check(script.stance_fraction(1.45) > 0.45 and script.stance_fraction(5.6) < 0.3, "walking stays grounded, running takes off")
 

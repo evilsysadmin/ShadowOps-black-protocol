@@ -12,10 +12,19 @@ const WARM := Color(1.0, 0.78, 0.52)
 # Guards hold their posts this long, so the alley is never watched on arrival.
 const OPENING_GRACE := 5.0
 const FLICKER_INTERVAL := 0.18
+# The slot reels spin and stop one after another. Every machine in a bank
+# shares three materials, so the whole show costs six colour changes a tick.
+const REEL_INTERVAL := 0.14
+const REEL_CYCLE := 40
+const REEL_FACES := [Color(1.0, 0.72, 0.28), Color(1.0, 0.18, 0.2), Color(0.35, 0.95, 0.45), Color(0.95, 0.95, 0.9), Color(0.25, 0.55, 1.0)]
+const REEL_BANK_SHIFT := 17
 
 var marquee_lights: Array[OmniLight3D] = []
 var flicker_elapsed := 0.0
 var flicker_tick := 0
+var reels: Array = [[], []]
+var reel_elapsed := 0.0
+var reel_tick := 0
 
 func _ready() -> void:
 	var world := WorldEnvironment.new()
@@ -35,7 +44,8 @@ func _ready() -> void:
 	SurfaceKit.grade(world.environment)
 	add_child(world)
 	var map := LevelMap.read(MAP_PATH)
-	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
+	var level := LevelMap.new()
+	level.build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
 	add_child(alley_rain())
 	var player := CharacterBody3D.new()
 	player.name = "Agent"
@@ -70,6 +80,13 @@ func _ready() -> void:
 	var marquee := find_child("MarqueeLamp", true, false) as OmniLight3D
 	if marquee != null:
 		marquee_lights.append(marquee)
+	for bank in range(2):
+		for reel in range(3):
+			var key := "reel_%s%d" % ["a" if bank == 0 else "b", reel]
+			var found := level.luminous_cache.get(key) as StandardMaterial3D
+			if found != null:
+				reels[bank].append(found)
+	advance_reels(REEL_INTERVAL)
 	LevelMap.new().fuse_children(self)
 
 # The hotel's rain, moved over the alley.
@@ -81,6 +98,30 @@ static func alley_rain() -> CPUParticles3D:
 
 func _process(delta: float) -> void:
 	advance_flicker(delta)
+	advance_reels(delta)
+
+# The face a reel shows: it blurs through the colours while it spins, then
+# settles, the first reel first, and holds a moment before the next spin.
+static func reel_face(tick: int, bank: int, reel: int) -> Color:
+	var phase := (tick + bank * REEL_BANK_SHIFT) % REEL_CYCLE
+	var stops := 14 + reel * 6
+	var settled := (bank * 2 + reel * 3 + (tick + bank * REEL_BANK_SHIFT) / REEL_CYCLE) % REEL_FACES.size()
+	if phase >= stops:
+		return REEL_FACES[settled]
+	return REEL_FACES[(tick + reel * 2) % REEL_FACES.size()]
+
+func advance_reels(delta: float) -> void:
+	reel_elapsed += maxf(0.0, delta)
+	if reel_elapsed < REEL_INTERVAL:
+		return
+	reel_elapsed = fmod(reel_elapsed, REEL_INTERVAL)
+	reel_tick += 1
+	for bank in range(reels.size()):
+		for reel in range(reels[bank].size()):
+			var face := reel_face(reel_tick, bank, reel)
+			var material: StandardMaterial3D = reels[bank][reel]
+			material.albedo_color = face
+			material.emission = face
 
 func advance_flicker(delta: float) -> void:
 	if marquee_lights.is_empty():

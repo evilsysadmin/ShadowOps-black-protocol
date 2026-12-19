@@ -2454,6 +2454,18 @@ func check_casino_scene() -> void:
 	casino.set("flicker_tick", 9)
 	casino.call("advance_flicker", casino.FLICKER_INTERVAL)
 	check(is_equal_approx(casino.marquee_lights[0].light_energy, steady), "the neon steadies again")
+	check(casino.reels[0].size() == 3 and casino.reels[1].size() == 3, "both slot banks have their three reel materials")
+	var seen := {}
+	for tick in range(casino.REEL_CYCLE):
+		seen[casino.reel_face(tick, 0, 0)] = true
+	check(seen.size() >= 3, "a spinning reel shows several faces")
+	check(casino.reel_face(20, 0, 0) == casino.reel_face(21, 0, 0), "a reel that has stopped holds its face")
+	check(casino.reel_face(5, 0, 0) != casino.reel_face(5, 1, 0) or casino.reel_face(6, 0, 1) != casino.reel_face(6, 1, 1), "the two banks are not in step")
+	var before: Color = casino.reels[0][0].albedo_color
+	for i in range(7):
+		casino.call("advance_reels", casino.REEL_INTERVAL)
+	check(casino.reels[0][0].albedo_color == casino.reels[0][0].emission, "the reel glows the colour it shows")
+	check(before != casino.reels[0][0].albedo_color or casino.reels[0][1].albedo_color != casino.reels[0][2].albedo_color, "the reels change as time passes")
 	casino.queue_free()
 	await get_tree().process_frame
 

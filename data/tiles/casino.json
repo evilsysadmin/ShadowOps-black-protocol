@@ -323,6 +323,36 @@
 			0.72,
 			0.28
 		],
+		"reel_a0": [
+			1.0,
+			0.72,
+			0.28
+		],
+		"reel_a1": [
+			1.0,
+			0.72,
+			0.28
+		],
+		"reel_a2": [
+			1.0,
+			0.72,
+			0.28
+		],
+		"reel_b0": [
+			1.0,
+			0.72,
+			0.28
+		],
+		"reel_b1": [
+			1.0,
+			0.72,
+			0.28
+		],
+		"reel_b2": [
+			1.0,
+			0.72,
+			0.28
+		],
 		"chip_red": [
 			0.7,
 			0.08,
@@ -4265,7 +4295,7 @@
 					1.38,
 					-0.368
 				],
-				"color": "neon_gold",
+				"color": "reel_a0",
 				"art": true,
 				"glow": true
 			},
@@ -4280,7 +4310,7 @@
 					1.38,
 					-0.368
 				],
-				"color": "signal",
+				"color": "reel_a1",
 				"art": true,
 				"glow": true
 			},
@@ -4295,7 +4325,7 @@
 					1.38,
 					-0.368
 				],
-				"color": "neon_gold",
+				"color": "reel_a2",
 				"art": true,
 				"glow": true
 			},
@@ -4456,7 +4486,7 @@
 					1.38,
 					-0.368
 				],
-				"color": "neon_gold",
+				"color": "reel_b0",
 				"art": true,
 				"glow": true
 			},
@@ -4471,7 +4501,7 @@
 					1.38,
 					-0.368
 				],
-				"color": "signal",
+				"color": "reel_b1",
 				"art": true,
 				"glow": true
 			},
@@ -4486,7 +4516,7 @@
 					1.38,
 					-0.368
 				],
-				"color": "neon_gold",
+				"color": "reel_b2",
 				"art": true,
 				"glow": true
 			},

@@ -34,6 +34,9 @@ palette.update({
     "neon_pink": [1.0, 0.3, 0.6],
     "neon_blue": [0.25, 0.55, 1.0],
     "neon_gold": [1.0, 0.72, 0.28],
+    # The slot reels: the game recolours these at run time (two banks of three, so the machines are not in step).
+    "reel_a0": [1.0, 0.72, 0.28], "reel_a1": [1.0, 0.72, 0.28], "reel_a2": [1.0, 0.72, 0.28],
+    "reel_b0": [1.0, 0.72, 0.28], "reel_b1": [1.0, 0.72, 0.28], "reel_b2": [1.0, 0.72, 0.28],
     "chip_red": [0.7, 0.08, 0.08],
     "chip_black": [0.03, 0.03, 0.035],
     "chip_white": [0.8, 0.78, 0.7],
@@ -132,16 +135,16 @@ tiles["poker_table"] = [
 ]
 
 
-def slot(name, marquee):
+def slot(name, marquee, bank):
     # Faces -z: the machines stand with their backs to the south wall.
     tiles[name] = [
         b(0.8, 1.9, 0.7, 0, 0.95, 0, "dark"),
         b(0.86, 0.12, 0.76, 0, 1.94, 0, "gold", art=True),
         b(0.7, 0.16, 0.04, 0, 1.78, -0.37, marquee, art=True, glow=True),
         b(0.56, 0.46, 0.02, 0, 1.38, -0.355, "screen", art=True, glow=True),
-        b(0.14, 0.4, 0.015, -0.17, 1.38, -0.368, "neon_gold", art=True, glow=True),
-        b(0.14, 0.4, 0.015, 0.0, 1.38, -0.368, "signal", art=True, glow=True),
-        b(0.14, 0.4, 0.015, 0.17, 1.38, -0.368, "neon_gold", art=True, glow=True),
+        b(0.14, 0.4, 0.015, -0.17, 1.38, -0.368, "reel_%s0" % bank, art=True, glow=True),
+        b(0.14, 0.4, 0.015, 0.0, 1.38, -0.368, "reel_%s1" % bank, art=True, glow=True),
+        b(0.14, 0.4, 0.015, 0.17, 1.38, -0.368, "reel_%s2" % bank, art=True, glow=True),
         b(0.68, 0.1, 0.22, 0, 0.98, -0.42, "gunmetal", art=True),
         b(0.08, 0.04, 0.05, -0.2, 1.05, -0.54, "signal", art=True, glow=True),
         b(0.08, 0.04, 0.05, 0.0, 1.05, -0.54, "neon_gold", art=True, glow=True),
@@ -151,8 +154,8 @@ def slot(name, marquee):
     ]
 
 
-slot("slot_red", "neon_red")
-slot("slot_blue", "neon_blue")
+slot("slot_red", "neon_red", "a")
+slot("slot_blue", "neon_blue", "b")
 
 tiles["chandelier"] = [
     cyl(0.025, 0.7, 0, 3.55, 0, "gold"),

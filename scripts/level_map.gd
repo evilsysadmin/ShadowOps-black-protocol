@@ -66,6 +66,19 @@ static func check_entry(entry: Dictionary, colors: Dictionary, known: Dictionary
 		if end.size() != 2 or (not is_equal_approx(end[0], entry["at"][0]) and not is_equal_approx(end[1], entry["at"][2])):
 			found.append("%s: a wall runs along x or z, to [x, z]: %s" % [where, entry])
 
+# A bystander from a map's "civilians" list: name, post, facing, cloth and greeting.
+static func civilian(entry: Dictionary) -> StaticBody3D:
+	var person := StaticBody3D.new()
+	person.name = entry["name"]
+	person.set_script(load("res://scripts/civilian.gd"))
+	person.position = vec(entry["at"])
+	person.set("home_yaw", deg_to_rad(entry["yaw_degrees"]))
+	var tint: Array = entry["uniform"]
+	person.set("uniform", Color(tint[0], tint[1], tint[2]))
+	person.set("look", entry["look"])
+	person.set("greeting", entry["greeting"])
+	return person
+
 # A guard from a map's "guards" list: name, post and patrol loop.
 static func guard(entry: Dictionary) -> CharacterBody3D:
 	var sentry := CharacterBody3D.new()

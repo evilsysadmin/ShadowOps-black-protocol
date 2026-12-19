@@ -476,9 +476,27 @@ guards = [
     {"name": "GuardCounting", "kind": "heavy", "at": [-2.0, 0.05, -10.4], "patrol": [[-2.0, -10.4], [8.0, -10.4]]},
 ]
 
+def person(name, x, z, yaw, cloth, look, line):
+    # yaw 180 faces +z, 0 faces -z (towards the north wall).
+    return {"name": name, "at": [x, 0, z], "yaw_degrees": yaw, "uniform": cloth, "look": look, "greeting": line}
+
+
+VEST = [0.07, 0.07, 0.09]
+civilians = [
+    person("DealerNorth", -11.5, -0.85, 180, VEST, "clerk", "Place your bets."),
+    person("DealerSouth", 6.5, 5.15, 180, VEST, "clerk", "Cards are in the air."),
+    person("Croupier", -2.6, 5.15, 180, VEST, "clerk", "No more bets."),
+    person("GamblerCards", -7.0, 1.25, 0, [0.30, 0.25, 0.17], "guest", "Feeling lucky tonight."),
+    person("GamblerWheel", -1.4, 7.25, 0, [0.24, 0.10, 0.11], "guest", "Come on, red. Come on."),
+    person("SlotPlayer", 3.4, 8.3, 180, [0.13, 0.16, 0.26], "guest", "One more pull."),
+    person("HighRoller", -18.2, 2.35, 0, [0.30, 0.06, 0.08], "guest", "Private game, friend."),
+    person("Cook", 14.4, 2.2, 180, [0.6, 0.6, 0.57], "clerk", "Staff only, friend."),
+]
+
 casino = {
     "tiles": "res://data/tiles/casino.json",
     "guards": guards,
+    "civilians": civilians,
     "supplies": [[13.2, 0.05, 8.6], [-18.6, 0.05, 8.4]],
     "stashes": [[x, 0.05, z + 0.95] for x, z in STASHES],
     "side_objectives": side_objectives,

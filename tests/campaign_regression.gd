@@ -2408,6 +2408,23 @@ func check_casino_scene() -> void:
 	check(posted >= 4 and heavy == 1, "the casino has house guards and one heavy on the books")
 	var objective: Vector3 = mission.get("intel_point")
 	check(objective.distance_to(casino.BOOKS_POINT) < 0.01 and objective.z < -11.0, "the books are in the counting room")
+	var patrons: Array[Node] = get_tree().get_nodes_in_group("civilians").filter(func(person): return casino.is_ancestor_of(person))
+	check(patrons.size() >= 6, "the house has dealers and patrons")
+	var excluded: Array[RID] = []
+	for person in patrons:
+		excluded.append((person as CollisionObject3D).get_rid())
+	for body in casino.find_children("*", "CharacterBody3D", true, false):
+		excluded.append((body as CharacterBody3D).get_rid())
+	var space := (casino as Node3D).get_world_3d().direct_space_state
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.3
+	capsule.height = 1.7
+	for person in patrons:
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = capsule
+		query.transform = Transform3D(Basis(), (person as Node3D).global_position + Vector3(0, 0.95, 0))
+		query.exclude = excluded
+		check(space.intersect_shape(query, 1).is_empty(), "%s stands in the open, not inside furniture" % person.name)
 	check(casino.find_child("MarqueeLamp", true, false) != null, "the neon marquee has its lamp")
 	check(casino.marquee_lights.size() == 1, "the casino flicker drives the marquee lamp")
 	var steady: float = casino.marquee_lights[0].light_energy

@@ -56,6 +56,8 @@ func _ready() -> void:
 		var sentry := LevelMap.guard(entry)
 		sentry.set("pause_time", OPENING_GRACE)
 		add_child(sentry)
+	for entry in map.get("civilians", []):
+		add_child(LevelMap.civilian(entry))
 	var entrance := Label3D.new()
 	entrance.text = "SERVICE ENTRANCE"
 	entrance.position = SPAWN + Vector3(0, 2.1, -3.0)

@@ -89,16 +89,7 @@ func spawn_actors(map: Dictionary) -> void:
 		civilian(entry)
 
 func civilian(entry: Dictionary) -> void:
-	var person := StaticBody3D.new()
-	person.name = entry["name"]
-	person.set_script(preload("res://scripts/civilian.gd"))
-	person.position = LevelMap.vec(entry["at"])
-	person.set("home_yaw", deg_to_rad(entry["yaw_degrees"]))
-	var tint: Array = entry["uniform"]
-	person.set("uniform", Color(tint[0], tint[1], tint[2]))
-	person.set("look", entry["look"])
-	person.set("greeting", entry["greeting"])
-	add_child(person)
+	add_child(LevelMap.civilian(entry))
 
 # Deterministic original stone artwork; no external textures or dependencies.
 static func marble_image() -> Image:

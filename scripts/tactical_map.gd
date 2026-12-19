@@ -10,6 +10,7 @@ const LevelMap = preload("res://scripts/level_map.gd")
 const WALL := Color(0.24, 0.36, 0.40)
 const WALL_EDGE := Color(0.42, 0.62, 0.64)
 const FLOOR := Color(0.075, 0.115, 0.135)
+const CCTV := Color(0.95, 0.45, 0.35)
 const MAP_SIZE := Vector2(780.0, 600.0)
 const MARGIN := 18.0
 const HEADER := 40.0
@@ -157,7 +158,40 @@ func draw_map() -> void:
 func flat(point: Vector3) -> Vector2:
 	return Vector2(point.x, point.z)
 
+# Cameras are fixtures a person can see on the walls, so the map may show where
+# each one looks: the yaw range its beam sweeps, from its first to its last edge.
+func cctv_sweeps() -> Array:
+	var found: Array = []
+	for node in get_tree().get_nodes_in_group("cctv"):
+		var camera := node as Node3D
+		if camera == null or not agent.get_parent().is_ancestor_of(camera):
+			continue
+		var reach: float = camera.get("RANGE")
+		var spread: float = float(camera.get("SWEEP")) + float(camera.get("HALF_ANGLE"))
+		var yaw: float = camera.get("base_yaw")
+		found.append({"at": flat(camera.global_position), "low": yaw - spread, "high": yaw + spread, "reach": reach, "offline": int(camera.get("health")) <= 0})
+	return found
+
+func draw_cctv(scale: float, origin: Vector2, font: Font) -> void:
+	for sweep in cctv_sweeps():
+		var at := to_screen(sweep["at"], scale, origin)
+		var tint := Color(CCTV.r, CCTV.g, CCTV.b, 0.35 if sweep["offline"] else 1.0)
+		# A yaw of zero looks north (-z); a larger yaw turns towards -x.
+		var from_angle: float = -PI * 0.5 - float(sweep["high"])
+		var to_angle: float = -PI * 0.5 - float(sweep["low"])
+		var radius: float = float(sweep["reach"]) * scale * 0.7
+		if not sweep["offline"]:
+			var fan := PackedVector2Array([at])
+			for step in range(13):
+				var angle := lerpf(from_angle, to_angle, float(step) / 12.0)
+				fan.append(at + Vector2(cos(angle), sin(angle)) * radius)
+			canvas.draw_colored_polygon(fan, Color(CCTV.r, CCTV.g, CCTV.b, 0.13))
+			canvas.draw_arc(at, radius, from_angle, to_angle, 20, Color(CCTV.r, CCTV.g, CCTV.b, 0.55), 1.0)
+		canvas.draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), tint)
+		canvas.draw_string(font, at + Vector2(7, -5), "CCTV", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, tint)
+
 func draw_markers(mission_node: Node, scale: float, origin: Vector2, font: Font) -> void:
+	draw_cctv(scale, origin, font)
 	for supply in mission_node.get("supply_entries"):
 		var at := to_screen(flat(LevelMap.vec(supply)), scale, origin)
 		canvas.draw_rect(Rect2(at - Vector2(5, 1.5), Vector2(10, 3)), Color(0.55, 0.9, 0.6))
@@ -194,4 +228,4 @@ func draw_agent(scale: float, origin: Vector2) -> void:
 
 func draw_legend(frame: Rect2, font: Font) -> void:
 	var at := frame.position + Vector2(18, frame.size.y - 14)
-	canvas.draw_string(font, at, "Arrow: you  ·  Diamond: objective  ·  Square: exit  ·  +: first aid  ·  Box: cupboard  ·  Ring: optional  ·  M or ESC: close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.MUTED)
+	canvas.draw_string(font, at, "Arrow: you  ·  Diamond: objective  ·  Square: exit  ·  +: first aid  ·  Box: cupboard  ·  Ring: optional  ·  Red fan: camera sweep  ·  M or ESC: close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.MUTED)

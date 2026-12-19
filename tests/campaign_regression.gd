@@ -2165,6 +2165,10 @@ func check_body_drag(hotel: Node) -> void:
 		var level_agent: CharacterBody3D = level_scene.find_child("Agent", true, false)
 		var level_plan: CanvasLayer = level_agent.get("tactical_map")
 		level_plan.call("gather_footprints")
+		var sweeps: Array = level_plan.call("cctv_sweeps")
+		check(sweeps.size() == {"relay": 1, "casino": 2}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
+		for sweep in sweeps:
+			check(float(sweep["low"]) < float(sweep["high"]) and float(sweep["reach"]) > 5.0, "a camera sweep spans a real arc")
 		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):
 			var inside := false
 			for floor_poly in level_plan.floors:

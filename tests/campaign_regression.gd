@@ -2328,6 +2328,19 @@ func check_civilians(hotel: Node) -> void:
 		cues_ready = cues_ready and voices.has(key)
 		agent.call("play_cue", key)
 	check(cues_ready, "guard fire, near-miss, aim warning and heal cues are built")
+	var Synth = preload("res://scripts/sound_synth.gd")
+	var weapon_cues := true
+	for id in preload("res://scripts/weapons.gd").CATALOG.keys():
+		weapon_cues = weapon_cues and voices.has("fire_" + id)
+	check(weapon_cues, "every weapon has its own report")
+	check(voices.has("step0") and voices.has("reload_done") and voices.has("dry") and voices.has("search"), "footsteps, rack, dry fire and search cues are built")
+	var report: AudioStreamWAV = Synth.stream("fire_service_pistol")
+	var cough: AudioStreamWAV = Synth.stream("fire_suppressed_pistol")
+	check(report.data.size() > cough.data.size() and report.data != cough.data, "a suppressed shot is shorter and different from an open one")
+	var peak := 0
+	for i in range(0, report.data.size() / 2, 7):
+		peak = maxi(peak, absi(report.data.decode_s16(i * 2)))
+	check(peak > 20000 and peak < 32767, "a pistol report is loud without clipping")
 	guard.set("warned", false)
 	guard.set("attack_timer", 0.3)
 	guard.set("state", 2)

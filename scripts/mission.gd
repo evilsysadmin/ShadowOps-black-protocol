@@ -125,8 +125,8 @@ func _ready() -> void:
 	decision_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(decision_label)
 	decision_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	decision_label.offset_left = -420
-	decision_label.offset_right = 420
+	decision_label.offset_left = -240
+	decision_label.offset_right = 240
 	decision_label.offset_top = -122
 	decision_label.offset_bottom = 122
 	decision_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -704,6 +704,18 @@ func refresh_report() -> void:
 			report_label.text += "\nOptional: %d of %d" % [side.call("done_count"), side.jobs.size()]
 	report_label.text += "\n[I] Intercepted enemy report"
 	report_label.show()
+	stack_side_checklist()
+
+# The report grows with rating/contract lines; the optional checklist sits right under it
+# instead of at a fixed spot where the two used to overlap.
+func stack_side_checklist() -> void:
+	var checklist: Label = side.get("checklist")
+	if checklist == null:
+		return
+	var height := report_label.get_combined_minimum_size().y
+	report_label.offset_bottom = report_label.offset_top + height
+	checklist.offset_top = report_label.offset_bottom + 8.0
+	checklist.offset_bottom = checklist.offset_top + 90.0
 
 func show_radio(message: String) -> void:
 	radio_label.text = message

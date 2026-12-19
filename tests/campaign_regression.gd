@@ -596,6 +596,7 @@ func run_regression() -> void:
 		check(cover_hint.text.is_empty(), "missing-cover feedback expires without leaving stale HUD text")
 	await check_civilians(hotel)
 	await check_body_drag(hotel)
+	check_end_report_layout(hotel)
 	hotel.queue_free()
 	await get_tree().process_frame
 	await check_archive_route("retain", Vector3(0.0, 0.05, 17.4))
@@ -2363,3 +2364,13 @@ func check_camera_and_review(relay: Node) -> void:
 	check(noisy.compose("TEST", 130.0, false).contains("more entries"), "long reviews are trimmed")
 	check(log_script.new().compose("TEST", 8.0, true).contains("Closing ticket"), "failed run closes the ticket")
 	await get_tree().process_frame
+
+func check_end_report_layout(hotel: Node) -> void:
+	var mission: Node = hotel.get_node("Mission")
+	var report: Label = mission.get("report_label")
+	var checklist: Label = mission.get("side").get("checklist")
+	mission.call("refresh_report")
+	check(report.visible, "end-of-mission field report shows")
+	check(not checklist.visible or checklist.offset_top >= report.offset_bottom, "optional checklist sits below the field report instead of overlapping it")
+	var decision: Label = mission.get("decision_label")
+	check(decision.offset_right <= 280.0, "decision panel leaves the right-hand report column free")

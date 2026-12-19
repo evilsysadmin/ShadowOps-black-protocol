@@ -2116,6 +2116,27 @@ func check_body_drag(hotel: Node) -> void:
 		var level_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
 		check(level_json.get("stashes", []).size() >= 2, level_name + " has cupboards for bodies")
 	check(mission.get("stash_entries").size() >= 2, "the hotel mission knows its cupboards")
+	# Every cupboard sits inside the level, where a person can stand in front of it.
+	for level_name in ["hotel", "archive", "relay"]:
+		var level_scene: Node = load("res://scenes/%s.tscn" % level_name).instantiate()
+		add_child(level_scene)
+		await get_tree().physics_frame
+		var level_agent: CharacterBody3D = level_scene.find_child("Agent", true, false)
+		var level_plan: CanvasLayer = level_agent.get("tactical_map")
+		level_plan.call("gather_footprints")
+		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):
+			var inside := false
+			for floor_poly in level_plan.floors:
+				if Geometry2D.is_point_in_polygon(Vector2(cupboard[0], cupboard[2]), floor_poly):
+					inside = true
+			check(inside, "%s cupboard at %s stands on the level floor" % [level_name, str(cupboard)])
+			var blocked := false
+			for solid in level_plan.footprints:
+				if Geometry2D.is_point_in_polygon(Vector2(cupboard[0], cupboard[2]), solid):
+					blocked = true
+			check(not blocked, "%s cupboard at %s has room to stand in front" % [level_name, str(cupboard)])
+		level_scene.queue_free()
+		await get_tree().process_frame
 	sentry.queue_free()
 	agent.global_position = kept_at
 	await get_tree().process_frame

@@ -51,6 +51,27 @@ func _ready() -> void:
 	var panel_job: Dictionary = mission.get("side").jobs.filter(func(job): return job["effect"] == "cctv_off")[0]
 	check(panel_job["done"], "holding still at the panel finishes the job")
 	check(cameras.all(func(node): return int(node.get("health")) == 0), "finishing the job puts the cameras offline")
+	# A fallen guard can be searched once: ammunition goes into the reserve.
+	var fallen: Node3D = get_tree().get_nodes_in_group("field_security").filter(func(node): return casino.is_ancestor_of(node) and node is Node3D)[0]
+	var fallen_health := int(fallen.get("health"))
+	fallen.set("health", 0)
+	fallen.global_position = Vector3(-5.6, 0.05, -9.6)
+	agent.global_position = Vector3(-5.6, 0.05, -10.6)
+	agent.velocity = Vector3.ZERO
+	await settle(3)
+	var combat: Node = agent.get("combat")
+	var reserve_before := int(combat.get("reserve"))
+	mission.set("assume_pointer_captured", true)
+	mission.set("search_requested", true)
+	await settle(3)
+	check(int(combat.get("reserve")) > reserve_before, "searching a fallen guard adds ammunition")
+	check(bool(fallen.get_meta("searched", false)) and String(mission.get("loot_notice")).begins_with("Searched:"), "the body is marked searched and the notice says what was found")
+	var reserve_after := int(combat.get("reserve"))
+	mission.set("search_requested", true)
+	await settle(3)
+	check(int(combat.get("reserve")) == reserve_after, "a body gives up its pockets only once")
+	# Stand the guard back up so the rest of the job is judged as a clean run.
+	fallen.set("health", fallen_health)
 	# Into the counting room, in front of the safe.
 	agent.global_position = Vector3(2.0, 0.05, -11.0)
 	agent.velocity = Vector3.ZERO

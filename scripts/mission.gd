@@ -14,6 +14,7 @@ var side: Node3D
 var supply_entries: Array = []
 var supplies: Node3D
 const BodyDrag = preload("res://scripts/body_drag.gd")
+const BodyLoot = preload("res://scripts/body_loot.gd")
 var drag := BodyDrag.new()
 var stash_entries: Array = []
 var failure_veil: ColorRect
@@ -61,6 +62,9 @@ var security_label: Label
 var alert_announced := false
 var prompt: Label
 var interact_requested := false
+var search_requested := false
+var loot_notice := ""
+var loot_notice_remaining := 0.0
 
 func _ready() -> void:
 	player = get_parent().get_node("Agent") as CharacterBody3D
@@ -373,6 +377,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return_to_safehouse()
 	elif event.physical_keycode == KEY_E and pointer_captured():
 		interact_requested = true
+	elif event.physical_keycode == KEY_G and pointer_captured():
+		search_requested = true
 
 func return_to_safehouse() -> void:
 	var result := SceneTransition.request("res://scenes/safehouse.tscn", return_failed)
@@ -419,6 +425,16 @@ func _physics_process(delta: float) -> void:
 		drag.follow(player, motion if motion.length() > 0.2 else toward_agent, delta)
 	player.set("dragging", drag.active())
 	var body_target := drag.target(player.global_position, security_roster()) if not drag.active() else null
+	var loot_target: Node3D = BodyLoot.target(player.global_position, security_roster()) if not drag.active() else null
+	loot_notice_remaining = maxf(0.0, loot_notice_remaining - delta)
+	if search_requested:
+		search_requested = false
+		if loot_target != null and pointer_captured():
+			var roster := security_roster()
+			loot_notice = BodyLoot.search(loot_target, roster.find(loot_target), player)
+			loot_notice_remaining = 3.0
+			player.call("play_cue", "objective")
+			loot_target = null
 	var target := intel_point if stage == Stage.RECOVER else exit_point
 	var reachable := can_reach(target)
 	prompt.text = ""
@@ -446,10 +462,14 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 		reachable = false
 	elif body_target != null and not reachable:
-		prompt.text = "[E] Drag body"
+		prompt.text = "[E] Drag body" + ("   [G] Search body" if loot_target != null else "")
 		interact_requested = false
 	elif reachable:
 		prompt.text = ("[E] Recover package" if favour_assignment else Operations.recover_prompt(operation_id)) if stage == Stage.RECOVER else "[E] Extract"
+	if prompt.text.is_empty() and loot_notice_remaining > 0.0:
+		prompt.text = loot_notice
+	elif loot_target != null and not reachable and body_target == null:
+		prompt.text = "[G] Search body"
 	var asked := interact_requested and pointer_captured()
 	if not is_instance_valid(mark) and not reachable:
 		var offer: String = side.call("advance", delta, player, asked)

@@ -496,10 +496,18 @@ civilians = [
     person("Cook", 14.4, 2.2, 180, [0.6, 0.6, 0.57], "clerk", "Staff only, friend."),
 ]
 
+# Two sweeping cameras: one down the back hall past the counting-room door,
+# one over the safe. They share a sweep period but start out of step.
+cameras = [
+    {"name": "CCTV-1", "at": [9.6, 3.35, -5.5], "yaw": 1.5708, "phase": 0.0},
+    {"name": "CCTV-2", "at": [6.5, 3.3, -8.4], "yaw": 0.84, "phase": 5.0},
+]
+
 casino = {
     "tiles": "res://data/tiles/casino.json",
     "guards": guards,
     "civilians": civilians,
+    "cameras": cameras,
     "supplies": [[13.2, 0.05, 8.6], [-18.6, 0.05, 8.4]],
     "stashes": [[x, 0.05, z + 0.95] for x, z in STASHES],
     "side_objectives": side_objectives,

@@ -22,7 +22,10 @@ var ever_triggered := false
 var health := 1
 var player: CharacterBody3D
 var mission: Node
-var cone: SpotLight3D
+# A level that is short of light budget can keep the visible beam and drop the
+# spotlight behind it.
+var cast_light := true
+var cone: Node3D
 var beam_material: StandardMaterial3D
 var status: Label3D
 
@@ -44,12 +47,16 @@ func _ready() -> void:
 	bounds.size = size
 	collider.shape = bounds
 	add_child(collider)
-	cone = SpotLight3D.new()
+	if cast_light:
+		var spot := SpotLight3D.new()
+		spot.spot_range = RANGE
+		spot.spot_angle = rad_to_deg(HALF_ANGLE)
+		spot.light_energy = 5.0
+		spot.shadow_enabled = false
+		cone = spot
+	else:
+		cone = Node3D.new()
 	cone.position.z = -0.30
-	cone.spot_range = RANGE
-	cone.spot_angle = rad_to_deg(HALF_ANGLE)
-	cone.light_energy = 5.0
-	cone.shadow_enabled = false
 	add_child(cone)
 	build_beam()
 	status = Label3D.new()
@@ -139,6 +146,7 @@ func refresh() -> void:
 		status.text = "CCTV %d%%" % int(exposure * 100.0)
 		tint = WARN_COLOR
 	status.modulate = tint
-	cone.light_color = tint
+	if cone is Light3D:
+		(cone as Light3D).light_color = tint
 	beam_material.albedo_color = Color(tint.r, tint.g, tint.b, 0.045)
 	cone.visible = health > 0

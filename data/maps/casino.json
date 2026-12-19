@@ -205,6 +205,28 @@
 			"greeting": "Staff only, friend."
 		}
 	],
+	"cameras": [
+		{
+			"name": "CCTV-1",
+			"at": [
+				9.6,
+				3.35,
+				-5.5
+			],
+			"yaw": 1.5708,
+			"phase": 0.0
+		},
+		{
+			"name": "CCTV-2",
+			"at": [
+				6.5,
+				3.3,
+				-8.4
+			],
+			"yaw": 0.84,
+			"phase": 5.0
+		}
+	],
 	"supplies": [
 		[
 			13.2,

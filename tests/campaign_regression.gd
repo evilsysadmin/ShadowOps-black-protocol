@@ -2454,6 +2454,7 @@ func check_casino_scene() -> void:
 	casino.set("flicker_tick", 9)
 	casino.call("advance_flicker", casino.FLICKER_INTERVAL)
 	check(is_equal_approx(casino.marquee_lights[0].light_energy, steady), "the neon steadies again")
+	await check_casino_cameras(casino)
 	check(casino.reels[0].size() == 3 and casino.reels[1].size() == 3, "both slot banks have their three reel materials")
 	var seen := {}
 	for tick in range(casino.REEL_CYCLE):
@@ -2468,6 +2469,38 @@ func check_casino_scene() -> void:
 	check(before != casino.reels[0][0].albedo_color or casino.reels[0][1].albedo_color != casino.reels[0][2].albedo_color, "the reels change as time passes")
 	casino.queue_free()
 	await get_tree().process_frame
+
+# Two sweeping cameras watch the way to the books: each can be slipped past by timing, none covers a spot for good.
+func check_casino_cameras(casino: Node) -> void:
+	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))
+	check(cameras.size() == 2, "the casino has two cameras")
+	var agent := casino.get_node("Agent") as CharacterBody3D
+	for camera in cameras:
+		check(not camera.get("cast_light") and camera.find_children("*", "SpotLight3D", true, false).is_empty(), "%s keeps its beam but adds no light to the budget" % camera.name)
+	var starts := {}
+	for camera in cameras:
+		starts[camera.name] = float(camera.get("sweep_time"))
+	var posts := {"the door to the counting room": Vector3(2.0, 0.05, -8.7), "the safe": Vector3(2.0, 0.05, -11.0)}
+	for label in posts:
+		agent.global_position = posts[label]
+		await get_tree().physics_frame
+		var seen_at := 0
+		var unseen_at := 0
+		for step in range(48):
+			var watched := false
+			for camera in cameras:
+				camera.set("sweep_time", float(starts[camera.name]) + float(step) * 0.25)
+				camera.call("aim_at_sweep")
+				watched = watched or bool(camera.call("sees_player"))
+			if watched:
+				seen_at += 1
+			else:
+				unseen_at += 1
+		check(unseen_at >= 8, "there is a window to cross %s unseen" % label)
+		if label == "the safe":
+			check(seen_at >= 4, "a camera does watch the safe")
+	agent.global_position = casino.SPAWN
+	await get_tree().physics_frame
 
 # A capsule flood-fill from the service door: everything the job asks for can be walked to.
 func check_casino_reachable() -> void:

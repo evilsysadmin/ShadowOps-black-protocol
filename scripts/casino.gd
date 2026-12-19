@@ -62,6 +62,16 @@ func _ready() -> void:
 	mission.set("supply_entries", map.get("supplies", []))
 	mission.set("stash_entries", map.get("stashes", []))
 	add_child(mission)
+	# The casino is at its light budget, so its cameras keep the beam and drop the spotlight.
+	for entry in map.get("cameras", []):
+		var camera := StaticBody3D.new()
+		camera.name = entry["name"]
+		camera.set_script(preload("res://scripts/security_camera.gd"))
+		camera.position = LevelMap.vec(entry["at"])
+		camera.set("base_yaw", entry["yaw"])
+		camera.set("sweep_time", entry.get("phase", 0.0))
+		camera.set("cast_light", false)
+		add_child(camera)
 	for entry in map["guards"]:
 		var sentry := LevelMap.guard(entry)
 		sentry.set("pause_time", OPENING_GRACE)

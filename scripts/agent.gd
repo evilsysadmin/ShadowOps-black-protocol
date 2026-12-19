@@ -1,6 +1,6 @@
 extends CharacterBody3D
 
-const WALK_SPEED := 3.6
+const WALK_SPEED := 2.3
 const RUN_SPEED := 5.6
 const ACCELERATION := 16.0
 const SENSITIVITY := 0.003

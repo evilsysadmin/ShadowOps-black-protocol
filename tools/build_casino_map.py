@@ -401,6 +401,13 @@ art(3.0, 0.3, 0.05, 2.0, 3.05, -13.84, "gold")
 
 # Office --------------------------------------------------------------------
 put("office_desk", -12.0, -12.3)
+# The security panel on the office's east wall: the one place the cameras can be cut.
+art(0.1, 0.64, 0.54, -4.2, 1.3, -10.6, "gunmetal")
+art(0.02, 0.26, 0.38, -4.26, 1.4, -10.6, "phosphor", glow=True)
+art(0.03, 0.05, 0.06, -4.265, 1.09, -10.74, "signal", glow=True)
+art(0.03, 0.05, 0.06, -4.265, 1.09, -10.6, "neon_gold", glow=True)
+art(0.03, 0.05, 0.06, -4.265, 1.09, -10.46, "phosphor", glow=True)
+sign("SECURITY", -4.27, 1.78, -10.6, 26, turn=[0, -1.5708, 0])
 put("bookcase", -19.4, -10.6)
 put("bookcase", -19.4, -13.0)
 put("file_cabinet", -5.2, -13.2)
@@ -469,6 +476,7 @@ sign("MEMBERS ONLY", -2.0, 2.7, 10.2, 30)
 side_objectives = [
     {"label": "Photograph the chip ledger", "action": "Photograph the ledger", "at": [14.5, 1.06, -12.0], "seconds": 3.0},
     {"label": "Copy the owner's phone book", "action": "Copy the phone book", "at": [-12.0, 1.0, -12.5], "seconds": 2.5},
+    {"label": "Cut the camera feed", "action": "Cut the camera feed", "at": [-4.3, 1.3, -10.6], "seconds": 2.0, "effect": "cctv_off"},
     {"label": "Bug the high-stakes table", "action": "Plant the bug", "at": [-18.2, 1.0, 1.9], "seconds": 3.0},
 ]
 

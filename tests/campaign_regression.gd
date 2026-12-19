@@ -2517,6 +2517,15 @@ func check_casino_cameras(casino: Node) -> void:
 		check(unseen_at >= 8, "there is a window to cross %s unseen" % label)
 		if label == "the safe":
 			check(seen_at >= 4, "a camera does watch the safe")
+	# The security panel is the one way to switch them off for good.
+	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/casino.json"))
+	var cutters: Array = map["side_objectives"].filter(func(job): return job.get("effect", "") == "cctv_off")
+	check(cutters.size() == 1, "one optional job cuts the camera feed")
+	var side: Node = casino.get_node("Mission").get("side")
+	check(side.jobs.any(func(job): return job["effect"] == "cctv_off"), "the mission carries the job's effect")
+	side.call("apply_effect", "cctv_off", agent)
+	for camera in cameras:
+		check(int(camera.get("health")) == 0, "%s is dark once the feed is cut" % camera.name)
 	agent.global_position = casino.SPAWN
 	await get_tree().physics_frame
 

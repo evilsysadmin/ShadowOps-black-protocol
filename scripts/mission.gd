@@ -262,11 +262,13 @@ func build_operation_intro(hud: CanvasLayer) -> void:
 	intro_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	intro_card.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.78))
 	hud.add_child(intro_card)
-	intro_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	intro_card.offset_left = -270
-	intro_card.offset_right = 270
-	intro_card.offset_top = -202
-	intro_card.offset_bottom = -105
+	# Upper third: clear of the agent standing at screen centre, the health
+	# bar and the controls hint in the corners.
+	intro_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	intro_card.offset_left = -240
+	intro_card.offset_right = 240
+	intro_card.offset_top = 186
+	intro_card.offset_bottom = 268
 	var lines := VBoxContainer.new()
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.add_theme_constant_override("separation", 3)

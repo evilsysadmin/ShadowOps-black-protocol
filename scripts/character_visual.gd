@@ -566,11 +566,13 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55) * (1.0 + 1.1 * run_blend)
 	var lean := (lerpf(0.035, 0.20, clampf((speed - 1.5) / 4.0, 0.0, 1.0)) + 0.10 * run_blend) * gait_weight
 	torso.rotation.x = lerpf(0.0, -0.68, stance) - lean * (1.0 - aim_blend * 0.75) + sin(idle_phase) * idle_weight * 0.014
-	torso.rotation.z = cos(phase - PI * duty) * gait_weight * lerpf(0.022, 0.05, run_blend) * free_upper
+	torso.rotation.z = cos(phase - PI * duty) * gait_weight * lerpf(0.022, 0.07, run_blend) * free_upper
+	# The trunk folds into each landing and opens in the air with the hips.
+	torso.rotation.x -= 0.055 * wave * gait_weight * run_blend * free_upper * (1.0 - brace)
 	# The pelvis turns against the shoulders; a rigid trunk reads as a machine.
 	hips.rotation.y = -cos(phase) * gait_weight * 0.11 * run_blend * free_upper
 	# Shoulders counter the legs: the side opposite the leading foot comes forward.
-	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.24, run_blend) * free_upper
+	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.28, run_blend) * free_upper
 	# Stay low and slightly forward without translating into the wall.
 	torso.rotation.x -= 0.08 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace

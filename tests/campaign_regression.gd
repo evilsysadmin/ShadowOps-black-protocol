@@ -208,6 +208,7 @@ func run_regression() -> void:
 	check(not Campaign.negotiate_handler("coordinate"), "negotiation locked before first operation")
 	check(not Campaign.select_operation("silent_archive"), "archive locked initially")
 	check(not Campaign.select_operation("night_relay") and not Campaign.record_relay({}), "relay locked initially")
+	check(not Campaign.select_operation("counting_room") and not Campaign.record_casino({}), "the casino job is locked initially")
 	check(not Campaign.record_archive(), "archive cannot complete before hotel")
 	check(not Campaign.has_skill_point(), "fresh campaign has no skill point")
 	check(not Campaign.choose_specialization("resilience"), "no premature specialization")
@@ -718,6 +719,8 @@ func run_regression() -> void:
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
+	await check_casino_scene()
+	await check_casino_reachable()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
 	check(Campaign.select_deployment_equipment("") and not Campaign.equipment_active("utility_rig"), "empty slot accepted")
 	check_contract_branches()
@@ -849,11 +852,11 @@ func check_rook_portrait() -> void:
 	var dossier: Control = preload("res://scenes/dossier.tscn").instantiate()
 	add_child(dossier)
 	var ops_found := 0
-	for op_id in ["unexpected_guest", "silent_archive", "night_relay"]:
+	for op_id in ["unexpected_guest", "silent_archive", "night_relay", "counting_room"]:
 		var op_card: Node = dossier.find_child("Operation_" + op_id, true, false)
 		if op_card != null and op_card.find_child("Status", true, false) != null:
 			ops_found += 1
-	check(ops_found == 3, "the dossier shows a status card for every operation")
+	check(ops_found == 4, "the dossier shows a status card for every operation")
 	check(dossier.find_child("Trust", true, false) != null and dossier.find_child("Credits", true, false) != null, "the dossier shows stat chips")
 	check(String(dossier.find_child("Operation_unexpected_guest", true, false).find_child("Status", true, false).get("text")) in ["OPEN", "COMPLETE"], "the first operation is never locked")
 	dossier.queue_free()
@@ -906,6 +909,7 @@ func check_archive_route(choice: String, expected: Vector3) -> void:
 		var mission_script = preload("res://scripts/mission.gd")
 		check(mission_script.intro_context("night_relay", false, "", "rook", true).contains("EAST ACCESS / REPLAY"), "relay intro matches selected entry and replay")
 		check(mission_script.intro_heading("night_relay", true) == "RETURN FAVOUR", "assignment title distinct")
+		check(mission_script.intro_context("counting_room", false, "", "", false).begins_with("GILDED LILY"), "the casino intro names the house")
 		var accent := archive.get_node_or_null("RecordsAccent") as OmniLight3D
 		check(is_instance_valid(accent) and not accent.shadow_enabled, "archive records accent exists without shadow cost")
 		var radio: Label = mission.get("radio_label")
@@ -1110,6 +1114,16 @@ func check_contract_branches() -> void:
 	reloaded.field_reports.clear()
 	reloaded.load_campaign()
 	check(reloaded.operation_completed("night_relay") and reloaded.earned_credits() == 570 and not reloaded.save_blocked, "relay survives reload")
+	# The casino job opens after the relay, pays once, and survives a reload.
+	check(reloaded.available_operations().has("counting_room") and reloaded.select_operation("counting_room"), "the relay unlocks the counting room")
+	check(not official.available_operations().has("counting_room") and not official.record_casino(clean), "the counting room stays locked until the relay is done")
+	check(reloaded.record_casino(clean) and reloaded.earned_credits() == 750, "casino completion is rewarded once")
+	check(reloaded.record_casino(clean) and reloaded.earned_credits() == 750, "casino replay cannot farm")
+	check(not reloaded.record_casino({}) or reloaded.operation_completed("counting_room"), "a casino record needs a report")
+	reloaded.field_reports.clear()
+	reloaded.load_campaign()
+	check(reloaded.operation_completed("counting_room") and reloaded.field_report("counting_room") == clean and not reloaded.save_blocked, "the casino record survives reload")
+	check(preload("res://scripts/operation_catalog.gd").scene_for("counting_room") == "res://scenes/casino.tscn", "the casino has a scene")
 	var rook := preload("res://scripts/campaign.gd").new()
 	check(rook.record_intel("retain", clean) and rook.accept_rook_contract(), "new Rook terms accepted")
 	check(rook.record_archive(clean), "Rook archive completion")
@@ -2113,12 +2127,12 @@ func check_body_drag(hotel: Node) -> void:
 	drag.release()
 	check(not drag.active(), "dropping the body lets go")
 	check(mission.get("drag") != null and not bool(agent.get("dragging")), "the mission owns the drag and the agent walks free by default")
-	for level_name in ["hotel", "archive", "relay"]:
+	for level_name in ["hotel", "archive", "relay", "casino"]:
 		var level_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
 		check(level_json.get("stashes", []).size() >= 2, level_name + " has cupboards for bodies")
 	check(mission.get("stash_entries").size() >= 2, "the hotel mission knows its cupboards")
 	# Every cupboard sits inside the level, where a person can stand in front of it.
-	for level_name in ["hotel", "archive", "relay"]:
+	for level_name in ["hotel", "archive", "relay", "casino"]:
 		var level_scene: Node = load("res://scenes/%s.tscn" % level_name).instantiate()
 		add_child(level_scene)
 		await get_tree().physics_frame
@@ -2374,3 +2388,91 @@ func check_end_report_layout(hotel: Node) -> void:
 	check(not checklist.visible or checklist.offset_top >= report.offset_bottom, "optional checklist sits below the field report instead of overlapping it")
 	var decision: Label = mission.get("decision_label")
 	check(decision.offset_right <= 280.0, "decision panel leaves the right-hand report column free")
+
+func check_casino_scene() -> void:
+	var casino: Node = preload("res://scenes/casino.tscn").instantiate()
+	add_child(casino)
+	await get_tree().physics_frame
+	check_light_budget(casino, "casino")
+	var agent := casino.get_node_or_null("Agent") as CharacterBody3D
+	var mission := casino.get_node_or_null("Mission")
+	check(agent != null and mission != null and mission.get("operation_id") == "counting_room", "the casino has an agent and its own mission")
+	check(casino.SPAWN.distance_to(mission.get("exit_point")) < 1.0, "the casino extracts where it starts")
+	var heavy := 0
+	var posted := 0
+	for member in get_tree().get_nodes_in_group("field_security"):
+		if casino.is_ancestor_of(member):
+			posted += 1
+			heavy += 1 if member.get("kind") == "heavy" else 0
+			check(float(member.get("pause_time")) > casino.OPENING_GRACE - 0.5, "casino guards hold their posts at the start: " + str(member.name))
+	check(posted >= 4 and heavy == 1, "the casino has house guards and one heavy on the books")
+	var objective: Vector3 = mission.get("intel_point")
+	check(objective.distance_to(casino.BOOKS_POINT) < 0.01 and objective.z < -11.0, "the books are in the counting room")
+	check(casino.find_child("MarqueeLamp", true, false) != null, "the neon marquee has its lamp")
+	check(casino.marquee_lights.size() == 1, "the casino flicker drives the marquee lamp")
+	var steady: float = casino.marquee_lights[0].light_energy
+	casino.set("flicker_tick", 4)
+	casino.call("advance_flicker", casino.FLICKER_INTERVAL)
+	check(casino.marquee_lights[0].light_energy < steady, "the neon dips for a moment")
+	casino.set("flicker_tick", 9)
+	casino.call("advance_flicker", casino.FLICKER_INTERVAL)
+	check(is_equal_approx(casino.marquee_lights[0].light_energy, steady), "the neon steadies again")
+	casino.queue_free()
+	await get_tree().process_frame
+
+# A capsule flood-fill from the service door: everything the job asks for can be walked to.
+func check_casino_reachable() -> void:
+	var casino: Node = preload("res://scenes/casino.tscn").instantiate()
+	add_child(casino)
+	await get_tree().physics_frame
+	var space := (casino as Node3D).get_world_3d().direct_space_state
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.32
+	shape.height = 1.7
+	var people: Array[RID] = []
+	for body in casino.find_children("*", "CharacterBody3D", true, false):
+		people.append((body as CharacterBody3D).get_rid())
+	var step := 0.3
+	var origin := Vector2(-21.0, -15.0)
+	var free := {}
+	for cx in int(44.0 / step):
+		for cz in int(32.0 / step):
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.shape = shape
+			query.transform = Transform3D(Basis(), Vector3(origin.x + cx * step, 0.95, origin.y + cz * step))
+			query.exclude = people
+			free[Vector2i(cx, cz)] = space.intersect_shape(query, 1).is_empty()
+	var cell_of := func(x: float, z: float) -> Vector2i:
+		return Vector2i(int((x - origin.x) / step), int((z - origin.y) / step))
+	var start: Vector2i = cell_of.call(casino.SPAWN.x, casino.SPAWN.z)
+	var seen := {start: true}
+	var queue := [start]
+	while not queue.is_empty():
+		var here: Vector2i = queue.pop_back()
+		for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var next: Vector2i = here + offset
+			if free.get(next, false) and not seen.has(next):
+				seen[next] = true
+				queue.append(next)
+	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/casino.json"))
+	var targets := {"the books": [casino.BOOKS_POINT.x, casino.BOOKS_POINT.z + 0.4]}
+	for entry in map["supplies"]:
+		targets["supply " + str(entry)] = [entry[0], entry[2]]
+	for entry in map["stashes"]:
+		targets["cupboard " + str(entry)] = [entry[0], entry[2]]
+	for job in map["side_objectives"]:
+		targets["job " + str(job["label"])] = [job["at"][0], job["at"][2], 5]
+	for sentry in map["guards"]:
+		for point in sentry["patrol"]:
+			targets["%s post %s" % [sentry["name"], str(point)]] = point
+	for name in targets:
+		var reached := false
+		var cell: Vector2i = cell_of.call(float(targets[name][0]), float(targets[name][1]))
+		# Jobs are done at arm's length (1.9 m); everything else must be walked onto.
+		var slack: int = targets[name][2] if targets[name].size() > 2 else 2
+		for dx in range(-slack, slack + 1):
+			for dz in range(-slack, slack + 1):
+				reached = reached or seen.has(cell + Vector2i(dx, dz))
+		check(reached, "casino: %s can be walked to from the service door" % name)
+	casino.queue_free()
+	await get_tree().process_frame

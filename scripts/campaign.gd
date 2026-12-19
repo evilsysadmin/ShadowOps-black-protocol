@@ -73,7 +73,7 @@ func load_campaign() -> void:
 		save_blocked = true
 		return
 	for operation in reports:
-		if (operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay") or (operation == MISSION_ID and saved == "") or (operation in ["silent_archive", "night_relay"] and not archive) or not valid_field_report(reports[operation]):
+		if (operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay" and operation != "counting_room") or (operation == MISSION_ID and saved == "") or (operation in ["silent_archive", "night_relay", "counting_room"] and not archive) or (operation == "counting_room" and not reports.has("night_relay")) or not valid_field_report(reports[operation]):
 			save_blocked = true
 			return
 	var agreement: Variant = config.get_value("contacts", "handler_agreement", "")
@@ -373,7 +373,7 @@ const Operations = preload("res://scripts/operation_catalog.gd")
 var selected_operation := Operations.HOTEL
 
 func available_operations() -> Array[String]:
-	return Operations.available_operations(not intel_choice.is_empty(), archive_completed)
+	return Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY))
 
 func select_operation(operation: String) -> bool:
 	if not available_operations().has(operation):
@@ -390,6 +390,8 @@ func operation_completed(operation: String) -> bool:
 			return archive_completed
 		Operations.RELAY:
 			return field_reports.has(Operations.RELAY)
+		Operations.CASINO:
+			return field_reports.has(Operations.CASINO)
 	return false
 
 func operation_reward(operation: String) -> int:
@@ -409,7 +411,7 @@ func reward_for_completion(completed: bool, report: Dictionary) -> int:
 	return reward
 
 func earned_credits() -> int:
-	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
+	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
 
 func available_credits() -> int:
 	var spent := archive_intel_cost
@@ -730,6 +732,15 @@ func relay_route() -> String:
 
 func relay_uses_favour(route: String) -> bool:
 	return route in ["handler", "rook"] and available_relay_routes().has(route) and not handler_contract_accepted and not rook_contract_accepted
+
+# The casino job has no sponsor and no route: one clean record, kept once.
+func record_casino(report: Dictionary) -> bool:
+	if save_blocked or not operation_completed(Operations.RELAY) or not valid_field_report(report):
+		return false
+	if operation_completed(Operations.CASINO):
+		return true
+	var reports := reports_with(Operations.CASINO, report)
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
 
 func record_relay(report: Dictionary, entry_route := "") -> bool:
 	if save_blocked or not archive_completed or not valid_field_report(report):

@@ -2341,6 +2341,18 @@ func check_civilians(hotel: Node) -> void:
 	for i in range(0, report.data.size() / 2, 7):
 		peak = maxi(peak, absi(report.data.decode_s16(i * 2)))
 	check(peak > 20000 and peak < 32767, "a pistol report is loud without clipping")
+	var Inv = preload("res://scripts/inventory.gd")
+	var Loot = preload("res://scripts/body_loot.gd")
+	check(Loot.condition_for("heavy", 0) > Loot.condition_for("patrol", 0) and Loot.condition_for("heavy", 5) > Loot.condition_for("patrol", 5), "a heavy keeps its weapon better than a patrol guard")
+	check(Inv.damage_scale(0.0) < Inv.damage_scale(1.0) and Inv.range_scale(0.0) < Inv.range_scale(1.0) and is_equal_approx(Inv.damage_scale(1.0), 1.0), "a worn weapon hits softer and reaches less")
+	check(Inv.jam_penalty(0.0) > Inv.jam_penalty(1.0) and is_zero_approx(Inv.jam_penalty(1.0)), "a worn weapon jams more")
+	check(Inv.condition_name(0.1) == "Ruined" and Inv.condition_name(0.95) == "Pristine", "conditions have names")
+	Inv.begin()
+	var room_before := Inv.has_room(0, 0, 2.6)
+	for i in range(3):
+		Inv.add_weapon("compact_smg", 0.5)
+	check(room_before and not Inv.has_room(0, 0, 2.6), "the weight limit stops the pack filling up")
+	Inv.begin()
 	guard.set("warned", false)
 	guard.set("attack_timer", 0.3)
 	guard.set("state", 2)

@@ -54,7 +54,7 @@ if ! grep -Fxq "TRANSITION REGRESSION PASSED" "$log"; then
   exit 1
 fi
 # The flow plays a whole job on a campaign that has only the earlier operations done.
-find "$scratch" -name campaign.cfg -delete
+find "$scratch" \( -name campaign.cfg -o -name inventory.cfg \) -delete
 run_checked --headless --path . res://tests/mission_flow_regression.tscn --quit-after 600
 if ! grep -Fxq "MISSION FLOW REGRESSION PASSED" "$log"; then
   echo "Mission flow regression did not finish successfully." >&2

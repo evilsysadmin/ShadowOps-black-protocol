@@ -16,6 +16,7 @@ var supplies: Node3D
 const BodyDrag = preload("res://scripts/body_drag.gd")
 const BodyLoot = preload("res://scripts/body_loot.gd")
 const LootPanel = preload("res://scripts/loot_panel.gd")
+const Inventory = preload("res://scripts/inventory.gd")
 var drag := BodyDrag.new()
 var stash_entries: Array = []
 var failure_veil: ColorRect
@@ -405,7 +406,9 @@ func refresh_loot() -> void:
 	if loot_body == null or not is_instance_valid(loot_panel):
 		return
 	var kind := str(loot_body.get("kind"))
-	loot_panel.call("show_items", "SEARCHING  ·  %s" % ("HEAVY GUARD" if kind == "heavy" else "GUARD"), BodyLoot.items(loot_body, loot_index), str(player.get("combat").get("weapon_id")))
+	var weight := Inventory.carried_weight(BodyLoot.spare_rounds(player), BodyLoot.spare_lures(player))
+	loot_panel.call("show_items", "SEARCHING  ·  %s" % ("HEAVY GUARD" if kind == "heavy" else "GUARD"), BodyLoot.items(loot_body, loot_index), str(player.get("combat").get("weapon_id")),
+		"Carrying %.1f / %.1f kg" % [weight, Inventory.capacity()])
 
 func loot_slot(slot: int) -> void:
 	var note := BodyLoot.take(loot_body, loot_index, slot, player)
@@ -538,6 +541,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			incident_log.observe(elapsed_seconds, get_parent())
 			final_field_report = measure_field_report()
+			# Getting out is what makes the loot yours.
+			Inventory.commit(BodyLoot.spare_rounds(player), BodyLoot.spare_lures(player))
 			if favour_assignment:
 				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
 				stage = Stage.DEBRIEF if favour_condition_met else Stage.COMPLETE

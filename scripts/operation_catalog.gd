@@ -3,21 +3,28 @@ extends RefCounted
 const HOTEL := "unexpected_guest"
 const ARCHIVE := "silent_archive"
 const RELAY := "night_relay"
+const CASINO := "counting_room"
 
-static func available_operations(first_complete: bool, second_complete := false) -> Array[String]:
+static func available_operations(first_complete: bool, second_complete := false, third_complete := false) -> Array[String]:
 	var result: Array[String] = [HOTEL]
 	if first_complete:
 		result.append(ARCHIVE)
 		if second_complete:
 			result.append(RELAY)
+			if third_complete:
+				result.append(CASINO)
 	return result
 
 static func title_for(operation: String) -> String:
+	if operation == CASINO:
+		return "THE COUNTING ROOM"
 	if operation == RELAY:
 		return "NIGHT RELAY"
 	return "SILENT ARCHIVE" if operation == ARCHIVE else "UNEXPECTED GUEST"
 
 static func description_for(operation: String, intel_choice: String, relay_route := "independent") -> String:
+	if operation == CASINO:
+		return "The Corvo family skims the Gilded Lily and keeps a second set of books in the counting room. Enter by the service door, take the books from the safe and leave the way you came. The house has its own muscle."
 	if operation == RELAY:
 		match relay_route:
 			"handler":
@@ -42,6 +49,50 @@ static func report_summary(completed: bool, report: Dictionary) -> String:
 	security += " / at least one guard down" if report["guard_down"] else " / no guards down"
 	return "%d s · %d damage · %d shots · %s accuracy\n%s" % [report["seconds"], report["damage"], shots, accuracy, security]
 
+# What the mission screens call the thing being recovered, per operation.
+static func item_name(operation: String) -> String:
+	match operation:
+		ARCHIVE:
+			return "LEDGER"
+		RELAY:
+			return "DRIVE"
+		CASINO:
+			return "BOOKS"
+	return "INTEL"
+
+static func recover_prompt(operation: String) -> String:
+	return "[E] Take the books" if operation == CASINO else "[E] Recover " + item_name(operation).to_lower()
+
+static func recover_objective(operation: String) -> String:
+	match operation:
+		RELAY:
+			return "OPERATION: NIGHT RELAY | Recover the drive"
+		ARCHIVE:
+			return "OPERATION: SILENT ARCHIVE | Recover the ledger"
+		CASINO:
+			return "OPERATION: THE COUNTING ROOM | Take the books from the safe"
+	return "OPERATION: UNEXPECTED GUEST | Recover the intel from the manager's office"
+
+static func secured_objective(operation: String) -> String:
+	match operation:
+		RELAY:
+			return "DRIVE SECURED | Return to extraction"
+		ARCHIVE:
+			return "LEDGER SECURED | Return to extraction"
+		CASINO:
+			return "BOOKS SECURED | Back out through the service door"
+	return "INTEL SECURED | Return to the starting area"
+
+static func complete_objective(operation: String) -> String:
+	match operation:
+		RELAY:
+			return "OPERATION COMPLETE | Relay drive recovered"
+		ARCHIVE:
+			return "OPERATION COMPLETE | Ledger recovered"
+		CASINO:
+			return "OPERATION COMPLETE | The books are yours"
+	return "OPERATION COMPLETE | Intel recovered and agent extracted"
+
 static func scene_for(operation: String) -> String:
 	match operation:
 		HOTEL:
@@ -50,4 +101,6 @@ static func scene_for(operation: String) -> String:
 			return "res://scenes/archive.tscn"
 		RELAY:
 			return "res://scenes/relay.tscn"
+		CASINO:
+			return "res://scenes/casino.tscn"
 	return ""

@@ -2802,6 +2802,24 @@ func check_civilians(hotel: Node) -> void:
 	for aim_step in 90:
 		aim_rig.animate_pose(1.0 / 60.0, 0.0, false, true)
 	check(aim_rig.pistol_node.scale.x > aim_rig.GUN_BULK.x * 1.3 and aim_rig.pistol_node.scale.x <= aim_rig.GUN_BULK.x * aim_rig.AIM_GUN_SCALE + 0.001, "a raised pistol is drawn larger")
+	# Bodies settle differently, and the same guard always lies the same way.
+	var lie_a = preload("res://scripts/character_visual.gd").new()
+	lie_a.look = "guard"
+	lie_a.build(Color(0.10, 0.13, 0.20), Color(0.06, 0.07, 0.10))
+	var lie_b = preload("res://scripts/character_visual.gd").new()
+	lie_b.look = "guard"
+	lie_b.build(Color(0.10, 0.13, 0.20), Color(0.06, 0.07, 0.10))
+	var lie_c = preload("res://scripts/character_visual.gd").new()
+	lie_c.look = "guard"
+	lie_c.build(Color(0.10, 0.13, 0.20), Color(0.06, 0.07, 0.10))
+	lie_a.begin_collapse(Vector2.ZERO, 5)
+	lie_b.begin_collapse(Vector2.ZERO, 9)
+	lie_c.begin_collapse(Vector2.ZERO, 5)
+	for lie in [lie_a, lie_b, lie_c]:
+		lie.advance_collapse(2.0)
+	check((lie_a.shoulders[0] as Node3D).rotation.is_equal_approx((lie_c.shoulders[0] as Node3D).rotation), "the same guard lies the same way")
+	check(not (lie_a.shoulders[0] as Node3D).rotation.is_equal_approx((lie_b.shoulders[0] as Node3D).rotation) and not is_equal_approx(lie_a.collapse_yaw, lie_b.collapse_yaw), "different guards lie differently")
+	check((lie_a.shoulders[0] as Node3D).rotation.z != (lie_a.shoulders[1] as Node3D).rotation.z, "a body's arms are not mirrored")
 	aim_rig.free()
 	var civilian_rig = preload("res://scripts/character_visual.gd").new()
 	civilian_rig.look = "clerk"

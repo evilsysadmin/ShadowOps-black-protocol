@@ -378,7 +378,7 @@ func fall(incoming_world: Vector3) -> void:
 		reported_body.set("found", false)
 	body_report_remaining = 0.0
 	var local_travel := body.global_transform.basis.inverse() * incoming_world
-	body.begin_collapse(Vector2(local_travel.x, local_travel.z))
+	body.begin_collapse(Vector2(local_travel.x, local_travel.z), int(absf(global_position.x * 73.0 + global_position.z * 131.0)) + get_index())
 	update_status()
 
 func can_see_body(at: Vector3) -> bool:

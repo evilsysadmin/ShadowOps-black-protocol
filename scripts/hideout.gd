@@ -14,11 +14,16 @@ const CATALOG := {
 	"armory_bench": {"name": "Armory bench", "cost": 80, "text": "A vise, a bench and a rack: the armory station. Buy and fit kit here."},
 	"fence_contact": {"name": "Fence contact", "cost": 90, "text": "A fence who knows your face. He pays 15% more for what you bring him."},
 	"door_locks": {"name": "Door locks", "cost": 70, "text": "Real locks and a chain. If a crew ever comes for you, they need longer to get in: you wake up with time to move."},
+	"radio_scanner": {"name": "Radio scanner", "cost": 110, "text": "A scanner tuned to the security firms' private channels. Without it their radio is just noise: with it, you hear the guard net on a job."},
 }
 const FENCE_BONUS := 1.15
 # Seconds the crew holds back at the start of the night visit, before and after the locks.
 const BREAK_IN_BASE := 4.0
 const BREAK_IN_LOCKED := 11.0
+
+# The guards' private net is not for everyone: it takes a scanner.
+static func hears_guard_net() -> bool:
+	return has("radio_scanner")
 
 static func break_in_delay() -> float:
 	return BREAK_IN_LOCKED if has("door_locks") else BREAK_IN_BASE

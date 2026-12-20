@@ -28,6 +28,7 @@ var stash_entries: Array = []
 var failure_veil: ColorRect
 var overlay: Control
 var incident_log := IncidentLog.new()
+const Hideout = preload("res://scripts/hideout.gd")
 const GuardNet = preload("res://scripts/guard_net.gd")
 var guard_net := GuardNet.new()
 var net_label: Label
@@ -226,7 +227,8 @@ func advance_guard_net(delta: float) -> void:
 	if not bool(player.get("controls_enabled")):
 		return
 	guard_net.advance(delta, get_parent())
-	if guard_net.text.is_empty():
+	# Their private channel stays private unless the hideout has a scanner.
+	if guard_net.text.is_empty() or not Hideout.hears_guard_net():
 		net_label.hide()
 		return
 	net_label.text = "INTERCEPT · GUARD NET\n%s / %s" % [guard_net.speaker, guard_net.text]

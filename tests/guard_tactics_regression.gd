@@ -144,6 +144,49 @@ func drive(guard: CharacterBody3D, seconds: float, until: Callable = Callable())
 		if until.is_valid() and bool(until.call()):
 			return
 
+# The duel bench: a guard alerted at 5 m in the open (his sight is short) against an agent standing
+# still. Seniority must show in how soon and how often he hits.
+const DUEL_SECONDS := 12.0
+const DUEL_RUNS := 6
+
+func duel(arena: Node3D, agent: CharacterBody3D, rank: String, seed_value: int) -> Dictionary:
+	agent.global_position = Vector3(14.0, 0.05, -2.5)
+	agent.set("hits", 0)
+	var shooter := add_guard(arena, "Duel%s%d" % [rank, seed_value], rank, Vector3(14.0, 0.05, 2.5))
+	shooter.rng.seed = seed_value
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	shooter.call("enter_alert", true)
+	var first := -1.0
+	var elapsed := 0.0
+	while elapsed < DUEL_SECONDS:
+		shooter._physics_process(STEP)
+		elapsed += STEP
+		if first < 0.0 and int(agent.get("hits")) > 0:
+			first = elapsed
+	var result := {"first": first if first >= 0.0 else DUEL_SECONDS, "hits": int(agent.get("hits"))}
+	shooter.free()
+	return result
+
+func check_duels(arena: Node3D, agent: CharacterBody3D) -> void:
+	var table := {}
+	for rank in Rank.ORDER:
+		var first := 0.0
+		var hits := 0.0
+		for run in DUEL_RUNS:
+			var outcome: Dictionary = await duel(arena, agent, rank, 100 + run * 7)
+			first += float(outcome["first"])
+			hits += float(outcome["hits"])
+		table[rank] = {"first": first / DUEL_RUNS, "hits": hits / DUEL_RUNS}
+	print("DUEL BENCH (5 m, open ground, %d s): %s" % [int(DUEL_SECONDS), table])
+	check(float(table["rookie"]["hits"]) > 0.0, "even a rookie can hit a man standing still")
+	check(float(table["veteran"]["first"]) < float(table["rookie"]["first"]), "a veteran gets the first hit in sooner than a rookie")
+	check(float(table["veteran"]["hits"]) > float(table["rookie"]["hits"]), "a veteran hits more often than a rookie")
+	check(float(table["sergeant"]["hits"]) >= float(table["regular"]["hits"]), "a sergeant is no worse a shot than a regular")
+	check(float(table["veteran"]["hits"]) < 30.0, "and nobody is a machine gun")
+	# The bench fires hundreds of tracers in no time; let their timers run out here.
+	await get_tree().create_timer(2.0).timeout
+
 func check_arena() -> void:
 	var arena := make_arena()
 	await get_tree().physics_frame
@@ -226,6 +269,8 @@ func check_arena() -> void:
 	walker.call("answer_backup", Vector3(0, 0.05, -4.0))
 	check(int(walker.get("state")) == Guard.GuardState.SEARCH and walker.cautious and walker.search_moving, "a backup call sends the others, slowly")
 	walker.free()
+
+	await check_duels(arena, agent)
 
 	# Seniority also shows in how fast somebody is noticed.
 	var slow := add_guard(arena, "SlowEyes", "rookie", Vector3(8.0, 0.05, 8.0))

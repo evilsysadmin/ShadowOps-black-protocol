@@ -20,6 +20,8 @@ func _ready() -> void:
 	offset_right = -24
 	offset_top = -40
 	offset_bottom = -20
+	# Long rows push the panel out to the left, never off the right edge.
+	grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 5)
@@ -35,7 +37,7 @@ func _ready() -> void:
 	FieldHud.dress(status_label, 13, FieldHud.AMBER)
 	column.add_child(status_label)
 	footer = Label.new()
-	footer.text = "[T] Take all   ·   [G] Close"
+	footer.text = "[T] Take all   ·   [G] or Esc to close"
 	FieldHud.dress(footer, 13, FieldHud.MUTED)
 	column.add_child(footer)
 	hide()

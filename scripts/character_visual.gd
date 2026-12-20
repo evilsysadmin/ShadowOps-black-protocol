@@ -54,6 +54,11 @@ var collapse_pitch := 0.0
 var collapse_start_hips := Vector3.ZERO
 var collapse_joints: Array[Node3D] = []
 var collapse_rest: Array[Vector3] = []
+# Where each joint ends up: every body settles a little differently, never as a doll.
+var collapse_final: Array[Vector3] = []
+var collapse_yaw := 0.0
+var collapse_tilt := 0.0
+var collapse_drift := Vector3.ZERO
 var held_prop: Node3D
 var pistol_node: Node3D
 # Seen over the shoulder a handgun is a few pixels: it grows a little as it comes up.
@@ -419,7 +424,7 @@ static func impact_angles(direction: Vector2) -> Vector3:
 	var travel := direction.normalized()
 	return Vector3(travel.y * 0.20, travel.x * 0.065, -travel.x * 0.19)
 
-func begin_collapse(local_travel := Vector2.ZERO) -> void:
+func begin_collapse(local_travel := Vector2.ZERO, pose_seed := 0) -> void:
 	if collapsing:
 		return
 	collapsing = true
@@ -441,7 +446,29 @@ func begin_collapse(local_travel := Vector2.ZERO) -> void:
 			collapse_joints.append(limb)
 	for limb in collapse_joints:
 		collapse_rest.append(limb.rotation)
+	roll_final_pose(pose_seed)
 	held_prop.hide()
+
+# A stable, seeded resting pose: twisted torso, head lolled, arms flung out
+# unevenly, one knee drawn up. The same guard always lies the same way.
+func roll_final_pose(pose_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("collapse:%d" % pose_seed)
+	collapse_final.clear()
+	collapse_yaw = rng.randf_range(-0.55, 0.55)
+	collapse_tilt = rng.randf_range(-0.22, 0.22)
+	collapse_drift = Vector3(rng.randf_range(-0.12, 0.12), 0.0, rng.randf_range(-0.12, 0.12))
+	collapse_final.append(Vector3(rng.randf_range(-0.12, 0.22), rng.randf_range(-0.45, 0.45), rng.randf_range(-0.16, 0.16)))
+	collapse_final.append(Vector3(rng.randf_range(-0.35, 0.35), rng.randf_range(-0.7, 0.7), rng.randf_range(-0.35, 0.35)))
+	for i in range(2):
+		var splay := rng.randf_range(0.04, 0.34) * (1.0 if i == 0 else -1.0)
+		var tuck := rng.randf() < 0.5
+		# thigh, knee, ankle, shoulder, elbow
+		collapse_final.append(Vector3(rng.randf_range(-0.15, 0.75 if tuck else 0.25), rng.randf_range(-0.2, 0.2), splay))
+		collapse_final.append(Vector3(-rng.randf_range(0.35, 1.1) if tuck else -rng.randf_range(0.05, 0.4), 0.0, 0.0))
+		collapse_final.append(Vector3(rng.randf_range(-0.35, 0.35), 0.0, rng.randf_range(-0.12, 0.12)))
+		collapse_final.append(Vector3(rng.randf_range(-0.4, 1.0), 0.0, (1.0 if i == 0 else -1.0) * rng.randf_range(0.15, 0.95)))
+		collapse_final.append(Vector3(rng.randf_range(0.1, 1.0), 0.0, 0.0))
 
 static func collapse_ease(progress: float) -> float:
 	var p := clampf(progress, 0.0, 1.0)
@@ -458,11 +485,13 @@ func advance_collapse(delta: float) -> void:
 	var blend := collapse_ease(progress)
 	var fold := sin(progress * PI)
 	rotation.z = collapse_side * PI * 0.5 * roll
+	rotation.y = collapse_yaw * roll
+	rotation.x = collapse_tilt * roll
 	position.y = 0.30 * roll
-	hips.position = collapse_start_hips.lerp(Vector3(0, 0.89, 0), blend)
+	hips.position = collapse_start_hips.lerp(Vector3(collapse_drift.x, 0.89, collapse_drift.z), blend)
 	hips.position.y -= 0.15 * fold
 	for i in range(collapse_joints.size()):
-		var target := Vector3.ZERO
+		var target: Vector3 = collapse_final[i] if i < collapse_final.size() else Vector3.ZERO
 		var gesture := Vector3.ZERO
 		if i == 0:
 			gesture.x = (-0.16 + collapse_pitch) * fold
@@ -479,10 +508,8 @@ func advance_collapse(delta: float) -> void:
 				2:
 					gesture.x = 0.22 * fold
 				3:
-					target.x = 0.25
 					gesture.z = (0.12 if side_index == 0 else -0.12) * fold
 				4:
-					target.x = 0.30
 					gesture.x = 0.35 * fold
 		collapse_joints[i].rotation = collapse_rest[i].lerp(target, blend) + gesture
 	if collapse_elapsed >= COLLAPSE_DURATION:
@@ -499,15 +526,9 @@ func advance_collapse(delta: float) -> void:
 		reload_visual_progress = 0.0
 		held_prop.rotation = Vector3.ZERO
 		# Exact stable endpoints, with no residual floating-point oscillation.
-		hips.position = Vector3(0, 0.89, 0)
-		torso.rotation = Vector3.ZERO
-		head.rotation = Vector3.ZERO
-		for i in range(2):
-			thighs[i].rotation = Vector3.ZERO
-			knees[i].rotation = Vector3.ZERO
-			ankles[i].rotation = Vector3.ZERO
-			shoulders[i].rotation = Vector3(0.25, 0, 0)
-			elbows[i].rotation = Vector3(0.30, 0, 0)
+		hips.position = Vector3(collapse_drift.x, 0.89, collapse_drift.z)
+		for i in range(collapse_joints.size()):
+			collapse_joints[i].rotation = collapse_final[i] if i < collapse_final.size() else Vector3.ZERO
 
 # The previous direction is world-space so rotating the visual model cannot
 # manufacture a turn. Only actual displacement drives these cosmetic cues.

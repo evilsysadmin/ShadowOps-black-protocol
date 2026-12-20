@@ -61,6 +61,8 @@ const COVER_FEEDBACK_SECONDS := 1.5
 const LURE_CHARGES := 3
 const LURE_RANGE := 12.0
 var distraction_charges := LURE_CHARGES
+var weight_label: Label
+var weight_refresh := 0.0
 var distraction_requested := false
 var lure_marker: MeshInstance3D
 var lure_marker_remaining := 0.0
@@ -227,6 +229,18 @@ func _ready() -> void:
 	distraction_label.offset_bottom = -108
 	distraction_label.visible = field_mode
 	refresh_distraction()
+	weight_label = Label.new()
+	weight_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	weight_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	FieldHud.dress(weight_label, 14, FieldHud.MUTED)
+	hud.add_child(weight_label)
+	weight_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	weight_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	weight_label.offset_left = -420
+	weight_label.offset_right = -24
+	weight_label.offset_top = -158
+	weight_label.offset_bottom = -134
+	weight_label.visible = field_mode
 	cover_label.visible = field_mode
 	health_label.visible = field_mode
 	damage_overlay = ColorRect.new()
@@ -342,6 +356,7 @@ func _physics_process(delta: float) -> void:
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 		).limit_length()
 	advance_controls_hint(delta)
+	refresh_weight(delta)
 	advance_distraction_feedback(delta)
 	advance_cover_feedback(delta)
 	advance_lure_marker(delta)
@@ -718,6 +733,22 @@ func advance_controls_hint(delta: float) -> void:
 	controls_remaining = maxf(0.0, controls_remaining - delta)
 	controls_label.modulate.a = minf(1.0, controls_remaining)
 	controls_label.visible = controls_remaining > 0.0
+
+# What the agent carries against what they can: always on the field HUD, since
+# weight is what stops a pickup.
+func refresh_weight(delta: float) -> void:
+	if not field_mode or not is_instance_valid(weight_label):
+		return
+	weight_refresh -= delta
+	if weight_refresh > 0.0:
+		return
+	weight_refresh = 0.4
+	var Loot := preload("res://scripts/body_loot.gd")
+	var load_kg: float = Inventory.carried_weight(Loot.spare_rounds(self), Loot.spare_lures(self))
+	var limit: float = Inventory.capacity()
+	var ratio := load_kg / maxf(0.1, limit)
+	weight_label.text = "LOAD %.1f / %.1f kg%s" % [load_kg, limit, "  ·  FULL" if ratio > 0.97 else ""]
+	weight_label.add_theme_color_override("font_color", FieldHud.CRITICAL if ratio > 0.9 else (FieldHud.AMBER if ratio > 0.7 else FieldHud.MUTED))
 
 func refresh_distraction() -> void:
 	distraction_label.text = "LURE [hold F] · %d available" % distraction_charges if distraction_charges > 0 else "LURE · spent"

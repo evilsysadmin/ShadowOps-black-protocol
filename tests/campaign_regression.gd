@@ -2827,7 +2827,19 @@ func check_civilians(hotel: Node) -> void:
 	check(peak > 20000 and peak < 32767, "a pistol report is loud without clipping")
 	var Inv = preload("res://scripts/inventory.gd")
 	var Loot = preload("res://scripts/body_loot.gd")
-	check(Loot.condition_for("heavy", 0) > Loot.condition_for("patrol", 0) and Loot.condition_for("heavy", 5) > Loot.condition_for("patrol", 5), "a heavy keeps its weapon better than a patrol guard")
+	var patrol_total := 0.0
+	var heavy_total := 0.0
+	var best := 0.0
+	var patrol_best := 0.0
+	var worn_out := 0
+	for n in range(200):
+		patrol_total += Loot.condition_for("patrol", n)
+		heavy_total += Loot.condition_for("heavy", n)
+		best = maxf(best, maxf(Loot.condition_for("patrol", n), Loot.condition_for("heavy", n)))
+		patrol_best = maxf(patrol_best, Loot.condition_for("patrol", n))
+		worn_out += 1 if Loot.condition_for("patrol", n) < 0.3 else 0
+	check(heavy_total > patrol_total and best <= 0.75 and best > 0.6 and patrol_best <= 0.6, "a heavy keeps his weapon better than a patrol guard, but nobody's is above three quarters")
+	check(worn_out > 40 and Loot.condition_for("patrol", 7) == Loot.condition_for("patrol", 7), "most patrol guards carry worn-out kit, and it is fixed by who they were")
 	check(Inv.damage_scale(0.0) < Inv.damage_scale(1.0) and Inv.range_scale(0.0) < Inv.range_scale(1.0) and is_equal_approx(Inv.damage_scale(1.0), 1.0), "a worn weapon hits softer and reaches less")
 	check(Inv.jam_penalty(0.0) > Inv.jam_penalty(1.0) and is_zero_approx(Inv.jam_penalty(1.0)), "a worn weapon jams more")
 	check(Inv.condition_name(0.1) == "Ruined" and Inv.condition_name(0.95) == "Pristine", "conditions have names")

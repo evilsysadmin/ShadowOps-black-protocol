@@ -60,11 +60,14 @@ static func ammo_lot(kind: String, index: int) -> Dictionary:
 		return {"grade": "subsonic_rounds", "amount": amount}
 	return {}
 
-# How well the last owner kept it, fixed by who they were: a cheap patrol
-# guard lets a pistol go to ruin, a heavy looks after the tools of the trade.
+# How well the last owner kept it. The security firms skimp on maintenance, so
+# nobody's gear is in good shape: a patrol guard's is usually ruined or worn
+# and at best serviceable, a heavy's a little better, and nothing is ever above
+# three quarters. Mostly low, with the odd lucky find (the roll is squared).
 static func condition_for(kind: String, index: int) -> float:
-	var spread := fposmod(float(index) * 0.6180339 + 0.17, 1.0)
-	return 0.60 + 0.30 * spread if kind == "heavy" else 0.15 + 0.45 * spread
+	var luck := roll(kind, index, 11)
+	luck *= luck
+	return 0.40 + 0.35 * luck if kind == "heavy" else 0.15 + 0.45 * luck
 
 # What the guard was wearing that is worth having: [id, salt] pairs.
 static func worn_pieces(kind: String, index: int) -> Array:

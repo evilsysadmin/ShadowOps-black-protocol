@@ -255,7 +255,7 @@ func fire_at_player(draw := -1.0) -> bool:
 		Effects.tracer(level, from, to)
 		# Where it lands: spread evenly over the hit band, so a forced low draw is a body shot.
 		var zone_draw := clampf(1.0 - roll / maxf(chance, 0.01), 0.0, 0.9999)
-		var zone := HitZones.agent_zone(zone_draw, bool(player.get("crouched")), bool(player.get("cover_active")))
+		var zone := HitZones.zone_for_shot(zone_draw, bool(player.get("crouched")), bool(player.get("cover_active")))
 		last_zone = zone
 		player.call("receive_damage", damage, player.global_position - global_position, zone)
 		return true

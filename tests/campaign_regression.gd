@@ -3,6 +3,8 @@ extends Node
 var failures := 0
 
 func _ready() -> void:
+	# Guards shoot for real in some checks: keep their rounds to the torso unless a check says otherwise.
+	preload("res://scripts/hit_zones.gd").forced_agent_zone = preload("res://scripts/hit_zones.gd").Zone.TORSO
 	# Refuse to mutate campaign data unless the smoke runner has isolated user://.
 	var root := OS.get_environment("BLACK_PROTOCOL_SMOKE_ROOT")
 	var save_path := ProjectSettings.globalize_path("user://campaign.cfg").simplify_path()
@@ -2364,6 +2366,152 @@ func check_hit_zones(level: Node, mission: Node, agent: Node, plain: CharacterBo
 	agent.set("controls_enabled", kept_controls)
 	mission.set("stage", kept_stage)
 
+# Ammunition is counted to the round, and the I inventory changes what is in
+# hand, worn and loaded during a job.
+func check_field_inventory(level: Node, mission: Node, agent: Node) -> void:
+	var Inv := preload("res://scripts/inventory.gd")
+	var GearScript := preload("res://scripts/gear.gd")
+	var Loot := preload("res://scripts/body_loot.gd")
+	var combat: Node = agent.get("combat")
+	var panel: CanvasLayer = agent.get("field_inventory")
+	check(is_instance_valid(panel) and is_instance_valid(combat), "a field agent has an inventory panel")
+	if not is_instance_valid(panel) or not is_instance_valid(combat):
+		return
+	Inv.ensure()
+	var kept_session: Dictionary = Inv.session.duplicate(true)
+	var kept := {"rounds": combat.get("rounds"), "reserve": combat.get("reserve"), "grade": combat.get("grade"), "shelved": (combat.get("shelved") as Dictionary).duplicate(), "fired": (combat.get("fired_by_grade") as Dictionary).duplicate(), "jammed": (combat.get("jammed_by_grade") as Dictionary).duplicate(), "weapon": combat.get("weapon_id"), "cooldown": combat.get("cooldown")}
+	var was_active: Variant = agent.get("controls_enabled")
+	var was_aiming: Variant = agent.get("aiming")
+	var default_grade := str(combat.get("default_grade"))
+	check(str(combat.get("grade")) == default_grade and default_grade == "surplus_rounds", "the job starts on the issued grade")
+	combat.set("rounds", 5)
+	combat.set("reserve", 20)
+	combat.set("shelved", {})
+	combat.set("fired_by_grade", {})
+	combat.set("jammed_by_grade", {})
+	combat.set("reload_remaining", 0.0)
+	# Loot: a guard can carry a better grade; it goes on the shelf, counted.
+	check(not Loot.ammo_lot("heavy", 0).is_empty() and Loot.ammo_lot("patrol", 1)["grade"] == "service_rounds" and Loot.ammo_lot("patrol", 2).is_empty(), "who carried better ammunition is fixed by who they were")
+	combat.call("add_rounds", "service_rounds", 12)
+	check(int(combat.call("stock_of", "service_rounds")) == 12 and int(combat.call("spare_total")) == 32 and int(combat.call("shelf_total")) == 12, "looted rounds of another grade go on the shelf and are counted")
+	combat.call("add_rounds", "surplus_rounds", 3)
+	check(int(combat.get("reserve")) == 23 and int(combat.call("stock_of", "surplus_rounds")) == 28, "rounds of the loaded grade join the spare pool")
+	# Swapping grades keeps every round: none appear, none vanish.
+	var before := int(combat.call("stock_of", "surplus_rounds")) + int(combat.call("stock_of", "service_rounds"))
+	check(combat.call("load_grade", "service_rounds") and str(combat.get("grade")) == "service_rounds", "a grade on the shelf can be loaded")
+	var after := int(combat.call("stock_of", "surplus_rounds")) + int(combat.call("stock_of", "service_rounds"))
+	check(before == after and int(combat.get("rounds")) == mini(int(combat.get("magazine_size")), 12) and int(combat.get("rounds")) + int(combat.get("reserve")) == 12, "changing ammunition conserves every round")
+	check(int(combat.call("stock_of", "surplus_rounds")) == 28 and int(combat.get("shelved")["surplus_rounds"]) == 28, "the old grade, magazine included, goes back on the shelf")
+	check(is_equal_approx(float((combat.get("loadout") as Dictionary)["jam"]), 0.02) and float(combat.get("reload_remaining")) > 0.0, "the new grade handles as it should and loading it takes a moment")
+	check(not combat.call("load_grade", "match_rounds") and not combat.call("load_grade", "surplus_rounds"), "no loading while busy, nor a grade with no rounds")
+	combat.set("reload_remaining", 0.0)
+	# Rounds fired and rounds jammed are counted by grade.
+	agent.set("controls_enabled", true)
+	agent.set("aiming", true)
+	combat.set("cooldown", 0.0)
+	combat.set("forced_draw", 0.0)
+	combat.set("pending", true)
+	combat.call("_physics_process", 0.016)
+	check(int(combat.call("jammed_total")) == 0 and int(combat.get("rounds")) + int(combat.get("reserve")) == 12 or int(combat.call("jammed_total")) == 1, "a draw under the jam chance jams (service rounds jam 2%)")
+	combat.set("forced_draw", 0.99)
+	combat.set("cooldown", 0.0)
+	combat.set("pending", true)
+	var in_gun := int(combat.get("rounds"))
+	combat.call("_physics_process", 0.016)
+	check(int(combat.get("rounds")) == in_gun - 1 and int(combat.get("fired_by_grade").get("service_rounds", 0)) == 1 and int(combat.call("fired_total")) == 1, "a shot is counted against the grade that fired it")
+	combat.set("forced_draw", 0.0)
+	combat.set("cooldown", 0.0)
+	var wasted_before := int(combat.call("jammed_total"))
+	combat.set("grade", "surplus_rounds")
+	combat.call("refit")
+	combat.set("rounds", 4)
+	combat.set("pending", true)
+	combat.call("_physics_process", 0.016)
+	check(int(combat.call("jammed_total")) == wasted_before + 1 and int(combat.get("jammed_by_grade").get("surplus_rounds", 0)) == 1 and int(combat.get("rounds")) == 3, "a jam spends the round and is counted against its grade")
+	combat.set("forced_draw", -1.0)
+	combat.set("pending", false)
+	agent.set("controls_enabled", was_active)
+	agent.set("aiming", was_aiming)
+	# End of job: everything goes back to the issued grade, the rest is kept as lots.
+	combat.set("grade", "service_rounds")
+	combat.call("refit")
+	combat.set("rounds", 2)
+	combat.set("reserve", 6)
+	combat.set("shelved", {"surplus_rounds": 30, "match_rounds": 4})
+	var total_before := 2 + 6 + 30 + 4
+	combat.call("stow_to_default")
+	check(str(combat.get("grade")) == "surplus_rounds" and int(combat.get("reserve")) == 30 and int(combat.get("shelved")["service_rounds"]) == 8 and int(combat.get("shelved")["match_rounds"]) == 4 and int(combat.get("reserve")) + int(combat.call("shelf_total")) == total_before, "stowing at the end puts the issued grade back in the pool without losing a round")
+	var baseline := Loot.baseline_rounds()
+	check(Loot.spare_default(agent) == maxi(0, 30 - baseline) and Loot.spare_rounds(agent) == maxi(0, 30 + 12 - baseline), "the weight counts every grade, the saved pool only the issued one")
+	# Saving: lots and the fired ledger persist.
+	Inv.session["lots"] = {}
+	check(Inv.commit(Loot.spare_default(agent), 0, combat.get("shelved"), {"surplus_rounds": 7, "service_rounds": 2}) and Inv.lots["service_rounds"] == 8 and Inv.fired["surplus_rounds"] == 7, "a finished job saves the lots and the ledger")
+	Inv.load_saved()
+	check(Inv.lots["match_rounds"] == 4 and Inv.count_total(Inv.fired) == 9 and is_equal_approx(Inv.stored_weight(), float(Inv.rounds + 12) * Inv.ROUND_WEIGHT + Inv.stored_weight() - float(Inv.rounds + 12) * Inv.ROUND_WEIGHT), "lots and the ledger are saved and reloaded")
+	var lot_price: int = Inv.sell_lot("match_rounds")
+	check(lot_price == preload("res://scripts/fence.gd").lot_value("match_rounds", 4) and not Inv.lots.has("match_rounds") and Inv.sell_lot("match_rounds") == -1, "a lot sells to the fence, part lots pro rata")
+	Inv.lots = {}
+	Inv.fired = {}
+	Inv.sales = 0
+	Inv.save()
+	# The I panel: rows and actions during a job.
+	Inv.session = kept_session.duplicate(true)
+	Inv.session["weapons"] = [{"uid": 5, "id": "service_pistol", "condition": 0.5}]
+	Inv.session["gear"] = [{"uid": 6, "id": "soft_vest", "condition": 0.6, "bonus": 0.0, "known": false}]
+	Inv.session["worn"] = {}
+	Inv.session["equipped"] = 0
+	combat.set("grade", "surplus_rounds")
+	combat.call("refit")
+	combat.set("rounds", 4)
+	combat.set("reserve", 9)
+	combat.set("shelved", {"service_rounds": 6})
+	panel.call("refresh")
+	var rows: Array = panel.get("actions")
+	check(rows.size() == 5 and rows[0]["type"] == "weapon" and rows[1]["uid"] == 5 and rows[2]["type"] == "gear" and rows[3]["type"] == "ammo" and rows[4]["grade"] == "service_rounds", "the panel lists weapons, gear and ammunition")
+	check(String(panel.call("ledger_text")).contains("in gun 4") and String(panel.call("ledger_text")).contains("spare 9") and String(panel.call("ledger_text")).contains("shelved 6"), "the panel states where the rounds are")
+	check(panel.call("choose", 1) and Inv.session["equipped"] == 5 and str(combat.get("weapon_id")) == "service_pistol", "a number draws a looted weapon")
+	check(not panel.call("choose", 1), "choosing what is already in hand does nothing")
+	check(int(combat.get("rounds")) + int(combat.get("reserve")) + int(combat.call("shelf_total")) == 4 + 9 + 6, "swapping weapon loses no rounds")
+	check(panel.call("choose", 2) and int(Inv.session["worn"]["vest"]) == 6 and Inv.protection() > 0.0, "a number puts on armour")
+	check(panel.call("choose", 2) and not Inv.session["worn"].has("vest") and is_zero_approx(Inv.protection()), "the same number takes it off again")
+	combat.set("reload_remaining", 0.0)
+	check(panel.call("choose", 4) and str(combat.get("grade")) == "service_rounds", "a number loads a grade of ammunition")
+	combat.set("reload_remaining", 0.0)
+	check(not panel.call("choose", 20) and not panel.call("choose", -1), "a number with no row does nothing")
+	# Open, closed, and out of the way of a search.
+	panel.call("close")
+	panel.call("toggle")
+	check(bool(panel.get("shown")) and (panel.get("panel") as Control).visible, "I opens the inventory")
+	panel.call("toggle")
+	check(not bool(panel.get("shown")), "I closes it again")
+	var fake_body: Node3D = get_tree().get_nodes_in_group("field_security")[0]
+	mission.set("loot_body", fake_body)
+	panel.call("toggle")
+	check(not bool(panel.get("shown")), "the inventory stays shut while a body is being searched")
+	mission.set("loot_body", null)
+	panel.call("toggle")
+	var escape := InputEventAction.new()
+	escape.action = "ui_cancel"
+	escape.pressed = true
+	agent.set("controls_enabled", true)
+	agent.get("pause_menu").call("_input", escape)
+	check(not bool(panel.get("shown")) and not get_tree().paused, "Esc closes the inventory before it pauses")
+	agent.set("controls_enabled", was_active)
+	# Put everything back.
+	Inv.session = kept_session
+	combat.set("weapon_id", kept["weapon"])
+	agent.call("equip_visual", Inv.active_weapon())
+	combat.set("grade", kept["grade"])
+	combat.call("refit")
+	combat.set("rounds", kept["rounds"])
+	combat.set("reserve", kept["reserve"])
+	combat.set("shelved", kept["shelved"])
+	combat.set("fired_by_grade", kept["fired"])
+	combat.set("jammed_by_grade", kept["jammed"])
+	combat.set("cooldown", kept["cooldown"])
+	combat.set("reload_remaining", 0.0)
+	combat.call("update_ammo")
+
 func map_guard_count(level: String) -> int:
 	return (JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level))["guards"] as Array).size()
 
@@ -2448,6 +2596,7 @@ func check_civilians(hotel: Node) -> void:
 	heavy.call("receive_hit", 3)
 	check(int(heavy.get("health")) == 2 and int(heavy.get("state")) != guard_script.GuardState.DOWN, "three hits do not drop a heavy")
 	check_hit_zones(hotel, mission, agent, plain, heavy)
+	await check_field_inventory(hotel, mission, agent)
 	for level_name in ["archive", "relay"]:
 		var level_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
 		var heavies := 0

@@ -7,6 +7,7 @@ extends RefCounted
 
 const Weapons = preload("res://scripts/weapons.gd")
 const Inventory = preload("res://scripts/inventory.gd")
+const Gear = preload("res://scripts/gear.gd")
 const Worn = preload("res://scripts/worn_gear.gd")
 const REACH := 1.5
 
@@ -25,6 +26,17 @@ static func supplies(kind: String, index: int) -> Dictionary:
 			return {"ammo": 6, "lure": 1}
 		_:
 			return {"ammo": 6, "health": 15}
+
+# A guard may carry a box of better ammunition than the issued surplus, fixed
+# by who he was. {} if he carries only common rounds.
+static func ammo_lot(kind: String, index: int) -> Dictionary:
+	if kind == "heavy":
+		return {"grade": "match_rounds", "amount": 8} if index % 2 == 0 else {"grade": "service_rounds", "amount": 12}
+	if index % 4 == 1:
+		return {"grade": "service_rounds", "amount": 6}
+	if index % 6 == 3:
+		return {"grade": "subsonic_rounds", "amount": 6}
+	return {}
 
 # How well the last owner kept it, fixed by who they were: a cheap patrol
 # guard lets a pistol go to ruin, a heavy looks after the tools of the trade.
@@ -52,6 +64,9 @@ static func items(body: Node3D, index: int) -> Array:
 		for item_kind in ["ammo", "lure", "health"]:
 			if found.has(item_kind):
 				list.append({"kind": item_kind, "amount": int(found[item_kind]), "taken": false})
+		var lot := ammo_lot(kind, index)
+		if not lot.is_empty():
+			list.append({"kind": "lot", "grade": str(lot["grade"]), "amount": int(lot["amount"]), "taken": false})
 		for key in body.get_meta("keys", []):
 			list.append({"kind": "key", "key": str(key["id"]), "label": str(key["label"]), "taken": false})
 		for piece in worn_pieces(kind, index):
@@ -74,6 +89,8 @@ static func describe(item: Dictionary, _current_weapon := "") -> String:
 			return "%s  ·  %s  (hits %d%%, range %d%%)  ·  %.1f kg" % [Weapons.display_name(id), Inventory.condition_name(state), roundi(Inventory.damage_scale(state) * 100.0), roundi(Inventory.range_scale(state) * 100.0), Weapons.weight(id)]
 		"ammo":
 			return "Spare magazine  ·  +%d rounds  ·  %.1f kg" % [int(item["amount"]), float(item["amount"]) * Inventory.ROUND_WEIGHT]
+		"lot":
+			return "%s  ·  +%d rounds  ·  %s  ·  %.1f kg" % [Gear.display_name(str(item["grade"])), int(item["amount"]), Gear.stats_line(str(item["grade"])), float(item["amount"]) * Inventory.ROUND_WEIGHT]
 		"lure":
 			return "Noisemaker  ·  +%d lure  ·  %.1f kg" % [int(item["amount"]), Inventory.LURE_WEIGHT * float(item["amount"])]
 		"health":
@@ -102,9 +119,16 @@ static func target(from: Vector3, roster: Array) -> Node3D:
 	return best
 
 # What the agent is carrying beyond the issued kit, for the weight limit.
+static func baseline_rounds() -> int:
+	return Campaign.kit_reserve() + (8 if Campaign.equipment_active("utility_rig") else 0)
+
+# Every spare round on the agent, of any grade, beyond the issued reserve.
 static func spare_rounds(agent: Node3D) -> int:
-	var baseline: int = Campaign.kit_reserve() + (8 if Campaign.equipment_active("utility_rig") else 0)
-	return maxi(0, int(agent.get("combat").get("reserve")) - baseline)
+	return maxi(0, int(agent.get("combat").call("spare_total")) - baseline_rounds())
+
+# The issued-grade spare rounds only (once the other grades are on the shelf).
+static func spare_default(agent: Node3D) -> int:
+	return maxi(0, int(agent.get("combat").get("reserve")) - baseline_rounds())
 
 static func spare_lures(agent: Node3D) -> int:
 	return maxi(0, int(agent.get("distraction_charges")) - Inventory.LURE_BASE)
@@ -121,6 +145,8 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 		"weapon":
 			weight = Weapons.weight(str(item["weapon"]))
 		"ammo":
+			weight = float(item["amount"]) * Inventory.ROUND_WEIGHT
+		"lot":
 			weight = float(item["amount"]) * Inventory.ROUND_WEIGHT
 		"lure":
 			weight = float(item["amount"]) * Inventory.LURE_WEIGHT
@@ -141,6 +167,10 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 			combat.call("update_ammo")
 			item["taken"] = true
 			return "+%d rounds" % int(item["amount"])
+		"lot":
+			combat.call("add_rounds", str(item["grade"]), int(item["amount"]))
+			item["taken"] = true
+			return "+%d %s (I to load)" % [int(item["amount"]), Gear.display_name(str(item["grade"])).to_lower()]
 		"lure":
 			agent.set("distraction_charges", int(agent.get("distraction_charges")) + int(item["amount"]))
 			agent.call("refresh_distraction")

@@ -36,6 +36,7 @@ const Inventory = preload("res://scripts/inventory.gd")
 var event_audio: EventAudio
 var combat: Node
 var pause_menu: CanvasLayer
+var field_inventory: CanvasLayer
 var tactical_map: CanvasLayer
 # Set by the mission while a body is being dragged: slow and quiet-footed work.
 var dragging := false
@@ -157,7 +158,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown / drag body · G search body · X weapon · Z put on gear · B dressing · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown / drag body · G search body · I inventory · X weapon · Z put on gear · B dressing · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -232,6 +233,9 @@ func _ready() -> void:
 	pause_menu.set_script(preload("res://scripts/pause_menu.gd"))
 	add_child(pause_menu)
 	if field_mode:
+		field_inventory = CanvasLayer.new()
+		field_inventory.set_script(preload("res://scripts/field_inventory.gd"))
+		add_child(field_inventory)
 		tactical_map = CanvasLayer.new()
 		tactical_map.set_script(preload("res://scripts/tactical_map.gd"))
 		add_child(tactical_map)

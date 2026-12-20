@@ -404,6 +404,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		loot_slot(event.physical_keycode - KEY_1)
 
 func open_loot(body: Node3D, index: int) -> void:
+	if player.get("field_inventory") != null:
+		player.get("field_inventory").call("close")
 	loot_body = body
 	loot_index = index
 	player.call("play_cue", "search")
@@ -559,7 +561,9 @@ func _physics_process(delta: float) -> void:
 			incident_log.observe(elapsed_seconds, get_parent())
 			final_field_report = measure_field_report()
 			# Getting out is what makes the loot yours.
-			Inventory.commit(BodyLoot.spare_rounds(player), BodyLoot.spare_lures(player))
+			var combat: Node = player.get("combat")
+			combat.call("stow_to_default")
+			Inventory.commit(BodyLoot.spare_default(player), BodyLoot.spare_lures(player), combat.get("shelved"), combat.get("fired_by_grade"))
 			if favour_assignment:
 				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
 				stage = Stage.DEBRIEF if favour_condition_met else Stage.COMPLETE

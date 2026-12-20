@@ -9,6 +9,7 @@ extends RefCounted
 const Weapons = preload("res://scripts/weapons.gd")
 const Worn = preload("res://scripts/worn_gear.gd")
 const Fence = preload("res://scripts/fence.gd")
+const Gear = preload("res://scripts/gear.gd")
 const SAVE_PATH := "user://inventory.cfg"
 const TEMP_PATH := "user://inventory.cfg.tmp"
 const BASE_CAPACITY := 7.0
@@ -30,6 +31,8 @@ static var equipped := 0         # uid of the carried weapon in hand; 0 = the is
 static var gear: Array = []      # {"uid", "id", "condition", "bonus", "known"}: armour, boots, gloves
 static var worn: Dictionary = {} # slot -> uid of the gear put on
 static var next_uid := 1
+static var lots: Dictionary = {}  # grade id -> spare rounds of a grade other than the one issued
+static var fired: Dictionary = {} # grade id -> rounds fired on completed jobs (the ledger)
 static var sales := 0            # credits made selling looted kit to the fence
 # The job in progress works on a copy; commit() makes it stick.
 static var session: Dictionary = {}
@@ -46,10 +49,14 @@ static func load_saved() -> void:
 	worn = {}
 	next_uid = 1
 	sales = 0
+	lots = {}
+	fired = {}
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
 		return
 	sales = maxi(0, int(config.get_value("economy", "sales", 0)))
+	lots = clean_counts(config.get_value("carry", "lots", {}))
+	fired = clean_counts(config.get_value("ledger", "fired", {}))
 	for entry in config.get_value("carry", "weapons", []):
 		if not entry is Dictionary or not Weapons.known(str(entry.get("id", ""))):
 			continue
@@ -84,7 +91,7 @@ static func begin() -> void:
 		load_saved()
 	session = {
 		"weapons": weapons.duplicate(true), "dressings": dressings, "equipped": equipped,
-		"rounds": rounds, "lures": lures, "next_uid": next_uid,
+		"rounds": rounds, "lures": lures, "next_uid": next_uid, "lots": lots.duplicate(),
 		"gear": gear.duplicate(true), "worn": worn.duplicate(),
 		"keys": [],   # keys open one job's doors, so they are never kept
 	}
@@ -95,6 +102,23 @@ static func ensure() -> void:
 
 static func capacity() -> float:
 	return BASE_CAPACITY + (RIG_CAPACITY if Campaign.equipment_active("utility_rig") else 0.0)
+
+# A saved {grade: count} table with only known grades and positive counts.
+static func clean_counts(source: Variant) -> Dictionary:
+	var result := {}
+	if not source is Dictionary:
+		return result
+	for grade in source:
+		var count := clampi(int(source[grade]), 0, MAX_COUNT * 10)
+		if Gear.is_ammo(str(grade)) and count > 0:
+			result[str(grade)] = count
+	return result
+
+static func count_total(table: Dictionary) -> int:
+	var total := 0
+	for grade in table:
+		total += int(table[grade])
+	return total
 
 # Weight of everything carried: looted weapons, spare rounds, lures, dressings.
 static func carried_weight(spare_rounds: int, spare_lures: int) -> float:
@@ -245,8 +269,11 @@ static func condition_name(condition: float) -> String:
 	return "Pristine"
 
 # A job was completed: keep what was gained, and what is left of the spares.
-static func commit(spare_rounds: int, spare_lures: int) -> bool:
+static func commit(spare_rounds: int, spare_lures: int, spare_lots: Dictionary = {}, fired_now: Dictionary = {}) -> bool:
 	ensure()
+	lots = clean_counts(spare_lots)
+	for grade in clean_counts(fired_now):
+		fired[grade] = int(fired.get(grade, 0)) + int(fired_now[grade])
 	weapons = session["weapons"].duplicate(true)
 	dressings = clampi(int(session["dressings"]), 0, MAX_COUNT)
 	equipped = int(session["equipped"])
@@ -265,7 +292,7 @@ const MAINTAIN_CAP := 0.70
 static func stored_weight() -> float:
 	if not loaded:
 		load_saved()
-	var total := float(rounds) * ROUND_WEIGHT + float(lures) * LURE_WEIGHT + float(dressings) * DRESSING_WEIGHT
+	var total := float(rounds + count_total(lots)) * ROUND_WEIGHT + float(lures) * LURE_WEIGHT + float(dressings) * DRESSING_WEIGHT
 	for w in weapons:
 		total += Weapons.weight(str(w["id"]))
 	for g in gear:
@@ -410,6 +437,50 @@ static func sell_supply(kind: String) -> int:
 		return -1
 	return price
 
+# Rounds a fence takes in one go.
+const LOT_STEP := 10
+
+# Sell up to ten rounds of a stored grade. Returns the credits, or -1.
+static func sell_lot(grade: String) -> int:
+	if not loaded:
+		load_saved()
+	var have := int(lots.get(grade, 0))
+	if have <= 0:
+		return -1
+	var count := mini(LOT_STEP, have)
+	var price := Fence.lot_value(grade, count)
+	var kept_lots := lots.duplicate()
+	var kept_sales := sales
+	lots[grade] = have - count
+	lots = clean_counts(lots)
+	sales += price
+	if not save():
+		lots = kept_lots
+		sales = kept_sales
+		return -1
+	return price
+
+static func discard_lot(grade: String) -> bool:
+	if not loaded:
+		load_saved()
+	var have := int(lots.get(grade, 0))
+	if have <= 0:
+		return false
+	lots[grade] = have - mini(LOT_STEP, have)
+	lots = clean_counts(lots)
+	return save()
+
+# Take a worn piece off.
+static func remove_gear(uid: int) -> bool:
+	var g := gear_entry(uid)
+	if g.is_empty():
+		return false
+	var slot := Worn.slot_of(str(g["id"]))
+	if int(session["worn"].get(slot, 0)) != uid:
+		return false
+	session["worn"].erase(slot)
+	return true
+
 static func save() -> bool:
 	var config := ConfigFile.new()
 	config.set_value("carry", "weapons", weapons)
@@ -420,6 +491,8 @@ static func save() -> bool:
 	config.set_value("carry", "gear", gear)
 	config.set_value("carry", "worn", worn)
 	config.set_value("economy", "sales", sales)
+	config.set_value("carry", "lots", lots)
+	config.set_value("ledger", "fired", fired)
 	if config.save(TEMP_PATH) != OK:
 		return false
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP_PATH), ProjectSettings.globalize_path(SAVE_PATH)) == OK

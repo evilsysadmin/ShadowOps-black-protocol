@@ -69,3 +69,12 @@ static func agent_zone(draw: float, crouched: bool, in_cover: bool) -> int:
 	if draw < head + legs + AGENT_ARMS:
 		return Zone.ARM
 	return Zone.TORSO
+
+# Tests that let guards shoot for real pin the part struck, so a stray round
+# cannot wound or kill the agent at random. -1 leaves it to the draw.
+static var forced_agent_zone := -1
+
+static func zone_for_shot(draw: float, crouched: bool, in_cover: bool) -> int:
+	if forced_agent_zone >= 0:
+		return forced_agent_zone
+	return agent_zone(draw, crouched, in_cover)

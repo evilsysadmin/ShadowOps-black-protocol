@@ -2302,7 +2302,13 @@ func check_civilians(hotel: Node) -> void:
 	check(distinct.size() >= 4, "the guards do not all look alike")
 	var rigged_guard := hotel.get_node("Guard")
 	var holster: Node = rigged_guard.find_child("AuthoredHolster", true, false)
-	check(holster != null and rigged_guard.find_child("AuthoredCapBadge", true, false) != null and rigged_guard.find_child("AuthoredVestPlate", true, false) != null, "guards wear a holster, cap badge and vest panel")
+	var capped: bool = not guard_script.bareheaded_for("Guard")
+	check(holster != null and (rigged_guard.find_child("AuthoredCapBadge", true, false) != null) == capped and rigged_guard.find_child("AuthoredVestPlate", true, false) != null, "guards wear a holster and vest panel, and the cap badge unless bareheaded")
+	var bare := 0
+	for guard_name in ["Guard", "GuardRestaurant", "GuardService", "GuardBack", "GuardPlant", "GuardReading", "GuardLobby", "GuardHall", "GuardOffice", "GuardYard", "GuardGate", "GuardQuay"]:
+		bare += 1 if guard_script.bareheaded_for(guard_name) else 0
+	check(bare >= 2 and bare <= 8, "some of the patrol goes bareheaded, not all")
+	check(not heavy_bareheaded(), "a heavy keeps the cap")
 	# A round that lands lights the guard's cloth for an instant, then it clears.
 	var flash_rig = preload("res://scripts/character_visual.gd").new()
 	flash_rig.look = "guard"
@@ -2565,6 +2571,12 @@ func check_casino_scene() -> void:
 	await get_tree().process_frame
 
 # Two sweeping cameras watch the way to the books: each can be slipped past by timing, none covers a spot for good.
+func heavy_bareheaded() -> bool:
+	for member in get_tree().get_nodes_in_group("field_security"):
+		if member.get("kind") == "heavy" and member.body != null and member.body.bareheaded:
+			return true
+	return false
+
 # The scene/catalog half of the Pier Nine checks; the pay-once half sits in the campaign flow.
 func check_docks_campaign() -> void:
 	var Ops = preload("res://scripts/operation_catalog.gd")

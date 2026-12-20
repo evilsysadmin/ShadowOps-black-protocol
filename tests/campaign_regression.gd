@@ -2352,6 +2352,34 @@ func check_civilians(hotel: Node) -> void:
 	for i in range(3):
 		Inv.add_weapon("compact_smg", 0.5)
 	check(room_before and not Inv.has_room(0, 0, 2.6), "the weight limit stops the pack filling up")
+	# The safehouse locker works on what is saved.
+	Inv.load_saved()
+	Inv.weapons = [{"uid": 7, "id": "service_pistol", "condition": 0.3}, {"uid": 8, "id": "compact_smg", "condition": 0.9}]
+	Inv.next_uid = 9
+	Inv.rounds = 25
+	Inv.lures = 1
+	Inv.dressings = 2
+	check(is_equal_approx(Inv.stored_weight(), 0.9 + 2.6 + 25 * Inv.ROUND_WEIGHT + Inv.LURE_WEIGHT + 2 * Inv.DRESSING_WEIGHT), "the locker adds up what is stored")
+	check(Inv.choose_start(8) and Inv.equipped == 8 and not Inv.choose_start(99) and Inv.equipped == 8, "only a carried weapon can be chosen to start with")
+	check(Inv.maintain(7) and is_equal_approx(float(Inv.stored_entry(7)["condition"]), 0.45), "cleaning and oiling restores condition")
+	Inv.maintain(7)
+	Inv.maintain(7)
+	check(is_equal_approx(float(Inv.stored_entry(7)["condition"]), Inv.MAINTAIN_CAP) and not Inv.can_maintain(7) and not Inv.maintain(7), "maintenance stops short of a pristine weapon")
+	check(not Inv.can_maintain(8) or float(Inv.stored_entry(8)["condition"]) < Inv.MAINTAIN_CAP, "a kept weapon needs no more than the cap")
+	check(Inv.discard_weapon(8) and Inv.equipped == 0 and Inv.stored_entry(8).is_empty(), "leaving the chosen weapon behind falls back to the issued one")
+	check(Inv.discard("rounds") and Inv.rounds == 15 and Inv.discard("lures") and not Inv.discard("lures") and Inv.lures == 0, "supplies can be dropped")
+	var kept_mouse := Input.mouse_mode
+	var locker_scene: Control = load("res://scenes/locker.tscn").instantiate()
+	add_child(locker_scene)
+	check(locker_scene.find_child("Weapon_7", true, false) != null and locker_scene.find_child("Drop_rounds", true, false) != null, "the locker screen lists weapons and supplies")
+	locker_scene.free()
+	Input.mouse_mode = kept_mouse
+	Inv.weapons = []
+	Inv.rounds = 0
+	Inv.lures = 0
+	Inv.dressings = 0
+	Inv.equipped = 0
+	Inv.save()
 	Inv.begin()
 	guard.set("warned", false)
 	guard.set("attack_timer", 0.3)

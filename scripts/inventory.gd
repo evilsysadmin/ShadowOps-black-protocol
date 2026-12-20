@@ -158,6 +158,83 @@ static func commit(spare_rounds: int, spare_lures: int) -> bool:
 	lures = clampi(spare_lures, 0, MAX_COUNT)
 	return save()
 
+# What is stored between jobs, for the safehouse locker. These work on the saved
+# state itself (no job is running there) and write it straight back.
+const MAINTAIN_STEP := 0.15
+const MAINTAIN_CAP := 0.70
+
+static func stored_weight() -> float:
+	if not loaded:
+		load_saved()
+	var total := float(rounds) * ROUND_WEIGHT + float(lures) * LURE_WEIGHT + float(dressings) * DRESSING_WEIGHT
+	for w in weapons:
+		total += Weapons.weight(str(w["id"]))
+	return total
+
+static func stored_entry(uid: int) -> Dictionary:
+	for w in weapons:
+		if int(w["uid"]) == uid:
+			return w
+	return {}
+
+# The weapon taken on the next job: a carried one, or 0 for the issued sidearm.
+static func choose_start(uid: int) -> bool:
+	if not loaded:
+		load_saved()
+	if uid != 0 and stored_entry(uid).is_empty():
+		return false
+	equipped = uid
+	return save()
+
+static func discard_weapon(uid: int) -> bool:
+	if not loaded:
+		load_saved()
+	var index := -1
+	for i in range(weapons.size()):
+		if int(weapons[i]["uid"]) == uid:
+			index = i
+	if index < 0:
+		return false
+	weapons.remove_at(index)
+	if equipped == uid:
+		equipped = 0
+	return save()
+
+# kind: "rounds", "lures" or "dressings". Rounds go in tens, the rest singly.
+static func discard(kind: String) -> bool:
+	if not loaded:
+		load_saved()
+	match kind:
+		"rounds":
+			if rounds <= 0:
+				return false
+			rounds = maxi(0, rounds - 10)
+		"lures":
+			if lures <= 0:
+				return false
+			lures -= 1
+		"dressings":
+			if dressings <= 0:
+				return false
+			dressings -= 1
+		_:
+			return false
+	return save()
+
+# Clean and oil. Free, but no amount of it makes a wreck as good as a kept gun.
+static func can_maintain(uid: int) -> bool:
+	if not loaded:
+		load_saved()
+	var w := stored_entry(uid)
+	return not w.is_empty() and float(w["condition"]) < MAINTAIN_CAP - 0.0001
+
+static func maintain(uid: int) -> bool:
+	if not can_maintain(uid):
+		return false
+	var w := stored_entry(uid)
+	w["condition"] = minf(MAINTAIN_CAP, float(w["condition"]) + MAINTAIN_STEP)
+	return save()
+
 static func save() -> bool:
 	var config := ConfigFile.new()
 	config.set_value("carry", "weapons", weapons)

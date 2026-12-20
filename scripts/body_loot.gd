@@ -15,27 +15,48 @@ const REACH := 1.5
 static func carried_weapon(kind: String) -> String:
 	return "compact_smg" if kind == "heavy" else "service_pistol"
 
+# A stable pseudo-random roll in [0, 1) for this guard and purpose: it looks
+# random from guard to guard but a replayed job is identical.
+static func roll(kind: String, index: int, salt: int) -> float:
+	return float(hash("%s:%d:%d" % [kind, index, salt]) % 1000) / 1000.0
+
 # What this guard was carrying besides the weapon.
 static func supplies(kind: String, index: int) -> Dictionary:
+	var found := {}
+	# The security firm skimps: how many rounds a guard was issued is anyone's guess,
+	# and now and then the box is simply empty.
+	if roll(kind, index, 1) >= 0.12:
+		var low := 4 if kind == "heavy" else 2
+		var span := 7 if kind == "heavy" else 6
+		found["ammo"] = low + int(roll(kind, index, 2) * float(span))
 	if kind == "heavy":
-		return {"ammo": 12, "health": 15}
+		found["health"] = 15
+		return found
 	match index % 3:
-		0:
-			return {"ammo": 8}
 		1:
-			return {"ammo": 6, "lure": 1}
-		_:
-			return {"ammo": 6, "health": 15}
+			found["lure"] = 1
+		2:
+			found["health"] = 15
+	return found
 
-# A guard may carry a box of better ammunition than the issued surplus, fixed
-# by who he was. {} if he carries only common rounds.
+# Good ammunition is rare. The guns are there to be seen, and the firm does not
+# pay for rounds that will never be fired, so nearly everyone carries only
+# the issued surplus. A heavy is likelier to have something decent, a patrol
+# guard seldom, and match grade is almost never found on anyone.
+# {} if he carries only common rounds.
 static func ammo_lot(kind: String, index: int) -> Dictionary:
+	var draw := roll(kind, index, 7)
+	var amount := 4 + int(roll(kind, index, 8) * 5.0)
 	if kind == "heavy":
-		return {"grade": "match_rounds", "amount": 8} if index % 2 == 0 else {"grade": "service_rounds", "amount": 12}
-	if index % 4 == 1:
-		return {"grade": "service_rounds", "amount": 6}
-	if index % 6 == 3:
-		return {"grade": "subsonic_rounds", "amount": 6}
+		if draw < 0.05:
+			return {"grade": "match_rounds", "amount": 4 + int(roll(kind, index, 8) * 3.0)}
+		if draw < 0.30:
+			return {"grade": "service_rounds", "amount": amount}
+		return {}
+	if draw < 0.10:
+		return {"grade": "service_rounds", "amount": amount}
+	if draw < 0.14:
+		return {"grade": "subsonic_rounds", "amount": amount}
 	return {}
 
 # How well the last owner kept it, fixed by who they were: a cheap patrol

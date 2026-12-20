@@ -2391,7 +2391,27 @@ func check_field_inventory(level: Node, mission: Node, agent: Node) -> void:
 	combat.set("jammed_by_grade", {})
 	combat.set("reload_remaining", 0.0)
 	# Loot: a guard can carry a better grade; it goes on the shelf, counted.
-	check(not Loot.ammo_lot("heavy", 0).is_empty() and Loot.ammo_lot("patrol", 1)["grade"] == "service_rounds" and Loot.ammo_lot("patrol", 2).is_empty(), "who carried better ammunition is fixed by who they were")
+	var patrol_good := 0
+	var heavy_good := 0
+	var match_seen := 0
+	var empty_boxes := 0
+	var rounds_low := 99
+	var rounds_high := 0
+	for n in range(200):
+		var p_lot: Dictionary = Loot.ammo_lot("patrol", n)
+		var h_lot: Dictionary = Loot.ammo_lot("heavy", n)
+		patrol_good += 0 if p_lot.is_empty() else 1
+		heavy_good += 0 if h_lot.is_empty() else 1
+		match_seen += (1 if str(p_lot.get("grade", "")) == "match_rounds" else 0) + (1 if str(h_lot.get("grade", "")) == "match_rounds" else 0)
+		var found: Dictionary = Loot.supplies("patrol", n)
+		if not found.has("ammo"):
+			empty_boxes += 1
+		else:
+			rounds_low = mini(rounds_low, int(found["ammo"]))
+			rounds_high = maxi(rounds_high, int(found["ammo"]))
+	check(patrol_good > 0 and patrol_good < 40 and heavy_good > patrol_good and heavy_good < 100, "good ammunition is rare: seldom on a patrol guard, likelier on a heavy")
+	check(match_seen > 0 and match_seen < 20 and Loot.ammo_lot("patrol", 5) == Loot.ammo_lot("patrol", 5) and Loot.supplies("heavy", 3) == Loot.supplies("heavy", 3), "match grade is almost never carried, and who carried what is fixed by who they were")
+	check(rounds_high - rounds_low >= 4 and empty_boxes > 0 and empty_boxes < 60, "issued rounds vary from guard to guard and some boxes are empty")
 	combat.call("add_rounds", "service_rounds", 12)
 	check(int(combat.call("stock_of", "service_rounds")) == 12 and int(combat.call("spare_total")) == 32 and int(combat.call("shelf_total")) == 12, "looted rounds of another grade go on the shelf and are counted")
 	combat.call("add_rounds", "surplus_rounds", 3)

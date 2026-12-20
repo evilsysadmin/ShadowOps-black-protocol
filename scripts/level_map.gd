@@ -155,6 +155,8 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		light.shadow_enabled = shadows
 		node = light
 		attach(node, position, parent)
+		if part["lamp"].get("pool", false):
+			light_pool(position, part["lamp"]["range"], part["lamp"]["energy"], color(part["color"]), parent)
 	elif part.has("sign"):
 		var label := Label3D.new()
 		label.text = part["sign"]
@@ -329,6 +331,48 @@ func color(key: String) -> Color:
 	var entry: Variant = palette.get(key, [1.0, 0.0, 1.0])
 	var rgb: Array = entry["rgb"] if entry is Dictionary else entry
 	return Color(rgb[0], rgb[1], rgb[2])
+
+# Open-air lamps leave a warm wet-looking pool on the ground. Decals do not exist
+# in the Compatibility renderer, so this is a flat additive quad: no light cost.
+const POOL_FLOOR := 0.045
+var pool_meshes := {}
+var pool_materials := {}
+static var pool_fade: GradientTexture2D
+
+func light_pool(at: Vector3, reach: float, energy: float, tint: Color, parent: Node3D) -> void:
+	var radius := reach * 0.7
+	if pool_fade == null:
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0.0, 0.3, 0.65, 1.0])
+		ramp.colors = PackedColorArray([Color(1, 1, 1, 1), Color(0.5, 0.5, 0.5, 1), Color(0.12, 0.12, 0.12, 1), Color(0, 0, 0, 1)])
+		pool_fade = GradientTexture2D.new()
+		pool_fade.gradient = ramp
+		pool_fade.fill = GradientTexture2D.FILL_RADIAL
+		pool_fade.fill_from = Vector2(0.5, 0.5)
+		pool_fade.fill_to = Vector2(1.0, 0.5)
+		pool_fade.width = 128
+		pool_fade.height = 128
+	if not pool_meshes.has(radius):
+		var quad := PlaneMesh.new()
+		quad.size = Vector2(radius * 2.0, radius * 2.0)
+		pool_meshes[radius] = quad
+	var key := tint.to_html()
+	if not pool_materials.has(key):
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+		glow.albedo_texture = pool_fade
+		glow.albedo_color = Color(tint.r, tint.g, tint.b, 1.0) * 0.55
+		glow.no_depth_test = false
+		pool_materials[key] = glow
+	var spot := MeshInstance3D.new()
+	spot.mesh = pool_meshes[radius]
+	spot.material_override = pool_materials[key]
+	spot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spot.position = Vector3(at.x, POOL_FLOOR, at.z)
+	parent.add_child(spot)
 
 func material(key: String, glow := false) -> StandardMaterial3D:
 	var cache := luminous_cache if glow else material_cache

@@ -62,6 +62,9 @@ var outfit: Node3D
 var head: Node3D
 # Set before build(): "agent", "guard", "clerk", "guest", "handler" or "rook".
 var look := "agent"
+# Set before build(): a guard without the peaked cap, so a patrol is not four caps.
+var bareheaded := false
+const CAP_PARTS := ["Cap", "Brim", "CapBadge"]
 # glTF of the sidearm in hand; set before build().
 var weapon_model := DEFAULT_WEAPON_MODEL
 # Civilians never draw a weapon: skip its sixteen-odd parts entirely.
@@ -200,6 +203,8 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 		if not part in style["drop"]:
 			attach_part(part, head if part in ["Head", "Ears", "Hair"] else torso, tints)
 	for part in style["add"]:
+		if bareheaded and part in CAP_PARTS:
+			continue
 		attach_part(part, head if part in ["Cap", "Brim", "CapBadge", "Crop", "Bun", "Glasses", "Beard"] else torso, tints)
 	for i in range(2):
 		var tag := "L" if i == 0 else "R"

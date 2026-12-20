@@ -75,6 +75,7 @@ func _ready() -> void:
 	add_child(collider)
 	body = VisualRig.new()
 	body.look = "guard"
+	body.bareheaded = kind == "patrol" and bareheaded_for(String(name))
 	add_child(body)
 	var spec: Dictionary = KINDS.get(kind, KINDS["patrol"])
 	health = int(spec["health"])
@@ -195,6 +196,10 @@ static func uniform_for(guard_name: String) -> Array:
 	var seed := absi(guard_name.hash())
 	var pair: Array = UNIFORMS[seed % UNIFORMS.size()]
 	return [pair[0], pair[1], BUILDS[(seed / UNIFORMS.size()) % BUILDS.size()]]
+
+# About a third of the patrol goes without the cap.
+static func bareheaded_for(guard_name: String) -> bool:
+	return (absi(guard_name.hash()) / 7) % 3 == 0
 
 # Heavies share one armoured look; everyone else varies by name.
 static func kit_for(guard_name: String, guard_kind: String) -> Array:

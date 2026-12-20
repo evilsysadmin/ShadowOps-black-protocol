@@ -769,11 +769,45 @@ func record_security_alert() -> void:
 			security_label.text = "SECURITY | Full alert recorded"
 			security_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.32))
 
+# Seconds a backup call keeps further calls from being made.
+const BACKUP_COOLDOWN := 25.0
+# How far a guard's shout carries. A sergeant's carries further.
+const SHOUT_RANGE := 16.0
+var last_backup := -1000.0
+var backups_called := 0
+
 func notify_security_alert(source: Node) -> void:
 	record_security_alert()
+	var tactical: bool = preload("res://scripts/guard.gd").tactics
+	var origin := (source as Node3D).global_position if source is Node3D else Vector3.ZERO
+	var seen_at: Vector3 = source.get("last_seen_position") if source != null and source.get("has_last_seen") == true else origin
+	var reach := SHOUT_RANGE * (1.5 if source != null and source.get("rank") == "sergeant" else 1.0)
 	for member in security_roster():
-		if member != source and member.has_method("receive_security_alert"):
+		if member == source or not member.has_method("receive_security_alert"):
+			continue
+		if not tactical:
 			member.call("receive_security_alert")
+			continue
+		# Without the radio only those within earshot of the shout know.
+		var offset: Vector3 = (member as Node3D).global_position - origin
+		if Vector2(offset.x, offset.z).length() <= reach:
+			member.call("receive_security_alert", seen_at, source != null and source.get("rank") == "sergeant")
+
+func backup_recent() -> bool:
+	return elapsed_seconds - last_backup < BACKUP_COOLDOWN
+
+# A guard got a call through: everyone else goes to see, cautiously.
+func call_backup(source: Node, at: Vector3) -> bool:
+	if backup_recent():
+		return false
+	last_backup = elapsed_seconds
+	backups_called += 1
+	record_security_alert()
+	show_radio("DISPATCH / Shots fired. All units respond.")
+	for member in security_roster():
+		if member != source and member.has_method("answer_backup"):
+			member.call("answer_backup", at)
+	return true
 
 # Witness and camera alarms send guards to what was actually reported.
 # A camera has a usable clip of the agent's face.

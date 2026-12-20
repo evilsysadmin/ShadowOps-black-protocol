@@ -6,13 +6,14 @@ const GUNSHOT := 14.0
 const SPRINT := 4.5
 const LURE := 9.0
 
-static func emit(level: Node, at: Vector3, radius: float) -> int:
+# gunfire: guards who hear it take cover and call it in instead of walking over.
+static func emit(level: Node, at: Vector3, radius: float, gunfire := false) -> int:
 	var heard := 0
 	show_pulse(level, at, radius)
 	for member in level.get_children():
 		if member is Node3D and member.is_in_group("field_security"):
 			var offset := (member as Node3D).global_position - at
-			if Vector2(offset.x, offset.z).length() <= radius and bool(member.call("hear_noise", at)):
+			if Vector2(offset.x, offset.z).length() <= radius and bool(member.call("hear_gunfire" if gunfire else "hear_noise", at)):
 				heard += 1
 	return heard
 

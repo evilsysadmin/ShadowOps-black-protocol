@@ -1,0 +1,54 @@
+extends RefCounted
+# What guards shout, by seniority. Rookies panic out loud, veterans are terse,
+# sergeants give orders. Presentation only: lines never change behaviour.
+
+const LINES := {
+	"rookie": {
+		"startle": ["Oh god, he's armed!", "That's a gun! That's a real gun!", "Hey! HEY!"],
+		"cover": ["Get down! Get down!", "I'm not paid for this!", "Taking cover!"],
+		"gunfire": ["What the hell was that?!", "Who's shooting?! Who's shooting?!", "Was that a gunshot?!"],
+		"radio": ["Dispatch! Shots fired! Send somebody!", "Dispatch, I need help, right now!"],
+		"hit": ["I'm hit! I'm hit!", "Ahh! He shot me!"],
+		"mate_down": ["Man down! Man down!", "Oh no, oh no, oh no..."],
+		"answer": ["Coming... I think.", "Copy. Don't leave me alone out here."],
+		"peek": ["Is he gone?", "Please be gone."],
+	},
+	"regular": {
+		"startle": ["Armed intruder!", "Hey! Stop right there!", "Contact!"],
+		"cover": ["Taking cover!", "Get behind something!", "Shots fired, get down!"],
+		"gunfire": ["Was that a shot? Where from?", "What the hell is going on?!", "Who fired that?"],
+		"radio": ["Dispatch, shots fired. Need backup.", "Control, we have an intruder. Send help."],
+		"hit": ["I'm hit!", "He got me!"],
+		"mate_down": ["Man down!", "Somebody check on him!"],
+		"answer": ["Copy, on my way.", "Moving to you."],
+		"peek": ["Where did he go?", "Anyone got eyes on him?"],
+	},
+	"veteran": {
+		"startle": ["Contact. Armed.", "Intruder. Stay sharp."],
+		"cover": ["Cover. Now.", "Down, behind the furniture.", "Stay low."],
+		"gunfire": ["Shot. Close. Stay low.", "Everybody quiet. Listen."],
+		"radio": ["Control, shots fired. Send a team.", "Control, armed intruder. Request backup."],
+		"hit": ["Hit. Still up.", "I'm hit. Keep him pinned."],
+		"mate_down": ["One down. Watch your flank.", "Man down. Eyes open."],
+		"answer": ["Copy. Moving up.", "On my way. Watching the corners."],
+		"peek": ["Checking the corner.", "Moving up. Cover me."],
+	},
+	"sergeant": {
+		"startle": ["Contact! All on me!", "Armed intruder! Hold your positions!"],
+		"cover": ["Everyone get behind something!", "Don't rush him! Cover!"],
+		"gunfire": ["Nobody run in there! Hold!", "Report! Who has eyes?!"],
+		"radio": ["Control, shots fired! All units to me!", "Control, I want a team here. Now."],
+		"hit": ["I'm hit! Keep your heads down!", "Hit, but I'm fine. Hold the line!"],
+		"mate_down": ["Man down! Close ranks!", "Tighten up! He's good!"],
+		"answer": ["Copy. Converging.", "Coming up on your side."],
+		"peek": ["Two on the left, one on the right. Go!", "Move up in pairs!"],
+	},
+}
+
+# The same guard says the same things: the pick turns with a seed and a count.
+static func line(rank: String, situation: String, seed: int, turn := 0) -> String:
+	var pool: Dictionary = LINES.get(rank, LINES["regular"])
+	var options: Array = pool.get(situation, [])
+	if options.is_empty():
+		return ""
+	return String(options[(absi(seed) + turn) % options.size()])

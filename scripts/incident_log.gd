@@ -48,6 +48,8 @@ func observe_guard(at: float, guard: Node) -> void:
 		record(at, "movement", who, "%s thinks something moved. Not escalated." % who)
 	elif state == 2:
 		record(at, "contact", who, "%s: visual contact with intruder." % who)
+	elif state == 5:
+		record(at, "cover", who, "%s takes cover and calls it in. Staying put until help arrives." % who)
 	elif state == 3 and not from_alert:
 		record(at, "noise", who, "%s investigates a noise. Probably the pipes." % who)
 	elif state == 3 and seen.has("contact/" + who):

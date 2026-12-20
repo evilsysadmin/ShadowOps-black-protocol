@@ -51,6 +51,11 @@ if ! grep -Fxq "CAMPAIGN REGRESSION PASSED" "$log"; then
   echo "Campaign regression did not finish successfully." >&2
   exit 1
 fi
+run_checked --headless --path . res://tests/guard_tactics_regression.tscn --quit-after 3000
+if ! grep -Fxq "GUARD TACTICS REGRESSION PASSED" "$log"; then
+  echo "Guard tactics regression did not finish successfully." >&2
+  exit 1
+fi
 run_checked --headless --path . res://tests/transition_regression.tscn --quit-after 12000
 if ! grep -Fxq "TRANSITION REGRESSION PASSED" "$log"; then
   echo "Transition regression did not finish successfully." >&2

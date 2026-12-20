@@ -219,7 +219,7 @@ func _physics_process(delta: float) -> void:
 				Inventory.wear()
 				agent.call("play_cue", "fire_" + weapon_id)
 				fire()
-				Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]))
+				Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]), float(loadout["noise"]) >= 9.0)
 				cooldown = float(weapon["cooldown"]) * arm_slowdown(HitZones.ARM_COOLDOWN)
 		else:
 			feedback.text = "EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO"

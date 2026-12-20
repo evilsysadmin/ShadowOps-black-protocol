@@ -4,7 +4,7 @@ A level's static scenery is data. `data/maps/<level>.json` places things;
 `data/tiles/<library>.json` defines the reusable tiles and the colour palette.
 `scripts/level_map.gd` reads both and builds the scene. The hotel is the first
 level on this format. The casino is authored entirely as data with its own tile
-library (`tools/build_casino_map.py` regenerates both files). Archive and Relay take walls, floors, furniture, extra
+library (`tools/build_casino_map.py` regenerates both files). Pier Nine works the same way (`tools/build_docks_map.py`). Archive and Relay take walls, floors, furniture, extra
 guards and optional jobs from their map files; their fine detail, lighting and
 first guards are still in code.
 

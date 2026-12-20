@@ -4,8 +4,9 @@ const HOTEL := "unexpected_guest"
 const ARCHIVE := "silent_archive"
 const RELAY := "night_relay"
 const CASINO := "counting_room"
+const DOCKS := "pier_nine"
 
-static func available_operations(first_complete: bool, second_complete := false, third_complete := false) -> Array[String]:
+static func available_operations(first_complete: bool, second_complete := false, third_complete := false, fourth_complete := false) -> Array[String]:
 	var result: Array[String] = [HOTEL]
 	if first_complete:
 		result.append(ARCHIVE)
@@ -13,9 +14,13 @@ static func available_operations(first_complete: bool, second_complete := false,
 			result.append(RELAY)
 			if third_complete:
 				result.append(CASINO)
+				if fourth_complete:
+					result.append(DOCKS)
 	return result
 
 static func title_for(operation: String) -> String:
+	if operation == DOCKS:
+		return "PIER NINE"
 	if operation == CASINO:
 		return "THE COUNTING ROOM"
 	if operation == RELAY:
@@ -23,6 +28,8 @@ static func title_for(operation: String) -> String:
 	return "SILENT ARCHIVE" if operation == ARCHIVE else "UNEXPECTED GUEST"
 
 static func description_for(operation: String, intel_choice: String, relay_route := "independent") -> String:
+	if operation == DOCKS:
+		return "The Corvo family moves more than slot money. Their trawler is loading at Pier Nine tonight, and the harbour office holds the cargo manifest. Slip through the gate, take the manifest and leave the way you came. The foreman has the office key."
 	if operation == CASINO:
 		return "The Corvo family skims the Gilded Lily and keeps a second set of books in the counting room. Enter by the service door, take the books from the safe and leave the way you came. The house has its own muscle."
 	if operation == RELAY:
@@ -58,9 +65,13 @@ static func item_name(operation: String) -> String:
 			return "DRIVE"
 		CASINO:
 			return "BOOKS"
+		DOCKS:
+			return "MANIFEST"
 	return "INTEL"
 
 static func recover_prompt(operation: String) -> String:
+	if operation == DOCKS:
+		return "[E] Take the manifest"
 	return "[E] Take the books" if operation == CASINO else "[E] Recover " + item_name(operation).to_lower()
 
 static func recover_objective(operation: String) -> String:
@@ -71,6 +82,8 @@ static func recover_objective(operation: String) -> String:
 			return "OPERATION: SILENT ARCHIVE | Recover the ledger"
 		CASINO:
 			return "OPERATION: THE COUNTING ROOM | Take the books from the safe"
+		DOCKS:
+			return "OPERATION: PIER NINE | Take the manifest from the harbour office"
 	return "OPERATION: UNEXPECTED GUEST | Recover the intel from the manager's office"
 
 static func secured_objective(operation: String) -> String:
@@ -81,6 +94,8 @@ static func secured_objective(operation: String) -> String:
 			return "LEDGER SECURED | Return to extraction"
 		CASINO:
 			return "BOOKS SECURED | Back out through the service door"
+		DOCKS:
+			return "MANIFEST SECURED | Back to the gate"
 	return "INTEL SECURED | Return to the starting area"
 
 static func complete_objective(operation: String) -> String:
@@ -91,6 +106,8 @@ static func complete_objective(operation: String) -> String:
 			return "OPERATION COMPLETE | Ledger recovered"
 		CASINO:
 			return "OPERATION COMPLETE | The books are yours"
+		DOCKS:
+			return "OPERATION COMPLETE | The manifest is yours"
 	return "OPERATION COMPLETE | Intel recovered and agent extracted"
 
 static func scene_for(operation: String) -> String:
@@ -103,6 +120,8 @@ static func scene_for(operation: String) -> String:
 			return "res://scenes/relay.tscn"
 		CASINO:
 			return "res://scenes/casino.tscn"
+		DOCKS:
+			return "res://scenes/docks.tscn"
 	return ""
 
 # The map file each operation is built from.
@@ -114,4 +133,6 @@ static func map_for(operation: String) -> String:
 			return "res://data/maps/relay.json"
 		CASINO:
 			return "res://data/maps/casino.json"
+		DOCKS:
+			return "res://data/maps/docks.json"
 	return "res://data/maps/hotel.json"

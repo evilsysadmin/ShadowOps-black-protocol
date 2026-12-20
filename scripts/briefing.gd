@@ -8,6 +8,7 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const ArchiveLevel = preload("res://scripts/archive.gd")
 const RelayLevel = preload("res://scripts/relay.gd")
 const CasinoLevel = preload("res://scripts/casino.gd")
+const DocksLevel = preload("res://scripts/docks.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const WEAPON_ICONS := "res://assets/ui/weapon_icons/"
@@ -227,6 +228,8 @@ func update_operation(index: int) -> void:
 # Where the agent comes in, which the briefing may show: the way in is known, what waits inside is not.
 func site_entry(operation: String) -> Vector3:
 	match operation:
+		Operations.DOCKS:
+			return DocksLevel.SPAWN
 		Operations.CASINO:
 			return CasinoLevel.SPAWN
 		Operations.RELAY:

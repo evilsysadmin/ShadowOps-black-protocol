@@ -1,0 +1,95 @@
+extends Node3D
+# Pier Nine: the quay, a container yard, a warehouse and the harbour office come
+# from data/maps/docks.json; this script adds the night, the rain and the mission.
+
+const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const LevelMap = preload("res://scripts/level_map.gd")
+const MAP_PATH := "res://data/maps/docks.json"
+
+const SPAWN := Vector3(-21.0, 0.05, 14.2)
+const MANIFEST_POINT := Vector3(-16.5, 1.15, -12.0)
+# Guards hold their posts this long, so the gate is never watched on arrival.
+const OPENING_GRACE := 5.0
+
+func _ready() -> void:
+	var world := WorldEnvironment.new()
+	world.environment = Environment.new()
+	var sky := Sky.new()
+	var sky_material := ShaderMaterial.new()
+	sky_material.shader = preload("res://scripts/night_sky.gdshader")
+	sky.sky_material = sky_material
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	world.environment.background_mode = Environment.BG_SKY
+	world.environment.sky = sky
+	world.environment.background_color = Color(0.03, 0.045, 0.07)
+	world.environment.fog_sky_affect = 0.1
+	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	world.environment.ambient_light_color = Color(0.46, 0.56, 0.74)
+	world.environment.ambient_light_energy = 0.55
+	# A little harbour haze: it softens the far end of the quay and costs nothing.
+	world.environment.fog_enabled = true
+	world.environment.fog_light_color = Color(0.10, 0.14, 0.20)
+	world.environment.fog_density = 0.012
+	SurfaceKit.grade(world.environment)
+	add_child(world)
+	# A cold moon from over the water. A sun-type light is not part of the lamp budget.
+	var moon := DirectionalLight3D.new()
+	moon.name = "Moon"
+	moon.light_color = Color(0.55, 0.68, 0.95)
+	moon.light_energy = 0.32
+	moon.shadow_enabled = false
+	moon.rotation_degrees = Vector3(-52, 20, 0)
+	add_child(moon)
+	var map := LevelMap.read(MAP_PATH)
+	var level := LevelMap.new()
+	level.build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
+	add_child(yard_rain())
+	var player := CharacterBody3D.new()
+	player.name = "Agent"
+	player.set_script(preload("res://scripts/agent.gd"))
+	player.position = SPAWN
+	add_child(player)
+	var mission := Node3D.new()
+	mission.name = "Mission"
+	mission.set_script(preload("res://scripts/mission.gd"))
+	mission.set("operation_id", "pier_nine")
+	mission.set("intel_point", MANIFEST_POINT)
+	mission.set("exit_point", Vector3(SPAWN.x, 0.65, SPAWN.z))
+	mission.set("side_entries", map.get("side_objectives", []))
+	mission.set("supply_entries", map.get("supplies", []))
+	mission.set("door_entries", map.get("doors", []))
+	mission.set("stash_entries", map.get("stashes", []))
+	add_child(mission)
+	for entry in map.get("cameras", []):
+		var camera := StaticBody3D.new()
+		camera.name = entry["name"]
+		camera.set_script(preload("res://scripts/security_camera.gd"))
+		camera.position = LevelMap.vec(entry["at"])
+		camera.set("base_yaw", entry["yaw"])
+		camera.set("sweep_time", entry.get("phase", 0.0))
+		camera.set("cast_light", false)
+		add_child(camera)
+	for entry in map["guards"]:
+		var sentry := LevelMap.guard(entry)
+		sentry.set("pause_time", OPENING_GRACE)
+		add_child(sentry)
+	for entry in map.get("civilians", []):
+		add_child(LevelMap.civilian(entry))
+	var gate := Label3D.new()
+	gate.text = "SOUTH GATE"
+	gate.position = SPAWN + Vector3(0, 2.4, 1.2)
+	gate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	gate.font_size = 36
+	gate.pixel_size = 0.004
+	gate.visibility_range_begin = 4.5
+	add_child(gate)
+	LevelMap.new().fuse_children(self)
+
+# The hotel's rain, over the open yard (the buildings keep their own roofs).
+static func yard_rain() -> CPUParticles3D:
+	var rain := preload("res://scripts/hotel.gd").street_rain()
+	rain.position = Vector3(0, 8.0, 9.0)
+	rain.emission_box_extents = Vector3(25.0, 0.4, 6.5)
+	rain.amount = 900
+	rain.visibility_aabb = AABB(Vector3(-27, -10, -8), Vector3(54, 12, 16))
+	return rain

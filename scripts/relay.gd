@@ -3,6 +3,7 @@ extends Node3D
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
+const RoamingRain = preload("res://scripts/roaming_rain.gd")
 const MAP_PATH := "res://data/maps/relay.json"
 
 # Scene-local immutable resources shared by identical decorative and solid blocks.
@@ -33,10 +34,10 @@ var activity_tick := 0
 static func spawn_for(route: String) -> Vector3:
 	match route:
 		"handler":
-			return Vector3(-18.0, 0.05, 7.4)
+			return Vector3(-90.0, 0.05, 8.0)
 		"rook":
-			return Vector3(18.0, 0.05, 6.0)
-	return Vector3(0, 0.05, 21.0)
+			return Vector3(90.0, 0.05, 8.0)
+	return Vector3(0, 0.05, 76.0)
 
 func _ready() -> void:
 	if favour_assignment and not Campaign.can_attempt_favour_assignment():
@@ -62,7 +63,7 @@ func _ready() -> void:
 	# Walls, floors and furniture come from the map; the hall's fine detail is below.
 	var map := LevelMap.read(MAP_PATH)
 	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
-	add_child(yard_rain())
+	RoamingRain.attach(self, yard_rain(), map.get("interiors", []))
 	for z in [-7.0, 0.0, 7.0]:
 		var lamp := OmniLight3D.new()
 		lamp.position = Vector3(0, 3.2, z)
@@ -107,12 +108,12 @@ func _ready() -> void:
 	var reserve := CharacterBody3D.new()
 	reserve.name = "GuardReserve"
 	reserve.set_script(preload("res://scripts/guard.gd"))
-	# Starts at the south end: the west entrance sits on this patrol line.
 	reserve.position = Vector3(-6.0, 0.05, 6.0)
 	var reserve_patrol: Array[Vector3] = [Vector3(-6, 0, 6), Vector3(-6, 0, -7)]
 	reserve.set("patrol_points", reserve_patrol)
 	reserve.set("pause_time", OPENING_GRACE)
 	add_child(reserve)
+	LevelMap.cameras(self, map)
 	for entry in map["guards"]:
 		add_child(LevelMap.guard(entry))
 	# Decorative boxes share materials, so they draw in a few batches.
@@ -125,7 +126,7 @@ func _ready() -> void:
 static func yard_rain() -> CPUParticles3D:
 	var rain := preload("res://scripts/hotel.gd").street_rain()
 	rain.position = Vector3(0, 8.0, 17.2)
-	rain.emission_box_extents = Vector3(11.6, 0.4, 6.8)
+	rain.emission_box_extents = Vector3(15.0, 0.4, 15.0)
 	return rain
 
 func build_visual_details() -> void:

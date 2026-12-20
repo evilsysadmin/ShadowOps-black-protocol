@@ -77,10 +77,12 @@ func refresh() -> void:
 		take.text = "Take the issued sidearm"
 		take.pressed.connect(choose.bind(0))
 		issued.add_child(take)
-	if Inventory.weapons.is_empty():
-		line(content, "No looted weapons. Search fallen guards in the field (G); what you carry out is kept.", 16, FieldHud.MUTED)
+	if Inventory.weapons.is_empty() and Inventory.gear.is_empty():
+		line(content, "Nothing looted yet. Search fallen guards in the field (G); what you carry out is kept.", 16, FieldHud.MUTED)
 	for w in Inventory.weapons:
 		build_weapon(w)
+	for g in Inventory.gear:
+		build_gear(g)
 	var supplies := card(content, FieldHud.MUTED)
 	supplies.name = "Supplies"
 	line(supplies, "SUPPLIES", 15, FieldHud.ACCENT)
@@ -123,6 +125,39 @@ func build_weapon(w: Dictionary) -> void:
 	drop.text = "Leave behind"
 	drop.pressed.connect(discard_weapon.bind(uid))
 	row.add_child(drop)
+
+func build_gear(g: Dictionary) -> void:
+	var uid := int(g["uid"])
+	var on := int(Inventory.worn.get(Inventory.Worn.slot_of(str(g["id"])), 0)) == uid
+	var entry := card(content, FieldHud.ACCENT if on else FieldHud.AMBER)
+	entry.name = "Gear_%d" % uid
+	var head := HBoxContainer.new()
+	entry.add_child(head)
+	var title := line(head, Inventory.Worn.display_name(str(g["id"])), 20, FieldHud.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tag(head, "WORN" if on else "%.1f kg" % Inventory.Worn.weight(str(g["id"])), FieldHud.ACCENT if on else FieldHud.MUTED)
+	line(entry, Inventory.gear_text(g) if bool(g["known"]) else "Condition and worth unknown until you put it on.", 15, FieldHud.MUTED)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	entry.add_child(row)
+	var wear := Button.new()
+	wear.name = "Wear_%d" % uid
+	wear.text = "Take off" if on else "Put on"
+	wear.pressed.connect(wear_gear.bind(uid))
+	row.add_child(wear)
+	var drop := Button.new()
+	drop.name = "DropGear_%d" % uid
+	drop.text = "Leave behind"
+	drop.pressed.connect(discard_gear.bind(uid))
+	row.add_child(drop)
+
+func wear_gear(uid: int) -> void:
+	status.text = "Saved." if Inventory.wear_stored(uid) else "Unable to save the locker."
+	refresh()
+
+func discard_gear(uid: int) -> void:
+	status.text = "Left behind." if Inventory.discard_gear(uid) else "Unable to save the locker."
+	refresh()
 
 func supply_row(parent: VBoxContainer, kind: String, label: String, amount: int, unit: float, drop_text: String) -> void:
 	var row := HBoxContainer.new()

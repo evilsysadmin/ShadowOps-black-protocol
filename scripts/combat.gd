@@ -28,6 +28,7 @@ var reload_duration := 1.6
 var rounds := 6
 var reserve := 24
 var reload_remaining := 0.0
+var reload_total := 1.6
 var ammo_label: Label
 var reload_requested := false
 var hit_flash := 0.0
@@ -124,7 +125,7 @@ func request_reload() -> void:
 func reload_progress() -> float:
 	if reload_remaining <= 0.0:
 		return 0.0
-	return clampf(1.0 - reload_remaining / reload_duration, 0.0, 1.0)
+	return clampf(1.0 - reload_remaining / maxf(reload_total, 0.01), 0.0, 1.0)
 
 # The sidearm's name, its state if it was looted, and the ammunition fitted.
 func weapon_text() -> String:
@@ -180,7 +181,8 @@ func _physics_process(delta: float) -> void:
 			reserve -= transferred
 			agent.call("play_cue", "reload_done")
 	elif reload_requested and rounds < magazine_size and reserve > 0:
-		reload_remaining = reload_duration
+		reload_total = reload_duration * (1.0 - Inventory.reload_cut())
+		reload_remaining = reload_total
 		agent.call("play_cue", "reload")
 	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
 		if rounds > 0:

@@ -151,7 +151,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown / drag body · G search body · X weapon · B dressing · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown / drag body · G search body · X weapon · Z put on gear · B dressing · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -285,6 +285,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			cycle_weapon()
 		elif field_mode and event.physical_keycode == KEY_B and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			use_dressing()
+		elif field_mode and event.physical_keycode == KEY_Z and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			cycle_gear()
 	elif event is InputEventKey and not event.pressed and field_mode and event.physical_keycode == KEY_F:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			distraction_requested = true
@@ -531,6 +533,11 @@ func can_stand() -> bool:
 func receive_damage(amount: int, incoming_world := Vector3.ZERO) -> void:
 	if not field_mode or not controls_enabled or amount <= 0:
 		return
+	# Armour takes its share of each hit, and wears where it is struck.
+	var armour := Inventory.protection()
+	if armour > 0.0:
+		amount = maxi(1, roundi(float(amount) * (1.0 - armour)))
+		Inventory.wear_vest()
 	health = maxi(0, health - amount)
 	var local_travel := model.global_transform.basis.inverse() * incoming_world
 	model.trigger_impact(Vector2(local_travel.x, local_travel.z))
@@ -539,6 +546,24 @@ func receive_damage(amount: int, incoming_world := Vector3.ZERO) -> void:
 	refresh_health()
 	if health == 0:
 		get_parent().get_node("Mission").call("agent_incapacitated")
+
+# Put on the next carried piece that is not already on. Wearing it is how the
+# agent learns what it was worth.
+func cycle_gear() -> void:
+	if not field_mode or not is_instance_valid(combat):
+		return
+	Inventory.ensure()
+	var pick := 0
+	for g in Inventory.session["gear"]:
+		if int(Inventory.session["worn"].get(Inventory.Worn.slot_of(str(g["id"])), 0)) != int(g["uid"]):
+			pick = int(g["uid"])
+			break
+	if pick == 0:
+		combat.call("notice", "Nothing else to put on")
+		return
+	Inventory.wear_gear(pick)
+	combat.call("notice", "Put on: " + Inventory.gear_text(Inventory.gear_entry(pick)))
+	play_cue("reload_done", 0.6)
 
 # Draw the next weapon being carried (the issued one first, then looted ones).
 func cycle_weapon() -> void:
@@ -583,7 +608,7 @@ func advance_footsteps(actual_speed: float) -> void:
 	var loudness := 0.25 if crouched else (0.55 if actual_speed < WALK_SPEED + 0.6 else 1.0)
 	if dragging:
 		loudness = 0.45
-	event_audio.cue("step%d" % randi_range(0, 2), loudness, 0.06)
+	event_audio.cue("step%d" % randi_range(0, 2), loudness * (1.0 - Inventory.noise_cut()), 0.06)
 
 func play_cue(key: String, loudness := 1.0) -> void:
 	if key.begins_with("fire") and is_instance_valid(model):
@@ -725,5 +750,5 @@ func advance_sprint_noise(delta: float, speed: float) -> void:
 	if not field_mode or not controls_enabled or crouched or speed <= WALK_SPEED + 0.4 or sprint_noise_remaining > 0.0:
 		return
 	sprint_noise_remaining = SPRINT_NOISE_EVERY
-	Earshot.emit(get_parent(), global_position, Earshot.SPRINT)
+	Earshot.emit(get_parent(), global_position, Earshot.SPRINT * (1.0 - Inventory.noise_cut()))
 	Effects.dust(get_parent(), global_position)

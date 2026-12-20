@@ -3,6 +3,9 @@ extends CharacterBody3D
 const WALK_SPEED := 2.3
 const RUN_SPEED := 5.6
 const ACCELERATION := 16.0
+# A standing hop clears about a metre: low crates and rails, not walls.
+const JUMP_SPEED := 4.3
+const LANDING_MIN_AIR := 0.3
 const SENSITIVITY := 0.003
 const CAMERA_WALK_DISTANCE := 2.65
 const CAMERA_AIM_DISTANCE := 1.9
@@ -80,6 +83,8 @@ var leg_wounds := 0
 var arm_wounded := false
 var crouch_speed := 1.25
 var sprint_speed := RUN_SPEED
+var air_time := 0.0
+var jump_was_held := false
 var health_label: Label
 var health_meter: ProgressBar
 var damage_overlay: ColorRect
@@ -158,7 +163,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown / drag body · G search body · I inventory · X weapon · Z put on gear · B dressing · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown / drag body · G search body · I inventory · Space jump · X weapon · Z put on gear · B dressing · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -367,9 +372,21 @@ func _physics_process(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, direction.z * speed, ACCELERATION * delta)
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
+		air_time += delta
 	else:
 		velocity.y = 0.0
+	var jump_held := controls_enabled and captured and Input.is_physical_key_pressed(KEY_SPACE)
+	if jump_held and not jump_was_held and is_on_floor() and not jump_blocked():
+		velocity.y = JUMP_SPEED * lerpf(0.75, 1.0, mobility())
+		air_time = 0.0
+	jump_was_held = jump_held
 	move_and_slide()
+	if is_on_floor() and air_time > 0.0:
+		if air_time >= LANDING_MIN_AIR and field_mode:
+			Earshot.emit(get_parent(), global_position, Earshot.SPRINT * (1.0 - Inventory.noise_cut()))
+			play_cue("step1", 0.9 * (1.0 - Inventory.noise_cut()))
+			Effects.dust(get_parent(), global_position)
+		air_time = 0.0
 	if cover_active and not cover_contact():
 		leave_cover()
 	if aiming:
@@ -549,6 +566,10 @@ func mobility() -> float:
 # Two bad legs cannot run at all.
 func can_sprint() -> bool:
 	return leg_wounds < HitZones.MAX_LEG_WOUNDS
+
+# What stops a jump besides the ground: low profile, cover, a body in tow, the sights up, a ruined leg.
+func jump_blocked() -> bool:
+	return not field_mode or crouched or cover_active or dragging or aiming or leg_wounds >= HitZones.MAX_LEG_WOUNDS or health <= 0
 
 func wounded() -> bool:
 	return leg_wounds > 0 or arm_wounded

@@ -398,9 +398,11 @@ func operation_completed(operation: String) -> bool:
 	return false
 
 func operation_reward(operation: String) -> int:
-	return reward_for_completion(operation_completed(operation), field_report(operation))
+	return reward_for_completion(operation_completed(operation), field_report(operation), Operations.pay_scale(operation))
 
-func reward_for_completion(completed: bool, report: Dictionary) -> int:
+# scale 1.0 is the full rate. Saves are checked against it: pay used to be
+# flat, so a save made then must never read as having overspent.
+func reward_for_completion(completed: bool, report: Dictionary, scale := 1.0) -> int:
 	if not completed:
 		return 0
 	var reward := 100
@@ -411,7 +413,7 @@ func reward_for_completion(completed: bool, report: Dictionary) -> int:
 			reward += 20
 		if int(report["shots"]) == 0 and not bool(report["guard_down"]):
 			reward += 20
-	return reward
+	return roundi(float(reward) * scale)
 
 func earned_credits() -> int:
 	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
@@ -424,7 +426,8 @@ func available_credits() -> int:
 		spent += Weapons.cost(id)
 	for id in gear_owned:
 		spent += Gear.cost(id)
-	return earned_credits() + Inventory.sales_total() - spent - (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
+	# Someone who bought kit when pay was flat is never left in debt by the lower rates.
+	return maxi(0, earned_credits() + Inventory.sales_total() - spent - (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0))
 
 func archive_intel_price() -> int:
 	# Ownership freezes the historical price and supplier, not today's standing.

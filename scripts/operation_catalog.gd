@@ -6,6 +6,17 @@ const RELAY := "night_relay"
 const CASINO := "counting_room"
 const DOCKS := "pier_nine"
 
+# A freelancer with no name is paid like one. The early commissions are cheap
+# work for clients who do not know him; the money comes with the reputation the
+# earlier jobs built, so each job pays more than the last.
+const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2}
+
+# The purchase and settlement tests count credits against a flat rate; they set this.
+static var flat_pay := false
+
+static func pay_scale(operation: String) -> float:
+	return 1.0 if flat_pay else float(PAY_SCALE.get(operation, 1.0))
+
 static func available_operations(first_complete: bool, second_complete := false, third_complete := false, fourth_complete := false) -> Array[String]:
 	var result: Array[String] = [HOTEL]
 	if first_complete:

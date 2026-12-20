@@ -33,6 +33,7 @@ var shown := false
 var released := false
 var signature := ""
 var last_overflow := 0
+var hovered_item: Dictionary = {}
 
 func _ready() -> void:
 	layer = 5
@@ -81,6 +82,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.physical_keycode == KEY_I:
 		toggle()
+	elif shown and (event.physical_keycode == KEY_DELETE or event.physical_keycode == KEY_BACKSPACE) and not hovered_item.is_empty() and not view.dragging():
+		if drop_item(hovered_item):
+			hovered_item = {}
+			refresh()
+		get_viewport().set_input_as_handled()
 	elif shown and event.physical_keycode == KEY_R and view.dragging():
 		view.turn()
 		get_viewport().set_input_as_handled()
@@ -272,6 +278,7 @@ func refresh() -> void:
 # ---- what is under the pointer ----
 
 func show_detail(item: Dictionary) -> void:
+	hovered_item = item
 	for child in detail.get_children():
 		detail.remove_child(child)
 		child.queue_free()
@@ -405,10 +412,69 @@ func use_quick(found: Dictionary) -> void:
 	if not action.is_empty() and do_action(action):
 		refresh()
 
+# What can be left on the floor: anything carried except the issued sidearm.
+func can_leave(item: Dictionary) -> bool:
+	if item.is_empty():
+		return false
+	var m := mission()
+	if not is_instance_valid(m) or m.get("drops") == null:
+		return false
+	match str(item["kind"]):
+		"weapon":
+			return int(item["uid"]) != 0 and not (int(item["uid"]) == int(Inventory.session["equipped"]) and float(combat().get("reload_remaining")) > 0.0)
+		"gear":
+			return not Inventory.gear_entry(int(item["uid"])).is_empty()
+		"box", "lure", "dressing":
+			return true
+	return false
+
+# Put a thing down at the agent's feet, to be picked up again with E.
+func drop_item(item: Dictionary) -> bool:
+	if not can_leave(item):
+		return false
+	var c := combat()
+	var entry := {}
+	match str(item["kind"]):
+		"weapon":
+			var gone := Inventory.drop_weapon(int(item["uid"]))
+			if gone.is_empty():
+				return false
+			agent.call("equip_visual", Inventory.active_weapon())
+			entry = {"kind": "weapon", "weapon": str(gone["id"]), "condition": float(gone["condition"])}
+		"gear":
+			var gone := Inventory.drop_gear(int(item["uid"]))
+			if gone.is_empty():
+				return false
+			entry = {"kind": "gear", "gear": str(gone["id"]), "condition": float(gone["condition"]), "bonus": float(gone["bonus"]), "known": bool(gone["known"])}
+		"box":
+			var removed := int(c.call("remove_rounds", str(item["id"]), int(item.get("rounds", Pack.BOX))))
+			if removed <= 0:
+				return false
+			entry = {"kind": "lot", "grade": str(item["id"]), "amount": removed}
+		"lure":
+			if int(agent.get("distraction_charges")) <= 0:
+				return false
+			agent.set("distraction_charges", int(agent.get("distraction_charges")) - 1)
+			agent.call("refresh_distraction")
+			entry = {"kind": "lure", "amount": 1}
+		"dressing":
+			if int(Inventory.session["dressings"]) <= 0:
+				return false
+			Inventory.session["dressings"] = int(Inventory.session["dressings"]) - 1
+			entry = {"kind": "health", "amount": 1}
+	var facing := float(agent.rotation.y) + PI
+	var thing: Dictionary = mission().get("drops").call("leave", entry, agent.global_position, facing)
+	c.call("notice", "Dropped: %s" % str(mission().get("drops").call("label_for", thing["item"])))
+	agent.call("play_cue", "step1", 0.35)
+	signature = ""
+	return true
+
 # Would this drop do something? (Room for a swap is only known when it is tried.)
 func can_drop(source: Dictionary, target: Dictionary) -> bool:
 	var item: Dictionary = source["item"]
 	var where := str(target["where"])
+	if where == "ground":
+		return can_leave(item)
 	if where == "grid":
 		if str(source["where"]) == "slot":
 			return str(source["slot"]) != "holster" and not (str(source["slot"]) == "hand" and int(item["uid"]) == 0)
@@ -432,6 +498,8 @@ func drop(source: Dictionary, target: Dictionary) -> bool:
 	var item: Dictionary = source["item"]
 	var done := false
 	match str(target["where"]):
+		"ground":
+			done = drop_item(item)
 		"grid":
 			if str(source["where"]) == "slot":
 				var spot := {"x": int(target["x"]), "y": int(target["y"]), "turned": bool(target.get("turned", false))}

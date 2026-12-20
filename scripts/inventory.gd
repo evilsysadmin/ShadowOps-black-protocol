@@ -190,6 +190,29 @@ static func wear(shots := 1) -> void:
 	if not w.is_empty():
 		w["condition"] = maxf(0.0, float(w["condition"]) - WEAR_PER_SHOT * float(shots))
 
+# A weapon leaves the pack for the floor. In hand, the issued sidearm comes back.
+static func drop_weapon(uid: int) -> Dictionary:
+	ensure()
+	var gone := entry(uid)
+	if gone.is_empty():
+		return {}
+	session["weapons"].erase(gone)
+	if int(session["equipped"]) == uid:
+		session["equipped"] = 0
+	return gone
+
+# Armour leaves the pack (or the body) for the floor.
+static func drop_gear(uid: int) -> Dictionary:
+	ensure()
+	var gone := gear_entry(uid)
+	if gone.is_empty():
+		return {}
+	session["gear"].erase(gone)
+	var slot := Worn.slot_of(str(gone["id"]))
+	if int(session["worn"].get(slot, 0)) == uid:
+		session["worn"].erase(slot)
+	return gone
+
 static func has_key(id: String) -> bool:
 	ensure()
 	return not id.is_empty() and session["keys"].has(id)

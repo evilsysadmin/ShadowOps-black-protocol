@@ -2820,6 +2820,8 @@ func check_civilians(hotel: Node) -> void:
 	check((lie_a.shoulders[0] as Node3D).rotation.is_equal_approx((lie_c.shoulders[0] as Node3D).rotation), "the same guard lies the same way")
 	check(not (lie_a.shoulders[0] as Node3D).rotation.is_equal_approx((lie_b.shoulders[0] as Node3D).rotation) and not is_equal_approx(lie_a.collapse_yaw, lie_b.collapse_yaw), "different guards lie differently")
 	check((lie_a.shoulders[0] as Node3D).rotation.z != (lie_a.shoulders[1] as Node3D).rotation.z, "a body's arms are not mirrored")
+	for lie in [lie_a, lie_b, lie_c]:
+		lie.free()
 	aim_rig.free()
 	var civilian_rig = preload("res://scripts/character_visual.gd").new()
 	civilian_rig.look = "clerk"

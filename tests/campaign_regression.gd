@@ -744,6 +744,7 @@ func run_regression() -> void:
 	check_pay_scale()
 	check_guard_grade()
 	check_hideout()
+	check_footage()
 	check_contract_branches()
 	check_weapon_progression()
 	check_gear()
@@ -1175,6 +1176,26 @@ func campaign_probe_spent() -> int:
 	var total := int(probe.total_spent())
 	probe.free()
 	return total
+
+func check_footage() -> void:
+	var Tape := preload("res://scripts/footage.gd")
+	Tape.sources = {}
+	Tape.loaded = true
+	check(Tape.pending() == 0 and not Tape.due(), "no footage, nothing out there")
+	check(Tape.file("silent_archive", 0) and Tape.pending() == 0, "a clean job leaves nothing behind")
+	check(Tape.file("unexpected_guest", 2) and Tape.pending() == 2 and not Tape.due(), "clips left at extraction go out into the world")
+	check(Tape.file("silent_archive", 1) and Tape.pending() == 3 and Tape.due(), "enough footage and somebody comes looking")
+	Tape.loaded = false
+	Tape.load_saved()
+	check(Tape.pending() == 3, "the footage is saved")
+	check(Tape.clear() and Tape.pending() == 0 and not Tape.due(), "dealing with whoever came clears it")
+	# Every job has a recorder rack to wipe, once.
+	for level in ["hotel", "archive", "relay", "casino", "docks"]:
+		var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level))
+		var racks: Array = map["side_objectives"].filter(func(job): return job.get("effect", "") == "wipe_footage")
+		check(racks.size() == 1, "%s has one recorder rack to wipe" % level)
+	Tape.sources = {}
+	Tape.save()
 
 func check_guard_grade() -> void:
 	var Ops := preload("res://scripts/operation_catalog.gd")
@@ -3085,6 +3106,13 @@ func check_camera_and_review(relay: Node) -> void:
 	check(is_zero_approx(float(camera.get("exposure"))), "camera forgets when the agent hides")
 	camera.call("advance", 1.7, true, false)
 	check(camera.get("triggered") and camera.get("ever_triggered"), "sustained exposure raises the camera alarm")
+	var tape_mission: Node = relay.get_node("Mission")
+	check((tape_mission.get("footage") as Array).has("CCTV-1") and (tape_mission.get("footage") as Array).size() == 1, "a camera that sees the agent keeps a clip, once")
+	camera.set("triggered", false)
+	camera.call("advance", 0.5, true, false)
+	check((tape_mission.get("footage") as Array).size() == 1, "the same camera does not keep a second clip")
+	tape_mission.call("wipe_footage")
+	check((tape_mission.get("footage") as Array).is_empty(), "wiping the rack clears the clips")
 	camera.call("receive_hit", 1)
 	camera.call("advance", 5.0, true, false)
 	check(int(camera.get("health")) == 0 and is_zero_approx(float(camera.get("exposure"))), "shot camera stays offline")

@@ -99,6 +99,10 @@ func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 
 # A few jobs change the level when they are done.
 func apply_effect(effect: String, player: Node) -> void:
+	if effect == "wipe_footage":
+		if get_parent().has_method("wipe_footage"):
+			get_parent().call("wipe_footage")
+		return
 	if effect != "cctv_off":
 		return
 	var level := get_parent().get_parent()
@@ -111,6 +115,10 @@ func apply_effect(effect: String, player: Node) -> void:
 
 func refresh() -> void:
 	var lines: Array[String] = []
+	var tape: Array = get_parent().get("footage") if get_parent() != null and get_parent().get("footage") != null else []
+	if not tape.is_empty():
+		lines.append("● ON TAPE: %d clip%s" % [tape.size(), "" if tape.size() == 1 else "s"])
 	for job in jobs:
 		lines.append(("✓ " if job["done"] else "○ ") + str(job["label"]))
 	checklist.text = "OPTIONAL\n" + "\n".join(lines)
+	checklist.visible = not jobs.is_empty() or not tape.is_empty()

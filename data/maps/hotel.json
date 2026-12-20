@@ -193,6 +193,17 @@
 			],
 			"seconds": 3.0,
 			"ext": true
+		},
+		{
+			"label": "Wipe the camera recordings",
+			"action": "Wipe the recorder rack",
+			"at": [
+				-11,
+				1.1,
+				-15
+			],
+			"seconds": 3.0,
+			"effect": "wipe_footage"
 		}
 	],
 	"doors": [

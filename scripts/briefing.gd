@@ -3,6 +3,7 @@ extends Control
 const HOTEL_SCENE := "res://scenes/hotel.tscn"
 const ARCHIVE_SCENE := "res://scenes/archive.tscn"
 const Operations = preload("res://scripts/operation_catalog.gd")
+const Footage = preload("res://scripts/footage.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const ArchiveLevel = preload("res://scripts/archive.gd")
@@ -205,6 +206,8 @@ func update_operation(index: int) -> void:
 	operation_status.text = "REPLAY — original campaign record preserved." if completed else "NEW OPERATION"
 	var top_pay := Campaign.reward_for_completion(true, {"alerted": false, "damage": 0, "shots": 0, "guard_down": false}, Operations.pay_scale(operation))
 	operation_status.text += "\n" + Operations.guard_note(operation)
+	if Footage.pending() > 0:
+		operation_status.text += "\nYour face is on %d clip%s out there. Wipe the recorder racks to keep it off the street." % [Footage.pending(), "" if Footage.pending() == 1 else "s"]
 	operation_status.text += "\nPays %d credits, or up to %d for a clean job, less %d for rent and expenses. Loot is yours to keep or sell." % [roundi(100.0 * Operations.pay_scale(operation)), top_pay, Operations.expenses_for(operation)]
 	if operation == Operations.RELAY and not completed and Campaign.relay_uses_favour(previewed_relay_route()):
 		operation_status.text += "\nPersonal favour: your contact will expect repayment after successful extraction."

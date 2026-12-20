@@ -2,6 +2,8 @@ extends StaticBody3D
 # Sweeping CCTV. Its light cone is the tell: stay out of it, hide, or shoot it.
 # Separate from field security, so guard reports and rewards are unchanged.
 
+const Footage = preload("res://scripts/footage.gd")
+
 const RANGE := 9.0
 const HALF_ANGLE := 0.45
 const SWEEP := 0.60
@@ -19,6 +21,8 @@ var sweep_time := 0.0
 var exposure := 0.0
 var triggered := false
 var ever_triggered := false
+# Set once this camera has a usable clip of the agent.
+var clip_made := false
 var health := 1
 var player: CharacterBody3D
 var mission: Node
@@ -108,6 +112,9 @@ func advance(delta: float, visible_target: bool, crouched: bool) -> void:
 		exposure = minf(1.0, exposure + delta / (CROUCHED_EXPOSURE if crouched else STANDING_EXPOSURE))
 	else:
 		exposure = maxf(0.0, exposure - delta * 0.5)
+	if exposure >= Footage.CLIP_EXPOSURE and not clip_made and mission.has_method("record_clip"):
+		clip_made = true
+		mission.call("record_clip", String(name))
 	if exposure >= 1.0 and not triggered:
 		triggered = true
 		ever_triggered = true

@@ -168,6 +168,45 @@ func _ready() -> void:
 	mission.set("search_requested", true)
 	await settle(3)
 	check(mission.get("loot_body") == null, "a body that is stripped is not opened again")
+	# Searching is never cut for the player: an alarm, a guard that sees the agent
+	# or even gunfire leave the list open. G or Esc close it, nothing else does.
+	var casino_guards: Array = get_tree().get_nodes_in_group("field_security").filter(func(node): return casino.is_ancestor_of(node) and node is Node3D)
+	var second: Node3D = casino_guards[1]
+	var second_health := int(second.get("health"))
+	second.set("health", 0)
+	second.global_position = Vector3(-5.6, 0.05, -9.6)
+	fallen.global_position = Vector3(30.0, 0.05, -30.0)
+	agent.global_position = Vector3(-5.6, 0.05, -10.6)
+	agent.velocity = Vector3.ZERO
+	mission.set("alert_announced", true)
+	await settle(3)
+	mission.set("search_requested", true)
+	await settle(3)
+	check(mission.get("loot_body") == second and (mission.get("loot_panel") as Control).visible, "a body can be searched after an alarm has been raised")
+	var watcher: Node3D = casino_guards[2]
+	watcher.set("watching", true)
+	await settle(10)
+	check(mission.get("loot_body") == second, "a guard with eyes on the agent does not close the search")
+	var hurt_before := int(agent.get("health"))
+	agent.call("receive_damage", 5, Vector3(0, 0, 1))
+	await settle(3)
+	check(int(agent.get("health")) < hurt_before and mission.get("loot_body") == second, "being shot does not close the search either")
+	var escape := InputEventAction.new()
+	escape.action = "ui_cancel"
+	escape.pressed = true
+	agent.get("pause_menu").call("_input", escape)
+	await settle(3)
+	check(mission.get("loot_body") == null and not (mission.get("loot_panel") as Control).visible and not get_tree().paused, "Esc closes the search without opening the pause menu")
+	agent.get("pause_menu").call("_input", escape)
+	check(bool(agent.get("pause_menu").get("owns_pause")), "with nothing being searched Esc pauses as before")
+	agent.get("pause_menu").call("resume")
+	watcher.set("watching", false)
+	agent.set("health", hurt_before)
+	agent.call("refresh_health")
+	second.set("health", second_health)
+	second.global_position = Vector3(40.0, 0.05, -30.0)
+	mission.set("alert_announced", false)
+	fallen.global_position = Vector3(-5.6, 0.05, -9.6)
 	# Stand the guard back up so the rest of the job is judged as a clean run.
 	fallen.set("health", fallen_health)
 	# Into the counting room, in front of the safe.

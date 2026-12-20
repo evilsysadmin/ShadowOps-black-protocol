@@ -493,10 +493,11 @@ func _physics_process(delta: float) -> void:
 		elif loot_target != null and pointer_captured():
 			open_loot(loot_target, roster.find(loot_target))
 	if loot_body != null:
-		# Walking off, being found or dragging something ends the search.
+		# Only the agent ends a search (G or Esc), walking off the body or picking
+		# one up. Being seen or shot never closes it: that is the player's call.
 		var gap: Vector3 = loot_body.global_position - player.global_position
 		gap.y = 0.0
-		if not is_instance_valid(loot_body) or gap.length() > BodyLoot.REACH + 0.9 or drag.active() or alert_announced:
+		if not is_instance_valid(loot_body) or gap.length() > BodyLoot.REACH + 0.9 or drag.active():
 			close_loot()
 		loot_target = null
 	var target := intel_point if stage == Stage.RECOVER else exit_point

@@ -360,6 +360,13 @@ func run_regression() -> void:
 		check(int(agent.get("maximum_health")) == 160, "armor, resilience and protection stack")
 		check(is_equal_approx(float(agent.get("crouch_speed")), 1.25), "unselected movement kit inactive")
 		check(int(agent.get("health")) == 160, "spawn with full health")
+		check(not agent.call("jump_blocked"), "a standing agent in the field can jump")
+		agent.set("crouched", true)
+		check(agent.call("jump_blocked"), "a hold-low agent cannot jump")
+		agent.set("crouched", false)
+		agent.set("leg_wounds", 2)
+		check(agent.call("jump_blocked"), "two bad legs cannot jump")
+		agent.set("leg_wounds", 0)
 		var meter: ProgressBar = agent.get("health_meter")
 		check(is_instance_valid(meter) and meter.visible and not meter.show_percentage and meter.max_value == 160.0 and meter.value == 160.0, "field HUD shows current health and capacity")
 		if is_instance_valid(meter):

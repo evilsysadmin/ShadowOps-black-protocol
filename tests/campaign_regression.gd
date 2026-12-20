@@ -743,6 +743,7 @@ func run_regression() -> void:
 	check(Campaign.select_deployment_equipment("") and not Campaign.equipment_active("utility_rig"), "empty slot accepted")
 	check_pay_scale()
 	check_guard_grade()
+	check_hideout()
 	check_contract_branches()
 	check_weapon_progression()
 	check_gear()
@@ -1133,6 +1134,47 @@ func check_gear() -> void:
 	check(restore.record_intel("retain", clean), "later tests start from a clean save")
 	for spent_instance in [campaign, again, shared, smuggled, smuggled_gun, supplied, armed, restore]:
 		spent_instance.free()
+
+func check_hideout() -> void:
+	var Hide := preload("res://scripts/hideout.gd")
+	var Fence := preload("res://scripts/fence.gd")
+	Hide.owned = []
+	Hide.loaded = true
+	check(not Hide.has("armory_bench") and Hide.spent() == 0 and is_equal_approx(Hide.fence_multiplier(), 1.0), "the hideout starts with the minimum")
+	check(not bool(Hide.can_buy("armory_bench", 79)["ok"]) and bool(Hide.can_buy("armory_bench", 80)["ok"]) and not bool(Hide.can_buy("nonsense", 999)["ok"]), "an upgrade needs its price in credits")
+	var plain := Fence.weapon_value("service_pistol", 0.6)
+	var spent_before: int = campaign_probe_spent()
+	check(Hide.buy("fence_contact", 200) and Hide.has("fence_contact") and Hide.spent() == 90, "a bought upgrade is owned and costs its price")
+	check(Fence.weapon_value("service_pistol", 0.6) > plain and not Hide.buy("fence_contact", 200), "the fence pays more once he knows you, and nothing is bought twice")
+	check(campaign_probe_spent() == spent_before + 90, "hideout spending comes out of the same credits")
+	# A safehouse built now shows only what is owned.
+	var house: Node = preload("res://scenes/safehouse.tscn").instantiate()
+	add_child(house)
+	var signs: Array = []
+	for label in house.find_children("*", "Label3D", true, false):
+		signs.append((label as Label3D).text)
+	check(signs.has("EMPTY CORNER") and signs.has("BARE WALL") and signs.has("OPERATIONS"), "the unbought stations are empty corners")
+	house.free()
+	Hide.owned = ["armory_bench", "records_board"]
+	var house_two: Node = preload("res://scenes/safehouse.tscn").instantiate()
+	add_child(house_two)
+	var signs_two: Array = []
+	for label in house_two.find_children("*", "Label3D", true, false):
+		signs_two.append((label as Label3D).text)
+	check(signs_two.has("ARMORY") and signs_two.has("FIELD RECORDS"), "bought stations appear")
+	house_two.free()
+	var view: Control = preload("res://scenes/hideout.tscn").instantiate()
+	add_child(view)
+	check((view.get("buy_buttons") as Dictionary).size() == Hide.CATALOG.size(), "the hideout screen lists every upgrade")
+	view.free()
+	Hide.owned = []
+	Hide.save()
+
+func campaign_probe_spent() -> int:
+	var probe = preload("res://scripts/campaign.gd").new()
+	var total := int(probe.total_spent())
+	probe.free()
+	return total
 
 func check_guard_grade() -> void:
 	var Ops := preload("res://scripts/operation_catalog.gd")

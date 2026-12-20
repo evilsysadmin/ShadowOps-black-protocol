@@ -93,7 +93,7 @@ static func build(spec: Dictionary) -> Control:
 	var gone := state == "taken"
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.custom_minimum_size = Vector2(CARD_WIDTH, 0)
+	card.custom_minimum_size = Vector2(float(spec.get("width", CARD_WIDTH)), 0)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.10, 0.19, 0.20, 0.92) if active else Color(0.06, 0.10, 0.12, 0.72)
 	style.border_color = FieldHud.ACCENT if active else Color(0.22, 0.31, 0.34, 0.8)

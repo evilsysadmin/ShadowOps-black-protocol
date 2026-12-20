@@ -15,6 +15,7 @@ var kind := "unknown"
 var tint := Color(0.86, 0.92, 0.91)
 var count := 1
 var dim := false
+var turned := false   # a quarter turn, for things stood on end in the pack
 
 static func make(icon_kind: String, icon_tint: Color, stack := 1) -> Control:
 	var icon: Control = (load("res://scripts/item_icon.gd") as GDScript).new()
@@ -40,8 +41,12 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _draw() -> void:
-	var fit := minf(size.x / SIZE.x, size.y / SIZE.y)
-	draw_set_transform(Vector2((size.x - SIZE.x * fit) * 0.5, (size.y - SIZE.y * fit) * 0.5), 0.0, Vector2(fit, fit))
+	if turned:
+		var spin := minf(size.x / SIZE.y, size.y / SIZE.x)
+		draw_set_transform_matrix(Transform2D().translated(size * 0.5) * Transform2D(PI * 0.5, Vector2(spin, spin), 0.0, Vector2.ZERO) * Transform2D().translated(-SIZE * 0.5))
+	else:
+		var fit := minf(size.x / SIZE.x, size.y / SIZE.y)
+		draw_set_transform(Vector2((size.x - SIZE.x * fit) * 0.5, (size.y - SIZE.y * fit) * 0.5), 0.0, Vector2(fit, fit))
 	var c := tint if not dim else tint.darkened(0.45)
 	var edge := c.darkened(0.45)
 	match kind:

@@ -1,9 +1,11 @@
 extends CanvasLayer
-# The field inventory (I): what is carried, and what is in hand, worn or loaded.
-# It opens over the action and the action goes on: nothing pauses. A number
-# key does that row: draw a weapon, put on or take off a piece of gear, load a
-# grade of ammunition. Every round is counted: in the gun, spare, on the shelf
-# in another grade, fired, or jammed.
+# The field inventory (I): the pack, as a grid of cells, and what is in hand or
+# worn. It opens over the action and the action goes on: nothing pauses, but the
+# pointer is free to drag things, so the agent stands still while it is open.
+# Drag a thing to move it or turn it with R; drop a weapon on IN HAND, armour on
+# its slot, a box of rounds on the weapon to load that grade; right-click to use
+# it. The number keys still do the numbered things. Every round is counted: in
+# the gun, spare, on the shelf in another grade, fired, or jammed.
 
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Weapons = preload("res://scripts/weapons.gd")
@@ -13,44 +15,65 @@ const Worn = preload("res://scripts/worn_gear.gd")
 const ItemCard = preload("res://scripts/item_card.gd")
 const ItemIcon = preload("res://scripts/item_icon.gd")
 const BodyLoot = preload("res://scripts/body_loot.gd")
+const Pack = preload("res://scripts/pack.gd")
+const PackView = preload("res://scripts/pack_view.gd")
 const MAX_ROWS := 9
+const WIDTH := 400.0
 
 var agent: CharacterBody3D
 var panel: PanelContainer
 var column: VBoxContainer
+var view: Control
+var detail: VBoxContainer
+var counter_labels: Dictionary = {}
+var carry_label: Label
+var carry_bar: Control
 var actions: Array[Dictionary] = []
 var shown := false
+var released := false
+var signature := ""
+var last_overflow := 0
 
 func _ready() -> void:
 	layer = 5
 	agent = get_parent() as CharacterBody3D
 	panel = PanelContainer.new()
 	panel.name = "FieldInventoryPanel"
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.92))
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.94))
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE)
-	panel.offset_left = 24
-	panel.offset_right = 500
+	panel.offset_left = 20
+	panel.offset_right = 20 + WIDTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	column = VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 4)
+	column.add_theme_constant_override("separation", 5)
 	panel.add_child(column)
+	build_frame()
 	panel.hide()
 
 func combat() -> Node:
 	return agent.get("combat")
 
+func mission() -> Node:
+	return agent.get_parent().get_node_or_null("Mission")
+
 func _process(_delta: float) -> void:
-	# The counts move while the panel is up (a shot, a reload): keep them honest.
-	if shown:
-		refresh()
+	if not shown:
+		return
+	# Someone gave the pointer back to the game (a click outside): the pack closes.
+	if released and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		close()
+		return
+	refresh()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
-	if not bool(agent.get("field_mode")) or not bool(agent.get("controls_enabled")) or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not bool(agent.get("field_mode")) or not bool(agent.get("controls_enabled")):
+		return
+	if not shown and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	# After the job I belongs to the incident review (mission.gd).
 	var m := mission()
@@ -58,11 +81,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.physical_keycode == KEY_I:
 		toggle()
+	elif shown and event.physical_keycode == KEY_R and view.dragging():
+		view.turn()
+		get_viewport().set_input_as_handled()
 	elif shown and event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9:
 		choose(event.physical_keycode - KEY_1)
-
-func mission() -> Node:
-	return agent.get_parent().get_node_or_null("Mission")
 
 func toggle() -> void:
 	if shown:
@@ -73,23 +96,21 @@ func toggle() -> void:
 	if is_instance_valid(m) and m.get("loot_body") != null:
 		return
 	shown = true
+	signature = ""
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	released = Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 	refresh()
 	panel.show()
 
 func close() -> void:
 	shown = false
+	if is_instance_valid(view):
+		view.cancel_drag()
 	panel.hide()
-
-func line(text: String, size: int, tint: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	FieldHud.dress(label, size, tint)
-	column.add_child(label)
-	return label
-
-func section(text: String) -> void:
-	var label := line(text, 12, FieldHud.MUTED)
-	label.add_theme_constant_override("line_spacing", 0)
+	if released:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		released = false
 
 # The numbers, as text: where every round is.
 func ledger_text() -> String:
@@ -97,7 +118,7 @@ func ledger_text() -> String:
 	return "Rounds  in gun %d  ·  spare %d  ·  shelved %d  ·  fired %d  ·  jammed %d" % [int(c.get("rounds")), int(c.get("reserve")), int(c.call("shelf_total")), int(c.call("fired_total")), int(c.call("jammed_total"))]
 
 # One counter of the ledger: a big number over its caption.
-func counter(value: int, caption: String, tint: Color) -> Control:
+func counter(id: String, caption: String, tint: Color) -> Control:
 	var box := PanelContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -114,10 +135,11 @@ func counter(value: int, caption: String, tint: Color) -> Control:
 	stack.add_theme_constant_override("separation", -2)
 	box.add_child(stack)
 	var number := Label.new()
-	number.text = str(value)
+	number.text = "0"
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	FieldHud.dress(number, 22, tint)
 	stack.add_child(number)
+	counter_labels[id] = number
 	var label := Label.new()
 	label.text = caption
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -125,7 +147,7 @@ func counter(value: int, caption: String, tint: Color) -> Control:
 	stack.add_child(label)
 	return box
 
-func header() -> void:
+func build_frame() -> void:
 	var bar := HBoxContainer.new()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_theme_constant_override("separation", 6)
@@ -136,123 +158,301 @@ func header() -> void:
 	FieldHud.dress(title, 17, FieldHud.ACCENT)
 	bar.add_child(title)
 	var note := Label.new()
-	note.text = "the job goes on"
-	FieldHud.dress(note, 12, FieldHud.MUTED)
+	note.text = "the pointer is free; the job goes on"
+	FieldHud.dress(note, 11, FieldHud.MUTED)
 	bar.add_child(note)
 	for key in ["I", "Esc"]:
 		bar.add_child(ItemCard.keycap(key, false))
-
-func ledger() -> void:
-	var c := combat()
 	var counters := HBoxContainer.new()
 	counters.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	counters.add_theme_constant_override("separation", 4)
 	column.add_child(counters)
-	var jammed := int(c.call("jammed_total"))
-	counters.add_child(counter(int(c.get("rounds")), "IN GUN", FieldHud.ACCENT))
-	counters.add_child(counter(int(c.get("reserve")), "SPARE", FieldHud.TEXT))
-	counters.add_child(counter(int(c.call("shelf_total")), "SHELVED", ItemIcon.grade_tint("subsonic_rounds")))
-	counters.add_child(counter(int(c.call("fired_total")), "FIRED", FieldHud.AMBER))
-	counters.add_child(counter(jammed, "JAMMED", FieldHud.CRITICAL if jammed > 0 else FieldHud.MUTED))
-
-func carry_line() -> void:
-	var weight: float = Inventory.carried_weight(BodyLoot.spare_rounds(agent), BodyLoot.spare_lures(agent))
-	var capacity: float = Inventory.capacity()
+	counters.add_child(counter("gun", "IN GUN", FieldHud.ACCENT))
+	counters.add_child(counter("spare", "SPARE", FieldHud.TEXT))
+	counters.add_child(counter("shelved", "SHELVED", ItemIcon.grade_tint("subsonic_rounds")))
+	counters.add_child(counter("fired", "FIRED", FieldHud.AMBER))
+	counters.add_child(counter("jammed", "JAMMED", FieldHud.MUTED))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 8)
 	column.add_child(row)
-	var label := Label.new()
-	label.text = "Carrying %.1f / %.1f kg" % [weight, capacity]
-	FieldHud.dress(label, 12, FieldHud.MUTED)
-	row.add_child(label)
+	carry_label = Label.new()
+	FieldHud.dress(carry_label, 12, FieldHud.MUTED)
+	row.add_child(carry_label)
+	carry_bar = ItemCard.bar(0.0, FieldHud.ACCENT)
+	carry_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	carry_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(carry_bar)
+	view = PackView.new()
+	view.judge = Callable(self, "can_drop")
+	view.hovered.connect(show_detail)
+	view.dropped.connect(drop)
+	view.quick.connect(use_quick)
+	column.add_child(view)
+	detail = VBoxContainer.new()
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail.custom_minimum_size = Vector2(0, 84)
+	column.add_child(detail)
+	show_detail({})
+
+func update_counters() -> void:
+	var c := combat()
+	var jammed := int(c.call("jammed_total"))
+	counter_labels["gun"].text = str(int(c.get("rounds")))
+	counter_labels["spare"].text = str(int(c.get("reserve")))
+	counter_labels["shelved"].text = str(int(c.call("shelf_total")))
+	counter_labels["fired"].text = str(int(c.call("fired_total")))
+	counter_labels["jammed"].text = str(jammed)
+	counter_labels["jammed"].add_theme_color_override("font_color", FieldHud.CRITICAL if jammed > 0 else FieldHud.MUTED)
+	var weight: float = Inventory.carried_weight(BodyLoot.spare_rounds(agent), BodyLoot.spare_lures(agent))
+	var capacity: float = Inventory.capacity()
+	carry_label.text = "Carrying %.1f / %.1f kg" % [weight, capacity]
 	var ratio := weight / maxf(0.1, capacity)
-	var meter := ItemCard.bar(ratio, FieldHud.CRITICAL if ratio > 0.9 else (FieldHud.AMBER if ratio > 0.7 else FieldHud.ACCENT))
-	meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(meter)
+	carry_bar.set("value", clampf(ratio, 0.0, 1.0))
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = FieldHud.CRITICAL if ratio > 0.9 else (FieldHud.AMBER if ratio > 0.7 else FieldHud.ACCENT)
+	carry_bar.add_theme_stylebox_override("fill", fill)
+
+# ---- what the player sees of each thing ----
+
+func weapon_item(uid: int) -> Dictionary:
+	var id := Campaign.current_weapon() if uid == 0 else str(Inventory.entry(uid).get("id", ""))
+	var size := Pack.footprint("weapon", id)
+	return {"key": "w:%d" % uid, "kind": "weapon", "uid": uid, "id": id, "w": size.x, "h": size.y, "condition": 1.0 if uid == 0 else float(Inventory.entry(uid).get("condition", 0.5))}
+
+func gear_item(g: Dictionary) -> Dictionary:
+	var size := Pack.footprint("gear", str(g["id"]))
+	return {"key": "g:%d" % int(g["uid"]), "kind": "gear", "uid": int(g["uid"]), "id": str(g["id"]), "w": size.x, "h": size.y, "known": bool(g["known"]), "condition": float(g["condition"]), "bonus": float(g["bonus"])}
+
+# Equipment slots: what is in hand, holstered and worn.
+func slot_items() -> Dictionary:
+	var out := {}
+	var in_hand := int(Inventory.session["equipped"])
+	out["hand"] = weapon_item(in_hand)
+	if in_hand != 0:
+		out["holster"] = weapon_item(0)
+	for slot in Worn.SLOTS:
+		var uid := int(Inventory.session["worn"].get(slot, 0))
+		if uid != 0 and not Inventory.gear_entry(uid).is_empty():
+			out[slot] = gear_item(Inventory.gear_entry(uid))
+	return out
+
+# The numbered things, as before: weapons, then gear, then grades of ammunition.
+func build_actions() -> void:
+	actions.clear()
+	var c := combat()
+	actions.append({"type": "weapon", "uid": 0, "key": "w:0"})
+	for w in Inventory.session["weapons"]:
+		actions.append({"type": "weapon", "uid": int(w["uid"]), "key": "w:%d" % int(w["uid"])})
+	for g in Inventory.session["gear"]:
+		actions.append({"type": "gear", "uid": int(g["uid"]), "key": "g:%d" % int(g["uid"])})
+	for id in c.call("grades_held"):
+		actions.append({"type": "ammo", "grade": id, "key": "a:%s:0" % id})
+	while actions.size() > MAX_ROWS:
+		actions.pop_back()
 
 func refresh() -> void:
-	for child in column.get_children():
-		column.remove_child(child)
-		child.queue_free()
-	actions.clear()
 	Inventory.ensure()
-	var c := combat()
-	header()
-	ledger()
-	carry_line()
-	section("WEAPONS")
-	var in_hand := int(Inventory.session["equipped"])
-	var issued := Campaign.current_weapon()
-	add_card({"type": "weapon", "uid": 0}, {"icon": ItemIcon.make(ItemIcon.kind_for_weapon(issued), FieldHud.TEXT), "title": Weapons.display_name(issued), "sub": "issued",
-		"chips": ItemCard.weapon_chips(issued, 1.0).slice(0, 3)}, in_hand == 0, "IN HAND")
-	for w in Inventory.session["weapons"]:
-		var cond := float(w["condition"])
-		var id := str(w["id"])
-		add_card({"type": "weapon", "uid": int(w["uid"])}, {"icon": ItemIcon.make(ItemIcon.kind_for_weapon(id), FieldHud.TEXT), "title": Weapons.display_name(id),
-			"sub": "%s  ·  hits %d%%" % [Inventory.condition_name(cond), roundi(Inventory.damage_scale(cond) * 100.0)],
-			"chips": ItemCard.weapon_chips(id, cond).slice(0, 3), "bar": cond, "bar_tint": ItemCard.condition_tint(cond)}, in_hand == int(w["uid"]), "IN HAND")
-	if not Inventory.session["gear"].is_empty():
-		section("GEAR")
-		for g in Inventory.session["gear"]:
-			var on := int(Inventory.session["worn"].get(Worn.slot_of(str(g["id"])), 0)) == int(g["uid"])
-			var spec := ItemCard.gear_spec(str(g["id"]), bool(g["known"]), float(g["condition"]), float(g["bonus"]))
-			add_card({"type": "gear", "uid": int(g["uid"])}, spec, on, "WORN")
-	section("AMMUNITION")
-	for id in c.call("grades_held"):
-		var loaded: bool = id == str(c.get("grade"))
-		var fired := int(c.get("fired_by_grade").get(id, 0))
-		var jammed := int(c.get("jammed_by_grade").get(id, 0))
-		var chips: Array = []
-		if loaded:
-			chips.append(["mag %d" % int(c.get("rounds")), FieldHud.ACCENT])
-			chips.append(["spare %d" % int(c.get("reserve")), ItemCard.NEUTRAL])
-		else:
-			chips.append(["%d on the shelf" % int(c.get("shelved").get(id, 0)), ItemCard.NEUTRAL])
-		chips.append(["fired %d" % fired, FieldHud.AMBER])
-		if jammed > 0:
-			chips.append(["%d jammed" % jammed, FieldHud.CRITICAL])
-		add_card({"type": "ammo", "grade": id}, {"icon": ItemIcon.make("rounds", ItemIcon.grade_tint(id), 3), "title": Gear.display_name(id), "chips": chips}, loaded, "LOADED")
+	update_counters()
+	build_actions()
+	var packed := Pack.sync_for(agent)
+	var slots := slot_items()
+	var badges := {}
+	for i in range(actions.size()):
+		badges[str(actions[i]["key"])] = i + 1
+	last_overflow = (packed["overflow"] as Array).size()
+	# Rebuild the view only when something moved, and never under a hand that is dragging.
+	var now := var_to_str([packed["placed"], packed["overflow"], slots, badges])
+	if now != signature and not view.dragging():
+		signature = now
+		view.set_state(packed["placed"], packed["overflow"], slots, badges)
+		if view.hover_key.is_empty():
+			show_detail({})
 
-func add_card(action: Dictionary, spec: Dictionary, active: bool, tag: String) -> void:
-	if actions.size() >= MAX_ROWS:
+# ---- what is under the pointer ----
+
+func show_detail(item: Dictionary) -> void:
+	for child in detail.get_children():
+		detail.remove_child(child)
+		child.queue_free()
+	if item.is_empty():
+		var hint := Label.new()
+		hint.text = "Drag to move  ·  R turns what you hold\nDrop on IN HAND / a slot to use it  ·  right-click uses\nNumber keys: " + ", ".join(numbered_hint())
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.custom_minimum_size = Vector2(WIDTH - 24.0, 0)
+		FieldHud.dress(hint, 12, FieldHud.MUTED)
+		detail.add_child(hint)
 		return
-	actions.append(action)
-	spec["key"] = str(actions.size())
-	spec["state"] = "active" if active else "normal"
+	var held_id := Inventory.active_weapon()
+	var held_condition := Inventory.active_condition()
+	var spec := {}
+	match str(item["kind"]):
+		"weapon":
+			spec = ItemCard.loot_spec({"kind": "weapon", "weapon": str(item["id"]), "condition": float(item.get("condition", 1.0)), "taken": false}, held_id, held_condition)
+			if int(item["uid"]) == int(Inventory.session["equipped"]):
+				spec["chips"][0] = ["in hand", FieldHud.ACCENT]
+		"gear":
+			spec = ItemCard.gear_spec(str(item["id"]), bool(item.get("known", false)), float(item.get("condition", 0.5)), float(item.get("bonus", 0.0)))
+		"box":
+			spec = ItemCard.loot_spec({"kind": "lot", "grade": str(item["id"]), "amount": int(item.get("rounds", Pack.BOX)), "taken": false}, held_id, held_condition)
+			spec["sub"] = "Box of %d  ·  drop it on IN HAND or right-click to load" % int(item.get("rounds", Pack.BOX))
+		"lure":
+			spec = ItemCard.loot_spec({"kind": "lure", "amount": 1, "taken": false}, held_id, held_condition)
+		"dressing":
+			spec = ItemCard.loot_spec({"kind": "health", "amount": 1, "taken": false}, held_id, held_condition)
+	spec["width"] = WIDTH - 24.0
 	spec["compact"] = true
-	spec["tag"] = tag if active else ""
-	spec["tag_tint"] = FieldHud.ACCENT
-	column.add_child(ItemCard.build(spec))
+	detail.add_child(ItemCard.build(spec))
+
+func numbered_hint() -> Array:
+	var out: Array = []
+	for i in range(mini(actions.size(), 4)):
+		out.append("%d" % (i + 1))
+	return out
+
+# ---- doing things ----
+
+# A snapshot of what an action can change, so one that leaves no room can be undone.
+func snapshot() -> Dictionary:
+	return {"equipped": int(Inventory.session["equipped"]), "worn": (Inventory.session["worn"] as Dictionary).duplicate(), "gear": (Inventory.session["gear"] as Array).duplicate(true)}
+
+func restore(saved: Dictionary) -> void:
+	Inventory.session["equipped"] = saved["equipped"]
+	Inventory.session["worn"] = saved["worn"]
+	Inventory.session["gear"] = saved["gear"]
+	agent.call("equip_visual", Inventory.active_weapon())
+
+# Run a change, and take it back if it would leave something with no room.
+func with_room(change: Callable) -> bool:
+	var saved := snapshot()
+	var before := (Pack.sync_for(agent)["overflow"] as Array).size()
+	var done: bool = change.call()
+	if not done:
+		return false
+	if (Pack.sync_for(agent)["overflow"] as Array).size() > before:
+		restore(saved)
+		combat().call("notice", "No room to stow that: make space first")
+		return false
+	return true
+
+func equip_weapon(uid: int) -> bool:
+	var c := combat()
+	if uid == int(Inventory.session["equipped"]) or float(c.get("reload_remaining")) > 0.0:
+		return false
+	if uid != 0 and Inventory.entry(uid).is_empty():
+		return false
+	return with_room(func():
+		Inventory.equip(uid)
+		agent.call("equip_visual", Inventory.active_weapon())
+		return true)
+
+func set_gear(uid: int, want_on: bool) -> bool:
+	var piece := Inventory.gear_entry(uid)
+	if piece.is_empty():
+		return false
+	var on := int(Inventory.session["worn"].get(Worn.slot_of(str(piece["id"])), 0)) == uid
+	if on == want_on:
+		return false
+	var done := with_room(func():
+		if want_on:
+			return Inventory.wear_gear(uid)
+		return Inventory.remove_gear(uid))
+	if done:
+		combat().call("notice", ("Put on: " + Inventory.gear_text(Inventory.gear_entry(uid))) if want_on else "Took off: " + Worn.display_name(str(piece["id"])))
+		agent.call("play_cue", "reload_done", 0.6)
+	return done
+
+# One numbered action (a number key, or a right click).
+func do_action(action: Dictionary) -> bool:
+	match str(action["type"]):
+		"weapon":
+			return equip_weapon(int(action["uid"]))
+		"gear":
+			var piece := Inventory.gear_entry(int(action["uid"]))
+			if piece.is_empty():
+				return false
+			var on := int(Inventory.session["worn"].get(Worn.slot_of(str(piece["id"])), 0)) == int(action["uid"])
+			return set_gear(int(action["uid"]), not on)
+		"ammo":
+			return bool(combat().call("load_grade", str(action["grade"])))
+	return false
 
 # One row's action, by its position (0-based).
 func choose(index: int) -> bool:
 	if index < 0 or index >= actions.size():
 		return false
-	var action := actions[index]
-	var c := combat()
-	var done := false
-	match str(action["type"]):
-		"weapon":
-			var uid := int(action["uid"])
-			if uid != int(Inventory.session["equipped"]) and float(c.get("reload_remaining")) <= 0.0:
-				Inventory.equip(uid)
-				agent.call("equip_visual", Inventory.active_weapon())
-				done = true
-		"gear":
-			var uid := int(action["uid"])
-			var piece := Inventory.gear_entry(uid)
-			if not piece.is_empty():
-				if int(Inventory.session["worn"].get(Worn.slot_of(str(piece["id"])), 0)) == uid:
-					done = Inventory.remove_gear(uid)
-					c.call("notice", "Took off: " + Worn.display_name(str(piece["id"])))
-				else:
-					done = Inventory.wear_gear(uid)
-					c.call("notice", "Put on: " + Inventory.gear_text(Inventory.gear_entry(uid)))
-				agent.call("play_cue", "reload_done", 0.6)
-		"ammo":
-			done = bool(c.call("load_grade", str(action["grade"])))
+	var done := do_action(actions[index])
 	if done:
+		refresh()
+	return done
+
+func action_for_item(item: Dictionary) -> Dictionary:
+	match str(item["kind"]):
+		"weapon":
+			return {"type": "weapon", "uid": int(item["uid"])}
+		"gear":
+			return {"type": "gear", "uid": int(item["uid"])}
+		"box":
+			return {"type": "ammo", "grade": str(item["id"])}
+	return {}
+
+# Right click: use the thing. A weapon in hand goes back to the issued one.
+func use_quick(found: Dictionary) -> void:
+	var item: Dictionary = found["item"]
+	var action := action_for_item(item)
+	if str(found["where"]) == "slot" and str(found["slot"]) == "hand":
+		action = {"type": "weapon", "uid": 0}
+	if not action.is_empty() and do_action(action):
+		refresh()
+
+# Would this drop do something? (Room for a swap is only known when it is tried.)
+func can_drop(source: Dictionary, target: Dictionary) -> bool:
+	var item: Dictionary = source["item"]
+	var where := str(target["where"])
+	if where == "grid":
+		if str(source["where"]) == "slot":
+			return str(source["slot"]) != "holster" and not (str(source["slot"]) == "hand" and int(item["uid"]) == 0)
+		var packed := Pack.sync_for(agent)
+		for stored in packed["placed"] + packed["overflow"]:
+			if str(stored["key"]) == str(item["key"]):
+				return Pack.free_at(packed["grid"], Pack.extent(item, bool(target.get("turned", false))), int(target["x"]), int(target["y"]), str(item["key"]))
+		return false
+	if where == "slot":
+		match str(target["slot"]):
+			"hand":
+				if str(item["kind"]) == "weapon":
+					return int(item["uid"]) != int(Inventory.session["equipped"])
+				return str(item["kind"]) == "box"
+			"vest", "boots", "gloves":
+				return str(item["kind"]) == "gear" and Worn.slot_of(str(item["id"])) == str(target["slot"]) and str(source["where"]) != "slot"
+	return false
+
+# A drop, from a drag. source: {"where", "item", "slot"}; target: {"where", "x", "y", "turned", "slot"}.
+func drop(source: Dictionary, target: Dictionary) -> bool:
+	var item: Dictionary = source["item"]
+	var done := false
+	match str(target["where"]):
+		"grid":
+			if str(source["where"]) == "slot":
+				var spot := {"x": int(target["x"]), "y": int(target["y"]), "turned": bool(target.get("turned", false))}
+				if str(item["kind"]) == "weapon":
+					done = str(source["slot"]) == "hand" and int(item["uid"]) != 0 and equip_weapon(0)
+				elif str(item["kind"]) == "gear":
+					done = set_gear(int(item["uid"]), false)
+				if done:
+					Pack.move(Pack.spare_of(agent), Pack.lures_of(agent), str(item["key"]), int(spot["x"]), int(spot["y"]), bool(spot["turned"]))
+			else:
+				done = Pack.move(Pack.spare_of(agent), Pack.lures_of(agent), str(item["key"]), int(target["x"]), int(target["y"]), bool(target.get("turned", false)))
+		"slot":
+			var action := action_for_item(item)
+			match str(target["slot"]):
+				"hand":
+					if str(item["kind"]) == "weapon" or str(item["kind"]) == "box":
+						done = do_action(action)
+				"vest", "boots", "gloves":
+					if str(item["kind"]) == "gear" and Worn.slot_of(str(item["id"])) == str(target["slot"]):
+						done = do_action({"type": "gear", "uid": int(item["uid"])})
+	if done:
+		signature = ""
 		refresh()
 	return done

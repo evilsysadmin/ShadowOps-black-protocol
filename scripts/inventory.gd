@@ -33,6 +33,7 @@ static var worn: Dictionary = {} # slot -> uid of the gear put on
 static var next_uid := 1
 static var lots: Dictionary = {}  # grade id -> spare rounds of a grade other than the one issued
 static var fired: Dictionary = {} # grade id -> rounds fired on completed jobs (the ledger)
+static var layout: Dictionary = {} # pack key -> [x, y, turned]: where each thing sits (see pack.gd)
 static var sales := 0            # credits made selling looted kit to the fence
 # The job in progress works on a copy; commit() makes it stick.
 static var session: Dictionary = {}
@@ -51,12 +52,14 @@ static func load_saved() -> void:
 	sales = 0
 	lots = {}
 	fired = {}
+	layout = {}
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
 		return
 	sales = maxi(0, int(config.get_value("economy", "sales", 0)))
 	lots = clean_counts(config.get_value("carry", "lots", {}))
 	fired = clean_counts(config.get_value("ledger", "fired", {}))
+	layout = clean_layout(config.get_value("carry", "layout", {}))
 	for entry in config.get_value("carry", "weapons", []):
 		if not entry is Dictionary or not Weapons.known(str(entry.get("id", ""))):
 			continue
@@ -92,7 +95,7 @@ static func begin() -> void:
 	session = {
 		"weapons": weapons.duplicate(true), "dressings": dressings, "equipped": equipped,
 		"rounds": rounds, "lures": lures, "next_uid": next_uid, "lots": lots.duplicate(),
-		"gear": gear.duplicate(true), "worn": worn.duplicate(),
+		"gear": gear.duplicate(true), "worn": worn.duplicate(), "layout": layout.duplicate(true),
 		"keys": [],   # keys open one job's doors, so they are never kept
 	}
 
@@ -102,6 +105,17 @@ static func ensure() -> void:
 
 static func capacity() -> float:
 	return BASE_CAPACITY + (RIG_CAPACITY if Campaign.equipment_active("utility_rig") else 0.0)
+
+# A saved pack layout: only short keys with three small integers.
+static func clean_layout(source: Variant) -> Dictionary:
+	var result := {}
+	if not source is Dictionary:
+		return result
+	for key in source:
+		var spot = source[key]
+		if str(key).length() <= 40 and spot is Array and spot.size() == 3:
+			result[str(key)] = [clampi(int(spot[0]), 0, 20), clampi(int(spot[1]), 0, 20), 1 if int(spot[2]) == 1 else 0]
+	return result
 
 # A saved {grade: count} table with only known grades and positive counts.
 static func clean_counts(source: Variant) -> Dictionary:
@@ -280,6 +294,7 @@ static func commit(spare_rounds: int, spare_lures: int, spare_lots: Dictionary =
 	next_uid = int(session["next_uid"])
 	gear = session["gear"].duplicate(true)
 	worn = session["worn"].duplicate()
+	layout = clean_layout(session.get("layout", {}))
 	rounds = clampi(spare_rounds, 0, MAX_COUNT * 10)
 	lures = clampi(spare_lures, 0, MAX_COUNT)
 	return save()
@@ -492,6 +507,7 @@ static func save() -> bool:
 	config.set_value("carry", "worn", worn)
 	config.set_value("economy", "sales", sales)
 	config.set_value("carry", "lots", lots)
+	config.set_value("carry", "layout", layout)
 	config.set_value("ledger", "fired", fired)
 	if config.save(TEMP_PATH) != OK:
 		return false

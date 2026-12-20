@@ -5,6 +5,7 @@ var failures := 0
 func _ready() -> void:
 	# The economy checks below count credits at the flat rate; check_pay_scale covers the real one.
 	preload("res://scripts/operation_catalog.gd").flat_pay = true
+	preload("res://scripts/character_visual.gd").physical_falls = false
 	# Guards shoot for real in some checks: keep their rounds to the torso unless a check says otherwise.
 	preload("res://scripts/hit_zones.gd").forced_agent_zone = preload("res://scripts/hit_zones.gd").Zone.TORSO
 	# Refuse to mutate campaign data unless the smoke runner has isolated user://.
@@ -728,6 +729,7 @@ func run_regression() -> void:
 	await check_guard_navigation()
 	await check_stealth_tools()
 	await check_side_objectives()
+	await check_ragdoll()
 	await check_failure_screen()
 	await check_sneak()
 	await check_awareness()
@@ -1176,6 +1178,49 @@ func campaign_probe_spent() -> int:
 	var total := int(probe.total_spent())
 	probe.free()
 	return total
+
+# A guard who goes down falls for real: limbs on rigid bodies that settle on the
+# floor and freeze, and the guard's own spot moves to where he lies.
+func check_ragdoll() -> void:
+	var Vis := preload("res://scripts/character_visual.gd")
+	var Rag := preload("res://scripts/ragdoll.gd")
+	Vis.physical_falls = true
+	var stage := Node3D.new()
+	add_child(stage)
+	var floor_body := StaticBody3D.new()
+	var floor_shape := CollisionShape3D.new()
+	var floor_box := BoxShape3D.new()
+	floor_box.size = Vector3(20, 1, 20)
+	floor_shape.shape = floor_box
+	floor_body.add_child(floor_shape)
+	floor_body.position = Vector3(0, -0.5, 0)
+	stage.add_child(floor_body)
+	var host := Node3D.new()
+	stage.add_child(host)
+	var rig = Vis.new()
+	rig.look = "guard"
+	host.add_child(rig)
+	rig.build(Color(0.1, 0.13, 0.2), Color(0.06, 0.07, 0.1))
+	await get_tree().physics_frame
+	rig.begin_collapse(Vector2(1.0, 0.0), 4)
+	check(rig.ragdoll != null and is_instance_valid(rig.ragdoll) and Rag.bodies_of(rig.ragdoll).size() == 11, "a falling guard is eleven rigid bodies")
+	check(not (rig.ragdoll.get_node("hips") as RigidBody3D).collision_layer & 1 and (rig.ragdoll.get_node("hips") as RigidBody3D).collision_mask == 1, "a corpse hits the world but never blocks the living")
+	for i in 330:
+		rig.advance_collapse(1.0 / 60.0)
+		await get_tree().physics_frame
+		if bool(rig.ragdoll.get_meta("frozen", false)):
+			break
+	check(bool(rig.ragdoll.get_meta("frozen", false)), "the body freezes once it has settled")
+	var hips := rig.ragdoll.get_node("hips") as Node3D
+	var torso := rig.ragdoll.get_node("torso") as Node3D
+	check(hips.global_position.y < 0.4 and torso.global_position.y < 0.5, "the body ends up lying on the floor")
+	check(Vector2(hips.global_position.x - host.global_position.x, hips.global_position.z - host.global_position.z).length() < 0.05, "the guard's own spot moves to where the body lies")
+	var before := hips.global_position
+	host.global_position += Vector3(1.5, 0, 0)
+	await get_tree().physics_frame
+	check(hips.global_position.distance_to(before + Vector3(1.5, 0, 0)) < 0.01, "a frozen body is dragged with its guard")
+	stage.queue_free()
+	Vis.physical_falls = false
 
 func check_footage() -> void:
 	var Tape := preload("res://scripts/footage.gd")

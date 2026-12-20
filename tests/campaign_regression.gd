@@ -2783,6 +2783,7 @@ func check_pack(agent: Node) -> void:
 		if str(entry["key"]) == "w:%d" % smg_uid:
 			smg_entry = entry
 	check(not smg_entry.is_empty() and int(smg_entry["w"]) == 4 and (packed["overflow"] as Array).is_empty(), "a submachine gun takes a 4 by 2 block")
+	check(is_equal_approx(float(smg_entry.get("condition", 1.0)), 0.7), "a packed gun carries its own condition, not a default pristine one")
 	check(PackScript.move(spare, lures, "w:%d" % smg_uid, 0, 1, true) and Inv.session["layout"]["w:%d" % smg_uid] == [0, 1, 1], "it can be stood on end where it fits")
 	check(not PackScript.move(spare, lures, "w:%d" % smg_uid, 7, 2, true), "and not where it would hang out of the pack")
 	# Room is a limit: a full pack takes no more.
@@ -2800,6 +2801,7 @@ func check_pack(agent: Node) -> void:
 	for entry in packed["placed"]:
 		if str(entry["key"]) == "g:%d" % vest_uid:
 			vest_item = entry
+	check(not vest_item.is_empty() and is_equal_approx(float(vest_item.get("condition", 0.5)), 0.6) and not bool(vest_item.get("known", true)), "packed armour carries its own condition and whether it is known")
 	check(not vest_item.is_empty() and panel.call("can_drop", {"where": "grid", "item": vest_item}, {"where": "slot", "slot": "vest"}) and not panel.call("can_drop", {"where": "grid", "item": vest_item}, {"where": "slot", "slot": "boots"}), "armour goes on its own slot only")
 	check(panel.call("drop", {"where": "grid", "item": vest_item}, {"where": "slot", "slot": "vest"}) and int(Inv.session["worn"]["vest"]) == vest_uid, "dropping armour on its slot puts it on")
 	check(PackScript.sync_for(agent)["placed"].all(func(e): return str(e["key"]) != "g:%d" % vest_uid), "what is worn takes no cells")

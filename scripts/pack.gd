@@ -50,12 +50,12 @@ static func entries(spare: Dictionary, lures: int) -> Array:
 		if int(w["uid"]) == in_hand:
 			continue
 		var size := footprint("weapon", str(w["id"]))
-		out.append({"key": "w:%d" % int(w["uid"]), "kind": "weapon", "uid": int(w["uid"]), "id": str(w["id"]), "w": size.x, "h": size.y})
+		out.append({"key": "w:%d" % int(w["uid"]), "kind": "weapon", "uid": int(w["uid"]), "id": str(w["id"]), "w": size.x, "h": size.y, "condition": float(w["condition"])})
 	for g in Inventory.session["gear"]:
 		if int(Inventory.session["worn"].get(Worn.slot_of(str(g["id"])), 0)) == int(g["uid"]):
 			continue
 		var gsize := footprint("gear", str(g["id"]))
-		out.append({"key": "g:%d" % int(g["uid"]), "kind": "gear", "uid": int(g["uid"]), "id": str(g["id"]), "w": gsize.x, "h": gsize.y})
+		out.append({"key": "g:%d" % int(g["uid"]), "kind": "gear", "uid": int(g["uid"]), "id": str(g["id"]), "w": gsize.x, "h": gsize.y, "condition": float(g["condition"]), "bonus": float(g["bonus"]), "known": bool(g["known"])})
 	for grade in Gear.ORDER:
 		if not Gear.is_ammo(grade):
 			continue

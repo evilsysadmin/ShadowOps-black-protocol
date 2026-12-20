@@ -2798,10 +2798,10 @@ func check_civilians(hotel: Node) -> void:
 	aim_rig.look = "agent"
 	aim_rig.armed = true
 	aim_rig.build(Color(0.10, 0.13, 0.20), Color(0.06, 0.07, 0.10))
-	check(aim_rig.pistol_node != null and is_equal_approx(aim_rig.pistol_node.scale.x, 1.0), "a lowered pistol is drawn at true size")
+	check(aim_rig.pistol_node != null and aim_rig.pistol_node.scale.is_equal_approx(aim_rig.GUN_BULK), "a lowered pistol is drawn at its bulked base size")
 	for aim_step in 90:
 		aim_rig.animate_pose(1.0 / 60.0, 0.0, false, true)
-	check(aim_rig.pistol_node.scale.x > 1.3 and aim_rig.pistol_node.scale.x <= aim_rig.AIM_GUN_SCALE + 0.001, "a raised pistol is drawn larger")
+	check(aim_rig.pistol_node.scale.x > aim_rig.GUN_BULK.x * 1.3 and aim_rig.pistol_node.scale.x <= aim_rig.GUN_BULK.x * aim_rig.AIM_GUN_SCALE + 0.001, "a raised pistol is drawn larger")
 	aim_rig.free()
 	var civilian_rig = preload("res://scripts/character_visual.gd").new()
 	civilian_rig.look = "clerk"

@@ -10,7 +10,10 @@ const SideObjectives = preload("res://scripts/side_objectives.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const Doors = preload("res://scripts/doors.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
+const Footage = preload("res://scripts/footage.gd")
 var side_entries: Array = []
+# Cameras that have a clear clip of the agent this job (by camera name).
+var footage: Array[String] = []
 var side: Node3D
 var supply_entries: Array = []
 var supplies: Node3D
@@ -564,6 +567,9 @@ func _physics_process(delta: float) -> void:
 			var combat: Node = player.get("combat")
 			combat.call("stow_to_default")
 			Inventory.commit(BodyLoot.spare_default(player), BodyLoot.spare_lures(player), combat.get("shelved"), combat.get("fired_by_grade"))
+			# Whatever the cameras kept of the agent goes out into the world with them.
+			if not campaign_replay and not favour_assignment:
+				Footage.file(operation_id, footage.size())
 			if favour_assignment:
 				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
 				stage = Stage.DEBRIEF if favour_condition_met else Stage.COMPLETE
@@ -762,6 +768,23 @@ func notify_security_alert(source: Node) -> void:
 			member.call("receive_security_alert")
 
 # Witness and camera alarms send guards to what was actually reported.
+# A camera has a usable clip of the agent's face.
+func record_clip(camera_name: String) -> void:
+	if footage.has(camera_name):
+		return
+	footage.append(camera_name)
+	show_radio("AGENT / %s has my face on tape." % camera_name)
+	if is_instance_valid(side):
+		side.call("refresh")
+
+# The recorder rack is wiped: what the cameras kept so far is gone.
+func wipe_footage() -> void:
+	var count := footage.size()
+	footage.clear()
+	show_radio("AGENT / Recordings wiped. Nothing of me on tape." if count > 0 else "AGENT / Rack wiped. There was nothing of me on it.")
+	if is_instance_valid(side):
+		side.call("refresh")
+
 func raise_external_alarm(at: Vector3, message: String) -> void:
 	record_security_alert()
 	show_radio(message)
@@ -815,6 +838,8 @@ func refresh_report() -> void:
 		report_label.text += "\nRating: %s — %s" % [FieldRecords.NAMES[earned], FieldRecords.HINTS[earned]]
 		if not side.jobs.is_empty():
 			report_label.text += "\nOptional: %d of %d" % [side.call("done_count"), side.jobs.size()]
+	if not footage.is_empty():
+		report_label.text += "\nOn tape: %d clip%s of you" % [footage.size(), "" if footage.size() == 1 else "s"]
 	report_label.text += "\n[I] Intercepted enemy report"
 	report_label.show()
 	stack_side_checklist()

@@ -1059,6 +1059,17 @@
 			],
 			"seconds": 2.5,
 			"ext": true
+		},
+		{
+			"label": "Wipe the camera recordings",
+			"action": "Wipe the recorder rack",
+			"at": [
+				-9,
+				1.1,
+				-2.4
+			],
+			"seconds": 3.0,
+			"effect": "wipe_footage"
 		}
 	],
 	"place": [

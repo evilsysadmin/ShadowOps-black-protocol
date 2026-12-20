@@ -1462,7 +1462,7 @@ func check_relay_scene() -> void:
 		block_a.queue_free()
 		block_b.queue_free()
 		var summary: Dictionary = mission.call("security_summary")
-		check(summary["count"] == 5 and not summary["alerted"] and summary["down"] == 0, "relay security roster")
+		check(summary["count"] == 2 + map_guard_count("relay") and not summary["alerted"] and summary["down"] == 0, "relay security roster")
 		var reserve := relay.get_node_or_null("GuardReserve") as CharacterBody3D
 		check(is_instance_valid(reserve), "second relay guard exists")
 		if is_instance_valid(reserve):
@@ -1540,7 +1540,7 @@ func check_relay_scene() -> void:
 			down_visual.call("advance_collapse", 1.0)
 			check(is_equal_approx(down_visual.rotation.z, -PI * 0.5), "settled collapse stays frozen")
 			var aggregate: Dictionary = mission.call("security_summary")
-			check(aggregate["count"] == 5 and aggregate["down"] == 1 and aggregate["alerted"], "aggregate security state")
+			check(aggregate["count"] == 2 + map_guard_count("relay") and aggregate["down"] == 1 and aggregate["alerted"], "aggregate security state")
 			var report: Dictionary = mission.call("measure_field_report")
 			check(report.get("alerted", false) and report.get("guard_down", false), "canonical report aggregates both guards")
 	await check_camera_and_review(relay)
@@ -1763,7 +1763,7 @@ func check_wing_layouts() -> void:
 	}
 	var areas := {
 		"archive": {"origin": Vector2(-94.0, -66.0), "size": Vector2(176.0, 146.0), "step": 0.5},
-		"relay": {"origin": Vector2(-30.0, -14.0), "size": Vector2(60.0, 42.0), "step": 0.3},
+		"relay": {"origin": Vector2(-98.0, -58.0), "size": Vector2(196.0, 142.0), "step": 0.5},
 	}
 	for level in entrances:
 		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
@@ -2264,7 +2264,7 @@ func check_body_drag(hotel: Node) -> void:
 		var level_plan: CanvasLayer = level_agent.get("tactical_map")
 		level_plan.call("gather_footprints")
 		var sweeps: Array = level_plan.call("cctv_sweeps")
-		check(sweeps.size() == {"relay": 1, "casino": 6, "docks": 6, "hotel": 5, "archive": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
+		check(sweeps.size() == {"relay": 6, "casino": 6, "docks": 6, "hotel": 5, "archive": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
 		for sweep in sweeps:
 			check(float(sweep["low"]) < float(sweep["high"]) and float(sweep["reach"]) > 5.0, "a camera sweep spans a real arc")
 		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):
@@ -2284,8 +2284,11 @@ func check_body_drag(hotel: Node) -> void:
 	agent.global_position = kept_at
 	await get_tree().process_frame
 
+func map_guard_count(level: String) -> int:
+	return (JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level))["guards"] as Array).size()
+
 func hotel_guard_count() -> int:
-	return (JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/hotel.json"))["guards"] as Array).size()
+	return map_guard_count("hotel")
 
 func hotel_kit_count() -> int:
 	return (JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/hotel.json"))["supplies"] as Array).size()

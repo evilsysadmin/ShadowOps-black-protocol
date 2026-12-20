@@ -8,6 +8,7 @@ extends RefCounted
 
 const Weapons = preload("res://scripts/weapons.gd")
 const Worn = preload("res://scripts/worn_gear.gd")
+const Fence = preload("res://scripts/fence.gd")
 const SAVE_PATH := "user://inventory.cfg"
 const TEMP_PATH := "user://inventory.cfg.tmp"
 const BASE_CAPACITY := 7.0
@@ -29,6 +30,7 @@ static var equipped := 0         # uid of the carried weapon in hand; 0 = the is
 static var gear: Array = []      # {"uid", "id", "condition", "bonus", "known"}: armour, boots, gloves
 static var worn: Dictionary = {} # slot -> uid of the gear put on
 static var next_uid := 1
+static var sales := 0            # credits made selling looted kit to the fence
 # The job in progress works on a copy; commit() makes it stick.
 static var session: Dictionary = {}
 static var loaded := false
@@ -43,9 +45,11 @@ static func load_saved() -> void:
 	gear = []
 	worn = {}
 	next_uid = 1
+	sales = 0
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
 		return
+	sales = maxi(0, int(config.get_value("economy", "sales", 0)))
 	for entry in config.get_value("carry", "weapons", []):
 		if not entry is Dictionary or not Weapons.known(str(entry.get("id", ""))):
 			continue
@@ -359,6 +363,53 @@ static func maintain(uid: int) -> bool:
 	w["condition"] = minf(MAINTAIN_CAP, float(w["condition"]) + MAINTAIN_STEP)
 	return save()
 
+# Credits made selling loot. They add to what the campaign has earned.
+static func sales_total() -> int:
+	if not loaded:
+		load_saved()
+	return sales
+
+# Sell a stored weapon or piece of gear, or one lot of supplies, to the fence.
+# Returns the credits it fetched, or -1 if nothing was sold or it could not be saved.
+static func sell_weapon(uid: int) -> int:
+	if not loaded:
+		load_saved()
+	var w := stored_entry(uid)
+	if w.is_empty():
+		return -1
+	var price := Fence.weapon_value(str(w["id"]), float(w["condition"]))
+	var kept := sales
+	sales += price
+	if not discard_weapon(uid):
+		sales = kept
+		return -1
+	return price
+
+static func sell_gear(uid: int) -> int:
+	if not loaded:
+		load_saved()
+	var g := stored_gear(uid)
+	if g.is_empty():
+		return -1
+	var price := Fence.gear_value(g)
+	var kept := sales
+	sales += price
+	if not discard_gear(uid):
+		sales = kept
+		return -1
+	return price
+
+static func sell_supply(kind: String) -> int:
+	if not loaded:
+		load_saved()
+	var price := Fence.supply_value(kind)
+	var kept := sales
+	sales += price
+	if price <= 0 or not discard(kind):
+		sales = kept
+		return -1
+	return price
+
 static func save() -> bool:
 	var config := ConfigFile.new()
 	config.set_value("carry", "weapons", weapons)
@@ -368,6 +419,7 @@ static func save() -> bool:
 	config.set_value("carry", "equipped", equipped)
 	config.set_value("carry", "gear", gear)
 	config.set_value("carry", "worn", worn)
+	config.set_value("economy", "sales", sales)
 	if config.save(TEMP_PATH) != OK:
 		return false
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP_PATH), ProjectSettings.globalize_path(SAVE_PATH)) == OK

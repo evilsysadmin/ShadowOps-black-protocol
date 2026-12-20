@@ -6,11 +6,13 @@ extends Control
 const Weapons = preload("res://scripts/weapons.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const Fence = preload("res://scripts/fence.gd")
 const SAFEHOUSE := "res://scenes/safehouse.tscn"
 
 var transitioning := false
 var content: VBoxContainer
 var weight_label: Label
+var credits_label: Label
 var weight_bar: ProgressBar
 var status: Label
 
@@ -34,6 +36,8 @@ func _ready() -> void:
 	center.add_child(panel)
 	line(panel, "SHADOWOPS / PERSONAL LOCKER", 18, FieldHud.ACCENT)
 	line(panel, "CARRIED GEAR", 36, Color(0.94, 0.94, 0.90))
+	credits_label = line(panel, "", 18, FieldHud.ACCENT)
+	credits_label.name = "Credits"
 	weight_label = line(panel, "", 18, FieldHud.AMBER)
 	weight_bar = FieldHud.health_bar()
 	weight_bar.custom_minimum_size.y = 10
@@ -58,6 +62,7 @@ func refresh() -> void:
 		child.queue_free()
 	var carried := Inventory.stored_weight()
 	var limit := Inventory.capacity()
+	credits_label.text = "Credits %d   ·   what a fence pays for looted kit goes straight onto this" % Campaign.available_credits()
 	weight_label.text = "Weight %.1f / %.1f kg" % [carried, limit]
 	weight_bar.max_value = limit
 	weight_bar.value = minf(carried, limit)
@@ -78,7 +83,7 @@ func refresh() -> void:
 		take.pressed.connect(choose.bind(0))
 		issued.add_child(take)
 	if Inventory.weapons.is_empty() and Inventory.gear.is_empty():
-		line(content, "Nothing looted yet. Search fallen guards in the field (G); what you carry out is kept.", 16, FieldHud.MUTED)
+		line(content, "Nothing looted yet. Search fallen guards in the field (G): what you carry out is yours to keep, wear or sell.", 16, FieldHud.MUTED)
 	for w in Inventory.weapons:
 		build_weapon(w)
 	for g in Inventory.gear:
@@ -120,6 +125,11 @@ func build_weapon(w: Dictionary) -> void:
 	clean.disabled = not Inventory.can_maintain(uid)
 	clean.pressed.connect(maintain.bind(uid))
 	row.add_child(clean)
+	var sell := Button.new()
+	sell.name = "Sell_%d" % uid
+	sell.text = "Sell · %d cr" % Fence.weapon_value(id, condition)
+	sell.pressed.connect(sell_weapon.bind(uid))
+	row.add_child(sell)
 	var drop := Button.new()
 	drop.name = "Drop_%d" % uid
 	drop.text = "Leave behind"
@@ -145,6 +155,11 @@ func build_gear(g: Dictionary) -> void:
 	wear.text = "Take off" if on else "Put on"
 	wear.pressed.connect(wear_gear.bind(uid))
 	row.add_child(wear)
+	var sell := Button.new()
+	sell.name = "SellGear_%d" % uid
+	sell.text = "Sell · %d cr%s" % [Fence.gear_value(g), "" if bool(g["known"]) else " (unvouched: wear it to learn its worth)"]
+	sell.pressed.connect(sell_gear.bind(uid))
+	row.add_child(sell)
 	var drop := Button.new()
 	drop.name = "DropGear_%d" % uid
 	drop.text = "Leave behind"
@@ -164,6 +179,12 @@ func supply_row(parent: VBoxContainer, kind: String, label: String, amount: int,
 	parent.add_child(row)
 	var name_label := line(row, "%s  %d  (%.1f kg)" % [label, amount, float(amount) * unit], 17, FieldHud.TEXT)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sell := Button.new()
+	sell.name = "Sell_" + kind
+	sell.text = "Sell · %d cr" % Fence.supply_value(kind)
+	sell.disabled = amount <= 0
+	sell.pressed.connect(sell_supply.bind(kind))
+	row.add_child(sell)
 	var drop := Button.new()
 	drop.name = "Drop_" + kind
 	drop.text = drop_text
@@ -184,6 +205,21 @@ func maintain(uid: int) -> void:
 
 func discard_weapon(uid: int) -> void:
 	status.text = "Left behind." if Inventory.discard_weapon(uid) else "Unable to save the locker."
+	refresh()
+
+func sell_weapon(uid: int) -> void:
+	var price := Inventory.sell_weapon(uid)
+	status.text = "Sold for %d credits." % price if price >= 0 else "Unable to save the locker."
+	refresh()
+
+func sell_gear(uid: int) -> void:
+	var price := Inventory.sell_gear(uid)
+	status.text = "Sold for %d credits." % price if price >= 0 else "Unable to save the locker."
+	refresh()
+
+func sell_supply(kind: String) -> void:
+	var price := Inventory.sell_supply(kind)
+	status.text = "Sold for %d credits." % price if price >= 0 else "Unable to save the locker."
 	refresh()
 
 func discard_supply(kind: String) -> void:

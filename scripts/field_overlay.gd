@@ -50,7 +50,27 @@ func _process(_delta: float) -> void:
 			var label: Label3D = guard.get("status")
 			if is_instance_valid(label):
 				label.visible = int(guard.get("health")) > 0 and int(guard.get("state")) in [SEARCH, COVER]
+				if label.visible:
+					tidy_label(label, TAG_PIXEL)
+			var talk: Label3D = guard.get("speech")
+			if is_instance_valid(talk) and talk.visible:
+				tidy_label(talk, 0.0038)
 	queue_redraw()
+
+# A floating tag shrinks as the camera comes close (it was covering the HUD) and
+# fades out with distance, so far-off guards do not clutter the view.
+const TAG_NEAR := 9.0
+const TAG_FADE_FROM := 20.0
+const TAG_FADE_TO := 32.0
+const TAG_PIXEL := 0.004
+
+func tidy_label(label: Label3D, base: float) -> void:
+	var camera: Camera3D = player.get("camera") if is_instance_valid(player) else null
+	if not is_instance_valid(camera) or not camera.is_inside_tree() or not label.is_inside_tree():
+		return
+	var gap := camera.global_position.distance_to(label.global_position)
+	label.pixel_size = base * clampf(gap / TAG_NEAR, 0.45, 1.0)
+	label.modulate.a = clampf(1.0 - (gap - TAG_FADE_FROM) / (TAG_FADE_TO - TAG_FADE_FROM), 0.0, 1.0)
 
 # Where an off-screen point's marker sits: on the border, toward the point.
 static func edge_anchor(screen: Vector2, behind: bool, area: Vector2, margin: float) -> Vector2:

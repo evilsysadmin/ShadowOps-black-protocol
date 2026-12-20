@@ -11,6 +11,9 @@ var jobs: Array[Dictionary] = []
 var active := -1
 var progress := 0.0
 var checklist: Label
+# Shown short by default: the next few jobs and a count. O opens the whole list.
+const COMPACT_LINES := 3
+var expanded := false
 
 func setup(entries: Array, hud: CanvasLayer) -> void:
 	for entry in entries:
@@ -54,6 +57,11 @@ func build_glint(at: Vector3) -> Node3D:
 	mark.visibility_range_end = 7.0
 	root.add_child(mark)
 	return root
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_O and is_instance_valid(checklist) and checklist.visible:
+		expanded = not expanded
+		refresh()
 
 func done_count() -> int:
 	return jobs.filter(func(job): return job["done"]).size()
@@ -118,7 +126,18 @@ func refresh() -> void:
 	var tape: Array = get_parent().get("footage") if get_parent() != null and get_parent().get("footage") != null else []
 	if not tape.is_empty():
 		lines.append("● ON TAPE: %d clip%s" % [tape.size(), "" if tape.size() == 1 else "s"])
+	var shown_jobs := 0
+	var hidden_jobs := 0
 	for job in jobs:
+		if not expanded and (bool(job["done"]) or shown_jobs >= COMPACT_LINES):
+			if not bool(job["done"]):
+				hidden_jobs += 1
+			continue
+		shown_jobs += 1
 		lines.append(("✓ " if job["done"] else "○ ") + str(job["label"]))
-	checklist.text = "OPTIONAL\n" + "\n".join(lines)
+	if not expanded and hidden_jobs > 0:
+		lines.append("+ %d more" % hidden_jobs)
+	var header := "OPTIONAL  %d/%d" % [done_count(), jobs.size()]
+	header += "  ·  O %s" % ("hides the list" if expanded else "shows all") if jobs.size() > COMPACT_LINES else ""
+	checklist.text = header + "\n" + "\n".join(lines)
 	checklist.visible = not jobs.is_empty() or not tape.is_empty()

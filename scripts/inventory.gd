@@ -167,11 +167,11 @@ static func active_weapon() -> String:
 	var w := entry(int(session["equipped"]))
 	return str(w["id"]) if not w.is_empty() else Campaign.current_weapon()
 
-# 1.0 for issued weapons.
+# The issued weapon's own state when nothing looted is in hand (Weapons.issued_condition).
 static func active_condition() -> float:
 	ensure()
 	var w := entry(int(session["equipped"]))
-	return float(w["condition"]) if not w.is_empty() else 1.0
+	return float(w["condition"]) if not w.is_empty() else Weapons.issued_condition(Campaign.current_weapon())
 
 # Issued weapon first, then what has been looted.
 static func cycle_list() -> Array:

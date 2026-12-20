@@ -23,6 +23,7 @@ func press_interact(mission: Node) -> void:
 func _ready() -> void:
 	# The economy checks below count credits at the flat rate; check_pay_scale covers the real one.
 	preload("res://scripts/operation_catalog.gd").flat_pay = true
+	preload("res://scripts/weapons.gd").issued_worn = false
 	preload("res://scripts/guard.gd").tactics = false
 	var root := OS.get_environment("BLACK_PROTOCOL_SMOKE_ROOT")
 	var save_path := ProjectSettings.globalize_path("user://campaign.cfg").simplify_path()

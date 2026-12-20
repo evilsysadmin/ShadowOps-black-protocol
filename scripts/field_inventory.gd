@@ -224,7 +224,7 @@ func update_counters() -> void:
 func weapon_item(uid: int) -> Dictionary:
 	var id := Campaign.current_weapon() if uid == 0 else str(Inventory.entry(uid).get("id", ""))
 	var size := Pack.footprint("weapon", id)
-	return {"key": "w:%d" % uid, "kind": "weapon", "uid": uid, "id": id, "w": size.x, "h": size.y, "condition": 1.0 if uid == 0 else float(Inventory.entry(uid).get("condition", 0.5))}
+	return {"key": "w:%d" % uid, "kind": "weapon", "uid": uid, "id": id, "w": size.x, "h": size.y, "condition": Weapons.issued_condition(id) if uid == 0 else float(Inventory.entry(uid).get("condition", 0.5))}
 
 func gear_item(g: Dictionary) -> Dictionary:
 	var size := Pack.footprint("gear", str(g["id"]))

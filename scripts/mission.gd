@@ -771,6 +771,9 @@ func record_security_alert() -> void:
 
 # Seconds a backup call keeps further calls from being made.
 const BACKUP_COOLDOWN := 25.0
+# A call brings the nearest few within this distance; the rest of the site only goes on edge.
+const BACKUP_RESPONDERS := 4
+const BACKUP_RANGE := 45.0
 # How far a guard's shout carries. A sergeant's carries further.
 const SHOUT_RANGE := 16.0
 var last_backup := -1000.0
@@ -803,11 +806,25 @@ func call_backup(source: Node, at: Vector3) -> bool:
 	last_backup = elapsed_seconds
 	backups_called += 1
 	record_security_alert()
-	show_radio("DISPATCH / Shots fired. All units respond.")
+	show_radio("DISPATCH / Shots fired. Nearest units respond.")
+	# The few closest (and not too far) come to look; everyone else only goes on edge.
+	var candidates: Array[Node] = []
 	for member in security_roster():
-		if member != source and member.has_method("answer_backup"):
+		if member != source and int(member.get("health")) > 0:
+			candidates.append(member)
+	candidates.sort_custom(func(a: Node, b: Node) -> bool: return planar_gap(a, at) < planar_gap(b, at))
+	var sent := 0
+	for member in candidates:
+		if sent < BACKUP_RESPONDERS and planar_gap(member, at) <= BACKUP_RANGE and member.has_method("answer_backup"):
 			member.call("answer_backup", at)
+			sent += 1
+		elif member.has_method("receive_security_alert"):
+			member.call("receive_security_alert")
 	return true
+
+func planar_gap(member: Node, at: Vector3) -> float:
+	var offset: Vector3 = (member as Node3D).global_position - at
+	return Vector2(offset.x, offset.z).length()
 
 # Witness and camera alarms send guards to what was actually reported.
 # A camera has a usable clip of the agent's face.

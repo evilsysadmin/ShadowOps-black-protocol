@@ -2420,6 +2420,11 @@ func check_stealth_tools() -> void:
 	listener.set("watching", false)
 	check(noise_script.emit(hotel, Vector3(11.8, 0.05, 9.0), noise_script.GUNSHOT) == 1, "a shot carries further")
 	check(int(listener.get("state")) == guard_script.GuardState.SEARCH and not listener.get("ever_alerted"), "heard shots are investigated, not alerts")
+	# A radio call brings the nearest few; a second call soon after adds nothing.
+	var dispatcher: Node = hotel.get_node("Mission")
+	check(not bool(dispatcher.call("backup_recent")), "no backup has been called yet")
+	check(bool(dispatcher.call("call_backup", listener, listener.global_position)) and bool(dispatcher.call("backup_recent")), "a radio call goes out")
+	check(not bool(dispatcher.call("call_backup", listener, listener.global_position)), "a second call straight after is redundant")
 	hotel.queue_free()
 	await get_tree().process_frame
 

@@ -3,3 +3,13 @@
 An original fictional hotel infiltration mission. Third-person shoulder camera, one agent, movement and exploration first. Later: fictional objective, extraction, perception, stealth, combat, dialogue, reputation and progression. Safehouse and campaign follow the playable slice.
 
 Visual direction: grounded contemporary espionage, dark teal and warm amber, hotel stone and wood, clear silhouettes, restrained HUD. Placeholder geometry is not final art. Independent project from Tactical; revisit overlap after the slice.
+
+## Direction: the freelancer with no name
+
+The agent is an independent mercenary who takes commissions. At the start the work is shabby, because he has no reputation: the pay is bad and the issued kit is junk (a taped-grip export pistol, no armour). Looting is therefore not a side feature but the economy of the game. Whatever comes off the people he works against is how he improves and pays his way: keep it, wear it, or sell it to a fence. Better commissions, better pay and better kit come from reputation earned on the jobs.
+
+What this implies for the systems:
+- Loot is permanent and worth something: weapons by condition, gear by what it really does (unknown until worn), supplies by the lot. Selling is in the safehouse locker; sale proceeds add to the credits earned from commissions.
+- The armory is the expensive, slow route; the bodies are the cheap, risky one. Searching is never interrupted by the game, so greed is a player choice made under pressure (G or Esc closes the list).
+- Early commissions should pay little and be small; scale pay and risk with reputation. (Not yet tuned: current rewards were set before this direction.)
+- Called shots (hit zones) make fights short and costly, so loot has to be weighed against being hurt.

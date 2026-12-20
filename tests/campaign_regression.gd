@@ -396,7 +396,7 @@ func run_regression() -> void:
 		if is_instance_valid(field_menu):
 			var abandon: Button = field_menu.get("abandon_button")
 			var confirmation: VBoxContainer = field_menu.get("abandon_confirmation")
-			var credits_before := Campaign.available_credits()
+			var credits_before: int = Campaign.available_credits()
 			check(abandon.visible and not confirmation.visible, "field offers abandonment")
 			var plan: CanvasLayer = agent.get("tactical_map")
 			check(plan != null and not plan.get("is_open"), "field levels carry a closed tactical map")
@@ -2561,12 +2561,38 @@ func check_civilians(hotel: Node) -> void:
 	check(Inv.wear_stored(21) and int(Inv.worn["boots"]) == 21 and bool(Inv.stored_gear(21)["known"]), "the locker puts gear on and reveals it")
 	check(Inv.wear_stored(21) and not Inv.worn.has("boots"), "the locker takes it off again")
 	check(Inv.discard_gear(21) and Inv.gear.is_empty(), "gear can be left behind")
+	# Loot is how a freelancer pays his way: a fence buys it.
+	var fence := preload("res://scripts/fence.gd")
+	check(fence.weapon_value("service_pistol", 0.9) > fence.weapon_value("service_pistol", 0.1) and fence.weapon_value("compact_smg", 0.5) > fence.weapon_value("service_pistol", 0.5), "a better kept or better gun fetches more")
+	check(fence.weapon_value("kyonshang_2000", 0.0) >= 1 and fence.weapon_value("nonsense", 0.5) == 0, "even junk sells for something and unknown things do not sell")
+	var vest_good := {"id": "soft_vest", "condition": 0.9, "bonus": WornGear.MAX_BONUS, "known": true}
+	var vest_bad := {"id": "soft_vest", "condition": 0.2, "bonus": WornGear.MIN_BONUS, "known": true}
+	var vest_unseen := {"id": "soft_vest", "condition": 0.9, "bonus": WornGear.MAX_BONUS, "known": false}
+	check(fence.gear_value(vest_good) > fence.gear_value(vest_bad) and fence.gear_value(vest_unseen) == roundi(fence.GEAR_PRICE["soft_vest"] * fence.UNKNOWN_GEAR), "worn gear is priced on what it does, unworn gear at half the going rate")
+	Inv.sales = 0
+	var credits_before: int = Campaign.available_credits()
+	var pistol_price: int = fence.weapon_value("service_pistol", float(Inv.stored_entry(7)["condition"]))
+	check(Inv.sell_weapon(7) == pistol_price and Inv.stored_entry(7).is_empty() and Inv.sales == pistol_price and Campaign.available_credits() == credits_before + pistol_price, "selling a gun pays its price into the credits and takes it out of the locker")
+	check(Inv.sell_weapon(7) == -1 and Inv.sales == pistol_price, "a gun cannot be sold twice")
+	Inv.gear = [{"uid": 22, "id": "soft_vest", "condition": 0.6, "bonus": 0.0, "known": false}]
+	var vest_price: int = fence.gear_value(Inv.gear[0])
+	check(Inv.sell_gear(22) == vest_price and Inv.gear.is_empty() and Inv.sales == pistol_price + vest_price, "gear sells too")
+	var sales_now: int = Inv.sales
+	check(Inv.sell_supply("rounds") == fence.ROUNDS_PRICE and Inv.rounds == 5 and Inv.sales == sales_now + fence.ROUNDS_PRICE, "spare rounds sell by the ten")
+	check(Inv.sell_supply("lures") == -1 and Inv.sell_supply("flares") == -1 and Inv.sales == sales_now + fence.ROUNDS_PRICE, "nothing sells that is not carried")
+	Inv.load_saved()
+	check(Inv.sales == sales_now + fence.ROUNDS_PRICE, "what the fence paid is saved")
+	Inv.weapons = [{"uid": 7, "id": "service_pistol", "condition": 0.3}]
+	Inv.rounds = 15
+	Inv.save()
 	var kept_mouse := Input.mouse_mode
 	var locker_scene: Control = load("res://scenes/locker.tscn").instantiate()
 	add_child(locker_scene)
 	check(locker_scene.find_child("Weapon_7", true, false) != null and locker_scene.find_child("Drop_rounds", true, false) != null, "the locker screen lists weapons and supplies")
+	check(locker_scene.find_child("Sell_7", true, false) != null and locker_scene.find_child("Sell_rounds", true, false) != null and locker_scene.find_child("Credits", true, false) != null, "the locker screen offers to sell and shows the credits")
 	locker_scene.free()
 	Input.mouse_mode = kept_mouse
+	Inv.sales = 0
 	Inv.weapons = []
 	Inv.gear = []
 	Inv.worn = {}

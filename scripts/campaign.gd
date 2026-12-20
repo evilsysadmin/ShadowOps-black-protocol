@@ -24,6 +24,7 @@ const HANDLER_CONTRACT_REWARD := 30
 const ROOK_CONTRACT_REWARD := 35
 var equipment_owned: Array[String] = []
 const Weapons = preload("res://scripts/weapons.gd")
+const Inventory = preload("res://scripts/inventory.gd")
 const Gear = preload("res://scripts/gear.gd")
 # Bought sidearms; the starter is always owned and never stored. An empty
 # equipped id means the starter.
@@ -423,7 +424,7 @@ func available_credits() -> int:
 		spent += Weapons.cost(id)
 	for id in gear_owned:
 		spent += Gear.cost(id)
-	return earned_credits() - spent - (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
+	return earned_credits() + Inventory.sales_total() - spent - (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
 
 func archive_intel_price() -> int:
 	# Ownership freezes the historical price and supplier, not today's standing.

@@ -1,14 +1,20 @@
 extends RefCounted
 
-# Searching a fallen guard. What a body carries is fixed by who it was, not
-# rolled, so a replayed job always pays the same. G searches, once per body.
+# Searching a fallen guard. A body is a short list of things; the agent takes
+# them one at a time or all at once. What a guard carries is fixed by who it
+# was, not rolled, so a replayed job always pays the same. A taken weapon is a
+# swap: the agent's own sidearm is left on the body, and can be taken back.
 
+const Weapons = preload("res://scripts/weapons.gd")
+const Inventory = preload("res://scripts/inventory.gd")
 const REACH := 1.5
-const LURE_CAP := 6
 
-# What this guard was carrying. Patrols carry a spare magazine, now and then
-# a noisemaker or a field dressing; heavies carry more of everything.
-static func contents(kind: String, index: int) -> Dictionary:
+# The sidearm a guard of this kind carries.
+static func carried_weapon(kind: String) -> String:
+	return "compact_smg" if kind == "heavy" else "service_pistol"
+
+# What this guard was carrying besides the weapon.
+static func supplies(kind: String, index: int) -> Dictionary:
 	if kind == "heavy":
 		return {"ammo": 12, "health": 15}
 	match index % 3:
@@ -19,46 +25,125 @@ static func contents(kind: String, index: int) -> Dictionary:
 		_:
 			return {"ammo": 6, "health": 15}
 
-# The nearest fallen guard in reach that nobody has searched yet.
+# How well the last owner kept it, fixed by who they were: a cheap patrol
+# guard lets a pistol go to ruin, a heavy looks after the tools of the trade.
+static func condition_for(kind: String, index: int) -> float:
+	var spread := fposmod(float(index) * 0.6180339 + 0.17, 1.0)
+	return 0.60 + 0.30 * spread if kind == "heavy" else 0.15 + 0.45 * spread
+
+# The body's list, made the first time it is searched and kept after that.
+static func items(body: Node3D, index: int) -> Array:
+	if not body.has_meta("loot"):
+		var kind := str(body.get("kind"))
+		var list: Array = [{"kind": "weapon", "weapon": carried_weapon(kind), "condition": condition_for(kind, index), "taken": false}]
+		var found := supplies(kind, index)
+		for item_kind in ["ammo", "lure", "health"]:
+			if found.has(item_kind):
+				list.append({"kind": item_kind, "amount": int(found[item_kind]), "taken": false})
+		body.set_meta("loot", list)
+	return body.get_meta("loot")
+
+# Still worth opening: anything not yet taken.
+static func has_fresh(body: Node3D, index: int) -> bool:
+	for item in items(body, index):
+		if not bool(item["taken"]):
+			return true
+	return false
+
+static func describe(item: Dictionary, _current_weapon := "") -> String:
+	match str(item["kind"]):
+		"weapon":
+			var id := str(item["weapon"])
+			var state := float(item["condition"])
+			return "%s  ·  %s  (hits %d%%, range %d%%)  ·  %.1f kg" % [Weapons.display_name(id), Inventory.condition_name(state), roundi(Inventory.damage_scale(state) * 100.0), roundi(Inventory.range_scale(state) * 100.0), Weapons.weight(id)]
+		"ammo":
+			return "Spare magazine  ·  +%d rounds  ·  %.1f kg" % [int(item["amount"]), float(item["amount"]) * Inventory.ROUND_WEIGHT]
+		"lure":
+			return "Noisemaker  ·  +%d lure  ·  %.1f kg" % [int(item["amount"]), Inventory.LURE_WEIGHT * float(item["amount"])]
+		"health":
+			return "Field dressing  ·  +1 dressing  ·  %.1f kg" % Inventory.DRESSING_WEIGHT
+	return ""
+
+# The nearest fallen guard in reach with something left to take.
 static func target(from: Vector3, roster: Array) -> Node3D:
 	var best: Node3D = null
 	var best_distance := REACH
-	for member in roster:
-		if not is_instance_valid(member) or int(member.get("health")) > 0 or bool(member.get_meta("searched", false)):
+	for i in range(roster.size()):
+		var member = roster[i]
+		if not is_instance_valid(member) or int(member.get("health")) > 0:
 			continue
 		var offset: Vector3 = (member as Node3D).global_position - from
 		if absf(offset.y) > 0.8:
 			continue
 		offset.y = 0.0
-		if offset.length() < best_distance:
+		if offset.length() < best_distance and has_fresh(member as Node3D, i):
 			best_distance = offset.length()
 			best = member as Node3D
 	return best
 
-# Hand the contents to the agent and mark the body searched. Returns the text
-# for the pickup notice, or "" if there was nothing to take.
-static func search(body: Node3D, index: int, agent: Node3D) -> String:
-	if body == null or bool(body.get_meta("searched", false)):
+# What the agent is carrying beyond the issued kit, for the weight limit.
+static func spare_rounds(agent: Node3D) -> int:
+	var baseline: int = Campaign.kit_reserve() + (8 if Campaign.equipment_active("utility_rig") else 0)
+	return maxi(0, int(agent.get("combat").get("reserve")) - baseline)
+
+static func spare_lures(agent: Node3D) -> int:
+	return maxi(0, int(agent.get("distraction_charges")) - Inventory.LURE_BASE)
+
+# Take one entry. Returns the notice for what happened ("" if nothing).
+static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
+	var list := items(body, index)
+	if slot < 0 or slot >= list.size() or bool(list[slot]["taken"]):
 		return ""
-	body.set_meta("searched", true)
-	var found := contents(str(body.get("kind")), index)
-	var parts: Array[String] = []
+	var item: Dictionary = list[slot]
 	var combat: Node = agent.get("combat")
-	if found.has("ammo") and is_instance_valid(combat):
-		combat.set("reserve", int(combat.get("reserve")) + int(found["ammo"]))
-		combat.call("update_ammo")
-		parts.append("+%d rounds" % int(found["ammo"]))
-	if found.has("lure"):
-		var charges := mini(int(agent.get("distraction_charges")) + int(found["lure"]), LURE_CAP)
-		agent.set("distraction_charges", charges)
-		agent.call("refresh_distraction")
-		parts.append("+%d lure" % int(found["lure"]))
-	if found.has("health"):
-		var hurt := int(agent.get("health")) < int(agent.get("maximum_health"))
-		if hurt:
-			agent.set("health", mini(int(agent.get("maximum_health")), int(agent.get("health")) + int(found["health"])))
-			agent.call("refresh_health")
-			parts.append("+%d health" % int(found["health"]))
-		else:
-			parts.append("field dressing (you are not hurt)")
-	return "Searched: " + ", ".join(parts)
+	var weight := 0.0
+	match str(item["kind"]):
+		"weapon":
+			weight = Weapons.weight(str(item["weapon"]))
+		"ammo":
+			weight = float(item["amount"]) * Inventory.ROUND_WEIGHT
+		"lure":
+			weight = float(item["amount"]) * Inventory.LURE_WEIGHT
+		"health":
+			weight = Inventory.DRESSING_WEIGHT
+	if not Inventory.has_room(spare_rounds(agent), spare_lures(agent), weight):
+		return "Too heavy: drop something first"
+	match str(item["kind"]):
+		"weapon":
+			var id := str(item["weapon"])
+			Inventory.add_weapon(id, float(item["condition"]))
+			item["taken"] = true
+			return "Took the %s (%s)" % [Weapons.display_name(id), Inventory.condition_name(float(item["condition"])).to_lower()]
+		"ammo":
+			combat.set("reserve", int(combat.get("reserve")) + int(item["amount"]))
+			combat.call("update_ammo")
+			item["taken"] = true
+			return "+%d rounds" % int(item["amount"])
+		"lure":
+			agent.set("distraction_charges", int(agent.get("distraction_charges")) + int(item["amount"]))
+			agent.call("refresh_distraction")
+			item["taken"] = true
+			return "+%d lure" % int(item["amount"])
+		"health":
+			Inventory.session["dressings"] = int(Inventory.session["dressings"]) + 1
+			item["taken"] = true
+			return "+1 field dressing"
+	return ""
+
+# Everything that fits, heaviest first so a rifle is not crowded out by rounds.
+static func take_all(body: Node3D, index: int, agent: Node3D) -> String:
+	var notes: Array[String] = []
+	var refused := false
+	var list := items(body, index)
+	for slot in range(list.size()):
+		if bool(list[slot]["taken"]):
+			continue
+		var note := take(body, index, slot, agent)
+		if note.begins_with("Too heavy"):
+			refused = true
+		elif not note.is_empty():
+			notes.append(note)
+	var text := "Took: " + "; ".join(notes) if not notes.is_empty() else ""
+	if refused:
+		text += ("  ·  " if not text.is_empty() else "") + "Too heavy: some left behind"
+	return text

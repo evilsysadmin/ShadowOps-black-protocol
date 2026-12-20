@@ -32,6 +32,7 @@ var shoulder := 1.0
 var controls_enabled := true
 var field_mode := true
 const EventAudio = preload("res://scripts/event_audio.gd")
+const Inventory = preload("res://scripts/inventory.gd")
 var event_audio: EventAudio
 var combat: Node
 var pause_menu: CanvasLayer
@@ -85,6 +86,10 @@ const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.12
 
 func _ready() -> void:
+	if field_mode:
+		# A job works on a copy of the inventory; it is kept only on extraction.
+		Inventory.begin()
+		distraction_charges += int(Inventory.session["lures"])
 	match Campaign.specialization:
 		"resilience":
 			maximum_health += 20
@@ -146,7 +151,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown / drag body · G search body · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · C cover · Q shoulder · E interact / takedown / drag body · G search body · X weapon · B dressing · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -228,11 +233,11 @@ func _ready() -> void:
 
 func build_model() -> void:
 	model = VisualRig.new()
-	model.weapon_model = Weapons.definition(Campaign.current_weapon())["model"]
-	model.support_grip = Weapons.support_grip(Campaign.current_weapon())
-	model.blade_extra = Weapons.blade(Campaign.current_weapon())
-	var carried: Dictionary = Weapons.definition(Campaign.current_weapon())
-	var fitted: Dictionary = Campaign.current_loadout()
+	model.weapon_model = Weapons.definition(Inventory.active_weapon())["model"]
+	model.support_grip = Weapons.support_grip(Inventory.active_weapon())
+	model.blade_extra = Weapons.blade(Inventory.active_weapon())
+	var carried: Dictionary = Weapons.definition(Inventory.active_weapon())
+	var fitted: Dictionary = preload("res://scripts/gear.gd").effective(Inventory.active_weapon(), Campaign.gear_fitted)
 	model.fit_suppressor = bool(fitted["suppressor"])
 	model.fit_extension = str(carried["ext_model"]) if bool(fitted["extended"]) else ""
 	model.weapon_muzzle = carried["muzzle"]
@@ -276,6 +281,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			shoulder *= -1.0
 		elif field_mode and event.physical_keycode == KEY_H:
 			controls_remaining = 0.0 if controls_remaining > 0.0 else CONTROLS_SECONDS
+		elif field_mode and event.physical_keycode == KEY_X and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			cycle_weapon()
+		elif field_mode and event.physical_keycode == KEY_B and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			use_dressing()
 	elif event is InputEventKey and not event.pressed and field_mode and event.physical_keycode == KEY_F:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			distraction_requested = true
@@ -530,6 +539,37 @@ func receive_damage(amount: int, incoming_world := Vector3.ZERO) -> void:
 	refresh_health()
 	if health == 0:
 		get_parent().get_node("Mission").call("agent_incapacitated")
+
+# Draw the next weapon being carried (the issued one first, then looted ones).
+func cycle_weapon() -> void:
+	if not field_mode or not is_instance_valid(combat) or float(combat.get("reload_remaining")) > 0.0:
+		return
+	var list: Array = Inventory.cycle_list()
+	if list.size() < 2:
+		combat.call("notice", "NO OTHER WEAPON CARRIED")
+		return
+	var at := list.find(int(Inventory.session["equipped"]))
+	Inventory.equip(int(list[(at + 1) % list.size()]))
+	equip_visual(Inventory.active_weapon())
+
+# Show and ready the weapon in Inventory.active_weapon().
+func equip_visual(id: String) -> void:
+	combat.call("swap_weapon", id)
+	var carried: Dictionary = Weapons.definition(id)
+	var fitted: Dictionary = preload("res://scripts/gear.gd").effective(id, Campaign.gear_fitted)
+	model.change_weapon(str(carried["model"]), Weapons.support_grip(id), Weapons.blade(id), carried["muzzle"],
+		str(carried["ext_model"]) if bool(fitted["extended"]) else "", bool(fitted["suppressor"]))
+	play_cue("reload_done")
+
+# Use a field dressing from what is carried.
+func use_dressing() -> bool:
+	if not field_mode or int(Inventory.session["dressings"]) <= 0 or health >= maximum_health or health <= 0:
+		return false
+	Inventory.session["dressings"] = int(Inventory.session["dressings"]) - 1
+	health = mini(maximum_health, health + Inventory.DRESSING_HEAL)
+	refresh_health()
+	play_cue("heal")
+	return true
 
 # One footfall each time the gait cycle passes a heel strike (every half turn).
 var last_step_half := 0

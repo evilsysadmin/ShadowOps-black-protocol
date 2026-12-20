@@ -5,10 +5,13 @@ const Earshot = preload("res://scripts/noise.gd")
 const Effects = preload("res://scripts/effects.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Gear = preload("res://scripts/gear.gd")
+const Inventory = preload("res://scripts/inventory.gd")
 
 var agent: CharacterBody3D
 var reticle: Label
 var feedback: Label
+var weapon_label: Label
+var damage_carry := 0.0
 var pending := false
 var cooldown := 0.0
 var feedback_time := 0.0
@@ -35,15 +38,16 @@ var target_hits := 0
 
 func _ready() -> void:
 	agent = get_parent() as CharacterBody3D
-	weapon_id = Campaign.current_weapon()
+	weapon_id = Inventory.active_weapon()
 	weapon = Weapons.definition(weapon_id)
-	loadout = Campaign.current_loadout()
+	loadout = Gear.effective(weapon_id, Campaign.gear_fitted)
 	magazine_size = int(loadout["magazine"])
 	reload_duration = float(loadout["reload"])
 	rounds = magazine_size
 	reserve = Campaign.kit_reserve()
 	if Campaign.equipment_active("utility_rig"):
 		reserve += 8
+	reserve += int(Inventory.session.get("rounds", 0))
 	var hud := CanvasLayer.new()
 	hud.layer = 3
 	add_child(hud)
@@ -81,10 +85,10 @@ func _ready() -> void:
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ammo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	FieldHud.dress(ammo_label, 20, FieldHud.TEXT, true)
-	var weapon_label := Label.new()
+	weapon_label = Label.new()
 	weapon_label.name = "WeaponName"
 	weapon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	weapon_label.text = "%s · %s" % [Weapons.display_name(weapon_id).to_upper(), Gear.tag(loadout)]
+	weapon_label.text = weapon_text()
 	hud.add_child(weapon_label)
 	weapon_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	weapon_label.offset_left = -280
@@ -121,6 +125,27 @@ func reload_progress() -> float:
 	if reload_remaining <= 0.0:
 		return 0.0
 	return clampf(1.0 - reload_remaining / reload_duration, 0.0, 1.0)
+
+# The sidearm's name, its state if it was looted, and the ammunition fitted.
+func weapon_text() -> String:
+	var text := Weapons.display_name(weapon_id).to_upper()
+	if int(Inventory.session.get("equipped", 0)) != 0:
+		text += " · " + Inventory.condition_name(Inventory.active_condition()).to_upper()
+	return "%s · %s" % [text, Gear.tag(loadout)]
+
+# Draw a different weapon from what is carried.
+func swap_weapon(id: String) -> void:
+	weapon_id = id
+	weapon = Weapons.definition(id)
+	loadout = Gear.effective(id, Campaign.gear_fitted)
+	magazine_size = int(loadout["magazine"])
+	reload_duration = float(loadout["reload"])
+	rounds = mini(rounds, magazine_size)
+	reload_remaining = 0.0
+	cooldown = 0.4
+	if is_instance_valid(weapon_label):
+		weapon_label.text = weapon_text()
+	update_ammo()
 
 func update_ammo() -> void:
 	ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]
@@ -161,7 +186,7 @@ func _physics_process(delta: float) -> void:
 		if rounds > 0:
 			rounds -= 1
 			var draw := forced_draw if forced_draw >= 0.0 else rng.randf()
-			if Gear.jams(float(loadout["jam"]), draw):
+			if Gear.jams(float(loadout["jam"]) + Inventory.jam_penalty(Inventory.active_condition()), draw):
 				# A jam wastes the round and makes no report, only a click.
 				jams += 1
 				agent.call("play_cue", "dry")
@@ -170,6 +195,7 @@ func _physics_process(delta: float) -> void:
 				cooldown = Gear.JAM_RECOVERY
 			else:
 				shots_fired += 1
+				Inventory.wear()
 				agent.call("play_cue", "fire_" + weapon_id)
 				fire()
 				Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]))
@@ -181,6 +207,18 @@ func _physics_process(delta: float) -> void:
 	pending = false
 	reload_requested = false
 	update_ammo()
+
+func notice(text: String) -> void:
+	feedback.text = text
+	feedback_time = 1.2
+
+# Damage for this shot. A worn weapon does less; the fraction builds up, so a
+# ruined pistol still drops a guard, only after more hits.
+func shot_damage() -> int:
+	damage_carry += float(weapon["damage"]) * Inventory.damage_scale(Inventory.active_condition())
+	var whole := floori(damage_carry + 0.0001)
+	damage_carry -= float(whole)
+	return whole
 
 func fire() -> void:
 	var camera: Camera3D = agent.get("camera")
@@ -198,6 +236,10 @@ func fire() -> void:
 	shot.exclude = [agent.get_rid()]
 	var impact := space.intersect_ray(shot)
 	feedback.text = "MISS"
+	# Beyond the weapon's reach (shorter when worn) the round falls short.
+	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > Weapons.reach(weapon_id) * Inventory.range_scale(Inventory.active_condition()):
+		impact = {}
+		feedback.text = "OUT OF RANGE"
 	var along := (aim_point - muzzle).normalized()
 	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(loadout["flash"]))
 	if not impact.is_empty():
@@ -211,9 +253,9 @@ func fire() -> void:
 		feedback.text = "IMPACT"
 		if is_instance_valid(target) and target.has_method("receive_hit"):
 			if target.has_method("receive_hit_from"):
-				target.call("receive_hit_from", int(weapon["damage"]), position_hit - muzzle)
+				target.call("receive_hit_from", shot_damage(), position_hit - muzzle)
 			else:
-				target.call("receive_hit", int(weapon["damage"]))
+				target.call("receive_hit", shot_damage())
 			target_hits += 1
 			agent.call("play_cue", "hit")
 			feedback.text = "TARGET HIT"

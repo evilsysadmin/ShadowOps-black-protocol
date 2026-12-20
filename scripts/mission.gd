@@ -184,6 +184,8 @@ func _ready() -> void:
 	radio_label.add_theme_constant_override("shadow_offset_y", 2)
 	if favour_assignment:
 		show_radio(Campaign.relay_recorded_route.to_upper() + " / Recover my package. " + Campaign.favour_assignment_condition())
+	elif operation_id == Operations.DOCKS:
+		show_radio("HANDLER / The manifest is in the harbour office. The foreman carries the key, or you can work the lock. Keep off the quay lights.")
 	elif operation_id == Operations.CASINO:
 		show_radio("HANDLER / The Corvo family keeps the real books in the counting room safe. Quiet in, quiet out.")
 	elif operation_id == Operations.RELAY:
@@ -261,6 +263,8 @@ static func intro_context(operation: String, is_favour: bool, intel_choice: Stri
 	var context := "HOTEL / ARRIVAL"
 	if is_favour:
 		context = "CONTACT ASSIGNMENT / " + route.to_upper()
+	elif operation == Operations.DOCKS:
+		context = "PIER NINE / SOUTH GATE"
 	elif operation == Operations.CASINO:
 		context = "GILDED LILY / SERVICE ENTRANCE"
 	elif operation == Operations.ARCHIVE:
@@ -547,7 +551,7 @@ func _physics_process(delta: float) -> void:
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
-			show_radio("AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
+			show_radio("AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
 			intel.hide()
 			exit.show()
 		else:
@@ -558,6 +562,9 @@ func _physics_process(delta: float) -> void:
 			if favour_assignment:
 				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
 				stage = Stage.DEBRIEF if favour_condition_met else Stage.COMPLETE
+			elif operation_id == Operations.DOCKS:
+				record_failed = not Campaign.record_docks(final_field_report)
+				stage = Stage.COMPLETE
 			elif operation_id == Operations.CASINO:
 				record_failed = not Campaign.record_casino(final_field_report)
 				stage = Stage.COMPLETE

@@ -3,6 +3,7 @@ extends Control
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const FieldRecords = preload("res://scripts/field_records.gd")
 const SAFEHOUSE := "res://scenes/safehouse.tscn"
 var transitioning := false
 var favour_confirmation: ConfirmationDialog
@@ -48,7 +49,7 @@ func _ready() -> void:
 	var message := card(panel, FieldHud.ACCENT)
 	line(message, "HANDLER / SECURE MESSAGE", 15, FieldHud.ACCENT)
 	line(message, Handler.relationship(Campaign.intel_choice), 18, FieldHud.TEXT)
-	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO]:
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS]:
 		var completed := Campaign.operation_completed(operation)
 		var open := Campaign.available_operations().has(operation)
 		var tint := FieldHud.ACCENT if completed else (FieldHud.AMBER if open else FieldHud.MUTED)
@@ -68,6 +69,9 @@ func _ready() -> void:
 		else:
 			var report := Campaign.field_report(operation)
 			line(entry, Operations.report_summary(completed, report), 18, FieldHud.TEXT)
+			var best := FieldRecords.summary(operation)
+			if not best.is_empty():
+				line(entry, best, 16, FieldHud.ACCENT)
 			if completed:
 				line(entry, "%s · %d credits earned" % [Handler.assessment(report), Campaign.operation_reward(operation)], 16, Color(0.66, 0.83, 0.80))
 			if operation == Operations.ARCHIVE:

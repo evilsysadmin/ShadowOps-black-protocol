@@ -17,7 +17,7 @@ func capture_suite() -> void:
 		return
 	# Fixture is in memory only; do not write campaign data.
 	Campaign.intel_choice = "retain"
-	for scene_name in ["safehouse", "hotel", "archive", "relay", "casino", "contact", "armory"]:
+	for scene_name in ["safehouse", "hotel", "archive", "relay", "casino", "docks", "contact", "armory"]:
 		var scene: Node = load("res://scenes/%s.tscn" % scene_name).instantiate()
 		add_child(scene)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

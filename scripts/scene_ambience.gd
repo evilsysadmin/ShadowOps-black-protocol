@@ -17,6 +17,8 @@ static func profile_for(operation: String) -> String:
 			return "relay"
 		"counting_room":
 			return "casino"
+		"pier_nine":
+			return "docks"
 	return "safehouse"
 
 # Integer frequencies and periodic modulation keep the loop boundary continuous.
@@ -37,6 +39,10 @@ static func make_loop(kind: String) -> AudioStreamWAV:
 			fundamental = 60.0
 			overtone = 180.0
 			texture = 301.0
+		"docks":
+			fundamental = 46.0
+			overtone = 92.0
+			texture = 199.0
 		"casino":
 			fundamental = 55.0
 			overtone = 110.0

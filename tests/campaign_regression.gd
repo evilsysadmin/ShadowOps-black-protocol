@@ -740,6 +740,9 @@ func run_regression() -> void:
 	check_contract_branches()
 	check_weapon_progression()
 	check_gear()
+	check_docks_campaign()
+	await check_docks_scene()
+	await check_docks_reachable()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
@@ -1158,6 +1161,15 @@ func check_contract_branches() -> void:
 	reloaded.load_campaign()
 	check(reloaded.operation_completed("counting_room") and reloaded.field_report("counting_room") == clean and not reloaded.save_blocked, "the casino record survives reload")
 	check(preload("res://scripts/operation_catalog.gd").scene_for("counting_room") == "res://scenes/casino.tscn", "the casino has a scene")
+	# Pier Nine opens after the casino, pays once and survives a reload.
+	check(reloaded.available_operations().has("pier_nine") and reloaded.select_operation("pier_nine"), "the casino unlocks Pier Nine")
+	check(not official.available_operations().has("pier_nine") and not official.record_docks(clean), "Pier Nine stays locked until the casino is done")
+	check(reloaded.record_docks(clean) and reloaded.earned_credits() == 930, "Pier Nine completion is rewarded once")
+	check(reloaded.record_docks(clean) and reloaded.earned_credits() == 930, "Pier Nine replay cannot farm")
+	check(not reloaded.record_docks({}) or reloaded.operation_completed("pier_nine"), "a Pier Nine record needs a report")
+	reloaded.field_reports.clear()
+	reloaded.load_campaign()
+	check(reloaded.operation_completed("pier_nine") and reloaded.field_report("pier_nine") == clean and not reloaded.save_blocked, "the Pier Nine record survives reload")
 	var rook := preload("res://scripts/campaign.gd").new()
 	check(rook.record_intel("retain", clean) and rook.accept_rook_contract(), "new Rook terms accepted")
 	check(rook.record_archive(clean), "Rook archive completion")
@@ -2162,12 +2174,12 @@ func check_body_drag(hotel: Node) -> void:
 	drag.release()
 	check(not drag.active(), "dropping the body lets go")
 	check(mission.get("drag") != null and not bool(agent.get("dragging")), "the mission owns the drag and the agent walks free by default")
-	for level_name in ["hotel", "archive", "relay", "casino"]:
+	for level_name in ["hotel", "archive", "relay", "casino", "docks"]:
 		var level_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
 		check(level_json.get("stashes", []).size() >= 2, level_name + " has cupboards for bodies")
 	check(mission.get("stash_entries").size() >= 2, "the hotel mission knows its cupboards")
 	# Every cupboard sits inside the level, where a person can stand in front of it.
-	for level_name in ["hotel", "archive", "relay", "casino"]:
+	for level_name in ["hotel", "archive", "relay", "casino", "docks"]:
 		var level_scene: Node = load("res://scenes/%s.tscn" % level_name).instantiate()
 		add_child(level_scene)
 		await get_tree().physics_frame
@@ -2175,7 +2187,7 @@ func check_body_drag(hotel: Node) -> void:
 		var level_plan: CanvasLayer = level_agent.get("tactical_map")
 		level_plan.call("gather_footprints")
 		var sweeps: Array = level_plan.call("cctv_sweeps")
-		check(sweeps.size() == {"relay": 1, "casino": 2}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
+		check(sweeps.size() == {"relay": 1, "casino": 2, "docks": 2}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
 		for sweep in sweeps:
 			check(float(sweep["low"]) < float(sweep["high"]) and float(sweep["reach"]) > 5.0, "a camera sweep spans a real arc")
 		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):
@@ -2553,6 +2565,101 @@ func check_casino_scene() -> void:
 	await get_tree().process_frame
 
 # Two sweeping cameras watch the way to the books: each can be slipped past by timing, none covers a spot for good.
+# The scene/catalog half of the Pier Nine checks; the pay-once half sits in the campaign flow.
+func check_docks_campaign() -> void:
+	var Ops = preload("res://scripts/operation_catalog.gd")
+	check(not Ops.available_operations(true, true, true, false).has("pier_nine") and Ops.available_operations(true, true, true, true).has("pier_nine"), "Pier Nine opens only after the casino")
+	check(Ops.scene_for("pier_nine") == "res://scenes/docks.tscn" and Ops.map_for("pier_nine") == "res://data/maps/docks.json" and Ops.title_for("pier_nine") == "PIER NINE", "Pier Nine has its scene, map and title")
+	check(Ops.item_name("pier_nine") == "MANIFEST" and Ops.recover_prompt("pier_nine").contains("manifest"), "the job is about the manifest")
+	check(preload("res://scripts/mission.gd").intro_context("pier_nine", false, "", "", false).begins_with("PIER NINE"), "the Pier Nine intro names the pier")
+
+func check_docks_scene() -> void:
+	var docks: Node = preload("res://scenes/docks.tscn").instantiate()
+	add_child(docks)
+	await get_tree().physics_frame
+	check_light_budget(docks, "docks")
+	var agent := docks.get_node_or_null("Agent") as CharacterBody3D
+	var mission := docks.get_node_or_null("Mission")
+	check(agent != null and mission != null and mission.get("operation_id") == "pier_nine", "Pier Nine has an agent and its own mission")
+	check(docks.SPAWN.distance_to(mission.get("exit_point")) < 1.0, "Pier Nine extracts at the gate it starts from")
+	var heavy := 0
+	var posted := 0
+	for member in get_tree().get_nodes_in_group("field_security"):
+		if docks.is_ancestor_of(member):
+			posted += 1
+			heavy += 1 if member.get("kind") == "heavy" else 0
+			check(float(member.get("pause_time")) > docks.OPENING_GRACE - 0.5, "dock guards hold their posts at the start: " + str(member.name))
+	check(posted >= 4 and heavy == 1, "Pier Nine has patrols and a heavy foreman")
+	check((mission.get("intel_point") as Vector3).z < -11.0, "the manifest is in the harbour office")
+	var doors: Node = mission.get("doors")
+	var office: Dictionary = doors.call("door_named", "Harbour office")
+	check(not office.is_empty() and bool(office["locked"]) and office["key"] == "harbour", "the harbour office is locked")
+	var foreman: Node3D = get_tree().get_nodes_in_group("field_security").filter(func(node): return docks.is_ancestor_of(node) and node.get("kind") == "heavy")[0]
+	check(preload("res://scripts/body_loot.gd").items(foreman, 3).any(func(item): return item["kind"] == "key" and item["key"] == "harbour"), "the foreman carries the office key")
+	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return docks.is_ancestor_of(node))
+	check(cameras.size() == 2 and cameras.all(func(node): return not node.get("cast_light")), "two cameras watch the pier without adding lamps")
+	docks.queue_free()
+	await get_tree().process_frame
+
+# A capsule flood-fill from the gate: everything the job asks for can be walked to.
+func check_docks_reachable() -> void:
+	var docks: Node = preload("res://scenes/docks.tscn").instantiate()
+	add_child(docks)
+	await get_tree().physics_frame
+	var space := (docks as Node3D).get_world_3d().direct_space_state
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.32
+	shape.height = 1.7
+	var people: Array[RID] = []
+	for body in docks.find_children("*", "CharacterBody3D", true, false):
+		people.append((body as CharacterBody3D).get_rid())
+	var step := 0.3
+	var origin := Vector2(-27.0, -15.0)
+	var columns := int(54.0 / step)
+	var rows := int(38.0 / step)
+	var free := {}
+	for cx in columns:
+		for cz in rows:
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.collision_mask = 1  # doors are not walls: they open
+			query.shape = shape
+			query.exclude = people
+			query.transform = Transform3D(Basis(), Vector3(origin.x + cx * step, 0.95, origin.y + cz * step))
+			free[Vector2i(cx, cz)] = space.intersect_shape(query, 1).is_empty()
+	var cell_of := func(x: float, z: float) -> Vector2i:
+		return Vector2i(roundi((x - origin.x) / step), roundi((z - origin.y) / step))
+	var start: Vector2i = cell_of.call(docks.SPAWN.x, docks.SPAWN.z)
+	var seen := {start: true}
+	var queue := [start]
+	while not queue.is_empty():
+		var here: Vector2i = queue.pop_back()
+		for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var next: Vector2i = here + offset
+			if free.get(next, false) and not seen.has(next):
+				seen[next] = true
+				queue.append(next)
+	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/docks.json"))
+	var targets := {"the manifest": [docks.MANIFEST_POINT.x, docks.MANIFEST_POINT.z + 0.4]}
+	for entry in map["supplies"]:
+		targets["supply " + str(entry)] = [entry[0], entry[2]]
+	for entry in map["stashes"]:
+		targets["cupboard " + str(entry)] = [entry[0], entry[2]]
+	for job in map["side_objectives"]:
+		targets["job " + str(job["label"])] = [job["at"][0], job["at"][2], 5]
+	for sentry in map["guards"]:
+		for point in sentry["patrol"]:
+			targets["%s post %s" % [sentry["name"], str(point)]] = point
+	for name in targets:
+		var reached := false
+		var cell: Vector2i = cell_of.call(float(targets[name][0]), float(targets[name][1]))
+		var slack: int = targets[name][2] if targets[name].size() > 2 else 2
+		for dx in range(-slack, slack + 1):
+			for dz in range(-slack, slack + 1):
+				reached = reached or seen.has(cell + Vector2i(dx, dz))
+		check(reached, "docks: %s can be walked to from the gate" % name)
+	docks.queue_free()
+	await get_tree().process_frame
+
 func check_casino_cameras(casino: Node) -> void:
 	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))
 	check(cameras.size() == 2, "the casino has two cameras")

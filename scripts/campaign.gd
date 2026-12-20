@@ -73,7 +73,7 @@ func load_campaign() -> void:
 		save_blocked = true
 		return
 	for operation in reports:
-		if (operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay" and operation != "counting_room") or (operation == MISSION_ID and saved == "") or (operation in ["silent_archive", "night_relay", "counting_room"] and not archive) or (operation == "counting_room" and not reports.has("night_relay")) or not valid_field_report(reports[operation]):
+		if (operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay" and operation != "counting_room" and operation != "pier_nine") or (operation == MISSION_ID and saved == "") or (operation in ["silent_archive", "night_relay", "counting_room", "pier_nine"] and not archive) or (operation == "counting_room" and not reports.has("night_relay")) or (operation == "pier_nine" and not reports.has("counting_room")) or not valid_field_report(reports[operation]):
 			save_blocked = true
 			return
 	var agreement: Variant = config.get_value("contacts", "handler_agreement", "")
@@ -373,7 +373,7 @@ const Operations = preload("res://scripts/operation_catalog.gd")
 var selected_operation := Operations.HOTEL
 
 func available_operations() -> Array[String]:
-	return Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY))
+	return Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY), field_reports.has(Operations.CASINO))
 
 func select_operation(operation: String) -> bool:
 	if not available_operations().has(operation):
@@ -392,6 +392,8 @@ func operation_completed(operation: String) -> bool:
 			return field_reports.has(Operations.RELAY)
 		Operations.CASINO:
 			return field_reports.has(Operations.CASINO)
+		Operations.DOCKS:
+			return field_reports.has(Operations.DOCKS)
 	return false
 
 func operation_reward(operation: String) -> int:
@@ -411,7 +413,7 @@ func reward_for_completion(completed: bool, report: Dictionary) -> int:
 	return reward
 
 func earned_credits() -> int:
-	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
+	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
 
 func available_credits() -> int:
 	var spent := archive_intel_cost
@@ -740,6 +742,15 @@ func record_casino(report: Dictionary) -> bool:
 	if operation_completed(Operations.CASINO):
 		return true
 	var reports := reports_with(Operations.CASINO, report)
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
+
+# Pier Nine follows the casino: no sponsor, no route, one clean record.
+func record_docks(report: Dictionary) -> bool:
+	if save_blocked or not operation_completed(Operations.CASINO) or not valid_field_report(report):
+		return false
+	if operation_completed(Operations.DOCKS):
+		return true
+	var reports := reports_with(Operations.DOCKS, report)
 	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
 
 func record_relay(report: Dictionary, entry_route := "") -> bool:

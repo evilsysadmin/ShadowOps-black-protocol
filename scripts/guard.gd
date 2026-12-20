@@ -17,11 +17,14 @@ var stashed := false
 var kind := "patrol"
 var walk_speed := SPEED
 var damage := ATTACK_DAMAGE
+# 0 = the cheapest outfit, 1 = a professional crew. Set by the mission from the job.
+var grade := 1.0
 const KINDS := {
 	"patrol": {"health": 3, "speed": 1.45, "damage": 15},
 	# Armoured and slow: a tough fight, answered by going round or by a takedown from behind.
 	"heavy": {"health": 5, "speed": 1.2, "damage": 24, "uniform": Color(0.38, 0.14, 0.12), "trousers": Color(0.12, 0.09, 0.09), "build": 1.07},
 }
+const OperationCatalog = preload("res://scripts/operation_catalog.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const Effects = preload("res://scripts/effects.gd")
@@ -69,6 +72,9 @@ var warned := false
 
 func _ready() -> void:
 	add_to_group("field_security")
+	var job := get_parent().get_node_or_null("Mission") if get_parent() else null
+	if job != null and job.get("operation_id") != null:
+		grade = OperationCatalog.guard_grade(str(job.get("operation_id")))
 	player = get_parent().get_node("Agent") as CharacterBody3D
 	mission = get_parent().get_node("Mission")
 	var collider := CollisionShape3D.new()
@@ -248,7 +254,7 @@ func fire_at_player(draw := -1.0) -> bool:
 	player.call("play_cue", "guard_fire")
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
-	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded)
+	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade))
 	var roll := draw if draw >= 0.0 else (forced_draw if forced_draw >= 0.0 else rng.randf())
 	if GuardFire.resolves_hit(chance, roll):
 		shots_hit += 1
@@ -257,7 +263,7 @@ func fire_at_player(draw := -1.0) -> bool:
 		var zone_draw := clampf(1.0 - roll / maxf(chance, 0.01), 0.0, 0.9999)
 		var zone := HitZones.zone_for_shot(zone_draw, bool(player.get("crouched")), bool(player.get("cover_active")))
 		last_zone = zone
-		player.call("receive_damage", damage, player.global_position - global_position, zone)
+		player.call("receive_damage", maxi(1, int(round(float(damage) * lerpf(0.8, 1.0, grade)))), player.global_position - global_position, zone)
 		return true
 	shots_missed += 1
 	var direction := (to - from).normalized()

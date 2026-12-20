@@ -16,6 +16,27 @@ const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.
 # of the poorest pay for that job: the squeeze is felt but it is not a simulator.
 const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45}
 
+# How professional the other side is, 0 to 1. The first client's building is watched
+# by a rent-a-cop outfit: poor aim, thin rounds, kit held together with tape. Each
+# later target pays for better. Tests that count the flat rate see full grade.
+const GUARD_GRADE := {HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0}
+
+static func guard_grade(operation: String) -> float:
+	return 1.0 if flat_pay else float(GUARD_GRADE.get(operation, 1.0))
+
+# One line for the briefing: who is on the other side.
+static func guard_note(operation: String) -> String:
+	var grade := float(GUARD_GRADE.get(operation, 1.0))
+	if grade < 0.2:
+		return "Security: a rent-a-cop outfit. Tired guns, thin rounds."
+	if grade < 0.45:
+		return "Security: a cheap contractor. Mostly pistols, patched kit."
+	if grade < 0.7:
+		return "Security: a regional firm. Some training, some corners cut."
+	if grade < 0.95:
+		return "Security: the family's own muscle. Better kept, better shots."
+	return "Security: professionals. Well armed, well paid."
+
 static func expenses_for(operation: String) -> int:
 	return 0 if flat_pay else int(EXPENSES.get(operation, 0))
 

@@ -22,14 +22,14 @@ static func roll(kind: String, index: int, salt: int) -> float:
 	return float(hash("%s:%d:%d" % [kind, index, salt]) % 1000) / 1000.0
 
 # What this guard was carrying besides the weapon.
-static func supplies(kind: String, index: int) -> Dictionary:
+static func supplies(kind: String, index: int, grade := 1.0) -> Dictionary:
 	var found := {}
 	# The security firm skimps: how many rounds a guard was issued is anyone's guess,
 	# and now and then the box is simply empty.
-	if roll(kind, index, 1) >= 0.12:
+	if roll(kind, index, 1) >= lerpf(0.30, 0.12, grade):
 		var low := 4 if kind == "heavy" else 2
 		var span := 7 if kind == "heavy" else 6
-		found["ammo"] = low + int(roll(kind, index, 2) * float(span))
+		found["ammo"] = maxi(1, int(round(float(low + int(roll(kind, index, 2) * float(span))) * lerpf(0.7, 1.0, grade))))
 	if kind == "heavy":
 		found["health"] = 15
 		return found
@@ -45,8 +45,9 @@ static func supplies(kind: String, index: int) -> Dictionary:
 # the issued surplus. A heavy is likelier to have something decent, a patrol
 # guard seldom, and match grade is almost never found on anyone.
 # {} if he carries only common rounds.
-static func ammo_lot(kind: String, index: int) -> Dictionary:
-	var draw := roll(kind, index, 7)
+static func ammo_lot(kind: String, index: int, grade := 1.0) -> Dictionary:
+	# A cheap outfit has even less good ammunition lying about.
+	var draw := roll(kind, index, 7) / lerpf(0.4, 1.0, grade)
 	var amount := 4 + int(roll(kind, index, 8) * 5.0)
 	if kind == "heavy":
 		if draw < 0.05:
@@ -64,10 +65,11 @@ static func ammo_lot(kind: String, index: int) -> Dictionary:
 # nobody's gear is in good shape: a patrol guard's is usually ruined or worn
 # and at best serviceable, a heavy's a little better, and nothing is ever above
 # three quarters. Mostly low, with the odd lucky find (the roll is squared).
-static func condition_for(kind: String, index: int) -> float:
+static func condition_for(kind: String, index: int, grade := 1.0) -> float:
 	var luck := roll(kind, index, 11)
 	luck *= luck
-	return 0.40 + 0.35 * luck if kind == "heavy" else 0.15 + 0.45 * luck
+	var base := 0.40 + 0.35 * luck if kind == "heavy" else 0.15 + 0.45 * luck
+	return base * lerpf(0.75, 1.0, grade)
 
 # What the guard was wearing that is worth having: [id, salt] pairs.
 static func worn_pieces(kind: String, index: int) -> Array:
@@ -84,18 +86,19 @@ static func worn_pieces(kind: String, index: int) -> Array:
 static func items(body: Node3D, index: int) -> Array:
 	if not body.has_meta("loot"):
 		var kind := str(body.get("kind"))
-		var list: Array = [{"kind": "weapon", "weapon": carried_weapon(kind), "condition": condition_for(kind, index), "taken": false}]
-		var found := supplies(kind, index)
+		var grade := float(body.get("grade")) if body.get("grade") != null else 1.0
+		var list: Array = [{"kind": "weapon", "weapon": carried_weapon(kind), "condition": condition_for(kind, index, grade), "taken": false}]
+		var found := supplies(kind, index, grade)
 		for item_kind in ["ammo", "lure", "health"]:
 			if found.has(item_kind):
 				list.append({"kind": item_kind, "amount": int(found[item_kind]), "taken": false})
-		var lot := ammo_lot(kind, index)
+		var lot := ammo_lot(kind, index, grade)
 		if not lot.is_empty():
 			list.append({"kind": "lot", "grade": str(lot["grade"]), "amount": int(lot["amount"]), "taken": false})
 		for key in body.get_meta("keys", []):
 			list.append({"kind": "key", "key": str(key["id"]), "label": str(key["label"]), "taken": false})
 		for piece in worn_pieces(kind, index):
-			list.append({"kind": "gear", "gear": str(piece[0]), "condition": condition_for(kind, index + int(piece[1])), "bonus": Worn.bonus_for(index, int(piece[1])), "taken": false})
+			list.append({"kind": "gear", "gear": str(piece[0]), "condition": condition_for(kind, index + int(piece[1]), grade), "bonus": Worn.bonus_for(index, int(piece[1])), "taken": false})
 		body.set_meta("loot", list)
 	return body.get_meta("loot")
 

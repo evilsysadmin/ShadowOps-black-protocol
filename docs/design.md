@@ -12,4 +12,5 @@ What this implies for the systems:
 - Loot is permanent and worth something: weapons by condition, gear by what it really does (unknown until worn), supplies by the lot. Selling is in the safehouse locker; sale proceeds add to the credits earned from commissions.
 - The armory is the expensive, slow route; the bodies are the cheap, risky one. Searching is never interrupted by the game, so greed is a player choice made under pressure (G or Esc closes the list).
 - Early commissions should pay little and be small; scale pay and risk with reputation. (Not yet tuned: current rewards were set before this direction.)
+- Ammunition is a ledger, not a number: the agent counts every round (gun, spare, shelved by grade, fired, jammed). Surplus is cheap and jams; service, subsonic and match grades are worth carrying and selling by the lot (`Fence.LOT_PRICE`). The field inventory (I) swaps weapon, gear and grade mid-mission, at the cost of time.
 - Called shots (hit zones) make fights short and costly, so loot has to be weighed against being hurt.

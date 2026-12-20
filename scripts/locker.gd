@@ -94,6 +94,16 @@ func refresh() -> void:
 	supply_row(supplies, "rounds", "Spare rounds", Inventory.rounds, Inventory.ROUND_WEIGHT, "Drop 10")
 	supply_row(supplies, "lures", "Lures", Inventory.lures, Inventory.LURE_WEIGHT, "Drop 1")
 	supply_row(supplies, "dressings", "Field dressings", Inventory.dressings, Inventory.DRESSING_WEIGHT, "Drop 1")
+	for grade in Inventory.lots:
+		lot_row(supplies, str(grade), int(Inventory.lots[grade]))
+	var total_fired := Inventory.count_total(Inventory.fired)
+	var ledger := "Rounds in stock %d (%d issued-grade, %d other grades)  ·  fired on finished jobs %d" % [Inventory.rounds + Inventory.count_total(Inventory.lots), Inventory.rounds, Inventory.count_total(Inventory.lots), total_fired]
+	if total_fired > 0:
+		var parts: Array[String] = []
+		for grade in Inventory.fired:
+			parts.append("%s %d" % [preload("res://scripts/gear.gd").display_name(str(grade)).replace(" rounds", "").to_lower(), int(Inventory.fired[grade])])
+		ledger += " (" + ", ".join(parts) + ")"
+	line(supplies, ledger, 14, FieldHud.MUTED).name = "AmmoLedger"
 	if carried > limit + 0.0001:
 		line(content, "Over the limit: drop something before the next job or you will not be able to pick anything else up.", 15, FieldHud.CRITICAL)
 
@@ -191,6 +201,32 @@ func supply_row(parent: VBoxContainer, kind: String, label: String, amount: int,
 	drop.disabled = amount <= 0
 	drop.pressed.connect(discard_supply.bind(kind))
 	row.add_child(drop)
+
+func lot_row(parent: VBoxContainer, grade: String, amount: int) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var name_label := line(row, "%s  %d  (%.1f kg)" % [preload("res://scripts/gear.gd").display_name(grade), amount, float(amount) * Inventory.ROUND_WEIGHT], 17, FieldHud.TEXT)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sell := Button.new()
+	sell.name = "SellLot_" + grade
+	sell.text = "Sell %d · %d cr" % [mini(Inventory.LOT_STEP, amount), Fence.lot_value(grade, mini(Inventory.LOT_STEP, amount))]
+	sell.pressed.connect(sell_lot.bind(grade))
+	row.add_child(sell)
+	var drop := Button.new()
+	drop.name = "DropLot_" + grade
+	drop.text = "Drop %d" % mini(Inventory.LOT_STEP, amount)
+	drop.pressed.connect(discard_lot.bind(grade))
+	row.add_child(drop)
+
+func sell_lot(grade: String) -> void:
+	var price := Inventory.sell_lot(grade)
+	status.text = "Sold for %d credits." % price if price >= 0 else "Unable to save the locker."
+	refresh()
+
+func discard_lot(grade: String) -> void:
+	status.text = "Left behind." if Inventory.discard_lot(grade) else "Unable to save the locker."
+	refresh()
 
 func choose(uid: int) -> void:
 	if Inventory.choose_start(uid):

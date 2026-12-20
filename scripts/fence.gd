@@ -14,6 +14,7 @@ const Worn = preload("res://scripts/worn_gear.gd")
 const WEAPON_FLOOR := 0.25
 const WEAPON_SPREAD := 0.50
 const UNKNOWN_GEAR := 0.5
+const LOT_PRICE := {"surplus_rounds": 3, "service_rounds": 6, "subsonic_rounds": 10, "match_rounds": 16}  # per ten rounds
 const GEAR_PRICE := {"soft_vest": 70, "soft_boots": 35, "shooting_gloves": 30}
 const ROUNDS_PRICE := 4      # per ten rounds
 const LURE_PRICE := 5
@@ -47,3 +48,9 @@ static func supply_value(kind: String) -> int:
 		"dressings":
 			return DRESSING_PRICE
 	return 0
+
+# A fence pays by the ten; a part lot is paid in proportion, never less than 1.
+static func lot_value(grade: String, count: int) -> int:
+	if count <= 0 or not LOT_PRICE.has(grade):
+		return 0
+	return maxi(1, roundi(float(LOT_PRICE[grade]) * float(count) / 10.0))

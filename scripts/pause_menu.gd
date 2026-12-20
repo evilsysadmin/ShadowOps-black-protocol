@@ -129,6 +129,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		# With a body being searched, Esc puts the list away first, so a search
 		# interrupted by gunfire ends in one key press and the fight goes on.
+		var inventory: Node = agent.get("field_inventory")
+		if is_instance_valid(inventory) and bool(inventory.get("shown")):
+			inventory.call("close")
+			return
 		var mission := agent.get_parent().get_node_or_null("Mission")
 		if is_instance_valid(mission) and mission.get("loot_body") != null:
 			mission.call("close_loot")

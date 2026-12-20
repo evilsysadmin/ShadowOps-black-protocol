@@ -36,6 +36,14 @@ var hit_flash := 0.0
 var impact_mark: MeshInstance3D
 var impact_time := 0.0
 var shots_fired := 0
+# Ammunition accounts. Every round is somewhere: in the magazine, in the spare
+# pool of the grade loaded (reserve), on the shelf in another grade, or spent
+# (fired, or wasted in a jam). Nothing appears or vanishes without a count.
+var grade := Gear.DEFAULT_AMMO
+var default_grade := Gear.DEFAULT_AMMO
+var shelved: Dictionary = {}
+var fired_by_grade: Dictionary = {}
+var jammed_by_grade: Dictionary = {}
 var target_hits := 0
 var last_zone := HitZones.Zone.TORSO
 
@@ -44,6 +52,10 @@ func _ready() -> void:
 	weapon_id = Inventory.active_weapon()
 	weapon = Weapons.definition(weapon_id)
 	loadout = Gear.effective(weapon_id, Campaign.gear_fitted)
+	default_grade = str(loadout["ammo"])
+	grade = default_grade
+	Inventory.ensure()
+	shelved = Inventory.clean_counts(Inventory.session.get("lots", {}))
 	magazine_size = int(loadout["magazine"])
 	reload_duration = float(loadout["reload"])
 	rounds = magazine_size
@@ -140,10 +152,11 @@ func weapon_text() -> String:
 func swap_weapon(id: String) -> void:
 	weapon_id = id
 	weapon = Weapons.definition(id)
-	loadout = Gear.effective(id, Campaign.gear_fitted)
-	magazine_size = int(loadout["magazine"])
-	reload_duration = float(loadout["reload"])
-	rounds = mini(rounds, magazine_size)
+	refit()
+	# A smaller magazine gives its extra rounds back to the spare pool: none vanish.
+	if rounds > magazine_size:
+		reserve += rounds - magazine_size
+		rounds = magazine_size
 	reload_remaining = 0.0
 	cooldown = 0.4
 	if is_instance_valid(weapon_label):
@@ -152,6 +165,8 @@ func swap_weapon(id: String) -> void:
 
 func update_ammo() -> void:
 	ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]
+	if shelf_total() > 0:
+		ammo_label.text += "  +%d" % shelf_total()
 	if reload_remaining > 0.0:
 		ammo_label.text += "  RELOADING"
 	ammo_label.modulate = FieldHud.AMBER if reload_remaining > 0.0 or rounds == 0 else Color.WHITE
@@ -193,12 +208,14 @@ func _physics_process(delta: float) -> void:
 			if Gear.jams(float(loadout["jam"]) + Inventory.jam_penalty(Inventory.active_condition()), draw):
 				# A jam wastes the round and makes no report, only a click.
 				jams += 1
+				jammed_by_grade[grade] = int(jammed_by_grade.get(grade, 0)) + 1
 				agent.call("play_cue", "dry")
 				feedback.text = "JAM — CLEARING"
 				feedback_time = Gear.JAM_RECOVERY
 				cooldown = Gear.JAM_RECOVERY
 			else:
 				shots_fired += 1
+				fired_by_grade[grade] = int(fired_by_grade.get(grade, 0)) + 1
 				Inventory.wear()
 				agent.call("play_cue", "fire_" + weapon_id)
 				fire()
@@ -210,6 +227,89 @@ func _physics_process(delta: float) -> void:
 			feedback_time = 0.65
 	pending = false
 	reload_requested = false
+	update_ammo()
+
+# The weapon as fitted, with the grade now loaded instead of the issued one.
+func refit() -> void:
+	var fitted: Array = Campaign.gear_fitted.filter(func(id): return not Gear.is_ammo(str(id)))
+	fitted.append(grade)
+	loadout = Gear.effective(weapon_id, fitted)
+	magazine_size = int(loadout["magazine"])
+	reload_duration = float(loadout["reload"])
+
+func shelf_total() -> int:
+	return Inventory.count_total(shelved)
+
+# Every round carried that is not in the magazine.
+func spare_total() -> int:
+	return reserve + shelf_total()
+
+# Rounds of one grade, wherever they are.
+func stock_of(id: String) -> int:
+	return int(shelved.get(id, 0)) + ((rounds + reserve) if id == grade else 0)
+
+func fired_total() -> int:
+	return Inventory.count_total(fired_by_grade)
+
+func jammed_total() -> int:
+	return Inventory.count_total(jammed_by_grade)
+
+# Grades with rounds to hand, the loaded one first.
+func grades_held() -> Array:
+	var list: Array = []
+	if rounds + reserve > 0 or shelved.is_empty():
+		list.append(grade)
+	for id in Gear.ORDER:
+		if Gear.is_ammo(id) and id != grade and int(shelved.get(id, 0)) > 0:
+			list.append(id)
+	return list
+
+# Pick up rounds of a grade: they join the pool if it is the one loaded.
+func add_rounds(id: String, amount: int) -> void:
+	if amount <= 0:
+		return
+	if id == grade:
+		reserve += amount
+	else:
+		shelved[id] = int(shelved.get(id, 0)) + amount
+	update_ammo()
+
+# Unload, put the rounds back with their grade, and load another. It takes a moment.
+func load_grade(id: String) -> bool:
+	if id == grade or reload_remaining > 0.0 or int(shelved.get(id, 0)) <= 0:
+		return false
+	shelved[grade] = int(shelved.get(grade, 0)) + rounds + reserve
+	rounds = 0
+	reserve = int(shelved[id])
+	shelved.erase(id)
+	grade = id
+	refit()
+	if is_instance_valid(weapon_label):
+		weapon_label.text = weapon_text()
+	rounds = mini(magazine_size, reserve)
+	reserve -= rounds
+	shelved = Inventory.clean_counts(shelved)
+	reload_total = reload_duration * 0.6 * (1.0 - Inventory.reload_cut())
+	reload_remaining = reload_total
+	agent.call("play_cue", "reload")
+	notice("LOADED · %s" % Gear.display_name(id).to_upper())
+	update_ammo()
+	return true
+
+# At the end of a job everything goes back to the issued grade, so the saved
+# kit is one pool of that grade and a shelf of the rest.
+func stow_to_default() -> void:
+	if grade == default_grade:
+		return
+	shelved[grade] = int(shelved.get(grade, 0)) + rounds + reserve
+	rounds = 0
+	reserve = int(shelved.get(default_grade, 0))
+	shelved.erase(default_grade)
+	grade = default_grade
+	shelved = Inventory.clean_counts(shelved)
+	refit()
+	if is_instance_valid(weapon_label):
+		weapon_label.text = weapon_text()
 	update_ammo()
 
 # A wounded arm makes every handling time longer.

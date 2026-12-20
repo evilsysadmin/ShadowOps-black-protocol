@@ -7,6 +7,9 @@ var mission: Node
 var waypoint := 1
 var suspicion := 0.0
 var health := 3
+# Wounds from called shots: legs slow the guard, an arm spoils the aim.
+var leg_wounds := 0
+var arm_wounded := false
 # Put away in a cupboard by the agent: gone from the level for good.
 var stashed := false
 # What sort of sentry this is: "patrol" or "heavy" (see KINDS). Set before the
@@ -22,6 +25,7 @@ const KINDS := {
 const VisualRig = preload("res://scripts/character_visual.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const Effects = preload("res://scripts/effects.gd")
+const HitZones = preload("res://scripts/hit_zones.gd")
 var body: VisualRig
 var status: Label3D
 var pause_time := 0.0
@@ -59,6 +63,7 @@ var aim_line: MeshInstance3D
 var rng := RandomNumberGenerator.new()
 var forced_draw := -1.0
 var shots_hit := 0
+var last_zone := HitZones.Zone.TORSO
 var shots_missed := 0
 var warned := false
 
@@ -155,6 +160,10 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 9.8 * delta
 	else:
 		velocity.y = 0.0
+	# A guard shot in the leg limps: everything he commands is slower.
+	var limp := mobility()
+	velocity.x *= limp
+	velocity.z *= limp
 	var patrol_commanded := not visible and state in [GuardState.PATROL, GuardState.SUSPICIOUS] and Vector2(velocity.x, velocity.z).length() > 0.1
 	var commanded_motion := Vector3(velocity.x, 0, velocity.z)
 	move_and_slide()
@@ -239,12 +248,16 @@ func fire_at_player(draw := -1.0) -> bool:
 	player.call("play_cue", "guard_fire")
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
-	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed)
+	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded)
 	var roll := draw if draw >= 0.0 else (forced_draw if forced_draw >= 0.0 else rng.randf())
 	if GuardFire.resolves_hit(chance, roll):
 		shots_hit += 1
 		Effects.tracer(level, from, to)
-		player.call("receive_damage", damage, player.global_position - global_position)
+		# Where it lands: spread evenly over the hit band, so a forced low draw is a body shot.
+		var zone_draw := clampf(1.0 - roll / maxf(chance, 0.01), 0.0, 0.9999)
+		var zone := HitZones.agent_zone(zone_draw, bool(player.get("crouched")), bool(player.get("cover_active")))
+		last_zone = zone
+		player.call("receive_damage", damage, player.global_position - global_position, zone)
 		return true
 	shots_missed += 1
 	var direction := (to - from).normalized()
@@ -509,7 +522,7 @@ static func forward_progress(commanded: Vector3, actual: Vector3) -> float:
 
 # Recover a stalled authored waypoint without teleporting or bypassing collisions.
 func observe_patrol_progress(delta: float, commanded: bool, progress_speed: float) -> void:
-	if not commanded or progress_speed >= walk_speed * 0.2 or patrol_points.size() < 2:
+	if not commanded or progress_speed >= walk_speed * mobility() * 0.2 or patrol_points.size() < 2:
 		patrol_stall_time = 0.0
 		return
 	patrol_stall_time += maxf(0.0, delta)
@@ -539,6 +552,28 @@ func sees_player() -> bool:
 func receive_hit(amount: int) -> void:
 	receive_hit_from(amount, Vector3.ZERO)
 
+func mobility() -> float:
+	return HitZones.leg_mobility(leg_wounds)
+
+# Where on the guard a point in the world sits, as a part of the body.
+func zone_at(world_point: Vector3) -> int:
+	var local := to_local(world_point)
+	return HitZones.classify(local)
+
+# A round that struck a known part. A head shot kills outright; limbs take
+# less damage but leave a mark that lasts.
+func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
+	if health <= 0 or amount <= 0:
+		return
+	if zone == HitZones.Zone.HEAD:
+		fall(incoming_world)
+		return
+	if zone == HitZones.Zone.LEG:
+		leg_wounds = mini(HitZones.MAX_LEG_WOUNDS, leg_wounds + 1)
+	elif zone == HitZones.Zone.ARM:
+		arm_wounded = true
+	receive_hit_from(HitZones.damage_for(zone, amount), incoming_world)
+
 func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	if health <= 0 or amount <= 0:
 		return
@@ -561,7 +596,7 @@ func update_status() -> void:
 		status.text = "OFFICER DOWN!"
 		status.modulate = Color(1.0, 0.26, 0.20)
 	elif state == GuardState.ALERT:
-		status.text = "ALERT"
+		status.text = "ALERT" if leg_wounds == 0 else "ALERT · LIMPING"
 		status.modulate = Color(1.0, 0.26, 0.20)
 	elif state == GuardState.SEARCH:
 		status.text = ("CHECKING LAST SIGHTING" if search_moving else "SEARCHING") if search_from_alert else "INVESTIGATING"

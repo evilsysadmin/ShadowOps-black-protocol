@@ -2284,6 +2284,86 @@ func check_body_drag(hotel: Node) -> void:
 	agent.global_position = kept_at
 	await get_tree().process_frame
 
+# Called shots: head, torso, arms and legs. Zones come from where a round
+# strikes, in the body's own frame; a head shot is a kill, a leg shot a limp.
+func check_hit_zones(level: Node, mission: Node, agent: Node, plain: CharacterBody3D, heavy: CharacterBody3D) -> void:
+	var zones := preload("res://scripts/hit_zones.gd")
+	var Z = zones.Zone
+	check(zones.classify(Vector3(0, 1.7, 0)) == Z.HEAD and zones.classify(Vector3(0.1, 1.1, 0)) == Z.TORSO and zones.classify(Vector3(0, 0.3, 0)) == Z.LEG, "head, torso and legs are told apart by height")
+	check(zones.classify(Vector3(0.28, 1.1, 0)) == Z.ARM and zones.classify(Vector3(-0.28, 1.1, 0)) == Z.ARM and zones.classify(Vector3(0.28, 1.7, 0)) == Z.HEAD, "a body shot out at the side clips an arm, the head stays the head")
+	check(zones.damage_for(Z.TORSO, 2) == 2 and zones.damage_for(Z.LEG, 2) == 1 and zones.damage_for(Z.ARM, 1) == 1 and zones.damage_for(Z.LEG, 3) == 2, "limbs take less damage, never less than one")
+	check(is_equal_approx(zones.leg_mobility(0), 1.0) and zones.leg_mobility(1) < 1.0 and zones.leg_mobility(2) < zones.leg_mobility(1) and is_equal_approx(zones.leg_mobility(9), zones.leg_mobility(2)), "each wounded leg slows more, and it stops there")
+	check(zones.agent_zone(0.0, false, false) == Z.HEAD and zones.agent_zone(0.99, false, false) == Z.TORSO, "the draw picks the part struck")
+	check(zones.agent_zone(0.03, false, false) == Z.HEAD and zones.agent_zone(0.03, true, false) != Z.HEAD, "crouching shrinks the head's share")
+	var in_cover_legs := 0
+	for i in range(100):
+		if zones.agent_zone(float(i) / 100.0, false, true) == Z.LEG:
+			in_cover_legs += 1
+	check(in_cover_legs == 0, "cover keeps the legs out of the line of fire")
+	# The point a ray strikes maps to a zone through the guard's own frame.
+	plain.set("health", 3)
+	check(plain.call("zone_at", plain.global_position + Vector3(0, 1.7, 0)) == Z.HEAD and plain.call("zone_at", plain.global_position + Vector3(0, 0.3, 0)) == Z.LEG, "a point in the world maps to a part of the guard")
+	# A head shot kills at once, even a heavy.
+	var head_target: CharacterBody3D = preload("res://scripts/level_map.gd").guard({"name": "HeadTest", "at": [6.0, 0.05, 5.0], "patrol": [[6.0, 5.0], [6.0, 6.0]]})
+	level.add_child(head_target)
+	head_target.call("receive_zone_hit", 1, Z.HEAD, Vector3(0, 0, -1))
+	check(int(head_target.get("health")) == 0 and int(head_target.get("state")) == preload("res://scripts/guard.gd").GuardState.DOWN, "a headshot kills at once, whatever the weapon")
+	var heavy_health := int(heavy.get("health"))
+	heavy.call("receive_zone_hit", 1, Z.TORSO, Vector3(0, 0, -1))
+	check(int(heavy.get("health")) == heavy_health - 1 and int(heavy.get("leg_wounds")) == 0, "a body shot is plain damage")
+	heavy.call("receive_zone_hit", 1, Z.HEAD, Vector3(0, 0, -1))
+	check(int(heavy.get("health")) == 0, "a headshot kills a heavy too")
+	# A leg shot makes a guard limp; two make him crawl; an arm shot spoils his aim.
+	var limper: CharacterBody3D = preload("res://scripts/level_map.gd").guard({"name": "LimpTest", "at": [8.0, 0.05, 5.0], "patrol": [[8.0, 5.0], [8.0, 6.0]]})
+	level.add_child(limper)
+	check(is_equal_approx(float(limper.call("mobility")), 1.0), "an unhurt guard walks at full pace")
+	limper.call("receive_zone_hit", 2, Z.LEG, Vector3(0, 0, -1))
+	check(int(limper.get("leg_wounds")) == 1 and is_equal_approx(float(limper.call("mobility")), zones.leg_mobility(1)) and int(limper.get("health")) == 2, "a leg shot slows the guard and costs a little health")
+	check(int(limper.get("state")) == preload("res://scripts/guard.gd").GuardState.ALERT, "a guard that survives a hit is alerted")
+	limper.call("receive_zone_hit", 1, Z.LEG, Vector3(0, 0, -1))
+	check(int(limper.get("leg_wounds")) == 2 and float(limper.call("mobility")) < 0.5 and int(limper.get("health")) == 1, "a second leg shot slows him to a crawl")
+	var fire := preload("res://scripts/guard_fire.gd")
+	check(fire.hit_chance(3.0, false, false, 0.0, true) < fire.hit_chance(3.0, false, false, 0.0), "a guard with a wounded arm aims worse")
+	var armed: CharacterBody3D = preload("res://scripts/level_map.gd").guard({"name": "ArmTest", "at": [10.0, 0.05, 5.0], "patrol": [[10.0, 5.0], [10.0, 6.0]]})
+	level.add_child(armed)
+	armed.call("receive_zone_hit", 1, Z.ARM, Vector3(0, 0, -1))
+	check(bool(armed.get("arm_wounded")) and int(armed.get("health")) == 2, "an arm shot marks the guard")
+	for extra in [head_target, limper, armed]:
+		extra.queue_free()
+	# The agent: limping, a wounded arm, and the dressing that fixes both.
+	var kept_health := int(agent.get("health"))
+	var kept_controls: Variant = agent.get("controls_enabled")
+	var kept_stage: Variant = mission.get("stage")
+	agent.set("controls_enabled", true)
+	agent.set("health", 100)
+	agent.set("leg_wounds", 0)
+	agent.set("arm_wounded", false)
+	check(is_equal_approx(float(agent.call("mobility")), 1.0) and bool(agent.call("can_sprint")) and not bool(agent.call("wounded")), "an unhurt agent moves freely")
+	agent.call("receive_damage", 15, Vector3(0, 0, 1), Z.LEG)
+	check(int(agent.get("leg_wounds")) == 1 and int(agent.get("health")) == 100 - zones.damage_for(Z.LEG, 15) and float(agent.call("mobility")) < 1.0 and bool(agent.call("can_sprint")), "a leg hit slows the agent but sprinting is still possible")
+	agent.call("receive_damage", 15, Vector3(0, 0, 1), Z.LEG)
+	check(int(agent.get("leg_wounds")) == 2 and not bool(agent.call("can_sprint")) and String(agent.call("wound_text")).contains("LEGS"), "two bad legs end sprinting and show on the HUD")
+	agent.call("receive_damage", 15, Vector3(0, 0, 1), Z.ARM)
+	check(bool(agent.get("arm_wounded")) and String(agent.call("wound_text")).contains("ARM") and String((agent.get("stance_label") as Label).text).contains("ARM"), "an arm hit is shown on the HUD")
+	var combat: Node = agent.get("combat")
+	check(float(combat.call("arm_slowdown", 1.6)) > 1.0, "a wounded arm slows shooting and reloading")
+	var Inv := preload("res://scripts/inventory.gd")
+	var dressings_before := int(Inv.session["dressings"])
+	Inv.session["dressings"] = 1
+	check(bool(agent.call("use_dressing")) and not bool(agent.call("wounded")) and is_equal_approx(float(agent.call("mobility")), 1.0), "a dressing binds the wounds")
+	check(float(combat.call("arm_slowdown", 1.6)) == 1.0, "handling returns once the arm is bound")
+	agent.set("health", agent.get("maximum_health"))
+	Inv.session["dressings"] = 1
+	check(not bool(agent.call("use_dressing")), "a dressing is kept when there is nothing to treat")
+	Inv.session["dressings"] = dressings_before
+	# A round to the head ends the job outright, armour or not.
+	agent.call("receive_damage", 1, Vector3(0, 0, 1), Z.HEAD)
+	check(int(agent.get("health")) == 0 and int(mission.get("stage")) == 3, "a headshot on the agent fails the job")
+	agent.set("health", kept_health)
+	agent.call("clear_wounds")
+	agent.set("controls_enabled", kept_controls)
+	mission.set("stage", kept_stage)
+
 func map_guard_count(level: String) -> int:
 	return (JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level))["guards"] as Array).size()
 
@@ -2367,6 +2447,7 @@ func check_civilians(hotel: Node) -> void:
 	check(guard_script.kit_for("Guard", "unknown") == guard_script.uniform_for("Guard"), "an unknown kind falls back to a patrol guard")
 	heavy.call("receive_hit", 3)
 	check(int(heavy.get("health")) == 2 and int(heavy.get("state")) != guard_script.GuardState.DOWN, "three hits do not drop a heavy")
+	check_hit_zones(hotel, mission, agent, plain, heavy)
 	for level_name in ["archive", "relay"]:
 		var level_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
 		var heavies := 0

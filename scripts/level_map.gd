@@ -90,6 +90,8 @@ static func guard(entry: Dictionary) -> CharacterBody3D:
 	for point in entry["patrol"]:
 		patrol.append(Vector3(point[0], 0, point[1]))
 	sentry.set("patrol_points", patrol)
+	# Keys this guard carries, for whoever searches the body.
+	sentry.set_meta("keys", entry.get("keys", []))
 	return sentry
 
 static func vec(values: Array) -> Vector3:

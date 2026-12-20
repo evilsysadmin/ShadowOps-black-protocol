@@ -8,11 +8,14 @@ const IncidentLog = preload("res://scripts/incident_log.gd")
 const FieldOverlay = preload("res://scripts/field_overlay.gd")
 const SideObjectives = preload("res://scripts/side_objectives.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
+const Doors = preload("res://scripts/doors.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 var side_entries: Array = []
 var side: Node3D
 var supply_entries: Array = []
 var supplies: Node3D
+var doors: Node3D
+var door_entries: Array = []
 const BodyDrag = preload("res://scripts/body_drag.gd")
 const BodyLoot = preload("res://scripts/body_loot.gd")
 const LootPanel = preload("res://scripts/loot_panel.gd")
@@ -103,6 +106,11 @@ func _ready() -> void:
 	supplies.name = "Supplies"
 	add_child(supplies)
 	supplies.call("setup", supply_entries)
+	doors = Doors.new()
+	doors.name = "Doors"
+	add_child(doors)
+	doors.set("player", player)
+	doors.call("setup", door_entries)
 	objective = Label.new()
 	objective.position = Vector2(24, 20)
 	objective.size.x = 640
@@ -531,6 +539,10 @@ func _physics_process(delta: float) -> void:
 			var aid: String = supplies.call("offer", player, asked)
 			if not aid.is_empty():
 				prompt.text = aid
+			else:
+				var at_door: String = doors.call("offer", player, asked, Input.is_physical_key_pressed(KEY_E) and pointer_captured(), delta)
+				if not at_door.is_empty():
+					prompt.text = at_door
 	if interact_requested and reachable and pointer_captured():
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:

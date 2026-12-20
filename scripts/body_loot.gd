@@ -52,6 +52,8 @@ static func items(body: Node3D, index: int) -> Array:
 		for item_kind in ["ammo", "lure", "health"]:
 			if found.has(item_kind):
 				list.append({"kind": item_kind, "amount": int(found[item_kind]), "taken": false})
+		for key in body.get_meta("keys", []):
+			list.append({"kind": "key", "key": str(key["id"]), "label": str(key["label"]), "taken": false})
 		for piece in worn_pieces(kind, index):
 			list.append({"kind": "gear", "gear": str(piece[0]), "condition": condition_for(kind, index + int(piece[1])), "bonus": Worn.bonus_for(index, int(piece[1])), "taken": false})
 		body.set_meta("loot", list)
@@ -78,6 +80,8 @@ static func describe(item: Dictionary, _current_weapon := "") -> String:
 			return "Field dressing  ·  +1 dressing  ·  %.1f kg" % Inventory.DRESSING_WEIGHT
 		"gear":
 			return Worn.unknown_text(str(item["gear"]))
+		"key":
+			return "Key  ·  %s  ·  opens a door on this job" % str(item["label"])
 	return ""
 
 # The nearest fallen guard in reach with something left to take.
@@ -146,6 +150,10 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 			Inventory.session["dressings"] = int(Inventory.session["dressings"]) + 1
 			item["taken"] = true
 			return "+1 field dressing"
+		"key":
+			Inventory.add_key(str(item["key"]))
+			item["taken"] = true
+			return "Took the %s key" % str(item["label"]).to_lower()
 		"gear":
 			var gear_id := str(item["gear"])
 			Inventory.add_gear(gear_id, float(item["condition"]), float(item["bonus"]))

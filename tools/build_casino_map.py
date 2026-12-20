@@ -71,8 +71,9 @@ tiles = {name: interior["tiles"][name] for name in [
     "box_pile", "push_cart", "extinguisher",
 ]}
 
-def door(along_x):
-    """A pair of mahogany leaves with gold pulls; the opening stays walkable."""
+def door(along_x, frame_only=False):
+    """A pair of mahogany leaves with gold pulls; the opening stays walkable.
+    frame_only keeps the jambs and the gold lintel: the leaf is a real door."""
     parts = []
 
     def p(w, h, d, x, y, color):
@@ -81,6 +82,8 @@ def door(along_x):
 
     for side in (-1, 1):
         p(0.12, 2.7, 0.3, side * 0.94, 1.35, "walnut")
+        if frame_only:
+            continue
         p(0.86, 2.5, 0.07, side * 0.45, 1.25, "mahogany")
         p(0.58, 1.0, 0.08, side * 0.45, 1.55, "walnut")
         p(0.58, 0.7, 0.08, side * 0.45, 0.55, "walnut")
@@ -94,6 +97,8 @@ def door(along_x):
 tiles["pendant"] = [part for part in interior["tiles"]["pendant_lamp"] if "lamp" not in part]
 tiles["door_z"] = door(True)
 tiles["door_x"] = door(False)
+tiles["door_z_frame"] = door(True, True)
+tiles["door_x_frame"] = door(False, True)
 
 # A blackjack table, long side along x, dealer at -z.
 tiles["blackjack"] = [
@@ -296,10 +301,18 @@ wall(10, -14, 10, 10, "walnut", doors=[(-5.5, 1.8), (3, 2.0)])
 wall(-20, -8, 10, -8, "walnut", doors=[(-12, 1.8), (2, 1.6)])
 wall(-4, -14, -4, -8, "walnut")
 
+# Real doors: (x, z), width, lock, key, label. Everything else stays an open archway.
+DOOR_SPOTS = [
+    ((2, -8), 1.6, "key", "counting", "Counting room"),
+    ((-17, -3), 1.8, "", "", "VIP lounge"),
+    ((-12, -8), 1.8, "", "", "Staff corridor"),
+]
+
 # Doors (leaf art in the openings).
 for x, z, kind in [(15, 10, "door_z"), (-17, -3, "door_z"), (-8, -3, "door_z"), (4, -3, "door_z"),
                    (-12, -8, "door_z"), (2, -8, "door_z"), (-14, 4, "door_x"), (10, -5.5, "door_x"), (10, 3, "door_x")]:
-    put(kind, x, z)
+    # Openings with a real, sliding door (see "doors" below) keep only the frame.
+    put(kind + "_frame" if (x, z) in [d[0] for d in DOOR_SPOTS] else kind, x, z)
 
 # Gold trim and wallpaper so the house does not read as bare plaster.
 for z0 in [9.85]:
@@ -483,7 +496,7 @@ side_objectives = [
 guards = [
     {"name": "GuardFloor", "at": [-12.0, 0.05, 3.2], "patrol": [[-12.0, 3.2], [8.0, 3.2]]},
     {"name": "GuardHall", "at": [-17.0, 0.05, -5.5], "patrol": [[-17.0, -5.5], [8.0, -5.5]]},
-    {"name": "GuardVip", "at": [-17.0, 0.05, 3.0], "patrol": [[-17.0, 3.0], [-17.0, 8.0]]},
+    {"name": "GuardVip", "at": [-17.0, 0.05, 3.0], "patrol": [[-17.0, 3.0], [-17.0, 8.0]], "keys": [{"id": "counting", "label": "Counting room"}]},
     {"name": "GuardCounting", "kind": "heavy", "at": [-2.0, 0.05, -10.4], "patrol": [[-2.0, -10.4], [8.0, -10.4]]},
 ]
 
@@ -516,6 +529,7 @@ casino = {
     "guards": guards,
     "civilians": civilians,
     "cameras": cameras,
+    "doors": [dict({"at": [x, 0.0, z], "width": width, "turn": 0, "label": label, "leaf": [0.25, 0.085, 0.06], "trim": [0.78, 0.58, 0.24]}, **({"lock": lock, "key": key} if lock else {})) for (x, z), width, lock, key, label in DOOR_SPOTS],
     "supplies": [[13.2, 0.05, 8.6], [-18.6, 0.05, 8.4]],
     "stashes": [[x, 0.05, z + 0.95] for x, z in STASHES],
     "side_objectives": side_objectives,

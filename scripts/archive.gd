@@ -65,6 +65,7 @@ func _ready() -> void:
 	mission.set("exit_point", Vector3(spawn.x, 0.65, spawn.z))
 	mission.set("side_entries", map.get("side_objectives", []))
 	mission.set("supply_entries", map.get("supplies", []))
+	mission.set("door_entries", map.get("doors", []))
 	mission.set("stash_entries", map.get("stashes", []))
 	add_child(mission)
 	var guard := CharacterBody3D.new()

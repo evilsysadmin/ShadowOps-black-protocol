@@ -1586,6 +1586,7 @@ func body_query(level: Node3D) -> PhysicsShapeQueryParameters3D:
 	shape.radius = 0.32
 	shape.height = 1.8
 	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 1  # doors are not walls: they open
 	query.shape = shape
 	for member in level.get_children():
 		if member is CharacterBody3D:
@@ -2521,6 +2522,7 @@ func check_casino_scene() -> void:
 	capsule.height = 1.7
 	for person in patrons:
 		var query := PhysicsShapeQueryParameters3D.new()
+		query.collision_mask = 1  # doors are not walls: they open
 		query.shape = capsule
 		query.transform = Transform3D(Basis(), (person as Node3D).global_position + Vector3(0, 0.95, 0))
 		query.exclude = excluded
@@ -2609,6 +2611,7 @@ func check_casino_reachable() -> void:
 	for cx in int(44.0 / step):
 		for cz in int(32.0 / step):
 			var query := PhysicsShapeQueryParameters3D.new()
+			query.collision_mask = 1  # doors are not walls: they open
 			query.shape = shape
 			query.transform = Transform3D(Basis(), Vector3(origin.x + cx * step, 0.95, origin.y + cz * step))
 			query.exclude = people

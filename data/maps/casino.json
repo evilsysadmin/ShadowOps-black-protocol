@@ -53,6 +53,12 @@
 					-17.0,
 					8.0
 				]
+			],
+			"keys": [
+				{
+					"id": "counting",
+					"label": "Counting room"
+				}
 			]
 		},
 		{
@@ -225,6 +231,70 @@
 			],
 			"yaw": 0.84,
 			"phase": 5.0
+		}
+	],
+	"doors": [
+		{
+			"at": [
+				2,
+				0.0,
+				-8
+			],
+			"width": 1.6,
+			"turn": 0,
+			"label": "Counting room",
+			"leaf": [
+				0.25,
+				0.085,
+				0.06
+			],
+			"trim": [
+				0.78,
+				0.58,
+				0.24
+			],
+			"lock": "key",
+			"key": "counting"
+		},
+		{
+			"at": [
+				-17,
+				0.0,
+				-3
+			],
+			"width": 1.8,
+			"turn": 0,
+			"label": "VIP lounge",
+			"leaf": [
+				0.25,
+				0.085,
+				0.06
+			],
+			"trim": [
+				0.78,
+				0.58,
+				0.24
+			]
+		},
+		{
+			"at": [
+				-12,
+				0.0,
+				-8
+			],
+			"width": 1.8,
+			"turn": 0,
+			"label": "Staff corridor",
+			"leaf": [
+				0.25,
+				0.085,
+				0.06
+			],
+			"trim": [
+				0.78,
+				0.58,
+				0.24
+			]
 		}
 	],
 	"supplies": [
@@ -1177,7 +1247,7 @@
 			]
 		},
 		{
-			"tile": "door_z",
+			"tile": "door_z_frame",
 			"at": [
 				-17,
 				0.0,
@@ -1201,7 +1271,7 @@
 			]
 		},
 		{
-			"tile": "door_z",
+			"tile": "door_z_frame",
 			"at": [
 				-12,
 				0.0,
@@ -1209,7 +1279,7 @@
 			]
 		},
 		{
-			"tile": "door_z",
+			"tile": "door_z_frame",
 			"at": [
 				2,
 				0.0,

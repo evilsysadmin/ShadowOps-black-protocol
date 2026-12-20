@@ -1,8 +1,12 @@
 {
 	"tiles": "res://data/tiles/interior.json",
+	"doors": [
+		{"at": [8, 0, -5.5], "width": 2.2, "turn": 90, "label": "Server hall", "lock": "key", "key": "server", "leaf": [0.20, 0.24, 0.26], "trim": [0.62, 0.66, 0.66]},
+		{"at": [-8, 0, -4.0], "width": 2.2, "turn": 90, "label": "Control room", "leaf": [0.20, 0.24, 0.26], "trim": [0.62, 0.66, 0.66]}
+	],
 	"guards": [
 		{"name": "GuardHall", "at": [-10, 0.05, -8.4], "patrol": [[-10, -8.4], [-10, -1.0], [-18, -1.0], [-10, -1.0]]},
-		{"name": "GuardOffice", "kind": "heavy", "at": [10, 0.05, -2.4], "patrol": [[10, -2.4], [17.5, -2.4], [17.5, 0.8], [10, 0.8]]},
+		{"name": "GuardOffice", "kind": "heavy", "at": [10, 0.05, -2.4], "patrol": [[10, -2.4], [17.5, -2.4], [17.5, 0.8], [10, 0.8]], "keys": [{"id": "server", "label": "Server hall"}]},
 		{"name": "GuardYard", "at": [-6.6, 0.05, 12.4], "patrol": [[-6.6, 12.4], [6.6, 12.4]]}
 	],
 	"supplies": [[3.5, 0.05, 7.3], [-14.0, 0.05, 6.6]],

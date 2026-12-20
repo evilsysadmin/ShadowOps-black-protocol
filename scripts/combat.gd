@@ -141,11 +141,10 @@ func reload_progress() -> float:
 		return 0.0
 	return clampf(1.0 - reload_remaining / maxf(reload_total, 0.01), 0.0, 1.0)
 
-# The sidearm's name, its state if it was looted, and the ammunition fitted.
+# The sidearm's name, its state, and the ammunition fitted.
 func weapon_text() -> String:
 	var text := Weapons.display_name(weapon_id).to_upper()
-	if int(Inventory.session.get("equipped", 0)) != 0:
-		text += " · " + Inventory.condition_name(Inventory.active_condition()).to_upper()
+	text += " · " + Inventory.condition_name(Inventory.active_condition()).to_upper()
 	return "%s · %s" % [text, Gear.tag(loadout)]
 
 # Draw a different weapon from what is carried.

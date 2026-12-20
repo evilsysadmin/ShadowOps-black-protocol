@@ -5,6 +5,7 @@ var failures := 0
 func _ready() -> void:
 	# The economy checks below count credits at the flat rate; check_pay_scale covers the real one.
 	preload("res://scripts/operation_catalog.gd").flat_pay = true
+	preload("res://scripts/weapons.gd").issued_worn = false
 	preload("res://scripts/character_visual.gd").physical_falls = false
 	preload("res://scripts/guard.gd").tactics = false
 	# Guards shoot for real in some checks: keep their rounds to the torso unless a check says otherwise.
@@ -754,6 +755,7 @@ func run_regression() -> void:
 	check_pay_scale()
 	check_guard_grade()
 	check_hideout()
+	check_issued_wear()
 	await check_night_visit()
 	check_footage()
 	check_contract_branches()
@@ -1146,6 +1148,16 @@ func check_gear() -> void:
 	check(restore.record_intel("retain", clean), "later tests start from a clean save")
 	for spent_instance in [campaign, again, shared, smuggled, smuggled_gun, supplied, armed, restore]:
 		spent_instance.free()
+
+func check_issued_wear() -> void:
+	var Arms := preload("res://scripts/weapons.gd")
+	var Inv := preload("res://scripts/inventory.gd")
+	Arms.issued_worn = true
+	var starter: float = Arms.issued_condition(Arms.STARTER)
+	check(starter < 0.65 and starter > 0.4 and Inv.condition_name(starter) == "Serviceable", "the cheap illegal starter pistol is only serviceable, never pristine")
+	check(is_equal_approx(Arms.issued_condition("service_pistol"), 1.0), "a gun bought new is pristine")
+	check(Inv.damage_scale(starter) < 1.0 and Inv.jam_penalty(starter) > 0.0, "and it shows in damage and jams")
+	Arms.issued_worn = false
 
 func check_hideout() -> void:
 	var Hide := preload("res://scripts/hideout.gd")

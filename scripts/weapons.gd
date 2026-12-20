@@ -10,6 +10,7 @@ const CATALOG := {
 		"range": 18.0, "weight": 1.1, "name": "Kyonshang 2000", "cost": 0, "magazine": 7, "damage": 1, "cooldown": 0.42, "reload": 1.60,
 		"noise": 16.0, "flash": 1.0, "model": "res://assets/weapons/pistol_kyonshang.glb",
 		"muzzle": Vector3(0.0, 0.1170, 0.0225), "ext_model": "res://assets/weapons/ext_kyonshang.glb",
+		"condition": 0.6,
 		"note": "Entry-tier export pistol with a taped grip. Slow and loud, but it was cheap, and it will do for now."},
 	"service_pistol": {
 		"range": 30.0, "weight": 0.9, "name": "Orlan DP-9", "cost": 90, "magazine": 10, "damage": 2, "cooldown": 0.26, "reload": 1.20,
@@ -50,6 +51,14 @@ static func known(id: String) -> bool:
 	return CATALOG.has(id)
 
 # Unknown ids fall back to the starter, so a bad value can never leave the agent unarmed.
+# Issued kit is not factory fresh: the Kyonshang is a cheap, illegal import with
+# a taped grip, so it starts well short of pristine. Anything else is new.
+# Test flag: scripted fights assume a gun at full strength.
+static var issued_worn := true
+
+static func issued_condition(id: String) -> float:
+	return float(definition(id).get("condition", 1.0)) if issued_worn else 1.0
+
 static func definition(id: String) -> Dictionary:
 	return CATALOG[id] if CATALOG.has(id) else CATALOG[STARTER]
 

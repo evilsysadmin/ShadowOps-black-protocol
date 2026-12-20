@@ -86,6 +86,8 @@ const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.12
 
 func _ready() -> void:
+	# Closed doors sit on physics layer 8, which only the agent collides with.
+	collision_mask |= 128
 	if field_mode:
 		# A job works on a copy of the inventory; it is kept only on extraction.
 		Inventory.begin()

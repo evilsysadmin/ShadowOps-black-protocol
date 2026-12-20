@@ -10,10 +10,15 @@
 		{"label": "Photograph the delivery manifest", "action": "Photograph the manifest", "at": [-11.0, 0.93, -2.9], "seconds": 1.8},
 		{"label": "Tap the phone line", "action": "Tap the line", "at": [11.6, 1.35, -17.68], "seconds": 3.5}
 	],
+	"doors": [
+		{"at": [-9, 0, -4], "width": 2.4, "turn": 0, "label": "Manager's office", "lock": "key", "key": "office", "leaf": [0.30, 0.20, 0.13], "trim": [0.55, 0.42, 0.24]},
+		{"at": [-15, 0, -12], "width": 2.4, "turn": 0, "label": "Back door", "leaf": [0.30, 0.20, 0.13], "trim": [0.55, 0.42, 0.24]},
+		{"at": [-14, 0, 2], "width": 2.4, "turn": 0, "label": "Service corridor", "leaf": [0.30, 0.20, 0.13], "trim": [0.55, 0.42, 0.24]}
+	],
 	"guards": [
 		{"name": "Guard", "at": [0.8, 0.05, -6.0], "patrol": [[0.8, -6], [0.8, 2]]},
 		{"name": "GuardRestaurant", "at": [11.8, 0.05, -8.0], "patrol": [[11.8, -9], [11.8, 9]]},
-		{"name": "GuardService", "at": [-7.5, 0.05, -1.0], "patrol": [[-7.5, -1], [-15, -1]]},
+		{"name": "GuardService", "at": [-7.5, 0.05, -1.0], "patrol": [[-7.5, -1], [-15, -1]], "keys": [{"id": "office", "label": "Manager's office"}]},
 		{"name": "GuardBack", "at": [-9.0, 0.05, -15.0], "patrol": [[-11, -15], [12, -15]]}
 	],
 	"civilians": [

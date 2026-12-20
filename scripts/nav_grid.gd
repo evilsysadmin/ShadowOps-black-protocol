@@ -27,6 +27,8 @@ func build(level: Node3D) -> void:
 	space = level.get_world_3d().direct_space_state
 	shape.height = 1.8
 	query.shape = shape
+	# Doors are not walls to a guard: they have keys and open as they pass.
+	query.collision_mask = 1
 	var moving: Array[RID] = []
 	for body in level.find_children("*", "CharacterBody3D", true, false):
 		moving.append((body as CharacterBody3D).get_rid())

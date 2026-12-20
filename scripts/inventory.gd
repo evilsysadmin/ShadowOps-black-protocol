@@ -82,6 +82,7 @@ static func begin() -> void:
 		"weapons": weapons.duplicate(true), "dressings": dressings, "equipped": equipped,
 		"rounds": rounds, "lures": lures, "next_uid": next_uid,
 		"gear": gear.duplicate(true), "worn": worn.duplicate(),
+		"keys": [],   # keys open one job's doors, so they are never kept
 	}
 
 static func ensure() -> void:
@@ -146,6 +147,15 @@ static func wear(shots := 1) -> void:
 	var w := entry(int(session["equipped"]))
 	if not w.is_empty():
 		w["condition"] = maxf(0.0, float(w["condition"]) - WEAR_PER_SHOT * float(shots))
+
+static func has_key(id: String) -> bool:
+	ensure()
+	return not id.is_empty() and session["keys"].has(id)
+
+static func add_key(id: String) -> void:
+	ensure()
+	if not session["keys"].has(id):
+		session["keys"].append(id)
 
 # Worn gear in a job (the session copy).
 static func add_gear(id: String, condition: float, bonus: float) -> int:

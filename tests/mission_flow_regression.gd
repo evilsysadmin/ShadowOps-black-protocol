@@ -51,6 +51,59 @@ func _ready() -> void:
 	var panel_job: Dictionary = mission.get("side").jobs.filter(func(job): return job["effect"] == "cctv_off")[0]
 	check(panel_job["done"], "holding still at the panel finishes the job")
 	check(cameras.all(func(node): return int(node.get("health")) == 0), "finishing the job puts the cameras offline")
+	# Doors: closed, they stop shots and sight; locked ones want a key or patience.
+	var doors: Node = mission.get("doors")
+	var Inv0 = preload("res://scripts/inventory.gd")
+	var counting: Dictionary = doors.call("door_named", "Counting room")
+	var vip: Dictionary = doors.call("door_named", "VIP lounge")
+	check(not counting.is_empty() and bool(counting["locked"]) and not vip.is_empty() and not bool(vip["locked"]), "the counting room is locked, the VIP lounge only closed")
+	var through := func(x: float, z0: float, z1: float) -> bool:
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(x, 1.2, z0), Vector3(x, 1.2, z1))
+		return get_viewport().get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	check(not through.call(2.0, -6.5, -9.5), "a closed door stops a shot and a glance")
+	agent.global_position = Vector3(2.0, 0.05, -6.8)
+	agent.velocity = Vector3.ZERO
+	await settle(3)
+	var asked: String = doors.call("offer", agent, false, false, 0.016)
+	check(asked.contains("locked") and asked.contains("pick"), "the prompt says it is locked and how to get past")
+	check(Inv0.has_key("counting") == false, "no key yet")
+	for tick in range(40):
+		doors.call("offer", agent, false, true, 0.2)
+	check(not bool(counting["locked"]), "holding still long enough picks the lock")
+	check(not bool(counting["by_player"]) == false, "a picked lock opens the door")
+	await settle(60)
+	check(through.call(2.0, -6.5, -9.5) and float(counting["open"]) > 0.99, "an open door lets sight and shots through")
+	# E closes it again, and a door does not close on someone standing in it.
+	agent.global_position = Vector3(2.0, 0.05, -6.4)
+	doors.call("offer", agent, true, false, 0.016)
+	await settle(60)
+	check(float(counting["open"]) < 0.01 and not through.call(2.0, -6.5, -9.5), "pressing E closes the door")
+	agent.global_position = Vector3(2.0, 0.05, -7.9)
+	doors.set("player", agent)
+	doors.call("offer", agent, true, false, 0.016)
+	await settle(40)
+	doors.call("offer", agent, true, false, 0.016)
+	await settle(40)
+	check(float(counting["open"]) > 0.99, "a door will not close on someone standing in it")
+	# A key opens a locked door outright.
+	var cell: Dictionary = doors.call("door_named", "Staff corridor")
+	cell["locked"] = true
+	cell["key"] = "staff"
+	agent.global_position = (cell["at"] as Vector3) + Vector3(0, 0.05, 1.2)
+	agent.velocity = Vector3.ZERO
+	await settle(3)
+	check(String(doors.call("offer", agent, true, false, 0.016)).is_empty() == false, "without the key, E does nothing")
+	Inv0.add_key("staff")
+	doors.call("offer", agent, true, false, 0.016)
+	check(not bool(cell["locked"]), "the right key unlocks it at once")
+	cell["by_player"] = false
+	# A guard's key is on the body.
+	var key_guard: Node3D = get_tree().get_nodes_in_group("field_security").filter(func(node): return casino.is_ancestor_of(node) and str(node.name) == "GuardVip")[0]
+	var Loot0 = preload("res://scripts/body_loot.gd")
+	check(Loot0.items(key_guard, 2).any(func(item): return item["kind"] == "key" and item["key"] == "counting"), "the VIP lounge guard carries the counting room key")
+	agent.global_position = Vector3(-5.6, 0.05, -10.6)
+	agent.velocity = Vector3.ZERO
+	await settle(3)
 	# A fallen guard can be searched once: ammunition goes into the reserve.
 	var fallen: Node3D = get_tree().get_nodes_in_group("field_security").filter(func(node): return casino.is_ancestor_of(node) and node is Node3D)[0]
 	var fallen_health := int(fallen.get("health"))

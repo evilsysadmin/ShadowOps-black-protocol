@@ -47,3 +47,14 @@ Exporting the game needs `*.json` in the preset's include filter.
 `side_objectives` lists extra jobs for a level. Each has a checklist `label`,
 the `action` shown in the prompt, the point `at` where its lit tag sits, and the
 `seconds` the agent has to stand still next to it.
+
+## Doors and keys
+
+`doors` lists real, sliding doors standing in wall openings: `at`, `width`,
+`turn` (0 for a wall along x, 90 along z), `label`, optional `lock: "key"` with
+a `key` id, and `leaf` / `trim` colours. A closed door blocks the way, sight and
+shots; guards have keys and open them in passing. The agent opens one with E; a
+locked one opens with the key, or by holding E, still, for a few seconds.
+A guard entry may carry `keys: [{"id", "label"}]`: they are on the body when
+searched, and last one job. Doors sit on physics layer 8, which only the agent
+collides with, so the guard navigation grid ignores them.

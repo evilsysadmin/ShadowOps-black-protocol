@@ -12,6 +12,8 @@ const TERMINAL := Vector3(0, 1.25, -3.0)
 const DOSSIER := Vector3(2.65, 1.25, -3.6)
 const ARMORY := Vector3(-2.65, 1.25, -3.6)
 const LOCKERS := Vector3(2.95, 1.25, 1.0)
+const BED := Vector3(-2.2, 1.25, 1.5)
+const Hideout = preload("res://scripts/hideout.gd")
 const WALL := Color(0.19, 0.22, 0.25)
 const WOOD := Color(0.29, 0.19, 0.13)
 const METAL := Color(0.13, 0.17, 0.19)
@@ -66,13 +68,13 @@ func _ready() -> void:
 	block(Vector3(-2.65, 0.52, -4.25), Vector3(1.55, 1.04, 0.8), METAL)
 	block(Vector3(-2.65, 1.16, -4.25), Vector3(1.4, 0.2, 0.55), Color(0.36, 0.40, 0.35), false)
 	var armory_sign := Label3D.new()
-	armory_sign.text = "ARMORY"
+	armory_sign.text = "ARMORY" if Hideout.has("armory_bench") else "EMPTY CORNER"
 	armory_sign.position = Vector3(-2.65, 2.05, -4.72)
 	armory_sign.font_size = 36
 	armory_sign.pixel_size = 0.004
 	add_child(armory_sign)
 	var dossier_sign := Label3D.new()
-	dossier_sign.text = "FIELD RECORDS"
+	dossier_sign.text = "FIELD RECORDS" if Hideout.has("records_board") else "BARE WALL"
 	dossier_sign.position = Vector3(2.65, 2.05, -4.72)
 	dossier_sign.font_size = 36
 	dossier_sign.pixel_size = 0.004
@@ -279,20 +281,34 @@ func _physics_process(_delta: float) -> void:
 	var dossier_distance := origin.distance_to(DOSSIER)
 	var armory_distance := origin.distance_to(ARMORY)
 	var locker_distance := origin.distance_to(LOCKERS)
+	var bed_distance := origin.distance_to(BED)
 	var destination := ""
 	var active_station := -1
-	prompt.text = "Approach operations, field records, armory or your locker"
-	if locker_distance <= 1.45 and locker_distance < minf(minf(operations_distance, dossier_distance), armory_distance):
-		prompt.text = "[E] Locker"
+	var has_bench := Hideout.has("armory_bench")
+	var has_board := Hideout.has("records_board")
+	prompt.text = "Approach operations, your locker or the bed"
+	if has_bench or has_board:
+		prompt.text = "Approach operations, field records, armory, your locker or the bed"
+	if bed_distance <= 1.5 and bed_distance < minf(locker_distance, operations_distance):
+		prompt.text = "[E] The bed: fit out the place"
+		destination = "res://scenes/hideout.tscn"
+	elif locker_distance <= 1.45 and locker_distance < minf(minf(operations_distance, dossier_distance), armory_distance):
+		prompt.text = "[E] Footlocker" if not has_bench else "[E] Locker"
 		destination = "res://scenes/locker.tscn"
 	elif armory_distance <= 1.65 and armory_distance < minf(operations_distance, dossier_distance):
-		active_station = 0
-		prompt.text = "[E] Armory"
-		destination = "res://scenes/armory.tscn"
+		if has_bench:
+			active_station = 0
+			prompt.text = "[E] Armory"
+			destination = "res://scenes/armory.tscn"
+		else:
+			prompt.text = "An empty corner. Buy a bench from the bed."
 	elif dossier_distance <= 1.65 and dossier_distance < operations_distance:
-		active_station = 2
-		prompt.text = "[E] Field records"
-		destination = "res://scenes/dossier.tscn"
+		if has_board:
+			active_station = 2
+			prompt.text = "[E] Field records"
+			destination = "res://scenes/dossier.tscn"
+		else:
+			prompt.text = "Bare wall. Pin up a board from the bed."
 	elif operations_distance <= 1.65:
 		active_station = 1
 		prompt.text = "[E] Operations terminal"

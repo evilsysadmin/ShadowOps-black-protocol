@@ -9,6 +9,7 @@ extends RefCounted
 
 const Weapons = preload("res://scripts/weapons.gd")
 const Worn = preload("res://scripts/worn_gear.gd")
+const Hideout = preload("res://scripts/hideout.gd")
 
 # What the fence pays for a gun in good order; a ruined one fetches a quarter.
 const WEAPON_FLOOR := 0.25
@@ -20,12 +21,16 @@ const ROUNDS_PRICE := 4      # per ten rounds
 const LURE_PRICE := 5
 const DRESSING_PRICE := 8
 
+# A fence who knows your face pays more.
+static func bumped(price: int) -> int:
+	return roundi(float(price) * Hideout.fence_multiplier())
+
 static func weapon_value(id: String, condition: float) -> int:
 	if not Weapons.known(id):
 		return 0
 	# A guard's gun is worth something even when its catalogue price is nothing.
 	var base := maxf(float(Weapons.cost(id)), 20.0)
-	return maxi(1, roundi(base * (WEAPON_FLOOR + WEAPON_SPREAD * clampf(condition, 0.0, 1.0))))
+	return bumped(maxi(1, roundi(base * (WEAPON_FLOOR + WEAPON_SPREAD * clampf(condition, 0.0, 1.0)))))
 
 # Known gear is priced on what it really does, hidden bonus included.
 static func gear_value(g: Dictionary) -> int:
@@ -34,23 +39,23 @@ static func gear_value(g: Dictionary) -> int:
 		return 0
 	var price := float(GEAR_PRICE[id])
 	if not bool(g.get("known", false)):
-		return maxi(1, roundi(price * UNKNOWN_GEAR))
+		return bumped(maxi(1, roundi(price * UNKNOWN_GEAR)))
 	var base := float(Worn.CATALOG[id]["base"])
 	var real := Worn.strength(id, float(g.get("condition", 0.5)), float(g.get("bonus", 0.0)))
-	return maxi(1, roundi(price * real / base))
+	return bumped(maxi(1, roundi(price * real / base)))
 
 static func supply_value(kind: String) -> int:
 	match kind:
 		"rounds":
-			return ROUNDS_PRICE
+			return bumped(ROUNDS_PRICE)
 		"lures":
-			return LURE_PRICE
+			return bumped(LURE_PRICE)
 		"dressings":
-			return DRESSING_PRICE
+			return bumped(DRESSING_PRICE)
 	return 0
 
 # A fence pays by the ten; a part lot is paid in proportion, never less than 1.
 static func lot_value(grade: String, count: int) -> int:
 	if count <= 0 or not LOT_PRICE.has(grade):
 		return 0
-	return maxi(1, roundi(float(LOT_PRICE[grade]) * float(count) / 10.0))
+	return bumped(maxi(1, roundi(float(LOT_PRICE[grade]) * float(count) / 10.0)))

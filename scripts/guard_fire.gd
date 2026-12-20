@@ -7,7 +7,8 @@ const RUNNING_SPEED := 3.6
 const NEAR := 2.0
 const FAR := 6.5
 
-static func hit_chance(distance: float, crouched: bool, in_cover: bool, speed: float, arm_wounded := false) -> float:
+# skill: 1 for a trained crew, down to ~0.7 for a rent-a-cop (see OperationCatalog.GUARD_GRADE).
+static func hit_chance(distance: float, crouched: bool, in_cover: bool, speed: float, arm_wounded := false, skill := 1.0) -> float:
 	var chance := lerpf(0.92, 0.55, clampf((distance - NEAR) / (FAR - NEAR), 0.0, 1.0))
 	if crouched:
 		chance -= 0.12
@@ -17,7 +18,7 @@ static func hit_chance(distance: float, crouched: bool, in_cover: bool, speed: f
 		chance -= 0.10
 	if arm_wounded:
 		chance -= 0.18
-	return clampf(chance, 0.15, 0.95)
+	return clampf(chance * skill, 0.15 * skill, 0.95)
 
 # The roll is a draw in [0, 1) supplied by the caller.
 static func resolves_hit(chance: float, draw: float) -> bool:

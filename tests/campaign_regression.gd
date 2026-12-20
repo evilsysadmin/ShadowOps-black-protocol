@@ -742,6 +742,7 @@ func run_regression() -> void:
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
 	check(Campaign.select_deployment_equipment("") and not Campaign.equipment_active("utility_rig"), "empty slot accepted")
 	check_pay_scale()
+	check_guard_grade()
 	check_contract_branches()
 	check_weapon_progression()
 	check_gear()
@@ -1132,6 +1133,38 @@ func check_gear() -> void:
 	check(restore.record_intel("retain", clean), "later tests start from a clean save")
 	for spent_instance in [campaign, again, shared, smuggled, smuggled_gun, supplied, armed, restore]:
 		spent_instance.free()
+
+func check_guard_grade() -> void:
+	var Ops := preload("res://scripts/operation_catalog.gd")
+	var Fire := preload("res://scripts/guard_fire.gd")
+	var Loot := preload("res://scripts/body_loot.gd")
+	Ops.flat_pay = false
+	var order: Array = [Ops.HOTEL, Ops.ARCHIVE, Ops.RELAY, Ops.CASINO, Ops.DOCKS]
+	var last := -1.0
+	var rising := true
+	for op in order:
+		var grade: float = Ops.guard_grade(op)
+		rising = rising and grade > last
+		last = grade
+	check(rising and Ops.guard_grade(Ops.HOTEL) == 0.0 and Ops.guard_grade(Ops.DOCKS) == 1.0, "each job's guards are better trained than the last")
+	check(Fire.hit_chance(3.0, false, false, 0.0, false, 0.7) < Fire.hit_chance(3.0, false, false, 0.0), "cheap guards miss more")
+	var cheap_rounds := 0
+	var pro_rounds := 0
+	var cheap_good := 0
+	var pro_good := 0
+	var cheap_cond := 0.0
+	var pro_cond := 0.0
+	for n in 300:
+		cheap_rounds += int(Loot.supplies("patrol", n, 0.0).get("ammo", 0))
+		pro_rounds += int(Loot.supplies("patrol", n, 1.0).get("ammo", 0))
+		cheap_good += 0 if Loot.ammo_lot("patrol", n, 0.0).is_empty() else 1
+		pro_good += 0 if Loot.ammo_lot("patrol", n, 1.0).is_empty() else 1
+		cheap_cond += Loot.condition_for("patrol", n, 0.0)
+		pro_cond += Loot.condition_for("patrol", n, 1.0)
+		check(Loot.condition_for("heavy", n, 1.0) <= 0.75 and Loot.condition_for("patrol", n, 0.0) <= 0.45, "gear condition stays capped by the outfit's grade")
+	check(cheap_rounds < pro_rounds * 0.85, "a cheap outfit issues fewer rounds")
+	check(cheap_good < pro_good and cheap_cond < pro_cond * 0.85, "a cheap outfit has worse ammunition and rustier guns")
+	Ops.flat_pay = true
 
 func check_pay_scale() -> void:
 	var Ops := preload("res://scripts/operation_catalog.gd")

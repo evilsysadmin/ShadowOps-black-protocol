@@ -1150,7 +1150,8 @@ func check_hideout() -> void:
 	var spent_before: int = campaign_probe_spent()
 	check(Hide.buy("fence_contact", 200) and Hide.has("fence_contact") and Hide.spent() == 90, "a bought upgrade is owned and costs its price")
 	check(Fence.weapon_value("service_pistol", 0.6) > plain and not Hide.buy("fence_contact", 200), "the fence pays more once he knows you, and nothing is bought twice")
-	check(campaign_probe_spent() == spent_before + 90, "hideout spending comes out of the same credits")
+	check(is_equal_approx(Hide.break_in_delay(), Hide.BREAK_IN_BASE) and Hide.buy("door_locks", 500) and is_equal_approx(Hide.break_in_delay(), Hide.BREAK_IN_LOCKED) and Hide.BREAK_IN_LOCKED > Hide.BREAK_IN_BASE, "door locks buy time against a break-in")
+	check(campaign_probe_spent() == spent_before + 90 + 70, "hideout spending comes out of the same credits")
 	# A safehouse built now shows only what is owned.
 	var house: Node = preload("res://scenes/safehouse.tscn").instantiate()
 	add_child(house)

@@ -13,8 +13,15 @@ const CATALOG := {
 	"records_board": {"name": "Records board", "cost": 60, "text": "A corkboard and a lamp: the field records station. Your own jobs, filed."},
 	"armory_bench": {"name": "Armory bench", "cost": 80, "text": "A vise, a bench and a rack: the armory station. Buy and fit kit here."},
 	"fence_contact": {"name": "Fence contact", "cost": 90, "text": "A fence who knows your face. He pays 15% more for what you bring him."},
+	"door_locks": {"name": "Door locks", "cost": 70, "text": "Real locks and a chain. If a crew ever comes for you, they need longer to get in: you wake up with time to move."},
 }
 const FENCE_BONUS := 1.15
+# Seconds the crew holds back at the start of the night visit, before and after the locks.
+const BREAK_IN_BASE := 4.0
+const BREAK_IN_LOCKED := 11.0
+
+static func break_in_delay() -> float:
+	return BREAK_IN_LOCKED if has("door_locks") else BREAK_IN_BASE
 
 static var owned: Array = []
 static var loaded := false

@@ -6,8 +6,7 @@ const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const RoamingRain = preload("res://scripts/roaming_rain.gd")
 const MAP_PATH := "res://data/maps/night_visit.json"
-# The agent wakes to the sound; the crew holds its posts this long.
-const OPENING_GRACE := 4.0
+const Hideout = preload("res://scripts/hideout.gd")
 
 func _ready() -> void:
 	var map := LevelMap.read(MAP_PATH)
@@ -57,7 +56,8 @@ func _ready() -> void:
 	add_child(mission)
 	for entry in map["guards"]:
 		var sentry := LevelMap.guard(entry)
-		sentry.set("pause_time", OPENING_GRACE)
+		# The agent wakes to the sound; the crew holds its posts a while (longer behind real locks).
+		sentry.set("pause_time", Hideout.break_in_delay())
 		add_child(sentry)
 	var sign_label := Label3D.new()
 	sign_label.text = "FIRE ESCAPE"

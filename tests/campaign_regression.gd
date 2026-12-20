@@ -1608,6 +1608,61 @@ func body_query(level: Node3D) -> PhysicsShapeQueryParameters3D:
 static func near(floor_points: Dictionary, target: Vector3, reach: float) -> bool:
 	return floor_points.keys().any(func(point): return point.distance_to(Vector2(target.x, target.z)) <= reach)
 
+# Which cells of a level a capsule can stand in, queried once so that many
+# "what if this door were shut" floods can share it.
+func free_grid(level: Node3D, origin: Vector2, size: Vector2, step: float) -> Dictionary:
+	var query := body_query(level)
+	var space := level.get_world_3d().direct_space_state
+	var free := {}
+	for cx in int(size.x / step):
+		for cz in int(size.y / step):
+			query.transform.origin = Vector3(origin.x + cx * step, 0.95, origin.y + cz * step)
+			free[Vector2i(cx, cz)] = space.intersect_shape(query, 1).is_empty()
+	return free
+
+func flood_grid(free: Dictionary, origin: Vector2, step: float, start: Vector2, shut: Array[Rect2]) -> Dictionary:
+	var first := Vector2i(int((start.x - origin.x) / step), int((start.y - origin.y) / step))
+	var seen := {first: true}
+	var open := [first]
+	while not open.is_empty():
+		var here: Vector2i = open.pop_back()
+		for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var next: Vector2i = here + offset
+			if seen.has(next) or not free.get(next, false):
+				continue
+			var at := origin + Vector2(next) * step
+			if shut.any(func(area): return area.has_point(at)):
+				continue
+			seen[next] = true
+			open.append(next)
+	return seen
+
+func grid_reaches(seen: Dictionary, origin: Vector2, step: float, target: Vector2, slack: int) -> bool:
+	var cell := Vector2i(int((target.x - origin.x) / step), int((target.y - origin.y) / step))
+	for dx in range(-slack, slack + 1):
+		for dz in range(-slack, slack + 1):
+			if seen.has(cell + Vector2i(dx, dz)):
+				return true
+	return false
+
+# Everything a map file places can be walked to from the spawn.
+func check_map_targets(seen: Dictionary, origin: Vector2, step: float, map: Dictionary, label: String, skip_guards: Array = []) -> void:
+	var targets := {}
+	for entry in map.get("supplies", []):
+		targets["supply " + str(entry)] = [entry[0], entry[2]]
+	for entry in map.get("stashes", []):
+		targets["cupboard " + str(entry)] = [entry[0], entry[2]]
+	for job in map.get("side_objectives", []):
+		targets["job " + str(job["label"])] = [job["at"][0], job["at"][2], 5]
+	for sentry in map.get("guards", []):
+		if skip_guards.has(sentry["name"]):
+			continue
+		for point in sentry["patrol"]:
+			targets["%s post %s" % [sentry["name"], str(point)]] = point
+	for name in targets:
+		var slack: int = targets[name][2] if targets[name].size() > 2 else 2
+		check(grid_reaches(seen, origin, step, Vector2(float(targets[name][0]), float(targets[name][1])), slack), "%s: %s can be walked to from the street" % [label, name])
+
 func check_hotel_layout(hotel: Node3D) -> void:
 	var mission: Node = hotel.get_node("Mission")
 	var intel: Vector3 = mission.get("intel_point")
@@ -1615,17 +1670,27 @@ func check_hotel_layout(hotel: Node3D) -> void:
 	var front := Rect2(-1.8, 11.4, 3.6, 1.2)
 	var kitchen := Rect2(-13.4, 11.4, 2.8, 1.2)
 	var terrace := Rect2(10.6, 11.4, 2.8, 1.2)
+	var loading := Rect2(-15.4, -18.6, 2.8, 1.2)
+	var side_terrace := Rect2(17.4, -11.4, 1.2, 2.8)
+	var laundry := Rect2(-18.6, 9.8, 1.2, 2.4)
 	var passage_door := Rect2(-10.4, -4.6, 2.8, 1.2)
 	var back_door := Rect2(-16.4, -12.6, 2.8, 1.2)
+	var step := 0.5
+	var origin := Vector2(-72.0, -52.0)
+	var free := free_grid(hotel, origin, Vector2(144.0, 130.0), step)
+	var here := Vector2(spawn.x, spawn.z)
+	var goal := Vector2(intel.x, intel.z)
 	var none: Array[Rect2] = []
-	check(near(reachable_floor(hotel, spawn, none), intel, 1.3), "the file can be walked to from the street")
-	for entrance in [front, kitchen, terrace, passage_door, back_door]:
+	var seen := flood_grid(free, origin, step, here, none)
+	check(grid_reaches(seen, origin, step, goal, 2), "the file can be walked to from the street")
+	var doors: Array[Rect2] = [front, kitchen, terrace, loading, side_terrace, laundry]
+	for entrance in [front, kitchen, terrace, loading, side_terrace, laundry, passage_door, back_door]:
 		var shut: Array[Rect2] = [entrance]
-		check(near(reachable_floor(hotel, spawn, shut), intel, 1.3), "no single door gates the file: " + str(entrance.position))
+		check(grid_reaches(flood_grid(free, origin, step, here, shut), origin, step, goal, 2), "no single door gates the file: " + str(entrance.position))
 	var office: Array[Rect2] = [passage_door, back_door]
-	check(not near(reachable_floor(hotel, spawn, office), intel, 1.3), "the office has only its two doors")
-	var outside: Array[Rect2] = [front, kitchen, terrace]
-	check(not near(reachable_floor(hotel, spawn, outside), intel, 1.3), "the building has only its three entrances")
+	check(not grid_reaches(flood_grid(free, origin, step, here, office), origin, step, goal, 2), "the office has only its two doors")
+	check(not grid_reaches(flood_grid(free, origin, step, here, doors), origin, step, goal, 2), "the building has only its six entrances")
+	check_map_targets(seen, origin, step, JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/hotel.json")), "hotel", ["Guard", "GuardRestaurant", "GuardService", "GuardBack"])
 	var query := body_query(hotel)
 	for member in hotel.get_children():
 		if not member.is_in_group("field_security"):
@@ -1988,7 +2053,8 @@ func check_side_objectives() -> void:
 	bare.queue_free()
 	layer.queue_free()
 	for level in ["hotel", "archive", "relay", "return_favour"]:
-		await check_level_jobs(level, 0 if level == "return_favour" else 3)
+		var listed: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level)).get("side_objectives", []) if level != "return_favour" else []
+		await check_level_jobs(level, listed.size())
 
 func check_level_jobs(level: String, expected: int) -> void:
 	# The favour scene bounces to the safehouse unless the campaign offers it.
@@ -2187,7 +2253,7 @@ func check_body_drag(hotel: Node) -> void:
 		var level_plan: CanvasLayer = level_agent.get("tactical_map")
 		level_plan.call("gather_footprints")
 		var sweeps: Array = level_plan.call("cctv_sweeps")
-		check(sweeps.size() == {"relay": 1, "casino": 6, "docks": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
+		check(sweeps.size() == {"relay": 1, "casino": 6, "docks": 6, "hotel": 5}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
 		for sweep in sweeps:
 			check(float(sweep["low"]) < float(sweep["high"]) and float(sweep["reach"]) > 5.0, "a camera sweep spans a real arc")
 		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):
@@ -2207,6 +2273,12 @@ func check_body_drag(hotel: Node) -> void:
 	agent.global_position = kept_at
 	await get_tree().process_frame
 
+func hotel_guard_count() -> int:
+	return (JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/hotel.json"))["guards"] as Array).size()
+
+func hotel_kit_count() -> int:
+	return (JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/hotel.json"))["supplies"] as Array).size()
+
 func check_civilians(hotel: Node) -> void:
 	var mission: Node = hotel.get_node("Mission")
 	var guard: Node = hotel.get_node("Guard")
@@ -2214,7 +2286,7 @@ func check_civilians(hotel: Node) -> void:
 	check(is_instance_valid(clerk) and is_instance_valid(hotel.get_node_or_null("Guest")), "hotel has civilians")
 	if not is_instance_valid(clerk):
 		return
-	check(mission.call("security_summary")["count"] == 4, "civilians are not field security")
+	check(mission.call("security_summary")["count"] == hotel_guard_count(), "civilians are not field security")
 	# Reset the guard: earlier checks leave it in assorted states.
 	guard.set("health", 3)
 	guard.set("state", 0)
@@ -2437,7 +2509,7 @@ func check_civilians(hotel: Node) -> void:
 	check(is_zero_approx(float(grade_material.get_shader_parameter("distress"))), "the red edges clear once healed")
 	# First-aid kits: the only way to recover health in the field.
 	var supplies: Node3D = mission.get_node_or_null("Supplies")
-	check(is_instance_valid(supplies) and int(supplies.call("remaining")) == 2, "the hotel stocks two first-aid kits")
+	check(is_instance_valid(supplies) and int(supplies.call("remaining")) == hotel_kit_count(), "the hotel stocks every first-aid kit on its map")
 	if is_instance_valid(supplies):
 		var grid: AStarGrid2D = preload("res://scripts/nav_grid.gd").for_level(hotel).grid
 		var reachable_kits := true
@@ -2449,11 +2521,11 @@ func check_civilians(hotel: Node) -> void:
 		var first: Vector3 = supplies.get("kits")[0]["at"]
 		agent.global_position = first + Vector3(0.3, 0, 0)
 		agent.set("health", int(agent.get("maximum_health")))
-		check(String(supplies.call("offer", agent, true)).contains("not hurt") and int(supplies.call("remaining")) == 2, "a healthy agent keeps the kit")
+		check(String(supplies.call("offer", agent, true)).contains("not hurt") and int(supplies.call("remaining")) == hotel_kit_count(), "a healthy agent keeps the kit")
 		agent.set("health", 40)
 		check(String(supplies.call("offer", agent, false)).begins_with("[E]") and int(agent.get("health")) == 40, "a hurt agent is offered the kit")
 		supplies.call("offer", agent, true)
-		check(int(agent.get("health")) == 40 + int(supplies.get("HEAL")) and int(supplies.call("remaining")) == 1, "using a kit heals and spends it")
+		check(int(agent.get("health")) == 40 + int(supplies.get("HEAL")) and int(supplies.call("remaining")) == hotel_kit_count() - 1, "using a kit heals and spends it")
 		agent.set("health", 40)
 		check(String(supplies.call("offer", agent, true)).is_empty() and int(agent.get("health")) == 40, "a spent kit gives nothing more")
 		agent.set("health", int(agent.get("maximum_health")) - 5)

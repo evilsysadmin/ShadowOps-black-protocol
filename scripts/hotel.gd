@@ -4,6 +4,7 @@ extends Node3D
 
 const LevelMap = preload("res://scripts/level_map.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const RoamingRain = preload("res://scripts/roaming_rain.gd")
 const MAP_PATH := "res://data/maps/hotel.json"
 const RAIN_BOTTOM := 1.53
 const RAIN_TOP := 3.32
@@ -29,7 +30,7 @@ func _ready() -> void:
 	env.environment.ambient_light_energy = 0.52
 	SurfaceKit.grade(env.environment)
 	add_child(env)
-	add_child(street_rain())
+	RoamingRain.attach(self, street_rain(), map.get("interiors", []))
 	var level := LevelMap.new()
 	level.build(self, map, LevelMap.read(map.get("tiles", "")), "NoirDetails")
 	build_floor_inlay(get_node("NoirDetails"), map["floor_inlay"])
@@ -40,22 +41,22 @@ func _ready() -> void:
 	advance_window_rain(0.0)
 	spawn_actors(map)
 
-# Rain over the forecourt only; the roof keeps the rest of the hotel dry.
+# Rain falls round the agent (roaming_rain.gd); the roofs keep the rest dry.
 static func street_rain() -> CPUParticles3D:
 	var rain := CPUParticles3D.new()
 	rain.name = "StreetRain"
 	rain.position = Vector3(0, 8.0, 19.6)
-	rain.amount = 700
+	rain.amount = 900
 	rain.lifetime = 0.62
 	rain.preprocess = 0.62
 	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	rain.emission_box_extents = Vector3(17.5, 0.4, 6.6)
+	rain.emission_box_extents = Vector3(15.0, 0.4, 15.0)
 	rain.direction = Vector3(0.06, -1.0, 0.0)
 	rain.spread = 1.0
 	rain.initial_velocity_min = 12.0
 	rain.initial_velocity_max = 14.0
 	rain.gravity = Vector3.ZERO
-	rain.visibility_aabb = AABB(Vector3(-19, -10, -8), Vector3(38, 12, 16))
+	rain.visibility_aabb = AABB(Vector3(-17, -10, -17), Vector3(34, 12, 34))
 	var drop := QuadMesh.new()
 	drop.size = Vector2(0.006, 0.3)
 	var streak := StandardMaterial3D.new()
@@ -87,6 +88,7 @@ func spawn_actors(map: Dictionary) -> void:
 	target.set_script(preload("res://scripts/training_target.gd"))
 	target.position = LevelMap.vec(map["training_target"])
 	add_child(target)
+	LevelMap.cameras(self, map)
 	for entry in map["guards"]:
 		add_child(LevelMap.guard(entry))
 	for entry in map["civilians"]:

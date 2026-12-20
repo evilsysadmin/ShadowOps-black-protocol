@@ -15,6 +15,8 @@ first guards are still in code.
 | `tiles` | Path of the tile library |
 | `place` | List of entries, built in order |
 | `spawn`, `training_target`, `guards`, `civilians`, `floor_inlay`, `concrete` | Read by the level script |
+| `cameras` | CCTV: `name`, `at`, `yaw`, `phase`. Built by `LevelMap.cameras` (beam only, no spotlight) |
+| `interiors` | Boxes `[x0, z0, x1, z1]` where it does not rain: roaming rain (`scripts/roaming_rain.gd`) stops there |
 
 ## Entries
 
@@ -58,3 +60,12 @@ locked one opens with the key, or by holding E, still, for a few seconds.
 A guard entry may carry `keys: [{"id", "label"}]`: they are on the body when
 searched, and last one job. Doors sit on physics layer 8, which only the agent
 collides with, so the guard navigation grid ignores them.
+
+## Growing a hand-made level
+
+`tools/compound_kit.py` adds a walled compound around a level authored by hand
+(`tools/extend_hotel.py` does it for the hotel). What a script adds carries
+`"ext": true`; list entries that are plain arrays (supplies, stashes) are
+counted in `base_counts`. Running the script strips its own work first, so it
+can be repeated safely. It audits every post, patrol, civilian, supply and
+stash against the footprints it placed.

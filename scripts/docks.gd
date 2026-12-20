@@ -4,22 +4,13 @@ extends Node3D
 
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
+const RoamingRain = preload("res://scripts/roaming_rain.gd")
 const MAP_PATH := "res://data/maps/docks.json"
 
 const SPAWN := Vector3(-56.0, 0.05, 35.0)
 const MANIFEST_POINT := Vector3(-46.0, 1.15, -39.9)
 # Guards hold their posts this long, so the gate is never watched on arrival.
 const OPENING_GRACE := 5.0
-
-var rain: CPUParticles3D
-var rain_follows: Node3D
-
-func _process(_delta: float) -> void:
-	# The yard is too wide for one shower: it falls round whoever is in it.
-	if rain_follows == null:
-		rain_follows = get_node_or_null("Agent")
-	if rain != null and rain_follows != null:
-		rain.global_position = Vector3(rain_follows.global_position.x, 8.0, rain_follows.global_position.z)
 
 func _ready() -> void:
 	var world := WorldEnvironment.new()
@@ -53,8 +44,7 @@ func _ready() -> void:
 	var map := LevelMap.read(MAP_PATH)
 	var level := LevelMap.new()
 	level.build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
-	rain = yard_rain()
-	add_child(rain)
+	RoamingRain.attach(self, yard_rain(), map.get("interiors", []))
 	var player := CharacterBody3D.new()
 	player.name = "Agent"
 	player.set_script(preload("res://scripts/agent.gd"))

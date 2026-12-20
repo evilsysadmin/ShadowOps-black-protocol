@@ -727,6 +727,7 @@ docks = {
     "supplies": supplies,
     "stashes": [[x, 0.05, z + 0.95] for x, z in STASHES],
     "side_objectives": side_objectives,
+    "interiors": [[-68, -42, -40, -14], [-53, 24, -47, 29.5], [38, -32, 66, -8], [38, 0, 66, 22], [63, -47, 70, -41], [38, -60, 42, -56]],
     "place": place,
 }
 

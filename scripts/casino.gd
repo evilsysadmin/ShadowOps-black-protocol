@@ -4,9 +4,10 @@ extends Node3D
 
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
+const RoamingRain = preload("res://scripts/roaming_rain.gd")
 const MAP_PATH := "res://data/maps/casino.json"
 
-const SPAWN := Vector3(15.0, 0.05, 13.2)
+const SPAWN := Vector3(40.0, 0.05, 53.5)
 const BOOKS_POINT := Vector3(2.0, 1.15, -12.35)
 const WARM := Color(1.0, 0.78, 0.52)
 # Guards hold their posts this long, so the alley is never watched on arrival.
@@ -46,7 +47,7 @@ func _ready() -> void:
 	var map := LevelMap.read(MAP_PATH)
 	var level := LevelMap.new()
 	level.build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
-	add_child(alley_rain())
+	RoamingRain.attach(self, alley_rain(), map.get("interiors", []))
 	var player := CharacterBody3D.new()
 	player.name = "Agent"
 	player.set_script(preload("res://scripts/agent.gd"))
@@ -103,8 +104,10 @@ func _ready() -> void:
 # The hotel's rain, moved over the alley.
 static func alley_rain() -> CPUParticles3D:
 	var rain := preload("res://scripts/hotel.gd").street_rain()
-	rain.position = Vector3(0, 8.0, 13.0)
-	rain.emission_box_extents = Vector3(19.5, 0.4, 3.0)
+	rain.position = Vector3(SPAWN.x, 8.0, SPAWN.z)
+	rain.emission_box_extents = Vector3(15.0, 0.4, 15.0)
+	rain.amount = 900
+	rain.visibility_aabb = AABB(Vector3(-17, -10, -17), Vector3(34, 12, 34))
 	return rain
 
 func _process(delta: float) -> void:

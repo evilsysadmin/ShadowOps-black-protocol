@@ -279,21 +279,16 @@ floor(-20, -4, -14, -8, "wood")
 floor(-4, 10, -14, -8, "marble_dark")
 floor(10, 20, -14, -3, "tile")
 floor(10, 20, -3, 10, "tile")
-for x0 in range(-20, 20, 10):
-    floor(x0, x0 + 10, 10, 16, "asphalt")
 # Ceiling over the whole house.
 for x0, x1, z0, z1 in [(-20, -14, -3, 10), (-14, -2, -3, 10), (-2, 10, -3, 10), (-20, -5, -8, -3), (-5, 10, -8, -3),
                         (-20, -4, -14, -8), (-4, 10, -14, -8), (10, 20, -14, -3), (10, 20, -3, 10)]:
     place.append(b(x1 - x0 + 0.3, 0.2, z1 - z0 + 0.3, (x0 + x1) / 2, 3.9, (z0 + z1) / 2, "plaster"))
 
 # Outer walls and the alley's.
-wall(-20, -14, 20, -14, "facade")
-wall(-20, 10, 20, 10, "facade", doors=[(15, 1.8)])
-wall(-20, -14, -20, 10, "facade")
-wall(20, -14, 20, 10, "facade")
-wall(-20, 10, -20, 16, "brick", height=4.6)
-wall(20, 10, 20, 16, "brick", height=4.6)
-wall(-20, 16, 20, 16, "brick", height=4.6)
+wall(-20, -14, 20, -14, "facade", doors=[(-9, 1.4)])
+wall(-20, 10, 20, 10, "facade", doors=[(15, 1.8), (-2, 2.4)])
+wall(-20, -14, -20, 10, "facade", doors=[(6.5, 1.6)])
+wall(20, -14, 20, 10, "facade", doors=[(7.8, 1.6)])
 # Partitions.
 wall(-20, -3, 20, -3, "walnut", doors=[(-17, 1.8), (-8, 2.4), (4, 2.4)])
 wall(-14, -3, -14, 10, "walnut", doors=[(4, 2.4)])
@@ -315,15 +310,16 @@ for x, z, kind in [(15, 10, "door_z"), (-17, -3, "door_z"), (-8, -3, "door_z"), 
     put(kind + "_frame" if (x, z) in [d[0] for d in DOOR_SPOTS] else kind, x, z)
 
 # Gold trim and wallpaper so the house does not read as bare plaster.
-for z0 in [9.85]:
-    art(23.6, 2.3, 0.04, -2, 1.45, 9.82, "paper_wall")
-art(23.6, 0.14, 0.06, -2, 0.1, 9.8, "gold")
-art(23.6, 0.1, 0.06, -2, 2.7, 9.8, "gold")
+for x0, x1 in ((-13.8, -3.2), (-0.8, 9.8)):
+    art(x1 - x0, 2.3, 0.04, (x0 + x1) / 2, 1.45, 9.82, "paper_wall")
+    art(x1 - x0, 0.14, 0.06, (x0 + x1) / 2, 0.1, 9.8, "gold")
+    art(x1 - x0, 0.1, 0.06, (x0 + x1) / 2, 2.7, 9.8, "gold")
 art(5.7, 2.3, 0.04, -17, 1.45, 9.82, "vip_wall")
 art(5.7, 2.3, 0.04, -17, 1.45, -2.84, "vip_wall")
-art(0.04, 2.3, 12.6, -19.84, 1.45, 3.5, "vip_wall")
-art(0.04, 0.14, 12.6, -19.8, 0.1, 3.5, "gold")
-art(0.04, 0.1, 12.6, -19.8, 2.7, 3.5, "gold")
+for z0, z1 in ((-2.8, 5.7), (7.3, 9.8)):
+    art(0.04, 2.3, z1 - z0, -19.84, 1.45, (z0 + z1) / 2, "vip_wall")
+    art(0.04, 0.14, z1 - z0, -19.8, 0.1, (z0 + z1) / 2, "gold")
+    art(0.04, 0.1, z1 - z0, -19.8, 2.7, (z0 + z1) / 2, "gold")
 art(30, 0.14, 0.04, -5, 0.1, -2.84, "gold")
 art(30, 0.1, 0.04, -5, 2.7, -2.84, "gold")
 art(30, 0.14, 0.04, -5, 0.1, -7.86, "gold")
@@ -450,7 +446,6 @@ put("kitchen_counter", 10.7, 7.4)
 put("kitchen_counter", 19.4, 1.5)
 put("kitchen_counter", 19.4, 4.5)
 put("kitchen_island", 14.4, 3.6)
-put("shelving", 19.5, 7.6)
 put("crate_stack", 17.6, 8.6)
 put("push_cart", 12.8, 8.7)
 lamp(14.8, 3.1, 2.5, 6.5, 1.9, "cool")
@@ -468,10 +463,6 @@ for x, z in STASHES:
     art(0.5, 0.12, 0.02, x, 1.75, z + 0.31, "amber")
 
 # Alley ---------------------------------------------------------------------
-put("sedan", -8.0, 13.0)
-put("dumpster", 6.0, 14.9)
-put("crate_stack", 8.3, 14.9)
-put("crate_stack", 3.0, 10.9)
 put("lamp_post", 17.8, 11.0)
 put("lamp_post", -14.0, 11.0)
 # The marquee over the front.
@@ -482,8 +473,9 @@ art(9.6, 0.05, 0.05, -2.0, 3.8, 10.58, "neon_pink", glow=True)
 art(9.6, 0.05, 0.05, -2.0, 4.9, 10.58, "neon_pink", glow=True)
 sign("GILDED LILY", -2.0, 4.35, 10.58, 90)
 place.append({"lamp": {"range": 7.0, "energy": 1.6}, "at": [-2.0, 3.4, 12.0], "color": "neon_pink", "name": "MarqueeLamp"})
-art(1.4, 2.6, 0.12, -2.0, 1.3, 10.1, "gold")
-art(1.0, 2.4, 0.14, -2.0, 1.25, 10.12, "night")
+for x in (-3.35, -0.65):
+    art(0.3, 2.9, 0.4, x, 1.45, 10.0, "gold")
+art(3.0, 0.3, 0.4, -2.0, 2.85, 10.0, "gold")
 sign("MEMBERS ONLY", -2.0, 2.7, 10.2, 30)
 
 side_objectives = [
@@ -524,14 +516,409 @@ cameras = [
     {"name": "CCTV-2", "at": [6.5, 3.3, -8.4], "yaw": 0.84, "phase": 5.0},
 ]
 
+
+# ---------------------------------------------------------------------------
+# The resort: the house above is the heart of a compound x -60..60, z -40..50.
+# South: the forecourt with fountain, gate and cars. East: the ballroom, through
+# the kitchen's pass. West: the pool terrace, through the VIP lounge. North: the
+# service yard, with a back door into the office. Everything outside the house
+# registers its footprint, so the posts can be audited before the engine loads.
+SOLIDS = []
+
+
+def solid(x0, z0, x1, z1):
+    SOLIDS.append((min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)))
+
+
+def free(x, z, clear=0.45):
+    return not any(s[0] - clear < x < s[2] + clear and s[1] - clear < z < s[3] + clear for s in SOLIDS)
+
+
+def walkable_line(points, clear=0.4):
+    bad = []
+    for (xa, za), (xb, zb) in zip(points, points[1:] + points[:1]):
+        steps = max(2, int(math.hypot(xb - xa, zb - za) / 0.25))
+        for i in range(steps + 1):
+            x, z = xa + (xb - xa) * i / steps, za + (zb - za) * i / steps
+            if not free(x, z, clear):
+                bad.append((round(x, 1), round(z, 1)))
+                break
+    return bad
+
+
+def rwall(x0, z0, x1, z1, color, doors=(), height=WALL_H, thickness=0.25, **flags):
+    wall(x0, z0, x1, z1, color, doors=doors, height=height, thickness=thickness, **flags)
+    along_x = z0 == z1
+    start, end = (x0, x1) if along_x else (z0, z1)
+    edges = [start]
+    for at, width in sorted(doors):
+        edges += [at - width / 2, at + width / 2]
+    edges.append(end)
+    for lo, hi in zip(edges[0::2], edges[1::2]):
+        if hi - lo > 0.01:
+            solid(lo, z0 - thickness / 2, hi, z0 + thickness / 2) if along_x else solid(x0 - thickness / 2, lo, x0 + thickness / 2, hi)
+
+
+def slab(x0, x1, z0, z1, color, step=8.0, y=-0.15, tall=0.3):
+    nx = max(1, math.ceil((x1 - x0) / step))
+    nz = max(1, math.ceil((z1 - z0) / step))
+    for i in range(nx):
+        for j in range(nz):
+            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
+            za, zb = z0 + (z1 - z0) * j / nz, z0 + (z1 - z0) * (j + 1) / nz
+            place.append(b(xb - xa, tall, zb - za, (xa + xb) / 2, y, (za + zb) / 2, color))
+
+
+def roof(x0, x1, z0, z1, y, color="plaster"):
+    nx = max(1, math.ceil((x1 - x0) / 8.0))
+    nz = max(1, math.ceil((z1 - z0) / 8.0))
+    for i in range(nx):
+        for j in range(nz):
+            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
+            za, zb = z0 + (z1 - z0) * j / nz, z0 + (z1 - z0) * (j + 1) / nz
+            art((xb - xa) + 0.2, 0.2, (zb - za) + 0.2, (xa + xb) / 2, y, (za + zb) / 2, color)
+
+
+def prop(name, x, z, hx, hz, y=0.0, **flags):
+    put(name, x, z, y=y, **flags)
+    solid(x - hx, z - hz, x + hx, z + hz)
+
+
+def block(w, h, d, x, y, z, color, **flags):
+    place.append(b(w, h, d, x, y, z, color, **flags))
+    solid(x - w / 2, z - d / 2, x + w / 2, z + d / 2)
+
+
+def aim(frm, to):
+    return math.atan2(-(to[0] - frm[0]), -(to[2] - frm[2]))
+
+
+EXTRA_DOORS = []
+BRASS_DOOR = {"leaf": [0.25, 0.085, 0.06], "trim": [0.78, 0.58, 0.24]}
+STEEL_DOOR = {"leaf": [0.15, 0.17, 0.2], "trim": [0.5, 0.52, 0.55]}
+
+
+def real_door(x, z, width, turn, label, key=None, style=BRASS_DOOR):
+    entry = {"at": [x, 0.0, z], "width": width, "turn": turn, "label": label}
+    entry.update(style)
+    if key:
+        entry["lock"] = "key"
+        entry["key"] = key
+    EXTRA_DOORS.append(entry)
+
+
+INTERIORS = [(-20, -14, 20, 10)]   # rain stays off wherever there is a roof
+solid(-20.2, -14.2, 20.2, 10.2)
+for x, z in ((17.8, 11.0), (-14.0, 11.0)):
+    solid(x - 0.2, z - 0.2, x + 0.2, z + 0.2)
+
+# New tiles
+tiles["forecourt_lamp"] = [
+    b(0.14, 4.2, 0.14, 0, 2.1, 0, "gold"),
+    b(0.5, 0.5, 0.5, 0, 4.4, 0, "spotlight", art=True, glow=True),
+    {"lamp": {"range": 8.0, "energy": 1.7}, "at": [0, 4.2, 0], "color": "warm"},
+]
+tiles["hedge"] = [
+    b(3.0, 1.0, 0.9, 0, 0.5, 0, "walnut"),
+    {"foliage": [3.1, 1.2, 1.0], "at": [0, 1.4, 0], "color": "leaf", "art": True},
+]
+tiles["lounger"] = [
+    b(0.7, 0.4, 1.9, 0, 0.2, 0, "linen"),
+    b(0.7, 0.45, 0.6, 0, 0.55, -0.7, "linen", art=True, tilt_x=-0.5),
+]
+tiles["parasol"] = [
+    b(0.08, 2.4, 0.08, 0, 1.2, 0, "walnut"),
+    b(2.6, 0.12, 2.6, 0, 2.5, 0, "paper_wall", art=True),
+]
+tiles["limo"] = [
+    b(2.0, 1.2, 5.6, 0, 0.6, 0, "night"),
+    b(1.8, 0.6, 3.2, 0, 1.4, 0.4, "glass", art=True),
+    b(1.9, 0.1, 0.1, 0, 0.7, 2.82, "tail", art=True, glow=True),
+]
+tiles["van"] = [
+    b(2.0, 2.2, 4.6, 0, 1.1, 0, "linen"),
+    b(1.9, 0.7, 0.04, 0, 1.6, -2.3, "glass", art=True),
+]
+tiles["truck_trailer"] = [
+    b(2.6, 3.0, 8.0, 0, 1.5, 0, "steel"),
+    b(2.5, 0.1, 7.8, 0, 3.05, 0, "dark", art=True),
+]
+tiles["generator"] = [
+    b(2.4, 1.6, 1.4, 0, 0.8, 0, "olive"),
+    b(0.4, 0.5, 0.4, 0.8, 1.85, 0, "dark", art=True),
+    b(2.0, 0.1, 0.04, 0, 1.2, 0.72, "signal", art=True),
+]
+tiles["bar_stool"] = [
+    b(0.4, 0.7, 0.4, 0, 0.35, 0, "cushion"),
+]
+tiles["stage_piano"] = [
+    b(1.6, 1.0, 1.9, 0, 0.5, 0, "night"),
+    b(1.5, 0.06, 0.5, 0, 1.04, 0.7, "ivory", art=True),
+]
+
+# -- Ground and boundary ------------------------------------------------------------
+CX0, CX1, CZ0, CZ1 = -60.0, 60.0, -40.0, 50.0
+slab(CX0, CX1, 10, CZ1, "paving")                    # forecourt
+slab(CX0, -20, -14, 10, "marble")                     # pool terrace
+slab(CX0, CX1, CZ0, -14, "asphalt")                   # service yard
+slab(-70, 70, CZ1, 62, "asphalt")                     # the street
+slab(CX1, 70, CZ0, CZ1, "asphalt")
+slab(-70, CX0, CZ0, CZ1, "asphalt")
+# Drive: a darker lane from the gate round the fountain to the door.
+art(8.0, 0.012, 26.0, -2.0, 0.007, 37.0, "asphalt")
+art(60.0, 0.012, 7.0, -2.0, 0.007, 12.5, "asphalt")
+rwall(CX0, CZ0, CX0, CZ1, "brick", height=4.6)
+rwall(CX1, CZ0, CX1, CZ1, "brick", height=4.6)
+rwall(CX0, CZ0, CX1, CZ0, "brick", doors=[(-30.0, 6.0)], height=4.6)
+rwall(CX0, CZ1, CX1, CZ1, "brick", doors=[(-2.0, 8.0), (40.0, 1.6)], height=4.6)
+real_door(-30.0, CZ0, 6.0, 0, "Delivery gate", "yard", STEEL_DOOR)
+real_door(40.0, CZ1, 1.6, 0, "Staff gate", None, STEEL_DOOR)
+for x in (-6.4, 2.4):
+    block(0.7, 3.6, 0.7, x, 1.8, CZ1, "gold")
+sign("THE GILDED LILY", -2.0, 4.0, CZ1 + 0.4, 70)
+sign("STAFF", 40.0, 3.0, CZ1 + 0.3, 36)
+
+# -- Forecourt -----------------------------------------------------------------------
+# Fountain at (-2, 28): a round basin made of boxes, a column in the middle.
+block(9.0, 0.7, 9.0, -2.0, 0.35, 28.0, "marble")
+art(8.0, 0.06, 8.0, -2.0, 0.72, 28.0, "teal")
+block(1.0, 2.6, 1.0, -2.0, 1.3, 28.0, "marble")
+art(1.6, 0.2, 1.6, -2.0, 2.7, 28.0, "gold")
+lamp(-2.0, 2.4, 28.0, 7.0, 1.2, "neon_blue")
+# Hedges either side of the drive.
+for x in (-14.0, -10.5, 10.5, 14.0):
+    prop("hedge", x, 44.5, 1.5, 0.45)
+for x in (-40.0, -34.0, -28.0, 28.0, 34.0, 44.0, 50.0):
+    prop("hedge", x, 20.0, 1.5, 0.45)
+# Cars at the kerb: limousines at the door, guests' cars along the wall.
+prop("limo", 12.0, 22.0, 1.0, 2.8)
+prop("limo", 17.0, 22.0, 1.0, 2.8)
+for x, z in [(-55.0, 40.0), (-55.0, 33.0), (-55.0, 26.0), (-48.0, 42.0), (52.0, 40.0), (52.0, 33.0), (55.0, 26.0), (46.0, 42.0)]:
+    prop("sedan", x, z, 0.9, 2.1)
+prop("van", 36.0, 28.0, 1.0, 2.3)
+# Valet podium and doorman stand at the front door.
+block(1.2, 1.1, 0.6, -7.0, 0.55, 13.2, "walnut")
+art(1.3, 0.06, 0.7, -7.0, 1.12, 13.2, "gold")
+block(1.2, 1.1, 0.6, 3.0, 0.55, 13.2, "walnut")
+art(1.3, 0.06, 0.7, 3.0, 1.12, 13.2, "gold")
+for x in (-22.0, -4.0, 8.0, 24.0, 44.0, -44.0):
+    prop("tub_plant", x, 12.4, 0.35, 0.35)
+LAMP_SPOTS = [(-52, 48), (-30, 48), (-14, 38), (10, 38), (30, 48), (52, 48), (-52, 30), (-30, 28), (-14, 22), (22, 34),
+              (50, 28), (-30, 14), (26, 14), (48, 14), (-52, 14)]
+for x, z in LAMP_SPOTS:
+    if free(x, z, 0.6):
+        prop("forecourt_lamp", x, z, 0.2, 0.2)
+    else:
+        print("lamp skipped:", x, z)
+
+# -- East wing: the ballroom (x 20..56, z -14..10) -----------------------------------
+BX0, BX1 = 20.0, 56.0
+INTERIORS.append((BX0, -14, BX1, 10))
+slab(BX0, BX1, -14, 10, "marble", y=-0.14)
+# the dance floor inlay
+art(12.0, 0.012, 10.0, 38.0, 0.006, -1.0, "velvet")
+art(12.4, 0.014, 0.1, 38.0, 0.007, -6.1, "gold")
+art(12.4, 0.014, 0.1, 38.0, 0.007, 4.1, "gold")
+rwall(BX0, -14, BX1, -14, "facade", doors=[(44.0, 1.6)], height=5.0)
+rwall(BX1, -14, BX1, 10, "facade", height=5.0)
+rwall(BX0, 10, BX1, 10, "facade", doors=[(38.0, 3.0)], height=5.0)
+real_door(44.0, -14.0, 1.6, 0, "Stage door", "staff", STEEL_DOOR)
+roof(BX0, BX1, -14, 10, 5.1)
+sign("THE LILY ROOM", 38.0, 4.2, 10.5, 56)
+# a stage at the east end, a bar along the north wall, round tables in two blocks
+art(5.0, 0.14, 14.0, 53.0, 0.07, -2.0, "walnut")
+art(5.0, 0.02, 14.0, 53.0, 0.15, -2.0, "wine")
+prop("stage_piano", 53.5, -2.0, 0.8, 1.0, y=0.14)
+block(8.0, 1.1, 0.8, 30.0, 0.55, -13.3, "walnut")
+art(8.2, 0.07, 1.0, 30.0, 1.13, -13.3, "marble_dark")
+for i in range(6):
+    prop("bar_stool", 26.8 + i * 1.2, -12.2, 0.25, 0.25)
+for x in (25.0, 32.0, 45.0):
+    for z in (-9.0, 6.0):
+        prop("poker_table", x, z, 0.9, 0.9)
+for x, z in [(25.0, -1.0), (31.0, -1.0), (44.0, -9.0), (47.0, 6.0)]:
+    prop("coffee_table", x, z, 0.5, 0.7)
+for x, z in [(28.0, -5.0), (42.0, 0.0), (36.0, 8.0)]:
+    place.append({"tile": "chandelier", "at": [x, 0.0, z]})
+for x, z in [(26.0, -9.0), (38.0, -9.0), (50.0, -11.0), (26.0, 4.0), (38.0, 4.0), (47.0, 4.0)]:
+    lamp(x, 4.2, z, 8.0, 1.5, "warm")
+prop("tub_plant", 22.0, 9.0, 0.35, 0.35)
+prop("tub_plant", 55.0, 9.0, 0.35, 0.35)
+prop("tub_plant", 21.0, -13.0, 0.35, 0.35)
+prop("tub_plant", 55.0, -13.0, 0.35, 0.35)
+
+# -- West wing: the pool terrace (x -60..-20, z -14..10) ------------------------------
+# Pool: a basin of boxes with the water laid in.
+block(16.0, 0.5, 9.0, -40.0, 0.25, -3.0, "marble")
+art(15.0, 0.05, 8.0, -40.0, 0.53, -3.0, "teal", glow=True)
+lamp(-40.0, 0.7, -3.0, 9.0, 1.1, "neon_blue")
+for x in (-48.0, -44.0, -36.0, -32.0):
+    prop("lounger", x, 4.6, 0.4, 1.0)
+    prop("parasol", x, 6.8, 0.2, 0.2)
+for x in (-46.0, -34.0):
+    prop("lounger", x, -9.0, 0.4, 1.0)
+prop("hedge", -28.0, -13.0, 1.5, 0.45)
+prop("hedge", -52.0, 9.4, 1.5, 0.45)
+prop("tub_plant", -22.0, 8.5, 0.35, 0.35)
+prop("tub_plant", -22.0, -12.5, 0.35, 0.35)
+# The pool bar: a little building with a locked store room.
+PBX0, PBX1, PBZ0, PBZ1 = -59.0, -51.0, -13.0, -6.0
+INTERIORS.append((PBX0, PBZ0, PBX1, PBZ1))
+slab(PBX0, PBX1, PBZ0, PBZ1, "wood", y=-0.14)
+rwall(PBX0, PBZ0, PBX1, PBZ0, "brick", height=3.2)
+rwall(PBX0, PBZ0, PBX0, PBZ1, "brick", height=3.2)
+rwall(PBX1, PBZ0, PBX1, PBZ1, "brick", height=3.2)
+rwall(PBX0, PBZ1, PBX1, PBZ1, "brick", doors=[(-55.0, 2.0)], height=3.2)
+roof(PBX0, PBX1, PBZ0, PBZ1, 3.3)
+block(5.0, 1.1, 0.7, -55.0, 0.55, -10.6, "walnut")
+art(5.1, 0.07, 0.9, -55.0, 1.13, -10.6, "marble_dark")
+lamp(-55.0, 2.8, -9.5, 5.0, 1.2, "amber")
+prop("tub_plant", -58.2, -6.8, 0.35, 0.35)
+sign("LILY POOL BAR", -55.0, 3.0, PBZ1 + 0.2, 28)
+# garden wall between the terrace and the service yard, with a gate
+rwall(CX0, -14, -20, -14, "brick", doors=[(-52.0, 1.4)], height=3.0)
+real_door(-52.0, -14.0, 1.4, 0, "Garden gate", None, STEEL_DOOR)
+
+# -- North: the service yard (x -60..60, z -40..-14) ------------------------------------
+prop("truck_trailer", -40.0, -35.0, 1.4, 4.1)
+prop("truck_trailer", -33.0, -35.0, 1.4, 4.1)
+prop("van", -12.0, -34.0, 1.0, 2.4)
+prop("van", 6.0, -34.0, 1.0, 2.4)
+for x, z in [(-6.0, -28.0), (-4.0, -28.0), (14.0, -28.0)]:
+    prop("dumpster", x, z, 1.2, 0.7)
+for x, z in [(24.0, -37.0), (26.0, -37.0), (22.0, -37.0), (-20.0, -37.0), (-18.0, -37.0)]:
+    prop("crate_stack", x, z, 0.6, 0.6)
+for x, z in [(-56.0, -20.0), (-56.0, -27.0), (-56.0, -34.0), (54.0, -20.0), (54.0, -27.0)]:
+    prop("sedan", x, z, 0.9, 2.1)
+# Generator shed (x 32..42, z -32..-24): the one place worth sabotaging.
+GX0, GX1, GZ0, GZ1 = 32.0, 42.0, -32.0, -24.0
+INTERIORS.append((GX0, GZ0, GX1, GZ1))
+slab(GX0, GX1, GZ0, GZ1, "tile", y=-0.14)
+rwall(GX0, GZ0, GX1, GZ0, "brick", height=3.4)
+rwall(GX0, GZ0, GX0, GZ1, "brick", height=3.4)
+rwall(GX1, GZ0, GX1, GZ1, "brick", height=3.4)
+rwall(GX0, GZ1, GX1, GZ1, "brick", doors=[(37.0, 1.4)], height=3.4)
+real_door(37.0, GZ1, 1.4, 0, "Generator shed", "yard", STEEL_DOOR)
+roof(GX0, GX1, GZ0, GZ1, 3.5)
+prop("generator", 35.0, -29.5, 1.3, 0.8)
+prop("generator", 39.0, -29.5, 1.3, 0.8)
+lamp(37.0, 2.8, -28.0, 6.0, 1.2, "cool")
+sign("GENERATORS", 37.0, 3.0, GZ1 + 0.2, 26)
+# lamps along the yard
+for x, z in [(-50, -16), (-26, -17), (-4, -16), (18, -20), (44, -18), (54, -34), (-48, -38), (-12, -40 + 2), (14, -38), (30, -38)]:
+    if free(x, z, 0.6):
+        prop("forecourt_lamp", x, z, 0.2, 0.2)
+    else:
+        print("lamp skipped:", x, z)
+for x, z in [(-48, 0), (-30, 9.4), (-24, -10), (-36, -12.5)]:
+    if free(x, z, 0.6):
+        prop("forecourt_lamp", x, z, 0.2, 0.2)
+    else:
+        print("lamp skipped:", x, z)
+
+# -- People, jobs, cameras ---------------------------------------------------------
+EXTRA_STASHES = [(-55.4, -12.55), (48.5, -13.55)]
+# (the pool bar store room is behind the counter, the ballroom one on the bar wall)
+for x, z in EXTRA_STASHES:
+    place.append(b(0.9, 2.0, 0.6, x, 1.0, z, "gunmetal"))
+    art(0.03, 1.8, 0.03, x, 1.0, z + 0.31, "night")
+    art(0.04, 0.18, 0.05, x - 0.12, 1.05, z + 0.33, "brass")
+    art(0.04, 0.18, 0.05, x + 0.12, 1.05, z + 0.33, "brass")
+    art(0.5, 0.12, 0.02, x, 1.75, z + 0.31, "amber")
+    solid(x - 0.45, z - 0.3, x + 0.45, z + 0.3)
+
+side_objectives += [
+    {"label": "Copy the guest list", "action": "Copy the guest list", "at": [-7.0, 1.0, 13.0], "seconds": 2.6},
+    {"label": "Tag the owner's limousine", "action": "Tag the limousine", "at": [14.5, 0.9, 22.0], "seconds": 3.0},
+    {"label": "Bug the ballroom stage", "action": "Plant the bug", "at": [52.0, 1.3, -6.0], "seconds": 3.0},
+    {"label": "Sabotage the generators", "action": "Sabotage the generators", "at": [37.0, 1.2, -29.8], "seconds": 3.6},
+]
+
+guards += [
+    {"name": "GuardGateL", "at": [-8.0, 0.05, 46.0], "patrol": [[-8.0, 46.0], [-8.0, 40.0]]},
+    {"name": "GuardGateR", "at": [4.0, 0.05, 46.0], "patrol": [[4.0, 46.0], [4.0, 40.0]]},
+    {"name": "GuardDoorman", "at": [-2.0, 0.05, 13.6], "patrol": [[-2.0, 13.6], [-2.0, 14.8]]},
+    {"name": "GuardForecourtW", "at": [-50.0, 0.05, 22.0], "patrol": [[-50.0, 22.0], [-20.0, 22.0], [-20.0, 46.0], [-50.0, 46.0]]},
+    {"name": "GuardForecourtE", "at": [26.0, 0.05, 46.0], "patrol": [[26.0, 46.0], [57.5, 46.0], [57.5, 23.0], [26.0, 23.0]]},
+    {"name": "GuardBall", "at": [24.0, 0.05, 1.5], "patrol": [[24.0, 1.5], [48.0, 1.5]]},
+    {"name": "GuardBallBack", "at": [24.0, 0.05, -4.0], "patrol": [[24.0, -4.0], [24.0, 4.0], [34.0, 4.0], [34.0, -4.0]], "keys": [{"id": "staff", "label": "Back office / stage door"}]},
+    {"name": "GuardPool", "at": [-50.0, 0.05, 8.0], "patrol": [[-50.0, 8.0], [-26.0, 8.0], [-26.0, -11.5], [-50.0, -11.5]]},
+    {"name": "GuardYardW", "at": [-50.0, 0.05, -20.0], "patrol": [[-50.0, -20.0], [-20.0, -20.0], [-20.0, -28.0], [-50.0, -28.0]]},
+    {"name": "GuardYardE", "at": [20.0, 0.05, -20.0], "patrol": [[20.0, -20.0], [52.0, -20.0], [52.0, -34.0], [20.0, -34.0]]},
+    {"name": "GuardLoading", "kind": "heavy", "at": [-4.0, 0.05, -18.0], "patrol": [[-4.0, -18.0], [14.0, -18.0], [14.0, -24.0], [-4.0, -24.0]], "keys": [{"id": "yard", "label": "Delivery gate / generators"}]},
+]
+
+civilians += [
+    person("DoormanSouth", -5.5, 12.0, 180, VEST, "clerk", "Evening, sir. Members only."),
+    person("Valet", 6.0, 16.0, 0, [0.3, 0.05, 0.07], "guest", "Keys at the stand, please."),
+    person("GuestFountain", -9.5, 30.0, 90, [0.2, 0.16, 0.22], "guest", "Is it always this wet?"),
+    person("GuestPair", 6.0, 34.0, 270, [0.28, 0.2, 0.12], "guest", "We are meeting the owner."),
+    person("Chauffeur", 15.0, 26.5, 180, [0.08, 0.08, 0.1], "guest", "Waiting on the boss."),
+    person("Bartender", 34.8, -12.2, 180, VEST, "clerk", "What can I get you?"),
+    person("Pianist", 52.0, -2.0, 90, [0.06, 0.06, 0.08], "handler", "Requests are extra."),
+    person("GuestBallA", 32.0, -7.4, 0, [0.28, 0.1, 0.16], "guest", "Divine. Utterly."),
+    person("GuestBallB", 45.0, 7.6, 180, [0.14, 0.2, 0.25], "guest", "This waltz is too slow."),
+    person("PoolBarman", -57.6, -11.8, 180, VEST, "clerk", "Last orders."),
+    person("Swimmer", -40.0, 3.0, 90, [0.55, 0.5, 0.4], "guest", "The water's warm."),
+    person("Driver", -56.0, -23.0, 0, [0.1, 0.1, 0.12], "guest", "Delivery's late."),
+    person("Mechanic", 38.0, -22.0, 0, [0.22, 0.26, 0.2], "clerk", "Generators drone all night."),
+]
+
+cctv_new = [
+    ("CCTV-FRONT", (-12.0, 4.6, 10.9), (-4.0, 0.0, 26.0), 0.0),
+    ("CCTV-BALL", (22.0, 4.6, 8.8), (40.0, 0.0, -4.0), 3.0),
+    ("CCTV-YARD", (0.0, 3.8, -14.6), (0.0, 0.0, -30.0), 6.0),
+    ("CCTV-POOL", (-22.0, 3.4, -12.6), (-40.0, 0.0, 2.0), 2.0),
+]
+for name, at, target, phase in cctv_new:
+    cameras.append({"name": name, "at": list(at), "yaw": round(aim(at, target), 3), "phase": phase})
+
+SPAWN = (40.0, 0.05, 53.5)
+more_supplies = [[-26.0, 0.05, 14.0], [26.0, 0.05, -12.0], [-52.0, 0.05, -9.0], [46.0, 0.05, 22.0]]
+supplies_all = [[13.2, 0.05, 8.6], [-18.6, 0.05, 8.4]] + more_supplies
+
+
+def audit():
+    out = []
+    for g in guards:
+        pts = [tuple(p) for p in g["patrol"]]
+        if g["name"] in ("GuardFloor", "GuardHall", "GuardVip", "GuardCounting"):
+            continue
+        for p in pts:
+            if not free(p[0], p[1], 0.4):
+                out.append(f"{g['name']} stands in a solid at {p}")
+        for bad in walkable_line([list(p) for p in pts], 0.38):
+            out.append(f"{g['name']} patrol blocked near {bad}")
+    for p in civilians:
+        x, z = p["at"][0], p["at"][2]
+        inside_house = -20 < x < 20 and -14 < z < 10
+        if not inside_house and not free(x, z, 0.35):
+            out.append(f"civilian {p['name']} in a solid")
+    for s in more_supplies:
+        if not free(s[0], s[2], 0.35):
+            out.append(f"supply blocked {s}")
+    if not free(SPAWN[0], SPAWN[2], 0.4):
+        out.append("spawn blocked")
+    return out
+
+
+for line in audit():
+    print("AUDIT:", line)
+EXTRA_DOORS += [
+    dict({"at": [-20.0, 0.0, 6.5], "width": 1.6, "turn": 90, "label": "Terrace door"}, **BRASS_DOOR),
+    dict({"at": [20.0, 0.0, 7.8], "width": 1.6, "turn": 90, "label": "Kitchen pass"}, **STEEL_DOOR),
+    dict({"at": [-9.0, 0.0, -14.0], "width": 1.4, "turn": 0, "label": "Back office", "lock": "key", "key": "staff"}, **STEEL_DOOR),
+]
+
 casino = {
     "tiles": "res://data/tiles/casino.json",
     "guards": guards,
     "civilians": civilians,
     "cameras": cameras,
-    "doors": [dict({"at": [x, 0.0, z], "width": width, "turn": 0, "label": label, "leaf": [0.25, 0.085, 0.06], "trim": [0.78, 0.58, 0.24]}, **({"lock": lock, "key": key} if lock else {})) for (x, z), width, lock, key, label in DOOR_SPOTS],
-    "supplies": [[13.2, 0.05, 8.6], [-18.6, 0.05, 8.4]],
-    "stashes": [[x, 0.05, z + 0.95] for x, z in STASHES],
+    "doors": [dict({"at": [x, 0.0, z], "width": width, "turn": 0, "label": label, "leaf": [0.25, 0.085, 0.06], "trim": [0.78, 0.58, 0.24]}, **({"lock": lock, "key": key} if lock else {})) for (x, z), width, lock, key, label in DOOR_SPOTS] + EXTRA_DOORS,
+    "supplies": supplies_all,
+    "stashes": [[x, 0.05, z + 0.95] for x, z in STASHES + EXTRA_STASHES],
+    "interiors": [list(r) for r in INTERIORS],
     "side_objectives": side_objectives,
     "place": place,
 }

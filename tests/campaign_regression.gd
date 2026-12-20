@@ -614,8 +614,8 @@ func run_regression() -> void:
 	check_end_report_layout(hotel)
 	hotel.queue_free()
 	await get_tree().process_frame
-	await check_archive_route("retain", Vector3(0.0, 0.05, 17.4))
-	await check_archive_route("share", Vector3(-17.0, 0.05, 7.6))
+	await check_archive_route("retain", Vector3(0.0, 0.05, 70.0))
+	await check_archive_route("share", Vector3(-86.0, 0.05, 10.0))
 	Campaign.load_campaign()
 	check(Campaign.intel_choice == "retain", "route test restores canonical saved choice")
 	check(not SceneTransition.busy and not SceneTransition.curtain.visible, "transition initially idle and hidden")
@@ -1761,6 +1761,10 @@ func check_wing_layouts() -> void:
 		"archive": [archive_script.ASSISTED_SPAWN, archive_script.INDEPENDENT_SPAWN],
 		"relay": [relay_script.spawn_for("independent"), relay_script.spawn_for("handler"), relay_script.spawn_for("rook")],
 	}
+	var areas := {
+		"archive": {"origin": Vector2(-94.0, -66.0), "size": Vector2(176.0, 146.0), "step": 0.5},
+		"relay": {"origin": Vector2(-30.0, -14.0), "size": Vector2(60.0, 42.0), "step": 0.3},
+	}
 	for level in entrances:
 		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
 		add_child(scene)
@@ -1777,10 +1781,17 @@ func check_wing_layouts() -> void:
 		for job in mission.get("side").jobs:
 			targets.append(job["at"])
 		targets.append_array(entrances[level])
+		var grid: Dictionary = areas[level]
+		var step: float = grid["step"]
+		var origin: Vector2 = grid["origin"]
+		var free := free_grid(scene, origin, grid["size"], step)
+		var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level))
+		var none: Array[Rect2] = []
 		for spawn in entrances[level]:
-			var floor_points := reachable_floor(scene, spawn, [] as Array[Rect2])
+			var seen := flood_grid(free, origin, step, Vector2(spawn.x, spawn.z), none)
 			for target in targets:
-				check(near(floor_points, target, 1.4), "%s: %s is reachable from %s" % [level, str(target), str(spawn)])
+				check(grid_reaches(seen, origin, step, Vector2(target.x, target.z), ceili(1.4 / step)), "%s: %s is reachable from %s" % [level, str(target), str(spawn)])
+			check_map_targets(seen, origin, step, map, "%s from %s" % [level, str(spawn)])
 		var query := body_query(scene)
 		for member in guards:
 			var route: Array = member.get("patrol_points")
@@ -2253,7 +2264,7 @@ func check_body_drag(hotel: Node) -> void:
 		var level_plan: CanvasLayer = level_agent.get("tactical_map")
 		level_plan.call("gather_footprints")
 		var sweeps: Array = level_plan.call("cctv_sweeps")
-		check(sweeps.size() == {"relay": 1, "casino": 6, "docks": 6, "hotel": 5}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
+		check(sweeps.size() == {"relay": 1, "casino": 6, "docks": 6, "hotel": 5, "archive": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
 		for sweep in sweeps:
 			check(float(sweep["low"]) < float(sweep["high"]) and float(sweep["reach"]) > 5.0, "a camera sweep spans a real arc")
 		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):

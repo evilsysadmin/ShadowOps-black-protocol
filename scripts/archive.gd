@@ -3,6 +3,7 @@ extends Node3D
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
+const RoamingRain = preload("res://scripts/roaming_rain.gd")
 const MAP_PATH := "res://data/maps/archive.json"
 
 # Scene-local immutable resources shared by identical decorative and solid blocks.
@@ -20,23 +21,35 @@ const GRAPHITE := Color(0.075, 0.10, 0.12)
 const CONDUIT := Color(0.34, 0.38, 0.39)
 const SAFETY_AMBER := Color(0.90, 0.59, 0.20)
 var archive_art: Node3D
-const ASSISTED_SPAWN := Vector3(-17.0, 0.05, 7.6)
-const INDEPENDENT_SPAWN := Vector3(0.0, 0.05, 17.4)
+# Outside the walls: the west service gate for the shared route, the main gate for the independent one.
+const ASSISTED_SPAWN := Vector3(-86.0, 0.05, 10.0)
+const INDEPENDENT_SPAWN := Vector3(0.0, 0.05, 70.0)
 const LEDGER_POINT := Vector3(-3.0, 1.10, -5.75)
 
 func _ready() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
-	world.environment.background_mode = Environment.BG_COLOR
+	var sky := Sky.new()
+	var sky_material := ShaderMaterial.new()
+	sky_material.shader = preload("res://scripts/night_sky.gdshader")
+	sky.sky_material = sky_material
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	world.environment.background_mode = Environment.BG_SKY
+	world.environment.sky = sky
 	world.environment.background_color = Color(0.04, 0.06, 0.08)
+	world.environment.fog_sky_affect = 0.1
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = LIGHT
-	world.environment.ambient_light_energy = 0.72
+	world.environment.ambient_light_energy = 0.68
 	SurfaceKit.grade(world.environment)
 	add_child(world)
 	# Walls, floors and furniture come from the map; the vault's fine detail is below.
 	var map := LevelMap.read(MAP_PATH)
 	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
+	var spawn_point := ASSISTED_SPAWN if Campaign.intel_choice == "share" else INDEPENDENT_SPAWN
+	var rain := preload("res://scripts/hotel.gd").street_rain()
+	rain.position = Vector3(spawn_point.x, 8.0, spawn_point.z)
+	RoamingRain.attach(self, rain, map.get("interiors", []))
 	for z in [-6.0, 0.0, 6.0]:
 		var light := OmniLight3D.new()
 		light.position = Vector3(0, 3.0, z)
@@ -75,6 +88,7 @@ func _ready() -> void:
 	var route: Array[Vector3] = [Vector3(0, 0, -6), Vector3(0, 0, 5), Vector3(2, 0, 5), Vector3(0, 0, 5)]
 	guard.set("patrol_points", route)
 	add_child(guard)
+	LevelMap.cameras(self, map)
 	for entry in map["guards"]:
 		add_child(LevelMap.guard(entry))
 	var fuser := LevelMap.new()

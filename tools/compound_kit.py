@@ -247,6 +247,30 @@ class Kit:
         self.roof(x0 - 0.15, x1 + 0.15, z0 - 0.15, z1 + 0.15, height + 0.1, roof_color)
         self.interiors.append((x0 - 0.2, z0 - 0.2, x1 + 0.2, z1 + 0.2))
 
+    def cut(self, axis, coord, at, width):
+        """Opens a door gap in every hand-made wall (trim layers too) on the line
+        axis = coord. axis "z": walls running along x at z = coord, gap centred on x = at;
+        axis "x": walls running along z at x = coord, gap centred on z = at. Safe to repeat."""
+        found = 0
+        for p in self.map["place"]:
+            w = p.get("wall")
+            if not w or p.get("ext"):
+                continue
+            x, y, z = p["at"]
+            if axis == "z" and abs(z - coord) < 0.2 and abs(w["to"][1] - z) < 1e-6:
+                lo, hi = min(x, w["to"][0]), max(x, w["to"][0])
+            elif axis == "x" and abs(x - coord) < 0.2 and abs(w["to"][0] - x) < 1e-6:
+                lo, hi = min(z, w["to"][1]), max(z, w["to"][1])
+            else:
+                continue
+            if lo <= at - width / 2 and at + width / 2 <= hi:
+                door = {"at": at, "width": width}
+                if door not in w.setdefault("doors", []):
+                    w["doors"].append(door)
+                found += 1
+        if not found:
+            raise SystemExit(f"no wall on {axis}={coord} around {at}")
+
     # --- map lists ----------------------------------------------------------
     def door(self, x, z, width, turn, label, key=None, style=STEEL_DOOR):
         entry = {"at": [x, 0.0, z], "width": width, "turn": turn, "label": label, "ext": True}

@@ -26,4 +26,6 @@ anti_aliasing/quality/msaa_3d=2
 textures/default_filters/anisotropic_filtering_level=3
 ; The hotel floor and ceiling are reached by 13 lamps; the default of 8 drops some per mesh.
 limits/opengl/max_lights_per_object=16
+; Pier Nine is lit by a few dozen lamps across a very large yard.
+limits/opengl/max_renderable_lights=128
 environment/defaults/default_clear_color=Color(0.07, 0.09, 0.12, 1)

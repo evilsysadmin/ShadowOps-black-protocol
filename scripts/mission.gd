@@ -185,7 +185,7 @@ func _ready() -> void:
 	if favour_assignment:
 		show_radio(Campaign.relay_recorded_route.to_upper() + " / Recover my package. " + Campaign.favour_assignment_condition())
 	elif operation_id == Operations.DOCKS:
-		show_radio("HANDLER / The manifest is in the harbour office. The foreman carries the key, or you can work the lock. Keep off the quay lights.")
+		show_radio("HANDLER / The manifest is in the harbour master's office, in the admin block on the far side of the yard. The foreman carries the key; the records keyholder carries another. Or work the lock. Mind the cameras.")
 	elif operation_id == Operations.CASINO:
 		show_radio("HANDLER / The Corvo family keeps the real books in the counting room safe. Quiet in, quiet out.")
 	elif operation_id == Operations.RELAY:

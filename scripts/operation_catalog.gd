@@ -29,7 +29,7 @@ static func title_for(operation: String) -> String:
 
 static func description_for(operation: String, intel_choice: String, relay_route := "independent") -> String:
 	if operation == DOCKS:
-		return "The Corvo family moves more than slot money. Their trawler is loading at Pier Nine tonight, and the harbour office holds the cargo manifest. Slip through the gate, take the manifest and leave the way you came. The foreman has the office key."
+		return "The Corvo family moves more than slot money. Their trawler is loading at Pier Nine tonight, and the harbour master's office, deep in the admin block, holds the cargo manifest. The yard is wide, with patrols, cameras and cranes: slip through the gate, take the manifest and leave the way you came. The foreman has the office key."
 	if operation == CASINO:
 		return "The Corvo family skims the Gilded Lily and keeps a second set of books in the counting room. Enter by the service door, take the books from the safe and leave the way you came. The house has its own muscle."
 	if operation == RELAY:
@@ -83,7 +83,7 @@ static func recover_objective(operation: String) -> String:
 		CASINO:
 			return "OPERATION: THE COUNTING ROOM | Take the books from the safe"
 		DOCKS:
-			return "OPERATION: PIER NINE | Take the manifest from the harbour office"
+			return "OPERATION: PIER NINE | Take the manifest from the harbour master's office"
 	return "OPERATION: UNEXPECTED GUEST | Recover the intel from the manager's office"
 
 static func secured_objective(operation: String) -> String:

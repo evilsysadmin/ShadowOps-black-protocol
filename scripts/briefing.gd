@@ -203,6 +203,8 @@ func update_operation(index: int) -> void:
 	operation_description.text = Operations.description_for(operation, Campaign.intel_choice, previewed_relay_route())
 	var completed := Campaign.operation_completed(operation)
 	operation_status.text = "REPLAY — original campaign record preserved." if completed else "NEW OPERATION"
+	var top_pay := Campaign.reward_for_completion(true, {"alerted": false, "damage": 0, "shots": 0, "guard_down": false}, Operations.pay_scale(operation))
+	operation_status.text += "\nPays %d credits, or up to %d for a clean job. Loot is yours to keep or sell." % [roundi(100.0 * Operations.pay_scale(operation)), top_pay]
 	if operation == Operations.RELAY and not completed and Campaign.relay_uses_favour(previewed_relay_route()):
 		operation_status.text += "\nPersonal favour: your contact will expect repayment after successful extraction."
 	var best := FieldRecords.summary(operation)

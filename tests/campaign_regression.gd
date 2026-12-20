@@ -3,6 +3,8 @@ extends Node
 var failures := 0
 
 func _ready() -> void:
+	# The economy checks below count credits at the flat rate; check_pay_scale covers the real one.
+	preload("res://scripts/operation_catalog.gd").flat_pay = true
 	# Guards shoot for real in some checks: keep their rounds to the torso unless a check says otherwise.
 	preload("res://scripts/hit_zones.gd").forced_agent_zone = preload("res://scripts/hit_zones.gd").Zone.TORSO
 	# Refuse to mutate campaign data unless the smoke runner has isolated user://.
@@ -739,6 +741,7 @@ func run_regression() -> void:
 	await check_casino_reachable()
 	check(Campaign.select_deployment_equipment("utility_rig") and Campaign.equipment_active("utility_rig"), "switch to utility rig")
 	check(Campaign.select_deployment_equipment("") and not Campaign.equipment_active("utility_rig"), "empty slot accepted")
+	check_pay_scale()
 	check_contract_branches()
 	check_weapon_progression()
 	check_gear()
@@ -1129,6 +1132,26 @@ func check_gear() -> void:
 	check(restore.record_intel("retain", clean), "later tests start from a clean save")
 	for spent_instance in [campaign, again, shared, smuggled, smuggled_gun, supplied, armed, restore]:
 		spent_instance.free()
+
+func check_pay_scale() -> void:
+	var Ops := preload("res://scripts/operation_catalog.gd")
+	var campaign_script := preload("res://scripts/campaign.gd")
+	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	var messy := {"seconds": 90, "damage": 40, "shots": 6, "hits": 3, "alerted": true, "guard_down": true}
+	Ops.flat_pay = false
+	var probe := campaign_script.new()
+	var order: Array = [Ops.HOTEL, Ops.ARCHIVE, Ops.RELAY, Ops.CASINO, Ops.DOCKS]
+	var pays: Array = []
+	for op in order:
+		pays.append(probe.reward_for_completion(true, clean, Ops.pay_scale(op)))
+	check(pays == [90, 108, 144, 180, 216], "a clean job pays more than the last: the freelancer's name grows")
+	check(probe.reward_for_completion(true, messy, Ops.pay_scale(Ops.HOTEL)) == 50 and probe.reward_for_completion(true, messy, Ops.pay_scale(Ops.DOCKS)) == 120, "a messy early job pays next to nothing")
+	check(probe.reward_for_completion(false, clean, Ops.pay_scale(Ops.HOTEL)) == 0 and probe.reward_for_completion(true, clean) == 180, "no pay without the job, and the full rate stays the yardstick for saves")
+	# Someone who bought kit when pay was flat is not left in debt by the new rates.
+	probe.equipment_owned = ["light_armor", "utility_rig"]
+	check(probe.available_credits() == 0, "credits never go negative after the pay cut")
+	probe.free()
+	Ops.flat_pay = true
 
 func check_contract_branches() -> void:
 	# Standalone campaign instances use the already isolated test save.

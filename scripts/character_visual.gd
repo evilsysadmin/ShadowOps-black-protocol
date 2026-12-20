@@ -47,6 +47,10 @@ var startle := 0.0
 var scan := 0.0
 var scan_clock := 0.0
 const COLLAPSE_DURATION := 0.55
+const Ragdoll = preload("res://scripts/ragdoll.gd")
+# Real physics fall for guards (off in the tests that read the scripted collapse).
+static var physical_falls := true
+var ragdoll: Node3D
 var collapsing := false
 var collapse_elapsed := 0.0
 var collapse_side := 1.0
@@ -448,6 +452,9 @@ func begin_collapse(local_travel := Vector2.ZERO, pose_seed := 0) -> void:
 		collapse_rest.append(limb.rotation)
 	roll_final_pose(pose_seed)
 	held_prop.hide()
+	if physical_falls and look == "guard" and is_inside_tree() and get_parent() != null and get_parent() is Node3D:
+		var shove := global_transform.basis * Vector3(local_travel.x, 0.0, local_travel.y).normalized() * 0.4 if local_travel.length() > 0.01 else Vector3.ZERO
+		ragdoll = Ragdoll.drop(self, get_parent(), shove + Vector3(0, 0.25, 0))
 
 # A stable, seeded resting pose: twisted torso, head lolled, arms flung out
 # unevenly, one knee drawn up. The same guard always lies the same way.
@@ -477,6 +484,10 @@ static func collapse_ease(progress: float) -> float:
 # Staged visual-only collapse: bend first, rotate, then settle.
 # The owner has already disabled gameplay and collision.
 func advance_collapse(delta: float) -> void:
+	if ragdoll != null and is_instance_valid(ragdoll):
+		collapse_elapsed = COLLAPSE_DURATION
+		Ragdoll.advance(ragdoll, delta)
+		return
 	if not collapsing or collapse_elapsed >= COLLAPSE_DURATION:
 		return
 	collapse_elapsed = minf(COLLAPSE_DURATION, collapse_elapsed + maxf(delta, 0.0))

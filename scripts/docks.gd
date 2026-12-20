@@ -1,15 +1,25 @@
 extends Node3D
-# Pier Nine: the quay, a container yard, a warehouse and the harbour office come
+# Pier Nine: a 145 x 95 m harbour (gate and forecourt, admin block, a container yard, two warehouses, quay with cranes, piers and a fuel depot) comes
 # from data/maps/docks.json; this script adds the night, the rain and the mission.
 
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const MAP_PATH := "res://data/maps/docks.json"
 
-const SPAWN := Vector3(-21.0, 0.05, 14.2)
-const MANIFEST_POINT := Vector3(-16.5, 1.15, -12.0)
+const SPAWN := Vector3(-56.0, 0.05, 35.0)
+const MANIFEST_POINT := Vector3(-46.0, 1.15, -39.9)
 # Guards hold their posts this long, so the gate is never watched on arrival.
 const OPENING_GRACE := 5.0
+
+var rain: CPUParticles3D
+var rain_follows: Node3D
+
+func _process(_delta: float) -> void:
+	# The yard is too wide for one shower: it falls round whoever is in it.
+	if rain_follows == null:
+		rain_follows = get_node_or_null("Agent")
+	if rain != null and rain_follows != null:
+		rain.global_position = Vector3(rain_follows.global_position.x, 8.0, rain_follows.global_position.z)
 
 func _ready() -> void:
 	var world := WorldEnvironment.new()
@@ -29,7 +39,7 @@ func _ready() -> void:
 	# A little harbour haze: it softens the far end of the quay and costs nothing.
 	world.environment.fog_enabled = true
 	world.environment.fog_light_color = Color(0.10, 0.14, 0.20)
-	world.environment.fog_density = 0.012
+	world.environment.fog_density = 0.010
 	SurfaceKit.grade(world.environment)
 	add_child(world)
 	# A cold moon from over the water. A sun-type light is not part of the lamp budget.
@@ -43,7 +53,8 @@ func _ready() -> void:
 	var map := LevelMap.read(MAP_PATH)
 	var level := LevelMap.new()
 	level.build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
-	add_child(yard_rain())
+	rain = yard_rain()
+	add_child(rain)
 	var player := CharacterBody3D.new()
 	player.name = "Agent"
 	player.set_script(preload("res://scripts/agent.gd"))
@@ -88,8 +99,8 @@ func _ready() -> void:
 # The hotel's rain, over the open yard (the buildings keep their own roofs).
 static func yard_rain() -> CPUParticles3D:
 	var rain := preload("res://scripts/hotel.gd").street_rain()
-	rain.position = Vector3(0, 8.0, 9.0)
-	rain.emission_box_extents = Vector3(25.0, 0.4, 6.5)
+	rain.position = Vector3(SPAWN.x, 8.0, SPAWN.z)
+	rain.emission_box_extents = Vector3(15.0, 0.4, 15.0)
 	rain.amount = 900
-	rain.visibility_aabb = AABB(Vector3(-27, -10, -8), Vector3(54, 12, 16))
+	rain.visibility_aabb = AABB(Vector3(-17, -10, -17), Vector3(34, 12, 34))
 	return rain

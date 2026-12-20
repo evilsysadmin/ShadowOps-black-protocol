@@ -2187,7 +2187,7 @@ func check_body_drag(hotel: Node) -> void:
 		var level_plan: CanvasLayer = level_agent.get("tactical_map")
 		level_plan.call("gather_footprints")
 		var sweeps: Array = level_plan.call("cctv_sweeps")
-		check(sweeps.size() == {"relay": 1, "casino": 2, "docks": 2}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
+		check(sweeps.size() == {"relay": 1, "casino": 2, "docks": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
 		for sweep in sweeps:
 			check(float(sweep["low"]) < float(sweep["high"]) and float(sweep["reach"]) > 5.0, "a camera sweep spans a real arc")
 		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):
@@ -2601,15 +2601,15 @@ func check_docks_scene() -> void:
 			posted += 1
 			heavy += 1 if member.get("kind") == "heavy" else 0
 			check(float(member.get("pause_time")) > docks.OPENING_GRACE - 0.5, "dock guards hold their posts at the start: " + str(member.name))
-	check(posted >= 4 and heavy == 1, "Pier Nine has patrols and a heavy foreman")
-	check((mission.get("intel_point") as Vector3).z < -11.0, "the manifest is in the harbour office")
+	check(posted >= 12 and heavy >= 2, "Pier Nine is staffed for a yard this size: many patrols and two heavies")
+	check((mission.get("intel_point") as Vector3).z < -35.0 and docks.SPAWN.z > 30.0, "the manifest is in the harbour master's office, far from the street gate")
 	var doors: Node = mission.get("doors")
-	var office: Dictionary = doors.call("door_named", "Harbour office")
-	check(not office.is_empty() and bool(office["locked"]) and office["key"] == "harbour", "the harbour office is locked")
-	var foreman: Node3D = get_tree().get_nodes_in_group("field_security").filter(func(node): return docks.is_ancestor_of(node) and node.get("kind") == "heavy")[0]
-	check(preload("res://scripts/body_loot.gd").items(foreman, 3).any(func(item): return item["kind"] == "key" and item["key"] == "harbour"), "the foreman carries the office key")
+	var office: Dictionary = doors.call("door_named", "Harbour master")
+	check(not office.is_empty() and bool(office["locked"]) and office["key"] == "harbour", "the harbour master's office is locked")
+	var holders := get_tree().get_nodes_in_group("field_security").filter(func(node): return docks.is_ancestor_of(node) and node.get("kind") == "heavy" and preload("res://scripts/body_loot.gd").items(node, 3).any(func(item): return item["kind"] == "key" and item["key"] == "harbour"))
+	check(holders.size() == 1, "the foreman carries the office key")
 	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return docks.is_ancestor_of(node))
-	check(cameras.size() == 2 and cameras.all(func(node): return not node.get("cast_light")), "two cameras watch the pier without adding lamps")
+	check(cameras.size() == 6 and cameras.all(func(node): return not node.get("cast_light")), "six cameras watch the pier without adding lamps")
 	docks.queue_free()
 	await get_tree().process_frame
 
@@ -2625,10 +2625,10 @@ func check_docks_reachable() -> void:
 	var people: Array[RID] = []
 	for body in docks.find_children("*", "CharacterBody3D", true, false):
 		people.append((body as CharacterBody3D).get_rid())
-	var step := 0.3
-	var origin := Vector2(-27.0, -15.0)
-	var columns := int(54.0 / step)
-	var rows := int(38.0 / step)
+	var step := 0.5
+	var origin := Vector2(-81.0, -73.0)
+	var columns := int(162.0 / step)
+	var rows := int(120.0 / step)
 	var free := {}
 	for cx in columns:
 		for cz in rows:

@@ -137,6 +137,7 @@ func _ready() -> void:
 	profile = GuardRank.profile(rank)
 	var kit := kit_for(String(name), kind)
 	body.build(kit[0], kit[1])
+	body.add_rank(rank)
 	# A little height between guards, so a patrol is not four copies.
 	body.scale = Vector3.ONE * float(kit[2])
 	aim_line = MeshInstance3D.new()

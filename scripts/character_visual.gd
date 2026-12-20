@@ -203,6 +203,30 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 				cuboid(outfit, Vector3(side * 0.19, 0.24, 0.04), Vector3(0.075, 0.14, 0.19), trim)
 			cuboid(outfit, Vector3(0, 0.50, 0.18), Vector3(0.18, 0.10, 0.07), leather)
 
+# Rank shows on the uniform, so a crew can be read at a glance: veterans wear a
+# chest rig and brass shoulder boards, a sergeant a second bar and a red cap band.
+func add_rank(rank: String) -> void:
+	if rank != "veteran" and rank != "sergeant":
+		return
+	var kit := joint(torso, Vector3.ZERO)
+	kit.name = "RankKit"
+	var webbing := make_material(Color(0.075, 0.08, 0.075))
+	webbing.roughness = 0.7
+	var brass := make_material(Color(0.78, 0.60, 0.22))
+	brass.metallic = 0.55
+	brass.roughness = 0.4
+	# The rig: a chest panel with magazine pouches, over the tunic.
+	slab(kit, Vector3(0, 0.36, -0.178), Vector3(0.30, 0.22, 0.05), webbing, 0.022)
+	for side in [-1.0, 1.0]:
+		cuboid(kit, Vector3(side * 0.085, 0.27, -0.205), Vector3(0.095, 0.10, 0.045), webbing)
+	for side in [-1.0, 1.0]:
+		var bars := 2 if rank == "sergeant" else 1
+		for bar in bars:
+			cuboid(kit, Vector3(side * 0.255, 0.548, 0.045 - 0.085 * float(bar)), Vector3(0.115, 0.03, 0.065), brass)
+	if rank == "sergeant" and not bareheaded:
+		var band := make_material(Color(0.62, 0.10, 0.09))
+		cuboid(head, Vector3(0, 0.118, 0), Vector3(0.245, 0.026, 0.255), band)
+
 # Hangs the authored meshes of this look on the joints.
 func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
 	var tints := {"jacket": cloth, "trousers": pants}

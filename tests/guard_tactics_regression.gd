@@ -230,6 +230,7 @@ func check_arena() -> void:
 	# Seniority also shows in how fast somebody is noticed.
 	var slow := add_guard(arena, "SlowEyes", "rookie", Vector3(8.0, 0.05, 8.0))
 	var sharp := add_guard(arena, "SharpEyes", "veteran", Vector3(-8.0, 0.05, 8.0))
+	check(slow.body.torso.get_node_or_null("RankKit") == null and sharp.body.torso.get_node_or_null("RankKit") != null, "a veteran's uniform shows his rank and a rookie's does not")
 	slow.call("update_detection", 0.5, false)
 	sharp.call("update_detection", 0.5, false)
 	check(float(slow.get("suspicion")) < float(sharp.get("suspicion")), "a rookie takes longer to make you out")

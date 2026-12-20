@@ -235,6 +235,32 @@ func _ready() -> void:
 	check(not Campaign.save_blocked, "the save is still valid")
 	casino.queue_free()
 	await get_tree().process_frame
+	# A reprisal: three clips of the agent are out there, so a crew comes to the flat.
+	var Tape = preload("res://scripts/footage.gd")
+	check(Tape.file("silent_archive", 3) and Tape.due(), "three clips out there make the night visit due")
+	var flat: Node = load("res://scenes/night_visit.tscn").instantiate()
+	add_child(flat)
+	await settle(6)
+	var visit: Node = flat.get_node("Mission")
+	var visitor: CharacterBody3D = flat.get_node("Agent")
+	for member in get_tree().get_nodes_in_group("field_security"):
+		member.set_physics_process(false)
+	visitor.global_position = (visit.get("intel_point") as Vector3) + Vector3(0.0, -0.4, 0.9)
+	visitor.velocity = Vector3.ZERO
+	await settle(3)
+	check(bool(visit.call("can_reach", visit.get("intel_point"))), "the go-bag can be reached from the kitchen corner")
+	await press_interact(visit)
+	check(int(visit.get("stage")) == 1, "taking the go-bag moves the night visit to extraction")
+	visitor.global_position = Vector3((visit.get("exit_point") as Vector3).x, 0.05, (visit.get("exit_point") as Vector3).z)
+	visitor.velocity = Vector3.ZERO
+	await settle(3)
+	check(bool(visit.call("can_reach", visit.get("exit_point"))), "the fire escape can be reached")
+	await press_interact(visit)
+	check(int(visit.get("stage")) == 2 and not bool(visit.get("record_failed")), "getting out by the fire escape ends the night visit")
+	check(Tape.pending() == 0 and not Tape.due(), "the tapes go with the crew")
+	check(Campaign.earned_credits() == earned + 180, "the night visit pays nothing")
+	flat.queue_free()
+	await get_tree().process_frame
 	if failures == 0:
 		print("MISSION FLOW REGRESSION PASSED")
 	get_tree().quit(1 if failures > 0 else 0)

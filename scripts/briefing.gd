@@ -60,6 +60,9 @@ func _ready() -> void:
 	var panel := add_column(columns, "Mission", 1.25)
 	var loadout := add_column(columns, "Loadout", 1.0)
 	operation_ids = Campaign.available_operations()
+	# Enough footage of the agent out there and somebody comes looking: a job of its own.
+	if Footage.due():
+		operation_ids.append(Operations.NIGHT_VISIT)
 	operation_selection = OptionButton.new()
 	for operation in operation_ids:
 		operation_selection.add_item(Operations.title_for(operation))
@@ -90,7 +93,7 @@ func _ready() -> void:
 	intel_confirmation.canceled.connect(clear_intel_quote)
 	add_child(intel_confirmation)
 	operation_selection.item_selected.connect(update_operation)
-	var initial := operation_ids.size() - 1
+	var initial := operation_ids.size() - (2 if Footage.due() else 1)
 	operation_selection.select(initial)
 	update_operation(initial)
 	agent_status = add_line(loadout, "", 17, Color(0.66, 0.83, 0.80))
@@ -202,6 +205,11 @@ func update_operation(index: int) -> void:
 	operation_title.text = Operations.title_for(operation)
 	relay_route_picker.visible = operation == Operations.RELAY and relay_route_ids.size() > 1
 	operation_description.text = Operations.description_for(operation, Campaign.intel_choice, previewed_relay_route())
+	if operation == Operations.NIGHT_VISIT:
+		operation_status.text = "INCOMING / %d clips of you are out there\nNo pay. The crew carries better kit than any guard you have met, and what they carry is yours. Win and the tapes go with them." % Footage.pending()
+		update_site_plan(operation)
+		intel_button.visible = false
+		return
 	var completed := Campaign.operation_completed(operation)
 	operation_status.text = "REPLAY — original campaign record preserved." if completed else "NEW OPERATION"
 	var top_pay := Campaign.reward_for_completion(true, {"alerted": false, "damage": 0, "shots": 0, "guard_down": false}, Operations.pay_scale(operation))
@@ -281,6 +289,9 @@ func purchase_intel() -> void:
 
 func _deploy() -> void:
 	var operation := operation_ids[operation_selection.selected]
+	if operation == Operations.NIGHT_VISIT and Footage.due():
+		_go(Operations.scene_for(operation))
+		return
 	if not Campaign.select_operation(operation):
 		error_label.text = "Operation unavailable."
 		return

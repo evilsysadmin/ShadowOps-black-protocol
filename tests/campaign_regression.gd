@@ -746,6 +746,7 @@ func run_regression() -> void:
 	check_pay_scale()
 	check_guard_grade()
 	check_hideout()
+	await check_night_visit()
 	check_footage()
 	check_contract_branches()
 	check_weapon_progression()
@@ -1221,6 +1222,37 @@ func check_ragdoll() -> void:
 	check(hips.global_position.distance_to(before + Vector3(1.5, 0, 0)) < 0.01, "a frozen body is dragged with its guard")
 	stage.queue_free()
 	Vis.physical_falls = false
+
+# Enough footage out there and a crew comes to the flat: a job of its own, with no pay.
+func check_night_visit() -> void:
+	var Tape := preload("res://scripts/footage.gd")
+	var Ops := preload("res://scripts/operation_catalog.gd")
+	Tape.sources = {}
+	Tape.loaded = true
+	var quiet: Control = preload("res://scenes/briefing.tscn").instantiate()
+	add_child(quiet)
+	check(not (quiet.get("operation_ids") as Array).has(Ops.NIGHT_VISIT), "nobody comes to the flat while the tapes are few")
+	quiet.free()
+	Tape.file("silent_archive", 3)
+	var briefing: Control = preload("res://scenes/briefing.tscn").instantiate()
+	add_child(briefing)
+	var offered: Array = briefing.get("operation_ids")
+	check(offered.has(Ops.NIGHT_VISIT) and offered.back() == Ops.NIGHT_VISIT, "enough footage and the night visit is offered, last")
+	briefing.call("update_operation", offered.size() - 1)
+	check(String(briefing.get("operation_status").text).contains("No pay") and String(briefing.get("operation_title").text) == "THE NIGHT VISIT", "the briefing says it pays nothing")
+	briefing.free()
+	check(FileAccess.file_exists(Ops.scene_for(Ops.NIGHT_VISIT)) and FileAccess.file_exists(Ops.map_for(Ops.NIGHT_VISIT)), "the night visit has its scene and its map")
+	var flat: Node = preload("res://scenes/night_visit.tscn").instantiate()
+	add_child(flat)
+	await get_tree().physics_frame
+	var mission: Node = flat.get_node("Mission")
+	check(String(mission.get("operation_id")) == Ops.NIGHT_VISIT and get_tree().get_nodes_in_group("field_security").filter(func(g): return flat.is_ancestor_of(g)).size() == 4, "the crew of four is in the flat")
+	var agent: Node3D = flat.get_node("Agent")
+	var gap := Vector2(agent.global_position.x, agent.global_position.z).distance_to(Vector2((mission.get("intel_point") as Vector3).x, (mission.get("intel_point") as Vector3).z))
+	check(gap > 6.0 and Vector2(agent.global_position.x, agent.global_position.z).distance_to(Vector2((mission.get("exit_point") as Vector3).x, (mission.get("exit_point") as Vector3).z)) < 8.0, "the bag is across the flat, the fire escape near the bed")
+	flat.queue_free()
+	Tape.sources = {}
+	Tape.save()
 
 func check_footage() -> void:
 	var Tape := preload("res://scripts/footage.gd")

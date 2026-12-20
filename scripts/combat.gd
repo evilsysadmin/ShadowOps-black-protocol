@@ -6,6 +6,7 @@ const Effects = preload("res://scripts/effects.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Gear = preload("res://scripts/gear.gd")
 const Inventory = preload("res://scripts/inventory.gd")
+const HitZones = preload("res://scripts/hit_zones.gd")
 
 var agent: CharacterBody3D
 var reticle: Label
@@ -36,6 +37,7 @@ var impact_mark: MeshInstance3D
 var impact_time := 0.0
 var shots_fired := 0
 var target_hits := 0
+var last_zone := HitZones.Zone.TORSO
 
 func _ready() -> void:
 	agent = get_parent() as CharacterBody3D
@@ -181,7 +183,7 @@ func _physics_process(delta: float) -> void:
 			reserve -= transferred
 			agent.call("play_cue", "reload_done")
 	elif reload_requested and rounds < magazine_size and reserve > 0:
-		reload_total = reload_duration * (1.0 - Inventory.reload_cut())
+		reload_total = reload_duration * (1.0 - Inventory.reload_cut()) * arm_slowdown(HitZones.ARM_RELOAD)
 		reload_remaining = reload_total
 		agent.call("play_cue", "reload")
 	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
@@ -201,7 +203,7 @@ func _physics_process(delta: float) -> void:
 				agent.call("play_cue", "fire_" + weapon_id)
 				fire()
 				Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]))
-				cooldown = float(weapon["cooldown"])
+				cooldown = float(weapon["cooldown"]) * arm_slowdown(HitZones.ARM_COOLDOWN)
 		else:
 			feedback.text = "EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO"
 			agent.call("play_cue", "dry")
@@ -209,6 +211,10 @@ func _physics_process(delta: float) -> void:
 	pending = false
 	reload_requested = false
 	update_ammo()
+
+# A wounded arm makes every handling time longer.
+func arm_slowdown(factor: float) -> float:
+	return factor if bool(agent.get("arm_wounded")) else 1.0
 
 func notice(text: String) -> void:
 	feedback.text = text
@@ -253,7 +259,15 @@ func fire() -> void:
 		impact_mark.show()
 		var target: Object = impact.get("collider")
 		feedback.text = "IMPACT"
-		if is_instance_valid(target) and target.has_method("receive_hit"):
+		if is_instance_valid(target) and target.has_method("receive_zone_hit"):
+			var zone: int = target.call("zone_at", position_hit)
+			target.call("receive_zone_hit", shot_damage(), zone, position_hit - muzzle)
+			target_hits += 1
+			last_zone = zone
+			agent.call("play_cue", "hit")
+			feedback.text = HitZones.label(zone)
+			hit_flash = 0.30 if zone == HitZones.Zone.HEAD else 0.18
+		elif is_instance_valid(target) and target.has_method("receive_hit"):
 			if target.has_method("receive_hit_from"):
 				target.call("receive_hit_from", shot_damage(), position_hit - muzzle)
 			else:

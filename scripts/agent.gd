@@ -63,6 +63,7 @@ var lure_marker_remaining := 0.0
 var sprint_noise_remaining := 0.0
 const SPRINT_NOISE_EVERY := 0.25
 const Earshot = preload("res://scripts/noise.gd")
+const HitZones = preload("res://scripts/hit_zones.gd")
 const Effects = preload("res://scripts/effects.gd")
 var distraction_label: Label
 var controls_label: Label
@@ -73,6 +74,9 @@ const DISTRACTION_FEEDBACK_SECONDS := 1.5
 const MAX_HEALTH := 100
 var maximum_health := MAX_HEALTH
 var health := MAX_HEALTH
+# Wounds from called shots: a leg slows the agent, an arm spoils handling.
+var leg_wounds := 0
+var arm_wounded := false
 var crouch_speed := 1.25
 var sprint_speed := RUN_SPEED
 var health_label: Label
@@ -259,6 +263,8 @@ static func stance_text(is_crouched: bool, is_running: bool, in_cover: bool) -> 
 
 func refresh_stance(is_running: bool) -> void:
 	stance_label.text = stance_text(crouched, is_running, cover_active)
+	if wounded():
+		stance_label.text += " · " + wound_text()
 	var tint := FieldHud.AMBER if is_running else (FieldHud.ACCENT if crouched or cover_active else FieldHud.MUTED)
 	stance_label.add_theme_color_override("font_color", tint)
 
@@ -339,12 +345,13 @@ func _physics_process(delta: float) -> void:
 		sneak_latched = false
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	update_stance(controls_enabled and (cover_active and not aiming or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
-	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not crouched
+	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not crouched and can_sprint()
 	if field_mode and is_instance_valid(stance_label):
 		refresh_stance(sprint and Vector2(velocity.x, velocity.z).length() > WALK_SPEED + 0.2)
 	var speed := crouch_speed if crouched else (2.0 if aiming else (sprint_speed if sprint else WALK_SPEED))
 	if dragging:
 		speed = minf(speed, preload("res://scripts/body_drag.gd").DRAG_SPEED)
+	speed *= mobility()
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
 	if cover_active:
 		direction = direction.slide(cover_normal)
@@ -532,9 +539,50 @@ func can_stand() -> bool:
 	query.collision_mask = collision_mask
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
-func receive_damage(amount: int, incoming_world := Vector3.ZERO) -> void:
+func mobility() -> float:
+	return HitZones.leg_mobility(leg_wounds)
+
+# Two bad legs cannot run at all.
+func can_sprint() -> bool:
+	return leg_wounds < HitZones.MAX_LEG_WOUNDS
+
+func wounded() -> bool:
+	return leg_wounds > 0 or arm_wounded
+
+# Binding up wounds: dressings and first-aid kits both do it.
+func clear_wounds() -> void:
+	leg_wounds = 0
+	arm_wounded = false
+	refresh_health()
+
+func wound_text() -> String:
+	var parts: Array[String] = []
+	if leg_wounds >= HitZones.MAX_LEG_WOUNDS:
+		parts.append("LEGS HIT")
+	elif leg_wounds > 0:
+		parts.append("LEG HIT")
+	if arm_wounded:
+		parts.append("ARM HIT")
+	return " · ".join(parts)
+
+func receive_damage(amount: int, incoming_world := Vector3.ZERO, zone := HitZones.Zone.TORSO) -> void:
 	if not field_mode or not controls_enabled or amount <= 0:
 		return
+	if zone == HitZones.Zone.HEAD:
+		# No armour covers the head: one round there ends the job.
+		health = 0
+		var travel := model.global_transform.basis.inverse() * incoming_world
+		model.trigger_impact(Vector2(travel.x, travel.z))
+		play_cue("damage")
+		damage_flash = 0.30
+		refresh_health()
+		get_parent().get_node("Mission").call("agent_incapacitated")
+		return
+	if zone == HitZones.Zone.LEG:
+		leg_wounds = mini(HitZones.MAX_LEG_WOUNDS, leg_wounds + 1)
+	elif zone == HitZones.Zone.ARM:
+		arm_wounded = true
+	amount = HitZones.damage_for(zone, amount)
 	# Armour takes its share of each hit, and wears where it is struck.
 	var armour := Inventory.protection()
 	if armour > 0.0:
@@ -590,11 +638,11 @@ func equip_visual(id: String) -> void:
 
 # Use a field dressing from what is carried.
 func use_dressing() -> bool:
-	if not field_mode or int(Inventory.session["dressings"]) <= 0 or health >= maximum_health or health <= 0:
+	if not field_mode or int(Inventory.session["dressings"]) <= 0 or (health >= maximum_health and not wounded()) or health <= 0:
 		return false
 	Inventory.session["dressings"] = int(Inventory.session["dressings"]) - 1
 	health = mini(maximum_health, health + Inventory.DRESSING_HEAL)
-	refresh_health()
+	clear_wounds()
 	play_cue("heal")
 	return true
 
@@ -625,6 +673,8 @@ func play_cue(key: String, loudness := 1.0) -> void:
 
 func refresh_health() -> void:
 	health_label.text = "HEALTH %d / %d" % [health, maximum_health]
+	if is_instance_valid(stance_label) and field_mode:
+		refresh_stance(false)
 	health_label.modulate = FieldHud.CRITICAL if health <= 30 else Color.WHITE
 	if is_instance_valid(health_meter):
 		health_meter.max_value = maximum_health

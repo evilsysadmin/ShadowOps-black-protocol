@@ -66,10 +66,10 @@ var collapse_drift := Vector3.ZERO
 var held_prop: Node3D
 var pistol_node: Node3D
 # Seen over the shoulder a handgun is a few pixels: it grows a little as it comes up.
-const AIM_GUN_SCALE := 1.5
+const AIM_GUN_SCALE := 1.4
 # The guns are modelled slim; from the shoulder camera a slim slide reads as a tube.
 # Width and height are bulked so the silhouette reads as a handgun from behind and above.
-const GUN_BULK := Vector3(1.8, 1.3, 1.15)
+const GUN_BULK := Vector3(1.7, 1.05, 1.1)
 var outfit: Node3D
 var head: Node3D
 # Set before build(): "agent", "guard", "clerk", "guest", "handler" or "rook".
@@ -312,10 +312,30 @@ func add_weapon_parts(host: Node3D, parts: Array) -> void:
 		mesh.name = part["name"]
 		mesh.mesh = part["mesh"]
 		mesh.transform = part["transform"]
+		finish_part(mesh, str(part["name"]))
 		# A handgun's fittings are a few centimetres: no shadow, and gone at range.
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.visibility_range_end = DETAIL_RANGE
 		host.add_child(mesh)
+
+# Slides read as blued steel against a matte polymer frame, and the grip leans back
+# the way a real handgun's does: a flat grey slab over a plumb block looks like a toy.
+const STEEL_PARTS := ["Slide", "Barrel", "SightFront", "SightRear", "SightRearL", "SightRearR"]
+const RAKED_PARTS := ["Grip", "Baseplate", "GuardBottom", "Tape0", "Tape1", "Tape2", "Tape3", "Tape4", "Tape5"]
+const GRIP_RAKE := deg_to_rad(9.0)
+static var steel_finish: StandardMaterial3D
+
+static func finish_part(mesh: MeshInstance3D, part_name: String) -> void:
+	if part_name in STEEL_PARTS and part_name.begins_with("Slide"):
+		if steel_finish == null:
+			steel_finish = StandardMaterial3D.new()
+			steel_finish.albedo_color = Color(0.3, 0.32, 0.36)
+			steel_finish.metallic = 0.4
+			steel_finish.metallic_specular = 0.7
+			steel_finish.roughness = 0.38
+		mesh.material_override = steel_finish
+	if part_name in RAKED_PARTS:
+		mesh.transform = mesh.transform * Transform3D(Basis(Vector3.RIGHT, GRIP_RAKE), Vector3.ZERO)
 
 static func load_weapon_parts(path: String) -> Array:
 	if weapon_parts.has(path):

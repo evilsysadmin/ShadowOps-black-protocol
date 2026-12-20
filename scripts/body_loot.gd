@@ -9,6 +9,7 @@ const Weapons = preload("res://scripts/weapons.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const Gear = preload("res://scripts/gear.gd")
 const Worn = preload("res://scripts/worn_gear.gd")
+const Pack = preload("res://scripts/pack.gd")
 const REACH := 1.5
 
 # The sidearm a guard of this kind carries.
@@ -177,6 +178,17 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 			weight = Worn.weight(str(item["gear"]))
 	if not Inventory.has_room(spare_rounds(agent), spare_lures(agent), weight):
 		return "Too heavy: drop something first"
+	var id_taken := ""
+	var amount_taken := int(item.get("amount", 1))
+	match str(item["kind"]):
+		"weapon":
+			id_taken = str(item["weapon"])
+		"gear":
+			id_taken = str(item["gear"])
+		"lot":
+			id_taken = str(item["grade"])
+	if not Pack.fits_extra(Pack.spare_of(agent), Pack.lures_of(agent), Pack.extras_for(str(item["kind"]), id_taken, amount_taken, Pack.spare_of(agent), Pack.lures_of(agent))):
+		return "No room in the pack: Esc, then I to make space"
 	match str(item["kind"]):
 		"weapon":
 			var id := str(item["weapon"])
@@ -221,11 +233,11 @@ static func take_all(body: Node3D, index: int, agent: Node3D) -> String:
 		if bool(list[slot]["taken"]):
 			continue
 		var note := take(body, index, slot, agent)
-		if note.begins_with("Too heavy"):
+		if note.begins_with("Too heavy") or note.begins_with("No room"):
 			refused = true
 		elif not note.is_empty():
 			notes.append(note)
 	var text := "Took: " + "; ".join(notes) if not notes.is_empty() else ""
 	if refused:
-		text += ("  ·  " if not text.is_empty() else "") + "Too heavy: some left behind"
+		text += ("  ·  " if not text.is_empty() else "") + "Too heavy or no room: some left behind"
 	return text

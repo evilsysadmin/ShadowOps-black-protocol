@@ -2532,6 +2532,111 @@ func check_field_inventory(level: Node, mission: Node, agent: Node) -> void:
 	combat.set("reload_remaining", 0.0)
 	combat.call("update_ammo")
 
+func check_pack(agent: Node) -> void:
+	var Inv := preload("res://scripts/inventory.gd")
+	var PackScript := preload("res://scripts/pack.gd")
+	var panel: Node = agent.get("field_inventory")
+	var combat: Node = agent.get("combat")
+	check(is_instance_valid(panel) and is_instance_valid(combat), "the pack has a panel")
+	if not is_instance_valid(panel) or not is_instance_valid(combat):
+		return
+	Inv.ensure()
+	var kept_session: Dictionary = Inv.session.duplicate(true)
+	var kept := {"rounds": combat.get("rounds"), "reserve": combat.get("reserve"), "grade": combat.get("grade"), "shelved": (combat.get("shelved") as Dictionary).duplicate(), "weapon": combat.get("weapon_id"), "charges": agent.get("distraction_charges")}
+	combat.set("reload_remaining", 0.0)
+	check(PackScript.footprint("weapon", "compact_smg") == Vector2i(4, 2) and PackScript.footprint("weapon", "service_pistol") == Vector2i(2, 2) and PackScript.footprint("gear", "soft_vest") == Vector2i(3, 3) and PackScript.footprint("box") == Vector2i(1, 1), "things take the cells their size says")
+	# A fresh pack: three boxes of surplus, the issued lures and a dressing.
+	Inv.session["weapons"] = []
+	Inv.session["gear"] = []
+	Inv.session["worn"] = {}
+	Inv.session["equipped"] = 0
+	Inv.session["dressings"] = 1
+	Inv.session["layout"] = {}
+	combat.set("shelved", {})
+	combat.set("grade", "surplus_rounds")
+	combat.set("reserve", 45)
+	agent.set("distraction_charges", 3)
+	var packed: Dictionary = PackScript.sync_for(agent)
+	check((packed["placed"] as Array).size() == 3 + 3 + 1 and (packed["overflow"] as Array).is_empty() and (packed["grid"] as Dictionary).size() == 7, "rounds, lures and dressings each take a cell, and nothing overlaps")
+	var spare: Dictionary = PackScript.spare_of(agent)
+	var lures: int = PackScript.lures_of(agent)
+	var stay: Dictionary = (Inv.session["layout"] as Dictionary).duplicate(true)
+	check(PackScript.sync_for(agent)["placed"].size() == 7 and Inv.session["layout"] == stay, "every thing keeps its place from one look to the next")
+	check(PackScript.move(spare, lures, "l:0", 7, 4, false) and Inv.session["layout"]["l:0"] == [7, 4, 0], "a thing can be moved to a free cell")
+	check(not PackScript.move(spare, lures, "l:1", 7, 4, false) and not PackScript.move(spare, lures, "l:1", 8, 0, false) and not PackScript.move(spare, lures, "l:1", 0, 5, false), "not onto another, nor off the grid")
+	# A rifle-sized thing, and turning it.
+	var smg_uid: int = Inv.add_weapon("compact_smg", 0.7)
+	var pistol_uid: int = Inv.add_weapon("service_pistol", 0.9)
+	packed = PackScript.sync_for(agent)
+	var smg_entry := {}
+	for entry in packed["placed"]:
+		if str(entry["key"]) == "w:%d" % smg_uid:
+			smg_entry = entry
+	check(not smg_entry.is_empty() and int(smg_entry["w"]) == 4 and (packed["overflow"] as Array).is_empty(), "a submachine gun takes a 4 by 2 block")
+	check(PackScript.move(spare, lures, "w:%d" % smg_uid, 0, 1, true) and Inv.session["layout"]["w:%d" % smg_uid] == [0, 1, 1], "it can be stood on end where it fits")
+	check(not PackScript.move(spare, lures, "w:%d" % smg_uid, 7, 2, true), "and not where it would hang out of the pack")
+	# Room is a limit: a full pack takes no more.
+	check(PackScript.fits_extra(spare, lures, PackScript.extras_for("weapon", "compact_smg", 1, spare, lures)), "a loose pack has room for another gun")
+	Inv.session["dressings"] = 30
+	check(not PackScript.fits_extra(PackScript.spare_of(agent), lures, PackScript.extras_for("weapon", "compact_smg", 1, spare, lures)), "a packed one does not")
+	Inv.session["dressings"] = 1
+	# Gear goes on a slot by drag, and comes off to the pack.
+	Inv.session["layout"] = {}
+	Inv.session["dressings"] = 0
+	var vest_uid: int = Inv.add_gear("soft_vest", 0.6, 0.0)
+	packed = PackScript.sync_for(agent)
+	check((packed["overflow"] as Array).is_empty(), "a tidy pack holds two guns, a vest and the rounds together")
+	var vest_item := {}
+	for entry in packed["placed"]:
+		if str(entry["key"]) == "g:%d" % vest_uid:
+			vest_item = entry
+	check(not vest_item.is_empty() and panel.call("can_drop", {"where": "grid", "item": vest_item}, {"where": "slot", "slot": "vest"}) and not panel.call("can_drop", {"where": "grid", "item": vest_item}, {"where": "slot", "slot": "boots"}), "armour goes on its own slot only")
+	check(panel.call("drop", {"where": "grid", "item": vest_item}, {"where": "slot", "slot": "vest"}) and int(Inv.session["worn"]["vest"]) == vest_uid, "dropping armour on its slot puts it on")
+	check(PackScript.sync_for(agent)["placed"].all(func(e): return str(e["key"]) != "g:%d" % vest_uid), "what is worn takes no cells")
+	var worn_item: Dictionary = panel.call("slot_items")["vest"]
+	check(panel.call("drop", {"where": "slot", "slot": "vest", "item": worn_item}, {"where": "grid", "x": 4, "y": 2, "turned": false}) and not Inv.session["worn"].has("vest"), "dragging it off takes it off")
+	check(PackScript.sync_for(agent)["placed"].any(func(e): return str(e["key"]) == "g:%d" % vest_uid) and PackScript.sync_for(agent)["overflow"].is_empty(), "and it lands in the pack")
+	# Weapons: onto IN HAND to draw, back out to holster the issued one.
+	var pistol_item := {"key": "w:%d" % pistol_uid, "kind": "weapon", "uid": pistol_uid, "id": "service_pistol", "w": 2, "h": 2}
+	check(panel.call("drop", {"where": "grid", "item": pistol_item}, {"where": "slot", "slot": "hand"}) and int(Inv.session["equipped"]) == pistol_uid and panel.call("slot_items").has("holster"), "dropping a gun on IN HAND draws it and holsters the issued one")
+	var hand_item: Dictionary = panel.call("slot_items")["hand"]
+	check(panel.call("drop", {"where": "slot", "slot": "hand", "item": hand_item}, {"where": "grid", "x": 0, "y": 0, "turned": false}) and int(Inv.session["equipped"]) == 0, "dragging it back out returns to the issued sidearm")
+	# No room: the swap is refused and nothing changes.
+	panel.call("equip_weapon", smg_uid)
+	var free_cells: int = PackScript.COLS * PackScript.rows() - (PackScript.sync_for(agent)["grid"] as Dictionary).size()
+	Inv.session["dressings"] = int(Inv.session["dressings"]) + free_cells - 3
+	var before_hand := int(Inv.session["equipped"])
+	check(not panel.call("equip_weapon", pistol_uid) and int(Inv.session["equipped"]) == before_hand and before_hand == smg_uid, "a swap with nowhere to put the gun away is refused")
+	Inv.session["dressings"] = 1
+	# A box dropped on the weapon loads that grade.
+	combat.set("shelved", {"service_rounds": 10})
+	combat.set("reload_remaining", 0.0)
+	var box := {"key": "a:service_rounds:0", "kind": "box", "id": "service_rounds", "rounds": 10, "w": 1, "h": 1}
+	check(panel.call("drop", {"where": "grid", "item": box}, {"where": "slot", "slot": "hand"}) and str(combat.get("grade")) == "service_rounds", "dropping a box on IN HAND loads that grade")
+	# The layout is saved with the pack.
+	var kept_layout: Dictionary = Inv.layout.duplicate(true)
+	Inv.layout = {"l:2": [6, 4, 0]}
+	Inv.save()
+	Inv.layout = {}
+	Inv.load_saved()
+	check(Inv.layout.get("l:2", []) == [6, 4, 0], "where things sit is saved between jobs")
+	Inv.layout = kept_layout
+	Inv.save()
+	check(Inv.clean_layout({"x": [99, -4, 7], "y": "no", "z": [1, 2]}) == {"x": [20, 0, 0]}, "a damaged layout file is tidied")
+	# Put everything back.
+	Inv.session = kept_session
+	combat.set("weapon_id", kept["weapon"])
+	agent.call("equip_visual", Inv.active_weapon())
+	combat.set("grade", kept["grade"])
+	combat.call("refit")
+	combat.set("rounds", kept["rounds"])
+	combat.set("reserve", kept["reserve"])
+	combat.set("shelved", kept["shelved"])
+	agent.set("distraction_charges", kept["charges"])
+	combat.set("reload_remaining", 0.0)
+	combat.call("update_ammo")
+	panel.set("signature", "")
+
 func map_guard_count(level: String) -> int:
 	return (JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level))["guards"] as Array).size()
 
@@ -2617,6 +2722,7 @@ func check_civilians(hotel: Node) -> void:
 	check(int(heavy.get("health")) == 2 and int(heavy.get("state")) != guard_script.GuardState.DOWN, "three hits do not drop a heavy")
 	check_hit_zones(hotel, mission, agent, plain, heavy)
 	await check_field_inventory(hotel, mission, agent)
+	check_pack(agent)
 	for level_name in ["archive", "relay"]:
 		var level_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
 		var heavies := 0

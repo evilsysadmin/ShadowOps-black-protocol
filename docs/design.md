@@ -13,5 +13,6 @@ What this implies for the systems:
 - The armory is the expensive, slow route; the bodies are the cheap, risky one. Searching is never interrupted by the game, so greed is a player choice made under pressure (G or Esc closes the list).
 - Early commissions should pay little and be small; scale pay and risk with reputation. (Not yet tuned: current rewards were set before this direction.)
 - Guards are issued few rounds (the firm skimps; weapons are there to intimidate) and good ammunition is rare: it is worth finding, carrying and selling. Who carries what is a stable pseudo-random roll per guard, so a replayed job is identical.
+- The pack is a grid, as in a hard-life inventory: space, not just weight, decides what is worth carrying, so looting is a choice between a vest, a second gun and a pocketful of rounds. The pack layout is remembered between jobs.
 - Ammunition is a ledger, not a number: the agent counts every round (gun, spare, shelved by grade, fired, jammed). Surplus is cheap and jams; service, subsonic and match grades are worth carrying and selling by the lot (`Fence.LOT_PRICE`). The field inventory (I) swaps weapon, gear and grade mid-mission, at the cost of time.
 - Called shots (hit zones) make fights short and costly, so loot has to be weighed against being hurt.

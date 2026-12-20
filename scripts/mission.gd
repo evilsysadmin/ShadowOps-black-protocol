@@ -422,7 +422,7 @@ func refresh_loot() -> void:
 	var kind := str(loot_body.get("kind"))
 	var weight := Inventory.carried_weight(BodyLoot.spare_rounds(player), BodyLoot.spare_lures(player))
 	loot_panel.call("show_items", "SEARCHING  ·  %s" % ("HEAVY GUARD" if kind == "heavy" else "GUARD"), BodyLoot.items(loot_body, loot_index), str(player.get("combat").get("weapon_id")),
-		"Carrying %.1f / %.1f kg" % [weight, Inventory.capacity()])
+		"Carrying %.1f / %.1f kg" % [weight, Inventory.capacity()], weight, Inventory.capacity())
 
 func loot_slot(slot: int) -> void:
 	var note := BodyLoot.take(loot_body, loot_index, slot, player)

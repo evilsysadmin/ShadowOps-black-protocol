@@ -11,6 +11,14 @@ const DOCKS := "pier_nine"
 # earlier jobs built, so each job pays more than the last.
 const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2}
 
+# Rent and expenses come out of each completed job's pay, once per operation
+# (a replay never costs or pays twice). A fixed slice, never more than two fifths
+# of the poorest pay for that job: the squeeze is felt but it is not a simulator.
+const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45}
+
+static func expenses_for(operation: String) -> int:
+	return 0 if flat_pay else int(EXPENSES.get(operation, 0))
+
 # The purchase and settlement tests count credits against a flat rate; they set this.
 static var flat_pay := false
 

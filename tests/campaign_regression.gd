@@ -1146,6 +1146,13 @@ func check_pay_scale() -> void:
 		pays.append(probe.reward_for_completion(true, clean, Ops.pay_scale(op)))
 	check(pays == [90, 108, 144, 180, 216], "a clean job pays more than the last: the freelancer's name grows")
 	check(probe.reward_for_completion(true, messy, Ops.pay_scale(Ops.HOTEL)) == 50 and probe.reward_for_completion(true, messy, Ops.pay_scale(Ops.DOCKS)) == 120, "a messy early job pays next to nothing")
+	check(Ops.expenses_for(Ops.HOTEL) == 20 and Ops.expenses_for(Ops.DOCKS) == 45, "rent and expenses are a fixed slice of each job")
+	for op in order:
+		check(float(Ops.expenses_for(op)) <= 0.4 * float(probe.reward_for_completion(true, messy, Ops.pay_scale(op))), "rent never takes more than two fifths of a messy job's pay (%s)" % op)
+	var owed := 0
+	for op in order:
+		owed += Ops.expenses_for(op) if probe.operation_completed(op) else 0
+	check(probe.living_costs() == owed and probe.available_credits() == maxi(0, probe.earned_credits() - owed + preload("res://scripts/inventory.gd").sales_total() - probe.total_spent()), "rent is owed once for each job completed, and only for completed jobs")
 	check(probe.reward_for_completion(false, clean, Ops.pay_scale(Ops.HOTEL)) == 0 and probe.reward_for_completion(true, clean) == 180, "no pay without the job, and the full rate stays the yardstick for saves")
 	# Someone who bought kit when pay was flat is not left in debt by the new rates.
 	probe.equipment_owned = ["light_armor", "utility_rig"]

@@ -73,7 +73,7 @@ func _ready() -> void:
 			if not best.is_empty():
 				line(entry, best, 16, FieldHud.ACCENT)
 			if completed:
-				line(entry, "%s · %d credits earned" % [Handler.assessment(report), Campaign.operation_reward(operation)], 16, Color(0.66, 0.83, 0.80))
+				line(entry, "%s · %d credits earned (%d after rent)" % [Handler.assessment(report), Campaign.operation_reward(operation), Campaign.operation_reward(operation) - Operations.expenses_for(operation)], 16, Color(0.66, 0.83, 0.80))
 			if operation == Operations.ARCHIVE:
 				var contract := Campaign.archive_contract_summary()
 				if not contract.is_empty():

@@ -415,10 +415,19 @@ func reward_for_completion(completed: bool, report: Dictionary, scale := 1.0) ->
 			reward += 20
 	return roundi(float(reward) * scale)
 
+# What rent and expenses took from the jobs completed so far.
+func living_costs() -> int:
+	var total := 0
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS]:
+		if operation_completed(operation):
+			total += Operations.expenses_for(operation)
+	return total
+
 func earned_credits() -> int:
 	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
 
-func available_credits() -> int:
+# Everything bought or paid for so far.
+func total_spent() -> int:
 	var spent := archive_intel_cost
 	for item in equipment_owned:
 		spent += int(EQUIPMENT_COSTS[item])
@@ -426,8 +435,11 @@ func available_credits() -> int:
 		spent += Weapons.cost(id)
 	for id in gear_owned:
 		spent += Gear.cost(id)
+	return spent + (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
+
+func available_credits() -> int:
 	# Someone who bought kit when pay was flat is never left in debt by the lower rates.
-	return maxi(0, earned_credits() + Inventory.sales_total() - spent - (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0))
+	return maxi(0, earned_credits() - living_costs() + Inventory.sales_total() - total_spent())
 
 func archive_intel_price() -> int:
 	# Ownership freezes the historical price and supplier, not today's standing.

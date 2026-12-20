@@ -2187,7 +2187,7 @@ func check_body_drag(hotel: Node) -> void:
 		var level_plan: CanvasLayer = level_agent.get("tactical_map")
 		level_plan.call("gather_footprints")
 		var sweeps: Array = level_plan.call("cctv_sweeps")
-		check(sweeps.size() == {"relay": 1, "casino": 2, "docks": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
+		check(sweeps.size() == {"relay": 1, "casino": 6, "docks": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
 		for sweep in sweeps:
 			check(float(sweep["low"]) < float(sweep["high"]) and float(sweep["reach"]) > 5.0, "a camera sweep spans a real arc")
 		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):
@@ -2524,7 +2524,7 @@ func check_casino_scene() -> void:
 			posted += 1
 			heavy += 1 if member.get("kind") == "heavy" else 0
 			check(float(member.get("pause_time")) > casino.OPENING_GRACE - 0.5, "casino guards hold their posts at the start: " + str(member.name))
-	check(posted >= 4 and heavy == 1, "the casino has house guards and one heavy on the books")
+	check(posted >= 14 and heavy == 2, "the resort has house guards and two heavies: the counting room and the loading bay")
 	var objective: Vector3 = mission.get("intel_point")
 	check(objective.distance_to(casino.BOOKS_POINT) < 0.01 and objective.z < -11.0, "the books are in the counting room")
 	var patrons: Array[Node] = get_tree().get_nodes_in_group("civilians").filter(func(person): return casino.is_ancestor_of(person))
@@ -2674,7 +2674,7 @@ func check_docks_reachable() -> void:
 
 func check_casino_cameras(casino: Node) -> void:
 	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))
-	check(cameras.size() == 2, "the casino has two cameras")
+	check(cameras.size() == 6, "the resort has six cameras: two over the counting room and four round the grounds")
 	var agent := casino.get_node("Agent") as CharacterBody3D
 	for camera in cameras:
 		check(not camera.get("cast_light") and camera.find_children("*", "SpotLight3D", true, false).is_empty(), "%s keeps its beam but adds no light to the budget" % camera.name)
@@ -2724,11 +2724,11 @@ func check_casino_reachable() -> void:
 	var people: Array[RID] = []
 	for body in casino.find_children("*", "CharacterBody3D", true, false):
 		people.append((body as CharacterBody3D).get_rid())
-	var step := 0.3
-	var origin := Vector2(-21.0, -15.0)
+	var step := 0.5
+	var origin := Vector2(-71.0, -41.0)
 	var free := {}
-	for cx in int(44.0 / step):
-		for cz in int(32.0 / step):
+	for cx in int(142.0 / step):
+		for cz in int(104.0 / step):
 			var query := PhysicsShapeQueryParameters3D.new()
 			query.collision_mask = 1  # doors are not walls: they open
 			query.shape = shape

@@ -42,7 +42,7 @@ func _ready() -> void:
 	check(int(mission.get("stage")) == 0, "the job starts at the recovery stage")
 	# The optional security panel: stand at it and hold still, and the cameras go dark.
 	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))
-	check(cameras.size() == 2 and cameras.all(func(node): return int(node.get("health")) > 0), "both cameras start live")
+	check(cameras.size() == 6 and cameras.all(func(node): return int(node.get("health")) > 0), "all six cameras start live")
 	agent.global_position = Vector3(-5.6, 0.05, -10.6)
 	agent.velocity = Vector3.ZERO
 	await settle(3)

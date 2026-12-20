@@ -16,6 +16,7 @@ const CELL := 44
 const SLOT_H := 64
 const GAP := 8
 const TRAY_H := 34
+const DROP_H := 26
 const SLOT_ORDER := ["hand", "holster", "vest", "boots", "gloves"]
 const SLOT_WIDTH := {"hand": 112, "holster": 72, "vest": 72, "boots": 48, "gloves": 48}
 const SLOT_NAME := {"hand": "IN HAND", "holster": "HOLSTER", "vest": "VEST", "boots": "BOOTS", "gloves": "GLOVES"}
@@ -43,13 +44,17 @@ func _init() -> void:
 	custom_minimum_size = size_needed()
 
 static func size_needed() -> Vector2:
-	return Vector2(Pack.COLS * CELL, SLOT_H + GAP + Pack.rows() * CELL + GAP + TRAY_H)
+	return Vector2(Pack.COLS * CELL, SLOT_H + GAP + Pack.rows() * CELL + GAP + TRAY_H + GAP + DROP_H)
 
 func grid_origin() -> Vector2:
 	return Vector2(0, SLOT_H + GAP)
 
 func tray_origin() -> Vector2:
 	return Vector2(0, SLOT_H + GAP + Pack.rows() * CELL + GAP)
+
+# Drag a thing here to leave it on the floor.
+func drop_rect() -> Rect2:
+	return Rect2(tray_origin() + Vector2(0, TRAY_H + GAP), Vector2(Pack.COLS * CELL, DROP_H))
 
 func slot_rect(slot: String) -> Rect2:
 	var x := 0.0
@@ -138,6 +143,8 @@ func pick_at(point: Vector2) -> Dictionary:
 
 # Where a drop at this point lands: a slot, a grid corner for the held thing, or nowhere.
 func target_at(point: Vector2) -> Dictionary:
+	if drop_rect().has_point(point):
+		return {"where": "ground"}
 	for slot in SLOT_ORDER:
 		if slot_rect(slot).has_point(point):
 			return {"where": "slot", "slot": slot}
@@ -250,6 +257,10 @@ func _draw() -> void:
 	for i in range(overflow.size()):
 		draw_rect(tray_rect(i), Color(0.4, 0.1, 0.08, 0.7))
 		draw_rect(tray_rect(i), FieldHud.CRITICAL, false, 1.5)
+	var floor_area := drop_rect()
+	draw_rect(floor_area, Color(0.12, 0.09, 0.07, 0.9))
+	draw_rect(floor_area, Color(0.60, 0.45, 0.28), false, 1.0)
+	draw_string(font, floor_area.position + Vector2(8, 17), "DROP  ·  drag here, or hover and press Del", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.82, 0.68, 0.46))
 	if dragging():
 		draw_drag(font)
 
@@ -271,6 +282,8 @@ func draw_drag(_font: Font) -> void:
 		draw_rect(rect, good if ok else bad)
 	elif str(target["where"]) == "slot":
 		draw_rect(slot_rect(str(target["slot"])), good if ok else bad)
+	elif str(target["where"]) == "ground":
+		draw_rect(drop_rect(), good if ok else bad)
 	var size_px := Vector2(Pack.extent(item, turned)) * CELL
 	var ghost := Rect2(cursor - drag["offset"], size_px)
 	var tint := tint_of(item)

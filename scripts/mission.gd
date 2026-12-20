@@ -17,6 +17,7 @@ var footage: Array[String] = []
 var side: Node3D
 var supply_entries: Array = []
 var supplies: Node3D
+var drops: Node3D
 var doors: Node3D
 var door_entries: Array = []
 const BodyDrag = preload("res://scripts/body_drag.gd")
@@ -106,6 +107,9 @@ func _ready() -> void:
 	side = SideObjectives.new()
 	add_child(side)
 	side.call("setup", side_entries, hud)
+	drops = preload("res://scripts/floor_drops.gd").new()
+	drops.name = "Drops"
+	add_child(drops)
 	supplies = FirstAid.new()
 	supplies.name = "Supplies"
 	add_child(supplies)
@@ -552,8 +556,11 @@ func _physics_process(delta: float) -> void:
 		if not offer.is_empty():
 			prompt.text = offer
 		else:
-			var aid: String = supplies.call("offer", player, asked)
-			if not aid.is_empty():
+			var left: String = drops.call("offer", player, asked)
+			var aid: String = supplies.call("offer", player, asked) if left.is_empty() else ""
+			if not left.is_empty():
+				prompt.text = left
+			elif not aid.is_empty():
 				prompt.text = aid
 			else:
 				var at_door: String = doors.call("offer", player, asked, Input.is_physical_key_pressed(KEY_E) and pointer_captured(), delta)

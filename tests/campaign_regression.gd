@@ -2834,6 +2834,28 @@ func check_pack(agent: Node) -> void:
 	combat.set("reload_remaining", 0.0)
 	var box := {"key": "a:service_rounds:0", "kind": "box", "id": "service_rounds", "rounds": 10, "w": 1, "h": 1}
 	check(panel.call("drop", {"where": "grid", "item": box}, {"where": "slot", "slot": "hand"}) and str(combat.get("grade")) == "service_rounds", "dropping a box on IN HAND loads that grade")
+	# DROP: things go to the floor where the agent stands, and come back with E.
+	var floor_drops: Node = agent.get_parent().get_node("Mission").get("drops")
+	var lures_before: int = agent.get("distraction_charges")
+	var lure_item := {"key": "l:0", "kind": "lure", "id": "lure", "w": 1, "h": 1}
+	check(panel.call("can_drop", {"where": "grid", "item": lure_item}, {"where": "ground"}) and panel.call("drop", {"where": "grid", "item": lure_item}, {"where": "ground"}) and int(agent.get("distraction_charges")) == lures_before - 1 and (floor_drops.get("things") as Array).size() == 1, "a lure dropped on the ground leaves the pack and lies there")
+	var gun_uid: int = Inv.add_weapon("compact_smg", 0.3)
+	var gun_item := {"key": "w:%d" % gun_uid, "kind": "weapon", "uid": gun_uid, "id": "compact_smg", "w": 4, "h": 2}
+	check(not panel.call("can_drop", {"where": "grid", "item": {"key": "w:0", "kind": "weapon", "uid": 0, "id": "service_pistol", "w": 2, "h": 2}}, {"where": "ground"}), "the issued sidearm is not left behind")
+	check(panel.call("drop", {"where": "grid", "item": gun_item}, {"where": "ground"}) and Inv.entry(gun_uid).is_empty() and (floor_drops.get("things") as Array).size() == 2, "a looted gun can be left on the floor")
+	check(floor_drops.call("offer", agent, false) != "", "something on the floor offers to be picked up")
+	Inv.session["weapons"] = []
+	Inv.session["gear"] = []
+	Inv.session["worn"] = {}
+	Inv.session["equipped"] = 0
+	floor_drops.call("offer", agent, true)
+	floor_drops.call("offer", agent, true)
+	var back := {}
+	for w in Inv.session["weapons"]:
+		if str(w["id"]) == "compact_smg" and is_equal_approx(float(w["condition"]), 0.3):
+			back = w
+	check(not back.is_empty() and int(agent.get("distraction_charges")) == lures_before, "picking things up returns them as they were, worn state and all")
+	check(floor_drops.call("offer", agent, false) == "", "nothing is left to pick up")
 	# The layout is saved with the pack.
 	var kept_layout: Dictionary = Inv.layout.duplicate(true)
 	Inv.layout = {"l:2": [6, 4, 0]}

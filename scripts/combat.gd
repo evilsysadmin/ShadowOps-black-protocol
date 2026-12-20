@@ -274,6 +274,19 @@ func add_rounds(id: String, amount: int) -> void:
 		shelved[id] = int(shelved.get(id, 0)) + amount
 	update_ammo()
 
+# Spare rounds leaving the pack (dropped on the ground): returns how many went.
+func remove_rounds(id: String, amount: int) -> int:
+	var held := reserve if id == grade else int(shelved.get(id, 0))
+	var taken := mini(maxi(amount, 0), held)
+	if id == grade:
+		reserve -= taken
+	else:
+		shelved[id] = held - taken
+		if int(shelved[id]) <= 0:
+			shelved.erase(id)
+	update_ammo()
+	return taken
+
 # Unload, put the rounds back with their grade, and load another. It takes a moment.
 func load_grade(id: String) -> bool:
 	if id == grade or reload_remaining > 0.0 or int(shelved.get(id, 0)) <= 0:

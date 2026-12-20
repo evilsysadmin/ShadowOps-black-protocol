@@ -7,6 +7,7 @@ extends RefCounted
 
 const Weapons = preload("res://scripts/weapons.gd")
 const Inventory = preload("res://scripts/inventory.gd")
+const Worn = preload("res://scripts/worn_gear.gd")
 const REACH := 1.5
 
 # The sidearm a guard of this kind carries.
@@ -31,6 +32,17 @@ static func condition_for(kind: String, index: int) -> float:
 	var spread := fposmod(float(index) * 0.6180339 + 0.17, 1.0)
 	return 0.60 + 0.30 * spread if kind == "heavy" else 0.15 + 0.45 * spread
 
+# What the guard was wearing that is worth having: [id, salt] pairs.
+static func worn_pieces(kind: String, index: int) -> Array:
+	if kind == "heavy":
+		return [["soft_vest", 1], ["shooting_gloves", 2]]
+	match index % 4:
+		0:
+			return [["soft_boots", 3]]
+		2:
+			return [["soft_vest", 4]]
+	return []
+
 # The body's list, made the first time it is searched and kept after that.
 static func items(body: Node3D, index: int) -> Array:
 	if not body.has_meta("loot"):
@@ -40,6 +52,8 @@ static func items(body: Node3D, index: int) -> Array:
 		for item_kind in ["ammo", "lure", "health"]:
 			if found.has(item_kind):
 				list.append({"kind": item_kind, "amount": int(found[item_kind]), "taken": false})
+		for piece in worn_pieces(kind, index):
+			list.append({"kind": "gear", "gear": str(piece[0]), "condition": condition_for(kind, index + int(piece[1])), "bonus": Worn.bonus_for(index, int(piece[1])), "taken": false})
 		body.set_meta("loot", list)
 	return body.get_meta("loot")
 
@@ -62,6 +76,8 @@ static func describe(item: Dictionary, _current_weapon := "") -> String:
 			return "Noisemaker  ·  +%d lure  ·  %.1f kg" % [int(item["amount"]), Inventory.LURE_WEIGHT * float(item["amount"])]
 		"health":
 			return "Field dressing  ·  +1 dressing  ·  %.1f kg" % Inventory.DRESSING_WEIGHT
+		"gear":
+			return Worn.unknown_text(str(item["gear"]))
 	return ""
 
 # The nearest fallen guard in reach with something left to take.
@@ -106,6 +122,8 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 			weight = float(item["amount"]) * Inventory.LURE_WEIGHT
 		"health":
 			weight = Inventory.DRESSING_WEIGHT
+		"gear":
+			weight = Worn.weight(str(item["gear"]))
 	if not Inventory.has_room(spare_rounds(agent), spare_lures(agent), weight):
 		return "Too heavy: drop something first"
 	match str(item["kind"]):
@@ -128,6 +146,11 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 			Inventory.session["dressings"] = int(Inventory.session["dressings"]) + 1
 			item["taken"] = true
 			return "+1 field dressing"
+		"gear":
+			var gear_id := str(item["gear"])
+			Inventory.add_gear(gear_id, float(item["condition"]), float(item["bonus"]))
+			item["taken"] = true
+			return "Took the %s (Z to put it on)" % Worn.display_name(gear_id).to_lower()
 	return ""
 
 # Everything that fits, heaviest first so a rifle is not crowded out by rounds.

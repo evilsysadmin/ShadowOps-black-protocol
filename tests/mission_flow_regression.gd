@@ -74,12 +74,34 @@ func _ready() -> void:
 	var reserve_after_one := int(combat.get("reserve"))
 	mission.call("loot_slot", 1)
 	check(int(combat.get("reserve")) == reserve_after_one, "an item is taken only once")
+	var worn_expected: int = preload("res://scripts/body_loot.gd").worn_pieces(str(fallen.get("kind")), int(mission.get("loot_index"))).size()
 	# Everything else: the guard's pistol goes in the pack, in the state its owner kept it.
 	mission.call("loot_everything")
 	var Inv = preload("res://scripts/inventory.gd")
 	check(Inv.session["weapons"].size() == 1 and float(Inv.session["weapons"][0]["condition"]) > 0.1, "take all puts the guard's pistol in the pack with a condition")
 	check(str(combat.get("weapon_id")) == starting_weapon, "a looted weapon is carried, not drawn until chosen")
 	check(int(Inv.session["dressings"]) >= 0 and String(mission.get("loot_notice")).begins_with("Took:"), "the notice says what was taken")
+	# What the guard wore comes along unidentified, and only wearing it tells what it is.
+	check(Inv.session["gear"].size() == worn_expected, "take all brings the guard's worn gear")
+	# A vest handed in directly, so the effect is exercised whoever the guard was.
+	Inv.add_gear("soft_vest", 0.6, 0.05)
+	worn_expected += 1
+	if worn_expected > 0:
+		var piece: Dictionary = Inv.session["gear"][0]
+		check(not bool(piece["known"]) and Inv.gear_text(piece).contains("unknown"), "looted gear is unidentified until worn")
+		check(is_zero_approx(Inv.protection()) and is_zero_approx(Inv.noise_cut()) and is_zero_approx(Inv.reload_cut()), "gear that is only carried does nothing")
+		agent.call("cycle_gear")
+		check(bool(Inv.session["gear"][0]["known"]) and not Inv.gear_text(Inv.session["gear"][0]).contains("unknown"), "putting gear on reveals what it was")
+		check(Inv.protection() + Inv.noise_cut() + Inv.reload_cut() > 0.0, "worn gear takes effect")
+		var health_before := int(agent.get("health"))
+		agent.call("receive_damage", 20)
+		var lost := health_before - int(agent.get("health"))
+		check(lost <= 20 and lost >= 1, "worn gear never makes a hit worse")
+		for put_on in range(worn_expected):
+			agent.call("cycle_gear")
+		check(String(combat.get("feedback").text).begins_with("Nothing else"), "with everything on there is nothing left to put on")
+		agent.set("health", health_before)
+		agent.call("refresh_health")
 	# X draws the carried weapon; the next press goes back to the issued one.
 	agent.call("cycle_weapon")
 	check(str(combat.get("weapon_id")) == "service_pistol", "X draws the looted weapon")
@@ -113,6 +135,7 @@ func _ready() -> void:
 	check(not bool(mission.get("record_failed")), "the record was written")
 	check(Campaign.operation_completed("counting_room"), "the casino is on the campaign record")
 	check(preload("res://scripts/inventory.gd").weapons.size() == 1, "getting out keeps the looted weapon for good")
+	check(preload("res://scripts/inventory.gd").gear.size() == worn_expected, "getting out keeps the looted gear for good")
 	check(Campaign.earned_credits() == earned + 180, "a clean casino job pays once")
 	check(String(mission.get("objective").text).contains("The books are yours"), "the complete screen names the casino job")
 	check(not Campaign.save_blocked, "the save is still valid")

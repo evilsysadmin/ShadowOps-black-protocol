@@ -2368,6 +2368,13 @@ func check_civilians(hotel: Node) -> void:
 	check(not Inv.can_maintain(8) or float(Inv.stored_entry(8)["condition"]) < Inv.MAINTAIN_CAP, "a kept weapon needs no more than the cap")
 	check(Inv.discard_weapon(8) and Inv.equipped == 0 and Inv.stored_entry(8).is_empty(), "leaving the chosen weapon behind falls back to the issued one")
 	check(Inv.discard("rounds") and Inv.rounds == 15 and Inv.discard("lures") and not Inv.discard("lures") and Inv.lures == 0, "supplies can be dropped")
+	var WornGear = preload("res://scripts/worn_gear.gd")
+	check(WornGear.strength("soft_vest", 1.0, 0.0) > WornGear.strength("soft_vest", 0.1, 0.0) and WornGear.strength("soft_vest", 0.5, WornGear.MAX_BONUS) > WornGear.strength("soft_vest", 0.5, WornGear.MIN_BONUS), "better condition and a better bonus protect more")
+	check(WornGear.bonus_for(3, 1) >= WornGear.MIN_BONUS and WornGear.bonus_for(3, 1) <= WornGear.MAX_BONUS and WornGear.bonus_for(3, 1) == WornGear.bonus_for(3, 1), "a hidden bonus stays in range and is fixed by the owner")
+	Inv.gear = [{"uid": 21, "id": "soft_boots", "condition": 0.5, "bonus": 0.0, "known": false}]
+	check(Inv.wear_stored(21) and int(Inv.worn["boots"]) == 21 and bool(Inv.stored_gear(21)["known"]), "the locker puts gear on and reveals it")
+	check(Inv.wear_stored(21) and not Inv.worn.has("boots"), "the locker takes it off again")
+	check(Inv.discard_gear(21) and Inv.gear.is_empty(), "gear can be left behind")
 	var kept_mouse := Input.mouse_mode
 	var locker_scene: Control = load("res://scenes/locker.tscn").instantiate()
 	add_child(locker_scene)
@@ -2375,6 +2382,8 @@ func check_civilians(hotel: Node) -> void:
 	locker_scene.free()
 	Input.mouse_mode = kept_mouse
 	Inv.weapons = []
+	Inv.gear = []
+	Inv.worn = {}
 	Inv.rounds = 0
 	Inv.lures = 0
 	Inv.dressings = 0

@@ -7,6 +7,7 @@ extends RefCounted
 # Saved apart from the campaign, so it can never corrupt it.
 
 const Weapons = preload("res://scripts/weapons.gd")
+const Worn = preload("res://scripts/worn_gear.gd")
 const SAVE_PATH := "user://inventory.cfg"
 const TEMP_PATH := "user://inventory.cfg.tmp"
 const BASE_CAPACITY := 7.0
@@ -25,6 +26,8 @@ static var rounds := 0           # spare rounds beyond the job's issued kit
 static var lures := 0            # lures beyond the issued three
 static var dressings := 0
 static var equipped := 0         # uid of the carried weapon in hand; 0 = the issued one
+static var gear: Array = []      # {"uid", "id", "condition", "bonus", "known"}: armour, boots, gloves
+static var worn: Dictionary = {} # slot -> uid of the gear put on
 static var next_uid := 1
 # The job in progress works on a copy; commit() makes it stick.
 static var session: Dictionary = {}
@@ -37,6 +40,8 @@ static func load_saved() -> void:
 	lures = 0
 	dressings = 0
 	equipped = 0
+	gear = []
+	worn = {}
 	next_uid = 1
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
@@ -49,6 +54,20 @@ static func load_saved() -> void:
 			continue
 		weapons.append({"uid": uid, "id": str(entry["id"]), "condition": clampf(float(entry.get("condition", 0.5)), 0.0, 1.0)})
 		next_uid = maxi(next_uid, uid + 1)
+	for entry in config.get_value("carry", "gear", []):
+		if not entry is Dictionary or not Worn.known(str(entry.get("id", ""))):
+			continue
+		var gear_uid := int(entry.get("uid", 0))
+		if gear_uid <= 0 or gear.any(func(g): return int(g["uid"]) == gear_uid) or weapons.any(func(w): return int(w["uid"]) == gear_uid):
+			continue
+		gear.append({"uid": gear_uid, "id": str(entry["id"]), "condition": clampf(float(entry.get("condition", 0.5)), 0.0, 1.0), "bonus": clampf(float(entry.get("bonus", 0.0)), Worn.MIN_BONUS, Worn.MAX_BONUS), "known": bool(entry.get("known", false))})
+		next_uid = maxi(next_uid, gear_uid + 1)
+	var on = config.get_value("carry", "worn", {})
+	if on is Dictionary:
+		for slot in on:
+			var item := stored_gear(int(on[slot]))
+			if Worn.SLOTS.has(str(slot)) and not item.is_empty() and Worn.slot_of(str(item["id"])) == str(slot):
+				worn[str(slot)] = int(item["uid"])
 	rounds = clampi(int(config.get_value("carry", "rounds", 0)), 0, MAX_COUNT * 10)
 	lures = clampi(int(config.get_value("carry", "lures", 0)), 0, MAX_COUNT)
 	dressings = clampi(int(config.get_value("carry", "dressings", 0)), 0, MAX_COUNT)
@@ -62,6 +81,7 @@ static func begin() -> void:
 	session = {
 		"weapons": weapons.duplicate(true), "dressings": dressings, "equipped": equipped,
 		"rounds": rounds, "lures": lures, "next_uid": next_uid,
+		"gear": gear.duplicate(true), "worn": worn.duplicate(),
 	}
 
 static func ensure() -> void:
@@ -77,6 +97,8 @@ static func carried_weight(spare_rounds: int, spare_lures: int) -> float:
 	var total := float(spare_rounds) * ROUND_WEIGHT + float(spare_lures) * LURE_WEIGHT + float(session["dressings"]) * DRESSING_WEIGHT
 	for w in session["weapons"]:
 		total += Weapons.weight(str(w["id"]))
+	for g in session["gear"]:
+		total += Worn.weight(str(g["id"]))
 	return total
 
 static func has_room(spare_rounds: int, spare_lures: int, extra: float) -> bool:
@@ -125,6 +147,67 @@ static func wear(shots := 1) -> void:
 	if not w.is_empty():
 		w["condition"] = maxf(0.0, float(w["condition"]) - WEAR_PER_SHOT * float(shots))
 
+# Worn gear in a job (the session copy).
+static func add_gear(id: String, condition: float, bonus: float) -> int:
+	ensure()
+	var uid := int(session["next_uid"])
+	session["next_uid"] = uid + 1
+	session["gear"].append({"uid": uid, "id": id, "condition": clampf(condition, 0.0, 1.0), "bonus": clampf(bonus, Worn.MIN_BONUS, Worn.MAX_BONUS), "known": false})
+	return uid
+
+static func gear_entry(uid: int) -> Dictionary:
+	ensure()
+	for g in session["gear"]:
+		if int(g["uid"]) == uid:
+			return g
+	return {}
+
+static func stored_gear(uid: int) -> Dictionary:
+	for g in gear:
+		if int(g["uid"]) == uid:
+			return g
+	return {}
+
+# What is on, per slot; {} if nothing.
+static func worn_entry(slot: String) -> Dictionary:
+	ensure()
+	return gear_entry(int(session["worn"].get(slot, 0)))
+
+# Put something on (replacing what is in its slot) and learn what it is.
+static func wear_gear(uid: int) -> bool:
+	var g := gear_entry(uid)
+	if g.is_empty():
+		return false
+	session["worn"][Worn.slot_of(str(g["id"]))] = uid
+	g["known"] = true
+	return true
+
+static func worn_strength(slot: String) -> float:
+	var g := worn_entry(slot)
+	return 0.0 if g.is_empty() else Worn.strength(str(g["id"]), float(g["condition"]), float(g["bonus"]))
+
+# Share of each hit the armour stops, how much quieter the agent moves, and how much faster a reload is.
+static func protection() -> float:
+	return minf(0.6, worn_strength("vest"))
+
+static func noise_cut() -> float:
+	return minf(0.6, worn_strength("boots"))
+
+static func reload_cut() -> float:
+	return minf(0.4, worn_strength("gloves"))
+
+# Armour wears out where it is hit.
+static func wear_vest() -> void:
+	var g := worn_entry("vest")
+	if not g.is_empty():
+		g["condition"] = maxf(0.0, float(g["condition"]) - Worn.VEST_WEAR)
+
+# Describe a carried piece the way the agent would see it.
+static func gear_text(g: Dictionary) -> String:
+	if not bool(g["known"]):
+		return Worn.unknown_text(str(g["id"]))
+	return Worn.known_text(str(g["id"]), float(g["condition"]), float(g["bonus"]), condition_name(float(g["condition"])))
+
 # Extra chance of a jam from the weapon's state.
 static func jam_penalty(condition: float) -> float:
 	return clampf(1.0 - condition, 0.0, 1.0) * 0.30
@@ -154,6 +237,8 @@ static func commit(spare_rounds: int, spare_lures: int) -> bool:
 	dressings = clampi(int(session["dressings"]), 0, MAX_COUNT)
 	equipped = int(session["equipped"])
 	next_uid = int(session["next_uid"])
+	gear = session["gear"].duplicate(true)
+	worn = session["worn"].duplicate()
 	rounds = clampi(spare_rounds, 0, MAX_COUNT * 10)
 	lures = clampi(spare_lures, 0, MAX_COUNT)
 	return save()
@@ -169,6 +254,8 @@ static func stored_weight() -> float:
 	var total := float(rounds) * ROUND_WEIGHT + float(lures) * LURE_WEIGHT + float(dressings) * DRESSING_WEIGHT
 	for w in weapons:
 		total += Weapons.weight(str(w["id"]))
+	for g in gear:
+		total += Worn.weight(str(g["id"]))
 	return total
 
 static func stored_entry(uid: int) -> Dictionary:
@@ -221,6 +308,33 @@ static func discard(kind: String) -> bool:
 			return false
 	return save()
 
+# The locker's gear: wearing or leaving it works on the saved state.
+static func wear_stored(uid: int) -> bool:
+	if not loaded:
+		load_saved()
+	var g := stored_gear(uid)
+	if g.is_empty():
+		return false
+	var slot := Worn.slot_of(str(g["id"]))
+	if int(worn.get(slot, 0)) == uid:
+		worn.erase(slot)
+	else:
+		worn[slot] = uid
+		g["known"] = true
+	return save()
+
+static func discard_gear(uid: int) -> bool:
+	if not loaded:
+		load_saved()
+	for i in range(gear.size()):
+		if int(gear[i]["uid"]) == uid:
+			var slot := Worn.slot_of(str(gear[i]["id"]))
+			if int(worn.get(slot, 0)) == uid:
+				worn.erase(slot)
+			gear.remove_at(i)
+			return save()
+	return false
+
 # Clean and oil. Free, but no amount of it makes a wreck as good as a kept gun.
 static func can_maintain(uid: int) -> bool:
 	if not loaded:
@@ -242,6 +356,8 @@ static func save() -> bool:
 	config.set_value("carry", "lures", lures)
 	config.set_value("carry", "dressings", dressings)
 	config.set_value("carry", "equipped", equipped)
+	config.set_value("carry", "gear", gear)
+	config.set_value("carry", "worn", worn)
 	if config.save(TEMP_PATH) != OK:
 		return false
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP_PATH), ProjectSettings.globalize_path(SAVE_PATH)) == OK

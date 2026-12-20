@@ -5,6 +5,8 @@ const ARCHIVE := "silent_archive"
 const RELAY := "night_relay"
 const CASINO := "counting_room"
 const DOCKS := "pier_nine"
+# The reprisal: not part of the campaign ladder. It arrives when enough footage of the agent is out there.
+const NIGHT_VISIT := "night_visit"
 
 # A freelancer with no name is paid like one. The early commissions are cheap
 # work for clients who do not know him; the money comes with the reputation the
@@ -59,6 +61,8 @@ static func available_operations(first_complete: bool, second_complete := false,
 	return result
 
 static func title_for(operation: String) -> String:
+	if operation == NIGHT_VISIT:
+		return "THE NIGHT VISIT"
 	if operation == DOCKS:
 		return "PIER NINE"
 	if operation == CASINO:
@@ -68,6 +72,8 @@ static func title_for(operation: String) -> String:
 	return "SILENT ARCHIVE" if operation == ARCHIVE else "UNEXPECTED GUEST"
 
 static func description_for(operation: String, intel_choice: String, relay_route := "independent") -> String:
+	if operation == NIGHT_VISIT:
+		return "Your face was on the tapes. Somebody has gone through the footage, found where you sleep and sent a crew to tidy up. They are already in the flat. Grab your go-bag from the kitchen corner and get out by the fire escape, or put the crew down. People who do this for a living carry better kit than any guard you have met."
 	if operation == DOCKS:
 		return "The Corvo family moves more than slot money. Their trawler is loading at Pier Nine tonight, and the harbour master's office, deep in the admin block, holds the cargo manifest. The yard is wide, with patrols, cameras and cranes: slip through the gate, take the manifest and leave the way you came. The foreman has the office key."
 	if operation == CASINO:
@@ -99,6 +105,8 @@ static func report_summary(completed: bool, report: Dictionary) -> String:
 # What the mission screens call the thing being recovered, per operation.
 static func item_name(operation: String) -> String:
 	match operation:
+		NIGHT_VISIT:
+			return "GO-BAG"
 		ARCHIVE:
 			return "LEDGER"
 		RELAY:
@@ -116,6 +124,8 @@ static func recover_prompt(operation: String) -> String:
 
 static func recover_objective(operation: String) -> String:
 	match operation:
+		NIGHT_VISIT:
+			return "THE NIGHT VISIT | Reach your go-bag in the kitchen corner"
 		RELAY:
 			return "OPERATION: NIGHT RELAY | Recover the drive"
 		ARCHIVE:
@@ -128,6 +138,8 @@ static func recover_objective(operation: String) -> String:
 
 static func secured_objective(operation: String) -> String:
 	match operation:
+		NIGHT_VISIT:
+			return "GO-BAG SECURED | Out by the fire escape"
 		RELAY:
 			return "DRIVE SECURED | Return to extraction"
 		ARCHIVE:
@@ -140,6 +152,8 @@ static func secured_objective(operation: String) -> String:
 
 static func complete_objective(operation: String) -> String:
 	match operation:
+		NIGHT_VISIT:
+			return "OPERATION COMPLETE | Nobody is coming for you now"
 		RELAY:
 			return "OPERATION COMPLETE | Relay drive recovered"
 		ARCHIVE:
@@ -152,6 +166,8 @@ static func complete_objective(operation: String) -> String:
 
 static func scene_for(operation: String) -> String:
 	match operation:
+		NIGHT_VISIT:
+			return "res://scenes/night_visit.tscn"
 		HOTEL:
 			return "res://scenes/hotel.tscn"
 		ARCHIVE:
@@ -167,6 +183,8 @@ static func scene_for(operation: String) -> String:
 # The map file each operation is built from.
 static func map_for(operation: String) -> String:
 	match operation:
+		NIGHT_VISIT:
+			return "res://data/maps/night_visit.json"
 		ARCHIVE:
 			return "res://data/maps/archive.json"
 		RELAY:

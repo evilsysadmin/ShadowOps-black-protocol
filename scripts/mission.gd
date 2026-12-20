@@ -187,6 +187,8 @@ func _ready() -> void:
 	radio_label.add_theme_constant_override("shadow_offset_y", 2)
 	if favour_assignment:
 		show_radio(Campaign.relay_recorded_route.to_upper() + " / Recover my package. " + Campaign.favour_assignment_condition())
+	elif operation_id == Operations.NIGHT_VISIT:
+		show_radio("AGENT / Somebody is in the flat. Bag first, then the fire escape.")
 	elif operation_id == Operations.DOCKS:
 		show_radio("HANDLER / The manifest is in the harbour master's office, in the admin block on the far side of the yard. The foreman carries the key; the records keyholder carries another. Or work the lock. Mind the cameras.")
 	elif operation_id == Operations.CASINO:
@@ -266,6 +268,8 @@ static func intro_context(operation: String, is_favour: bool, intel_choice: Stri
 	var context := "HOTEL / ARRIVAL"
 	if is_favour:
 		context = "CONTACT ASSIGNMENT / " + route.to_upper()
+	elif operation == Operations.NIGHT_VISIT:
+		context = "YOUR FLAT / 3 AM"
 	elif operation == Operations.DOCKS:
 		context = "PIER NINE / SOUTH GATE"
 	elif operation == Operations.CASINO:
@@ -557,7 +561,7 @@ func _physics_process(delta: float) -> void:
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
-			show_radio("AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
+			show_radio("AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
 			intel.hide()
 			exit.show()
 		else:
@@ -568,11 +572,15 @@ func _physics_process(delta: float) -> void:
 			combat.call("stow_to_default")
 			Inventory.commit(BodyLoot.spare_default(player), BodyLoot.spare_lures(player), combat.get("shelved"), combat.get("fired_by_grade"))
 			# Whatever the cameras kept of the agent goes out into the world with them.
-			if not campaign_replay and not favour_assignment:
+			if not campaign_replay and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
 				Footage.file(operation_id, footage.size())
 			if favour_assignment:
 				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
 				stage = Stage.DEBRIEF if favour_condition_met else Stage.COMPLETE
+			elif operation_id == Operations.NIGHT_VISIT:
+				# Whoever came for the agent is dealt with, and what they had on tape goes with them.
+				record_failed = not Footage.clear()
+				stage = Stage.COMPLETE
 			elif operation_id == Operations.DOCKS:
 				record_failed = not Campaign.record_docks(final_field_report)
 				stage = Stage.COMPLETE
@@ -587,7 +595,7 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.COMPLETE
 			else:
 				stage = Stage.DEBRIEF
-			if not final_field_report.is_empty() and not favour_assignment:
+			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
 				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
 			side.checklist.hide()
 			player.set("controls_enabled", false)

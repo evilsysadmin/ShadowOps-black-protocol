@@ -79,6 +79,19 @@ static func civilian(entry: Dictionary) -> StaticBody3D:
 	person.set("greeting", entry["greeting"])
 	return person
 
+# CCTV from a map's "cameras" list. A level short of light budget keeps the beam
+# and drops the spotlight (cast_light false).
+static func cameras(host: Node, map: Dictionary, cast_light := false) -> void:
+	for entry in map.get("cameras", []):
+		var camera := StaticBody3D.new()
+		camera.name = entry["name"]
+		camera.set_script(preload("res://scripts/security_camera.gd"))
+		camera.position = vec(entry["at"])
+		camera.set("base_yaw", entry["yaw"])
+		camera.set("sweep_time", entry.get("phase", 0.0))
+		camera.set("cast_light", cast_light)
+		host.add_child(camera)
+
 # A guard from a map's "guards" list: name, post and patrol loop.
 static func guard(entry: Dictionary) -> CharacterBody3D:
 	var sentry := CharacterBody3D.new()

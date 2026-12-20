@@ -25,6 +25,9 @@ const KINDS := {
 	"heavy": {"health": 5, "speed": 1.2, "damage": 24, "uniform": Color(0.38, 0.14, 0.12), "trousers": Color(0.12, 0.09, 0.09), "build": 1.07},
 }
 const OperationCatalog = preload("res://scripts/operation_catalog.gd")
+const GuardRank = preload("res://scripts/guard_rank.gd")
+const GuardVoice = preload("res://scripts/guard_voice.gd")
+const GuardCover = preload("res://scripts/guard_cover.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const Effects = preload("res://scripts/effects.gd")
@@ -35,7 +38,45 @@ var pause_time := 0.0
 var patrol_stall_time := 0.0
 const PATROL_STALL_LIMIT := 1.2
 var facing := Vector3.BACK
-enum GuardState { PATROL, SUSPICIOUS, ALERT, SEARCH, DOWN }
+enum GuardState { PATROL, SUSPICIOUS, ALERT, SEARCH, DOWN, COVER }
+enum Tactic { RUN, HOLD, PEEK }
+# Under fire a guard ducks, shouts and calls for help instead of charging in.
+# The regressions switch it off to keep their scripted fights simple.
+static var tactics := true
+# Seniority: a level may name it; otherwise it follows from the job's grade.
+var rank := ""
+var profile := GuardRank.profile("regular")
+var tactic := Tactic.RUN
+var tactic_time := 0.0
+var cover_point := Vector3.INF
+var peek_point := Vector3.INF
+# Where the danger is, and whether the agent was actually seen there.
+var threat := Vector3.INF
+var threat_seen := false
+var from_gunfire := false
+var hold_timer := 0.0
+var cover_age := 0.0
+var cover_cooldown := 0.0
+var cover_wait := 0.0
+var exposed_time := 0.0
+var peeks_done := 0
+var burst_left := 0
+var weapon_up := false
+var cautious := false
+# The radio: a call takes a moment and is lost if the guard is hit or downed.
+var radio_clock := -1.0
+var radio_remaining := 0.0
+var keying := false
+var radioed := false
+var speech: Label3D
+var speech_remaining := 0.0
+var bark_turn := 0
+const COVER_RUN := 2.8
+const PEEK_PACE := 2.0
+const RADIO_TIME := 1.8
+const COVER_LIMIT := 25.0
+const UNSEEN_PATIENCE := 12.0
+const COVER_FIRE_INTERVAL := 1.6
 var state: GuardState = GuardState.PATROL
 var attack_timer := 0.0
 var search_remaining := 0.0
@@ -92,6 +133,8 @@ func _ready() -> void:
 	health = int(spec["health"])
 	walk_speed = float(spec["speed"])
 	damage = int(spec["damage"])
+	rank = GuardRank.rank_for(String(name), grade, kind, rank, OperationCatalog.flat_pay)
+	profile = GuardRank.profile(rank)
 	var kit := kit_for(String(name), kind)
 	body.build(kit[0], kit[1])
 	# A little height between guards, so a patrol is not four copies.
@@ -116,6 +159,15 @@ func _ready() -> void:
 	status.pixel_size = 0.004
 	status.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(status)
+	speech = Label3D.new()
+	speech.position.y = 2.42
+	speech.font_size = 36
+	speech.pixel_size = 0.0038
+	speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	speech.modulate = Color(1.0, 0.96, 0.82)
+	speech.outline_size = 8
+	speech.visible = false
+	add_child(speech)
 	update_status()
 
 func _physics_process(delta: float) -> void:
@@ -130,36 +182,15 @@ func _physics_process(delta: float) -> void:
 		body.animate_pose(delta, 0.0, false, false)
 		return
 	attack_timer = maxf(0.0, attack_timer - delta)
+	cover_cooldown = maxf(0.0, cover_cooldown - delta)
+	advance_speech(delta)
 	var visible := sees_player()
 	watching = visible
 	advance_body_report(delta)
-	if not visible and state != GuardState.ALERT:
-		spot_body()
-	if visible:
-		remember_sighting(player.global_position)
-		velocity.x = 0.0
-		velocity.z = 0.0
-		face_player()
-		update_detection(delta, bool(player.get("crouched")))
-		if state == GuardState.ALERT:
-			if attack_timer <= 0.0:
-				fire_at_player()
-				attack_timer = ATTACK_INTERVAL
-				warned = false
-			elif attack_timer <= GuardFire.TELEGRAPH:
-				show_aim_line()
-				if not warned:
-					warned = true
-					player.call("play_cue", "warning")
-			advance_on_player()
-	elif state == GuardState.ALERT:
-		begin_search(true)
-	elif state == GuardState.SEARCH:
-		advance_search(delta, global_position)
+	if state == GuardState.COVER:
+		advance_cover(delta, visible)
 	else:
-		suspicion = maxf(0.0, suspicion - delta * 0.3)
-		state = GuardState.SUSPICIOUS if suspicion > 0.0 else GuardState.PATROL
-		patrol(delta)
+		advance_exposed(delta, visible)
 	# Perception uses "facing" at once; the body takes a moment to turn.
 	rotation.y = lerp_angle(rotation.y, atan2(-facing.x, -facing.z), 1.0 - exp(-9.0 * delta))
 	if not is_on_floor():
@@ -177,8 +208,43 @@ func _physics_process(delta: float) -> void:
 	var actual_speed := Vector2(actual_motion.x, actual_motion.z).length()
 	observe_patrol_progress(delta, patrol_commanded, forward_progress(commanded_motion, actual_motion))
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
-	body.animate_pose(delta, actual_speed, false, state == GuardState.ALERT and visible)
+	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up
+	body.animate_pose(delta, actual_speed, ducking, (state == GuardState.ALERT and visible) or weapon_up)
 	update_status()
+
+# Everything a guard does while not hiding: patrol, notice, search, shoot.
+func advance_exposed(delta: float, visible: bool) -> void:
+	if not visible and state != GuardState.ALERT:
+		spot_body()
+	if visible:
+		remember_sighting(player.global_position)
+		velocity.x = 0.0
+		velocity.z = 0.0
+		face_player()
+		update_detection(delta, bool(player.get("crouched")))
+		if state == GuardState.ALERT:
+			if consider_cover(delta):
+				return
+			if attack_timer <= 0.0:
+				fire_at_player()
+				attack_timer = ATTACK_INTERVAL
+				warned = false
+			elif attack_timer <= GuardFire.TELEGRAPH:
+				show_aim_line()
+				if not warned:
+					warned = true
+					player.call("play_cue", "warning")
+			if not tactics or bool(profile["advances"]):
+				advance_on_player()
+	elif state == GuardState.ALERT:
+		if not (tactics and take_cover(last_seen_position if has_last_seen else global_position + facing * 3.0, false)):
+			begin_search(true)
+	elif state == GuardState.SEARCH:
+		advance_search(delta, global_position)
+	else:
+		suspicion = maxf(0.0, suspicion - delta * 0.3)
+		state = GuardState.SUSPICIOUS if suspicion > 0.0 else GuardState.PATROL
+		patrol(delta)
 
 var advance_goal := Vector3.INF
 
@@ -254,7 +320,7 @@ func fire_at_player(draw := -1.0) -> bool:
 	player.call("play_cue", "guard_fire")
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
-	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade))
+	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade) * float(profile["aim"]))
 	var roll := draw if draw >= 0.0 else (forced_draw if forced_draw >= 0.0 else rng.randf())
 	if GuardFire.resolves_hit(chance, roll):
 		shots_hit += 1
@@ -286,29 +352,38 @@ func update_detection(delta: float, player_crouched: bool) -> void:
 	if state == GuardState.ALERT or (state == GuardState.SEARCH and search_from_alert):
 		enter_alert(false)
 		return
-	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55))
+	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * float(profile["notice"]))
 	state = GuardState.SUSPICIOUS
 	search_from_alert = false
 	if suspicion >= 1.0:
 		enter_alert(true)
 
 func enter_alert(reset_attack: bool) -> void:
-	var new_alert := state != GuardState.ALERT and not (state == GuardState.SEARCH and search_from_alert)
+	var new_alert := state != GuardState.ALERT and state != GuardState.COVER and not (state == GuardState.SEARCH and search_from_alert)
 	state = GuardState.ALERT
 	ever_alerted = true
 	suspicion = 1.0
+	cautious = false
 	if reset_attack:
-		attack_timer = ATTACK_INTERVAL
+		attack_timer = ATTACK_INTERVAL * float(profile["react"])
+	if new_alert:
+		cover_wait = float(profile["freeze"])
+		if tactics:
+			speak("startle")
 	if new_alert and is_instance_valid(body):
 		body.trigger_startle()
 	if new_alert and is_instance_valid(mission):
 		mission.call("notify_security_alert", self)
 
 # A shared alert changes readiness, not personal perception or remembered positions.
-func receive_security_alert() -> void:
-	if health <= 0 or state == GuardState.ALERT or (state == GuardState.SEARCH and search_from_alert):
+func receive_security_alert(at := Vector3.INF, known := false) -> void:
+	if health <= 0 or state == GuardState.ALERT or state == GuardState.COVER or (state == GuardState.SEARCH and search_from_alert):
 		return
 	ever_alerted = true
+	# A shout from close by: he did not see anything, so he ducks and asks.
+	if tactics and at.is_finite():
+		take_cover(at, not known)
+		return
 	has_last_seen = false
 	begin_search(true)
 	attack_timer = ATTACK_INTERVAL
@@ -316,7 +391,7 @@ func receive_security_alert() -> void:
 		update_status()
 
 func investigate_alarm(at: Vector3) -> void:
-	if health <= 0 or state == GuardState.ALERT or (state == GuardState.SEARCH and search_from_alert):
+	if health <= 0 or state == GuardState.ALERT or state == GuardState.COVER or (state == GuardState.SEARCH and search_from_alert):
 		return
 	receive_security_alert()
 	remember_sighting(at)
@@ -339,7 +414,7 @@ func request_distraction(at := Vector3.INF) -> bool:
 # Walks over to look. Not a sighting: it never raises the alarm by itself, and
 # suspicion is left alone so noise cannot reset a guard who is making you out.
 func hear_noise(at: Vector3) -> bool:
-	if health <= 0 or watching or state == GuardState.ALERT:
+	if health <= 0 or watching or state == GuardState.ALERT or state == GuardState.COVER:
 		return false
 	if state == GuardState.SEARCH and search_moving and last_seen_position.distance_to(at) < 1.0:
 		return true
@@ -376,6 +451,10 @@ func take_down(from: Vector3) -> bool:
 func fall(incoming_world: Vector3) -> void:
 	health = 0
 	state = GuardState.DOWN
+	keying = false
+	weapon_up = false
+	if is_instance_valid(speech):
+		speech.visible = false
 	collision_layer = 0
 	collision_mask = 0
 	velocity = Vector3.ZERO
@@ -425,7 +504,8 @@ func advance_body_report(delta: float) -> void:
 func begin_search(from_alert: bool) -> void:
 	state = GuardState.SEARCH
 	search_from_alert = from_alert
-	search_remaining = SEARCH_DURATION
+	search_remaining = SEARCH_DURATION * float(profile["search"])
+	cautious = false
 	search_moving = from_alert and has_last_seen
 	velocity.x = 0.0
 	velocity.z = 0.0
@@ -443,7 +523,7 @@ func plan_search_time() -> void:
 	for point in route:
 		length += Vector2(point.x - from.x, point.z - from.z).length()
 		from = point
-	search_remaining = clampf(length / walk_speed + 2.5, SEARCH_DURATION, SEARCH_LIMIT)
+	search_remaining = clampf(length / walk_speed + 2.5, SEARCH_DURATION, SEARCH_LIMIT) * float(profile["search"])
 
 # The next point to walk to on the way to "goal", around walls where needed.
 func steer(at: Vector3, goal: Vector3) -> Vector3:
@@ -482,8 +562,9 @@ func advance_search(delta: float, at: Vector3) -> void:
 			# The end of the route can fall short of a target inside furniture.
 			if heading.length() > 0.05:
 				facing = heading.normalized()
-				velocity.x = facing.x * walk_speed
-				velocity.z = facing.z * walk_speed
+				var pace := walk_speed * (0.8 if cautious else 1.0)
+				velocity.x = facing.x * pace
+				velocity.z = facing.z * pace
 				return
 		search_moving = false
 	velocity.x = 0.0
@@ -544,11 +625,12 @@ func sees_player() -> bool:
 	var origin := global_position + Vector3(0, 1.65, 0)
 	var target := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
 	var offset := target - origin
-	var sight_range := 6.5 if state == GuardState.ALERT or state == GuardState.SEARCH else (3.8 if bool(player.get("crouched")) else 5.5)
+	var hostile := state == GuardState.ALERT or state == GuardState.SEARCH or state == GuardState.COVER
+	var sight_range := 6.5 if hostile else (3.8 if bool(player.get("crouched")) else 5.5) * float(profile["sight"])
 	if offset.length() > sight_range:
 		return false
 	var horizontal := Vector3(offset.x, 0, offset.z)
-	if state != GuardState.ALERT and horizontal.length() > 0.65 and facing.dot(horizontal.normalized()) < 0.5:
+	if not (state == GuardState.ALERT or state == GuardState.COVER) and horizontal.length() > 0.65 and facing.dot(horizontal.normalized()) < 0.5:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, target)
 	query.exclude = [get_rid()]
@@ -590,7 +672,13 @@ func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	else:
 		body.trigger_impact(Vector2(local_travel.x, local_travel.z))
 		# A surviving hit is an actual alert, even before the next physics tick.
-		if state != GuardState.ALERT:
+		if state == GuardState.COVER:
+			# A call in progress is cut off; he keys the mic again once he can.
+			if keying:
+				keying = false
+				radio_clock = 1.2
+			speak("hit")
+		elif state != GuardState.ALERT:
 			enter_alert(true)
 		update_status()
 
@@ -598,18 +686,306 @@ func update_status() -> void:
 	if health == 0:
 		status.text = "DOWN"
 		status.modulate = Color(0.55, 0.65, 0.65)
+	elif state == GuardState.COVER:
+		status.text = rank_prefix() + ("CALLING IT IN" if keying else ("LEANING OUT" if tactic == Tactic.PEEK else "TAKING COVER"))
+		status.modulate = Color(1.0, 0.42, 0.22)
 	elif body_report_remaining > 0.0:
 		status.text = "OFFICER DOWN!"
 		status.modulate = Color(1.0, 0.26, 0.20)
 	elif state == GuardState.ALERT:
-		status.text = "ALERT" if leg_wounds == 0 else "ALERT · LIMPING"
+		status.text = rank_prefix() + ("ALERT" if leg_wounds == 0 else "ALERT · LIMPING")
 		status.modulate = Color(1.0, 0.26, 0.20)
 	elif state == GuardState.SEARCH:
-		status.text = ("CHECKING LAST SIGHTING" if search_moving else "SEARCHING") if search_from_alert else "INVESTIGATING"
+		status.text = rank_prefix() + (("CHECKING LAST SIGHTING" if search_moving else "SEARCHING") if search_from_alert else "INVESTIGATING")
 		status.modulate = Color(1.0, 0.78, 0.28)
 	elif suspicion > 0.0:
 		status.text = "SUSPICION %d%%" % int(suspicion * 100.0)
 		status.modulate = Color(1.0, 0.64, 0.24)
 	else:
-		status.text = "PATROL"
+		status.text = rank_prefix() + "PATROL"
 		status.modulate = Color(0.55, 0.85, 0.65)
+
+func rank_prefix() -> String:
+	var tag := GuardRank.tag(rank)
+	return "" if tag == "" else tag + " · "
+
+# --- Under fire -----------------------------------------------------------
+
+# A fresh alert with the agent in view: after a beat to react, look for cover
+# instead of standing in the open. Someone right on top of him is fought.
+func consider_cover(delta: float) -> bool:
+	if not tactics:
+		return false
+	cover_wait = maxf(0.0, cover_wait - delta)
+	if cover_wait > 0.0 or cover_cooldown > 0.0:
+		return false
+	var gap := player.global_position - global_position
+	gap.y = 0.0
+	if gap.length() < 2.5:
+		return false
+	return take_cover(player.global_position, false)
+
+# Move to somewhere "at" cannot see. Unseen means shots or a shout he only heard:
+# he ducks, shouts and asks what is going on, and has no sighting of anyone.
+func take_cover(at: Vector3, unseen: bool) -> bool:
+	if not is_inside_tree() or health <= 0:
+		return false
+	var found := GuardCover.find(self, at, float(profile["cover_range"]))
+	if found.is_empty():
+		if not unseen:
+			cover_cooldown = 2.0
+			return false
+		# Nowhere to hide: down on one knee where he stands.
+		found = {"cover": global_position, "peek": Vector3.INF}
+	cover_point = found["cover"]
+	peek_point = found["peek"]
+	threat = at
+	threat_seen = not unseen
+	from_gunfire = unseen
+	if threat_seen:
+		remember_sighting(at)
+	state = GuardState.COVER
+	set_tactic(Tactic.RUN)
+	hold_timer = 0.0
+	cover_age = 0.0
+	peeks_done = 0
+	exposed_time = 0.0
+	keying = false
+	route.clear()
+	advance_goal = Vector3.INF
+	if radio_clock < 0.0 and not radioed:
+		radio_clock = float(profile["radio_delay"])
+	speak("gunfire" if unseen else "cover")
+	update_status()
+	return true
+
+func set_tactic(next: Tactic) -> void:
+	tactic = next
+	tactic_time = 0.0
+
+func advance_cover(delta: float, visible: bool) -> void:
+	cover_age += delta
+	tactic_time += delta
+	weapon_up = false
+	velocity.x = 0.0
+	velocity.z = 0.0
+	match tactic:
+		Tactic.RUN:
+			var arrived := go_to(cover_point, COVER_RUN) or tactic_time > 6.0
+			if arrived:
+				set_tactic(Tactic.HOLD)
+				var patience := 2.0 if from_gunfire and not bool(profile["approach"]) else 1.0
+				hold_timer = float(profile["hold"]) * patience * rng.randf_range(0.85, 1.2)
+		Tactic.HOLD:
+			if visible:
+				return_fire(delta)
+			else:
+				exposed_time = 0.0
+				face_toward(threat)
+			# He keys the mic from where nobody can see him, not in the open.
+			if keying or not visible:
+				advance_radio(delta)
+			if not keying and not visible:
+				hold_timer -= delta
+				if hold_timer <= 0.0:
+					end_hold()
+		Tactic.PEEK:
+			weapon_up = true
+			if visible:
+				remember_sighting(player.global_position)
+				threat = player.global_position
+				threat_seen = true
+				face_player()
+				if attack_timer <= 0.0 and burst_left > 0:
+					fire_at_player()
+					burst_left -= 1
+					attack_timer = 0.6
+					warned = false
+				elif attack_timer <= GuardFire.TELEGRAPH and burst_left > 0:
+					show_aim_line()
+					if not warned:
+						warned = true
+						player.call("play_cue", "warning")
+				if burst_left <= 0 and attack_timer <= 0.45:
+					set_tactic(Tactic.RUN)
+			elif go_to(peek_point, PEEK_PACE) or tactic_time > 4.0:
+				# Nothing there to shoot at: back behind the cover.
+				set_tactic(Tactic.RUN)
+	if cover_age > COVER_LIMIT and not keying:
+		give_up_cover()
+	if is_instance_valid(status):
+		update_status()
+
+# Seen while hiding: shoot back from where he is, slowly; if the spot is
+# compromised for too long, look for another.
+func return_fire(delta: float) -> void:
+	remember_sighting(player.global_position)
+	threat = player.global_position
+	threat_seen = true
+	face_player()
+	weapon_up = true
+	exposed_time += delta
+	if attack_timer <= 0.0:
+		fire_at_player()
+		attack_timer = COVER_FIRE_INTERVAL
+		warned = false
+	elif attack_timer <= GuardFire.TELEGRAPH:
+		show_aim_line()
+		if not warned:
+			warned = true
+			player.call("play_cue", "warning")
+	if exposed_time > 2.0:
+		exposed_time = 0.0
+		if not take_cover(player.global_position, false):
+			# No better spot: stand and fight until one opens up.
+			state = GuardState.ALERT
+			cover_cooldown = 3.0
+			cover_wait = 0.0
+
+# The pause behind cover is over. Veterans move up to nearer cover, everyone
+# else leans out for a shot, and after enough tries the guard goes to look.
+func end_hold() -> void:
+	if from_gunfire and not bool(profile["approach"]):
+		# A rookie does not go and look: he waits for somebody senior, for a while.
+		if cover_age < UNSEEN_PATIENCE:
+			hold_timer = 2.0
+			speak("peek")
+		else:
+			give_up_cover()
+		return
+	if peeks_done >= int(profile["peeks"]):
+		give_up_cover()
+		return
+	if bool(profile["bounds"]):
+		var nearer := GuardCover.find(self, threat, float(profile["cover_range"]), global_position.distance_to(threat))
+		if not nearer.is_empty():
+			cover_point = nearer["cover"]
+			peek_point = nearer["peek"]
+			route.clear()
+			peeks_done += 1
+			set_tactic(Tactic.RUN)
+			speak("peek")
+			return
+	if peek_point.is_finite():
+		peeks_done += 1
+		burst_left = int(profile["burst"])
+		attack_timer = maxf(attack_timer, GuardFire.TELEGRAPH + 0.35)
+		warned = false
+		route.clear()
+		set_tactic(Tactic.PEEK)
+		speak("peek")
+		hold_timer = float(profile["hold"]) * 0.6
+		return
+	give_up_cover()
+
+# Enough hiding: go and look at where it came from, weapon up, taking it slowly.
+func give_up_cover() -> void:
+	var at := threat
+	cover_point = Vector3.INF
+	peek_point = Vector3.INF
+	weapon_up = false
+	keying = false
+	route.clear()
+	if not at.is_finite():
+		state = GuardState.PATROL
+		return
+	remember_sighting(at)
+	begin_search(threat_seen)
+	if not threat_seen:
+		search_moving = true
+		plan_search_time()
+	cautious = true
+	update_status()
+
+# Walk toward a point; true once there (or nowhere further to go).
+func go_to(point: Vector3, pace: float) -> bool:
+	var offset := point - global_position
+	offset.y = 0.0
+	if offset.length() < 0.3:
+		return true
+	var heading := steer(global_position, point) - global_position
+	heading.y = 0.0
+	if heading.length() < 0.05:
+		return true
+	facing = heading.normalized()
+	velocity.x = facing.x * pace
+	velocity.z = facing.z * pace
+	return false
+
+func face_toward(point: Vector3) -> void:
+	var direction := point - global_position
+	direction.y = 0.0
+	if direction.length_squared() > 0.01:
+		facing = direction.normalized()
+
+# --- Radio ----------------------------------------------------------------
+
+func advance_radio(delta: float) -> void:
+	if radioed or not is_instance_valid(mission):
+		return
+	if keying:
+		radio_remaining -= delta
+		if radio_remaining <= 0.0:
+			keying = false
+			radioed = true
+			radio_clock = -1.0
+			mission.call("call_backup", self, threat)
+		return
+	if radio_clock < 0.0:
+		return
+	radio_clock -= delta
+	if radio_clock > 0.0:
+		return
+	# Somebody already called it in: no need to repeat.
+	if bool(mission.call("backup_recent")):
+		radioed = true
+		radio_clock = -1.0
+		return
+	keying = true
+	radio_remaining = RADIO_TIME
+	speak("radio")
+
+# Backup was called: go and see, cautiously. Not a sighting of the agent.
+func answer_backup(at: Vector3) -> void:
+	if health <= 0 or state == GuardState.ALERT or state == GuardState.COVER:
+		return
+	speak("answer")
+	remember_sighting(at)
+	begin_search(true)
+	search_moving = true
+	plan_search_time()
+	cautious = true
+	update_status()
+
+# --- Shouting -------------------------------------------------------------
+
+func speak(situation: String) -> void:
+	if not is_instance_valid(speech) or health <= 0:
+		return
+	if speech_remaining > 1.6 and situation != "hit":
+		return
+	var text := GuardVoice.line(rank if rank != "" else "regular", situation, String(name).hash(), bark_turn)
+	bark_turn += 1
+	if text == "":
+		return
+	speech.text = text
+	speech.visible = true
+	speech_remaining = 2.8
+
+func advance_speech(delta: float) -> void:
+	if speech_remaining <= 0.0:
+		return
+	speech_remaining -= delta
+	if speech_remaining <= 0.0 and is_instance_valid(speech):
+		speech.visible = false
+
+# A shot he heard but did not see: he does not run toward it. He ducks,
+# shouts and radios, and goes to look only later (see take_cover).
+func hear_gunfire(at: Vector3) -> bool:
+	if not tactics:
+		return hear_noise(at)
+	if health <= 0 or watching or state == GuardState.ALERT:
+		return false
+	if state == GuardState.COVER:
+		return false
+	return take_cover(at, true)

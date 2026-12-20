@@ -6,6 +6,7 @@ extends RefCounted
 const SUSPICIOUS := 1
 const ALERT := 2
 const SEARCH := 3
+const COVER := 5
 const WITNESS_ALARMED := 2
 
 const AMBIENT_FIRST := 7.0
@@ -41,6 +42,10 @@ const EVENTS := {
 		["{who}: Intruder! Right in front of me!", "DISPATCH: All units, converge."]]],
 	"witness": [3, [["DISPATCH: Someone is on the panic line. Move."]]],
 	"camera": [3, [["DISPATCH: {who} has a live one. Go."]]],
+	"cover": [3, [["{who}: Taking cover! Shots!", "DISPATCH: Say again? Shots where?"],
+		["{who}: Somebody's shooting in here!", "DISPATCH: Do not engage. Repeat, do not engage."]]],
+	"backup": [3, [["{who}: Shots fired! Request backup!", "DISPATCH: Copy. All units, respond."],
+		["{who}: Armed intruder, I need help!", "DISPATCH: Help is coming. Slowly, but it's coming."]]],
 	"hit": [3, [["{who}: Taking fire!"]]],
 	"found": [4, [["DISPATCH: {who} is on the floor. Somebody did that.", "DISPATCH: All units. This is not a drill. Probably."]]],
 	"down": [4, [["DISPATCH: {who}, respond.", "DISPATCH: {who}? ...That is not like them."],
@@ -83,7 +88,8 @@ func advance(delta: float, scene: Node) -> void:
 func watch_guard(guard: Node) -> void:
 	var id := guard.get_instance_id()
 	var now := {"state": int(guard.get("state")), "health": int(guard.get("health")),
-		"from_alert": bool(guard.get("search_from_alert")), "found": guard.get("found") == true}
+		"from_alert": bool(guard.get("search_from_alert")), "found": guard.get("found") == true,
+		"keying": guard.get("keying") == true}
 	if not names.has(id):
 		names[id] = "PATROL-%d" % (names.size() + 1)
 		memory[id] = now
@@ -103,8 +109,14 @@ func watch_guard(guard: Node) -> void:
 	var was: int = before["state"]
 	if state == ALERT:
 		incident = true
+	if state == COVER:
+		incident = true
+	if now["keying"] and not before["keying"]:
+		say("backup", who)
 	if now["health"] < before["health"]:
 		say("hit", who)
+	elif state == COVER and was != COVER:
+		say("cover", who)
 	elif state == was:
 		return
 	elif state == ALERT and was == SEARCH and before["from_alert"]:

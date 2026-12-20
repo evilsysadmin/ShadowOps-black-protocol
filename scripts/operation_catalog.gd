@@ -30,14 +30,14 @@ static func guard_grade(operation: String) -> float:
 static func guard_note(operation: String) -> String:
 	var grade := float(GUARD_GRADE.get(operation, 1.0))
 	if grade < 0.2:
-		return "Security: a rent-a-cop outfit. Tired guns, thin rounds."
+		return "Security: a rent-a-cop outfit. Tired guns, thin rounds. Mostly rookies: they panic."
 	if grade < 0.45:
-		return "Security: a cheap contractor. Mostly pistols, patched kit."
+		return "Security: a cheap contractor. Mostly pistols, patched kit. Jumpy, few old hands."
 	if grade < 0.7:
-		return "Security: a regional firm. Some training, some corners cut."
+		return "Security: a regional firm. Some training, some corners cut. A few veterans among them."
 	if grade < 0.95:
-		return "Security: the family's own muscle. Better kept, better shots."
-	return "Security: professionals. Well armed, well paid."
+		return "Security: the family's own muscle. Better kept, better shots. Expect veterans."
+	return "Security: professionals. Well armed, well paid. Veterans who cover each other and call it in."
 
 static func expenses_for(operation: String) -> int:
 	return 0 if flat_pay else int(EXPENSES.get(operation, 0))

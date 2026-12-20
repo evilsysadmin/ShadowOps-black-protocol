@@ -1,0 +1,54 @@
+extends RefCounted
+# Seniority of a guard: how quickly they notice, how steady they stay under fire
+# and what they do about it. Game numbers only. A level may name a rank for a
+# guard ("rank" in the map); otherwise it follows from the job's guard grade.
+
+const ORDER := ["rookie", "regular", "veteran", "sergeant"]
+
+# notice: suspicion build-up. sight: viewing range while unaware.
+# aim: multiplies the shot skill. react: delay before the first shot after alert.
+# freeze: seconds frozen before ducking into cover. hold/radio_delay/peeks: cover routine.
+# burst: shots per peek. bounds: moves up cover to cover. advances: presses in with no cover.
+# approach: goes to look at unseen gunfire after the hold. search: how long a hunt lasts.
+# rally: shouts orders that bring squadmates onto the same threat.
+const RANKS := {
+	"rookie": {"tag": "ROOKIE", "notice": 0.8, "sight": 0.9, "aim": 0.85, "react": 1.6, "freeze": 0.7,
+		"hold": 5.0, "radio_delay": 0.4, "peeks": 1, "burst": 1, "cover_range": 5.0, "bounds": false,
+		"advances": false, "approach": false, "search": 0.7, "rally": false},
+	"regular": {"tag": "", "notice": 1.0, "sight": 1.0, "aim": 1.0, "react": 1.0, "freeze": 0.3,
+		"hold": 3.5, "radio_delay": 1.5, "peeks": 2, "burst": 1, "cover_range": 6.0, "bounds": false,
+		"advances": false, "approach": true, "search": 1.0, "rally": false},
+	"veteran": {"tag": "VET", "notice": 1.15, "sight": 1.08, "aim": 1.05, "react": 0.75, "freeze": 0.1,
+		"hold": 2.5, "radio_delay": 1.0, "peeks": 3, "burst": 2, "cover_range": 7.0, "bounds": true,
+		"advances": true, "approach": true, "search": 1.3, "rally": false},
+	"sergeant": {"tag": "SGT", "notice": 1.15, "sight": 1.08, "aim": 1.05, "react": 0.7, "freeze": 0.0,
+		"hold": 2.2, "radio_delay": 0.6, "peeks": 3, "burst": 2, "cover_range": 7.0, "bounds": true,
+		"advances": true, "approach": true, "search": 1.3, "rally": true},
+}
+
+static func profile(rank: String) -> Dictionary:
+	return RANKS.get(rank, RANKS["regular"])
+
+# Heavies and anyone called "Lead" or "Captain" run the others. Everyone else is
+# drawn from the grade: cheap jobs hire rookies, a professional crew is veterans.
+# A level can still pick a rank by hand. Under flat pay (tests) nobody gets one.
+static func rank_for(guard_name: String, grade: float, kind: String, explicit := "", flat := false) -> String:
+	if RANKS.has(explicit):
+		return explicit
+	if flat:
+		return "regular"
+	var lowered := guard_name.to_lower()
+	if kind == "heavy" or lowered.contains("lead") or lowered.contains("captain") or lowered.contains("sergeant"):
+		return "sergeant"
+	# Golden-ratio spread, so names that differ by a digit still land far apart.
+	var roll := fposmod(float(absi(guard_name.hash())) * 0.6180339887, 1.0)
+	var rookie := 0.75 * pow(1.0 - clampf(grade, 0.0, 1.0), 1.5)
+	var veteran := 0.7 * pow(clampf(grade, 0.0, 1.0), 1.5)
+	if roll < rookie:
+		return "rookie"
+	if roll >= 1.0 - veteran:
+		return "veteran"
+	return "regular"
+
+static func tag(rank: String) -> String:
+	return String(profile(rank)["tag"])

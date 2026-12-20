@@ -7,6 +7,7 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 # Mirrors of guard.gd values, read through get().
 const ALERT := 2
 const SEARCH := 3
+const COVER := 5
 
 const EDGE := 46.0
 const MARK_HEIGHT := 2.55
@@ -48,7 +49,7 @@ func _process(_delta: float) -> void:
 			# The floating text stays only for searches; the rest is drawn here.
 			var label: Label3D = guard.get("status")
 			if is_instance_valid(label):
-				label.visible = int(guard.get("health")) > 0 and int(guard.get("state")) == SEARCH
+				label.visible = int(guard.get("health")) > 0 and int(guard.get("state")) in [SEARCH, COVER]
 	queue_redraw()
 
 # Where an off-screen point's marker sits: on the border, toward the point.
@@ -77,6 +78,8 @@ static func mood_of(guard: Node) -> String:
 		return ""
 	var state := int(guard.get("state"))
 	if state == ALERT:
+		return "alert"
+	if state == COVER:
 		return "alert"
 	if state == SEARCH:
 		return "searching"

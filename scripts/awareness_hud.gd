@@ -16,6 +16,8 @@ static func awareness_of(state: int, suspicion: float, health: int) -> float:
 		return 0.0
 	if state == Guard.GuardState.ALERT:
 		return 1.0
+	if state == Guard.GuardState.COVER:
+		return 0.9
 	if state == Guard.GuardState.SEARCH:
 		return 0.75
 	return clampf(suspicion, 0.0, 1.0)
@@ -23,7 +25,7 @@ static func awareness_of(state: int, suspicion: float, health: int) -> float:
 static func caption(level: float, state: int) -> String:
 	if state == Guard.GuardState.ALERT:
 		return "SPOTTED"
-	if state == Guard.GuardState.SEARCH:
+	if state == Guard.GuardState.SEARCH or state == Guard.GuardState.COVER:
 		return "BEING HUNTED"
 	if level > 0.0:
 		return "BEING NOTICED"

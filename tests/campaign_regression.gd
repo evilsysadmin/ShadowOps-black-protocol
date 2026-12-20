@@ -6,6 +6,7 @@ func _ready() -> void:
 	# The economy checks below count credits at the flat rate; check_pay_scale covers the real one.
 	preload("res://scripts/operation_catalog.gd").flat_pay = true
 	preload("res://scripts/character_visual.gd").physical_falls = false
+	preload("res://scripts/guard.gd").tactics = false
 	# Guards shoot for real in some checks: keep their rounds to the torso unless a check says otherwise.
 	preload("res://scripts/hit_zones.gd").forced_agent_zone = preload("res://scripts/hit_zones.gd").Zone.TORSO
 	# Refuse to mutate campaign data unless the smoke runner has isolated user://.

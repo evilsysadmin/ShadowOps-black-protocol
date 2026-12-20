@@ -1,0 +1,243 @@
+extends Node
+# Guards by seniority: how they take cover, shout and call for help. Runs a small
+# arena with a wall, a stand-in agent and a stand-in mission, driving the guards
+# frame by frame so the checks do not depend on the clock.
+
+const Guard = preload("res://scripts/guard.gd")
+const Rank = preload("res://scripts/guard_rank.gd")
+const Voice = preload("res://scripts/guard_voice.gd")
+const Cover = preload("res://scripts/guard_cover.gd")
+const Earshot = preload("res://scripts/noise.gd")
+const STEP := 1.0 / 60.0
+
+const AGENT_SOURCE := """extends CharacterBody3D
+var controls_enabled := true
+var crouched := false
+var cover_active := false
+var hits := 0
+func eye_height() -> float:
+	return 1.6
+func play_cue(_name) -> void:
+	pass
+func receive_damage(_amount, _from, _zone) -> void:
+	hits += 1
+"""
+const MISSION_SOURCE := """extends Node
+var operation_id := "hotel"
+var calls := 0
+var recent := false
+var last_at := Vector3.ZERO
+func notify_security_alert(_source) -> void:
+	pass
+func raise_external_alarm(_at, _message) -> void:
+	pass
+func backup_recent() -> bool:
+	return recent
+func call_backup(_source, at) -> bool:
+	calls += 1
+	recent = true
+	last_at = at
+	return true
+"""
+
+var failures := 0
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		printerr("REGRESSION FAIL: " + message)
+
+func _ready() -> void:
+	Guard.tactics = true
+	check_ranks()
+	check_voice()
+	await check_arena()
+	if failures > 0:
+		printerr("GUARD TACTICS REGRESSION FAILED: %d" % failures)
+		get_tree().quit(1)
+		return
+	print("GUARD TACTICS REGRESSION PASSED")
+	get_tree().quit(0)
+
+func check_ranks() -> void:
+	var cheap := {"rookie": 0, "regular": 0, "veteran": 0, "sergeant": 0}
+	var pro := cheap.duplicate()
+	for n in 300:
+		cheap[Rank.rank_for("Sentry%d" % n, 0.0, "patrol")] += 1
+		pro[Rank.rank_for("Sentry%d" % n, 1.0, "patrol")] += 1
+	check(cheap["rookie"] > 150 and cheap["veteran"] == 0, "a cheap outfit hires rookies and no veterans (%s)" % cheap)
+	check(pro["veteran"] > 150 and pro["rookie"] == 0, "a professional crew is mostly veterans (%s)" % pro)
+	check(cheap["regular"] > 20 and pro["regular"] > 20, "ordinary guards are in every crew (%s %s)" % [cheap, pro])
+	check(Rank.rank_for("Anyone", 0.5, "heavy") == "sergeant" and Rank.rank_for("CleanerLead", 0.0, "patrol") == "sergeant", "heavies and leads run the others")
+	check(Rank.rank_for("Anyone", 1.0, "heavy", "rookie") == "rookie", "a map can name a rank by hand")
+	check(Rank.rank_for("Sentry3", 1.0, "patrol", "", true) == "regular", "flat pay keeps everyone ordinary")
+	var rookie := Rank.profile("rookie")
+	var regular := Rank.profile("regular")
+	var veteran := Rank.profile("veteran")
+	var sergeant := Rank.profile("sergeant")
+	check(float(rookie["notice"]) < float(regular["notice"]) and float(regular["notice"]) < float(veteran["notice"]), "seniority sharpens the eye")
+	check(float(rookie["react"]) > float(regular["react"]) and float(regular["react"]) > float(veteran["react"]), "seniority speeds the reaction")
+	check(float(rookie["hold"]) > float(regular["hold"]) and float(regular["hold"]) > float(veteran["hold"]), "seniority shortens the hiding")
+	check(not bool(rookie["approach"]) and bool(veteran["approach"]) and bool(sergeant["rally"]) and not bool(veteran["rally"]), "only veterans go to look and only sergeants rally")
+
+func check_voice() -> void:
+	for rank in Rank.ORDER:
+		for situation in ["startle", "cover", "gunfire", "radio", "hit", "mate_down", "answer", "peek"]:
+			check(Voice.line(rank, situation, 7, 0) != "", "%s has something to say when: %s" % [rank, situation])
+	check(Voice.line("rookie", "gunfire", 3, 0) != Voice.line("sergeant", "gunfire", 3, 0), "a rookie and a sergeant do not shout the same")
+	check(Voice.line("rookie", "cover", 3, 0) == Voice.line("rookie", "cover", 3, 0), "the same guard says the same thing the same time")
+
+func box(host: Node3D, size: Vector3, at: Vector3) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var volume := BoxShape3D.new()
+	volume.size = size
+	shape.shape = volume
+	body.add_child(shape)
+	body.position = at
+	host.add_child(body)
+
+func script_from(source: String) -> GDScript:
+	var script := GDScript.new()
+	script.source_code = source
+	script.reload()
+	return script
+
+func make_arena() -> Node3D:
+	var arena := Node3D.new()
+	add_child(arena)
+	box(arena, Vector3(40, 0.2, 40), Vector3(0, -0.1, 0))
+	box(arena, Vector3(3, 2.5, 0.4), Vector3(0, 1.25, 0))
+	var agent := CharacterBody3D.new()
+	agent.name = "Agent"
+	agent.set_script(script_from(AGENT_SOURCE))
+	var collider := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.8
+	collider.shape = capsule
+	collider.position.y = 0.9
+	agent.add_child(collider)
+	agent.position = Vector3(0, 0.05, -6.0)
+	arena.add_child(agent)
+	var mission := Node.new()
+	mission.name = "Mission"
+	mission.set_script(script_from(MISSION_SOURCE))
+	arena.add_child(mission)
+	return arena
+
+func add_guard(arena: Node3D, guard_name: String, rank: String, at: Vector3) -> CharacterBody3D:
+	var guard := CharacterBody3D.new()
+	guard.name = guard_name
+	guard.set_script(load("res://scripts/guard.gd"))
+	guard.set("rank", rank)
+	guard.position = at
+	arena.add_child(guard)
+	guard.set_physics_process(false)
+	guard.rng.seed = 11
+	return guard
+
+# Runs one guard for a number of fixed steps, stopping early when "until" is true.
+func drive(guard: CharacterBody3D, seconds: float, until: Callable = Callable()) -> void:
+	for i in int(seconds / STEP):
+		guard._physics_process(STEP)
+		if until.is_valid() and bool(until.call()):
+			return
+
+func check_arena() -> void:
+	var arena := make_arena()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var agent: CharacterBody3D = arena.get_node("Agent")
+	var mission: Node = arena.get_node("Mission")
+	var start := Vector3(-3.2, 0.05, -0.5)
+
+	# Cover: somewhere the agent cannot see, reachable on foot.
+	var probe := add_guard(arena, "Probe", "regular", start)
+	var found := Cover.find(probe, agent.global_position, 7.0)
+	check(not found.is_empty(), "there is cover behind the wall")
+	if not found.is_empty():
+		var space := probe.get_world_3d().direct_space_state
+		check(Cover.hidden_from(space, [], agent.global_position, found["cover"]), "the cover really hides him")
+		check(found["cover"].distance_to(agent.global_position) >= start.distance_to(agent.global_position) - 1.0, "he never runs at the shooter to hide")
+	probe.free()
+
+	# A regular alerted in the open ducks behind cover rather than standing and firing.
+	var regular := add_guard(arena, "Regular", "regular", start)
+	regular.call("enter_alert", true)
+	drive(regular, 3.0, func() -> bool: return int(regular.get("state")) == Guard.GuardState.COVER)
+	check(int(regular.get("state")) == Guard.GuardState.COVER, "an alerted guard takes cover")
+	check(regular.speech.visible and regular.speech.text != "", "he shouts as he goes")
+	drive(regular, 4.0, func() -> bool: return int(regular.get("tactic")) == Guard.Tactic.HOLD)
+	check(int(regular.get("tactic")) == Guard.Tactic.HOLD and regular.global_position.distance_to(regular.cover_point) < 0.6, "he gets there (%s tactic %d at %s cover %s)" % [regular.state, regular.tactic, regular.global_position, regular.cover_point])
+	check(agent.hits == 0, "nobody was shot while he was ducking")
+	check(not (regular.call("sees_player") as bool), "and now he cannot see the agent")
+
+	# The radio: keyed after a moment, and only a finished call brings backup.
+	drive(regular, 3.0, func() -> bool: return regular.keying)
+	check(regular.keying and regular.status.text.contains("CALLING"), "he keys the radio from cover")
+	check(int(mission.get("calls")) == 0, "a call is not through until it finishes")
+	regular.call("receive_hit_from", 1, Vector3.ZERO)
+	check(not regular.keying and int(regular.health) == 2, "being hit cuts the call off")
+	drive(regular, 6.0, func() -> bool: return int(mission.get("calls")) > 0)
+	check(int(mission.get("calls")) == 1 and regular.radioed, "he gets the call out afterwards")
+	check(mission.get("last_at").distance_to(agent.global_position) < 1.0, "backup is sent to where the agent was")
+
+	# Rest of the routine: leans out to shoot a few times, then goes to look.
+	drive(regular, 20.0, func() -> bool: return int(regular.get("state")) == Guard.GuardState.SEARCH)
+	check(int(regular.get("state")) == Guard.GuardState.SEARCH and regular.cautious, "after hiding he goes to look, carefully")
+	regular.free()
+
+	# Downed mid-call: no call, no backup.
+	mission.set("calls", 0)
+	mission.set("recent", false)
+	var doomed := add_guard(arena, "Doomed", "regular", start)
+	doomed.call("enter_alert", true)
+	drive(doomed, 8.0, func() -> bool: return doomed.keying)
+	check(doomed.keying, "the doomed guard starts a call")
+	doomed.call("receive_zone_hit", 3, preload("res://scripts/hit_zones.gd").Zone.HEAD, Vector3.FORWARD)
+	drive(doomed, 4.0)
+	check(int(mission.get("calls")) == 0 and not doomed.radioed, "a guard put down mid-call never gets backup out")
+	doomed.free()
+
+	# Gunfire he only hears: no running to it. A rookie waits; a veteran goes to look.
+	agent.global_position = Vector3(0, 0.05, -6.0)
+	var rookie := add_guard(arena, "Rookie", "rookie", Vector3(-3.2, 0.05, 5.0))
+	var veteran := add_guard(arena, "Veteran", "veteran", Vector3(3.2, 0.05, 5.0))
+	var heard := Earshot.emit(arena, agent.global_position, Earshot.GUNSHOT, true)
+	check(heard == 2, "both guards hear the shot")
+	check(int(rookie.get("state")) == Guard.GuardState.COVER and int(veteran.get("state")) == Guard.GuardState.COVER, "gunfire sends them to cover, not toward it")
+	check(not rookie.ever_alerted and not veteran.ever_alerted, "a shot heard is not a sighting")
+	check(rookie.speech.text != "" and veteran.speech.text != "" and rookie.speech.text != veteran.speech.text, "each reacts in his own words")
+	drive(veteran, 10.0, func() -> bool: return int(veteran.get("state")) == Guard.GuardState.SEARCH)
+	drive(rookie, 10.0)
+	check(int(veteran.get("state")) == Guard.GuardState.SEARCH or veteran.peeks_done > 0, "a veteran leans out or goes to look")
+	check(int(rookie.get("state")) == Guard.GuardState.COVER, "a rookie keeps his head down and waits")
+	drive(rookie, 14.0, func() -> bool: return int(rookie.get("state")) != Guard.GuardState.COVER)
+	check(int(rookie.get("state")) != Guard.GuardState.COVER, "but not for ever")
+	check(int(mission.get("calls")) >= 1, "somebody radioed in the shots")
+	rookie.free()
+	veteran.free()
+
+	# A quiet noise still draws a guard over to look; backup calls bring the rest.
+	var walker := add_guard(arena, "Walker", "regular", Vector3(8.0, 0.05, 8.0))
+	check(Earshot.emit(arena, Vector3(8.0, 0.05, 4.0), Earshot.SPRINT, false) == 1 and int(walker.get("state")) == Guard.GuardState.SEARCH, "a footstep is investigated, not hidden from")
+	walker.set("state", Guard.GuardState.PATROL)
+	walker.call("answer_backup", Vector3(0, 0.05, -4.0))
+	check(int(walker.get("state")) == Guard.GuardState.SEARCH and walker.cautious and walker.search_moving, "a backup call sends the others, slowly")
+	walker.free()
+
+	# Seniority also shows in how fast somebody is noticed.
+	var slow := add_guard(arena, "SlowEyes", "rookie", Vector3(8.0, 0.05, 8.0))
+	var sharp := add_guard(arena, "SharpEyes", "veteran", Vector3(-8.0, 0.05, 8.0))
+	slow.call("update_detection", 0.5, false)
+	sharp.call("update_detection", 0.5, false)
+	check(float(slow.get("suspicion")) < float(sharp.get("suspicion")), "a rookie takes longer to make you out")
+	check(float(slow.get("attack_timer")) == 0.0, "no shot before alert")
+	slow.call("enter_alert", true)
+	sharp.call("enter_alert", true)
+	check(float(slow.get("attack_timer")) > float(sharp.get("attack_timer")), "a rookie is slower to shoot")
+	slow.free()
+	sharp.free()
+	arena.queue_free()
+	await get_tree().process_frame

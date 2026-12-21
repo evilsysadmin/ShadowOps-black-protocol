@@ -48,6 +48,7 @@ func build(entry: Dictionary) -> Dictionary:
 	body.add_child(collider)
 	var style := door_style(entry, width, leaf_color)
 	dress_leaf(body, width, style, leaf_color, trim_color)
+	dress_casing(root, width, style, leaf_color, trim_color)
 	# The lock plate: red while locked, green once it is not.
 	var plate := MeshInstance3D.new()
 	var plate_box := BoxMesh.new()
@@ -226,6 +227,19 @@ func rod(parent: Node3D, radius: float, length: float, at: Vector3, material: Ma
 		mesh.rotation.z = PI * 0.5
 	mesh.material_override = material
 	parent.add_child(mesh)
+
+# The frame round the opening: two jambs and a head, standing a little proud of the
+# wall on both faces so the door reads as a door and not as a darker patch of wall.
+func dress_casing(root: Node3D, width: float, style: String, leaf_color: Color, trim_color: Color) -> void:
+	if style == "gate":
+		return
+	var tone := trim_color.darkened(0.12) if style == "wood" else leaf_color.lightened(0.2)
+	var casing := surfaced(tone, "wood_planks" if style == "wood" else "metal", 0.4, 0.25 if style == "wood" else 0.3, 1.2)
+	var depth := 0.24
+	var face := 0.11
+	for side in [-1.0, 1.0]:
+		piece(root, Vector3(face, HEIGHT + 0.1, depth), Vector3(side * (width * 0.5 + face * 0.5), (HEIGHT + 0.1) * 0.5, 0.0), casing, 0.01)
+	piece(root, Vector3(width + face * 2.0, face, depth), Vector3(0.0, HEIGHT + face * 0.5, 0.0), casing, 0.01)
 
 func dress_leaf(body: Node3D, width: float, style: String, leaf_color: Color, trim_color: Color) -> void:
 	var t := THICKNESS * 0.5

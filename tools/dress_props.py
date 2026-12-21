@@ -372,6 +372,148 @@ def van():
     return parts
 
 
+
+# --- stock, containers and storage ------------------------------------------------
+
+def pallet_boards(width, depth, y0=0.0):
+    parts = []
+    for z in (-depth / 2 + 0.06, 0, depth / 2 - 0.06):
+        parts.append(box((width, 0.09, 0.1), (0, y0 + 0.055, z), "wood"))
+    for z in (-depth / 2 + 0.07, 0, depth / 2 - 0.07):
+        parts.append(box((width, 0.022, 0.14), (0, y0 + 0.011, z), "wood"))
+    n = 5
+    for i in range(n):
+        z = -depth / 2 + 0.08 + i * (depth - 0.16) / (n - 1)
+        parts.append(box((width, 0.024, 0.15), (0, y0 + 0.113, z), "wood"))
+    return parts
+
+
+def cardboard_crate():
+    parts = [collider((1.1, 0.9, 1.1), (0, 0.45, 0), "cardboard", group="low_cover")]
+    parts.append(box((1.1, 0.9, 1.1), (0, 0.45, 0), "cardboard"))
+    parts.append(box((1.12, 0.02, 1.12), (0, 0.9, 0), "cardboard"))
+    parts.append(box((0.12, 0.012, 1.12), (0, 0.905, 0), "paper"))
+    for side in (-1, 1):
+        parts.append(box((1.14, 0.1, 0.01), (0, 0.6, side * 0.556), "paper"))
+        parts.append(box((0.012, 0.1, 1.14), (side * 0.556, 0.6, 0), "paper"))
+    parts.append(box((0.32, 0.22, 0.012), (0.2, 0.38, 0.556), "ivory"))
+    parts.append(box((0.16, 0.02, 0.014), (0.2, 0.44, 0.557), "dark"))
+    parts.append(box((0.22, 0.02, 0.014), (0.2, 0.37, 0.557), "dark"))
+    parts.append(box((0.06, 0.16, 0.012), (-0.35, 0.3, 0.556), "signal"))
+    return parts
+
+
+def wooden_crate():
+    parts = [collider((1.1, 0.9, 1.1), (0, 0.45, 0), "wood", group="low_cover")]
+    parts.append(box((1.0, 0.82, 1.0), (0, 0.45, 0), "dark"))
+    for dx in (-0.5, 0.5):
+        for dz in (-0.5, 0.5):
+            parts.append(box((0.1, 0.9, 0.1), (dx, 0.45, dz), "wood"))
+    for k in range(5):
+        y = 0.1 + k * 0.175
+        for side in (-1, 1):
+            parts.append(box((1.0, 0.14, 0.03), (0, y, side * 0.535), "wood"))
+            parts.append(box((0.03, 0.14, 1.0), (side * 0.535, y, 0), "wood"))
+    for k in range(4):
+        parts.append(box((0.2, 0.03, 1.1), (-0.4 + k * 0.265, 0.915, 0), "wood"))
+    parts.append(box((1.14, 0.05, 0.1), (0, 0.45, 0.545), "iron"))
+    parts.append(box((0.3, 0.2, 0.012), (0.2, 0.55, 0.56), "paper"))
+    return parts
+
+
+def barrel(x, z, band="dark"):
+    body = [(0, 0), (0.2, 0), (0.22, 0.025), (0.235, 0.12), (0.25, 0.5), (0.235, 0.88), (0.22, 0.975), (0.2, 1.0), (0, 1.0)]
+    out = [lathe(body, (x, 0, z), "rust", 14)]
+    for y, r in ((0.13, 0.236), (0.5, 0.252), (0.87, 0.236)):
+        out.append(lathe([(r, y - 0.025), (r, y + 0.025)], (x, 0, z), band, 14))
+    out.append(lathe([(0, 1.0), (0.04, 1.0), (0.04, 1.02), (0, 1.02)], (x - 0.07, 0, z + 0.05), "dark", 8))
+    return out
+
+
+def barrel_trio():
+    parts = [collider((1.2, 1.0, 0.6), (0, 0.5, 0), "rust")]
+    parts += barrel(-0.27, -0.1, "container_dark") + barrel(0.27, -0.1, "container_dark") + barrel(0, 0.16, "hazard")
+    return parts
+
+
+def dumpster():
+    parts = [collider((2.4, 1.15, 1.2), (0, 0.62, 0), "green", group="low_cover")]
+    parts.append(box((2.4, 1.0, 1.2), (0, 0.62, 0), "green"))
+    parts.append(box((2.46, 0.05, 1.26), (0, 1.13, 0), "iron"))
+    for x in (-0.9, -0.45, 0, 0.45, 0.9):
+        for side in (-1, 1):
+            parts.append(box((0.07, 0.95, 0.03), (x, 0.62, side * 0.61), "iron"))
+    for side in (-1, 1):
+        parts.append(box((0.03, 0.9, 1.0), (side * 1.21, 0.62, 0), "iron"))
+        parts.append(box((0.5, 0.1, 0.05), (side * 0.55, 0.3, 0.62), "dark"))
+    parts.append(box((2.5, 0.06, 0.64), (0, 1.27, -0.32), "dark", tilt_x=0.05))
+    parts.append(box((2.5, 0.06, 0.64), (0, 1.3, 0.32), "dark", tilt_x=-0.28))
+    parts.append(box((0.6, 0.18, 0.012), (0.3, 0.7, 0.612), "rust"))
+    parts.append(box((0.3, 0.1, 0.012), (-0.7, 0.45, 0.612), "paper"))
+    for x in (-0.95, 0.95):
+        for z in (-0.4, 0.4):
+            parts.append(lathe([(0.0, -0.08), (0.08, -0.08), (0.08, 0.08), (0, 0.08)], (x, 0.1, z), "tyre", 10, turn=[0, 0, 1.5708]))
+            parts.append(box((0.05, 0.12, 0.05), (x, 0.2, z), "iron"))
+    return parts
+
+
+def file_cabinet():
+    parts = [collider((0.6, 1.35, 0.62), (0, 0.675, 0), "cabinet")]
+    parts.append(box((0.6, 1.35, 0.6), (0, 0.675, 0), "cabinet"))
+    for k, y in enumerate((0.27, 0.68, 1.09)):
+        parts.append(box((0.54, 0.36, 0.025), (0, y, 0.305), "olive"))
+        parts.append(box((0.22, 0.022, 0.04), (0, y + 0.1, 0.33), "chrome"))
+        parts.append(box((0.12, 0.06, 0.012), (0, y + 0.02, 0.32), "paper"))
+    parts.append(box((0.62, 0.03, 0.64), (0, 1.365, 0), "olive"))
+    return parts
+
+
+def shelving():
+    parts = [collider((0.6, 2.4, 2.0), (0, 1.2, 0), "dark")]
+    for z in (-0.98, -0.33, 0.33, 0.98):
+        for x in (-0.27, 0.27):
+            parts.append(box((0.05, 2.4, 0.05), (x, 1.2, z), "steel"))
+    parts.append(box((0.02, 2.3, 2.0), (-0.3, 1.2, 0), "dark"))
+    for y in (0.15, 0.5, 1.15, 1.8, 2.42):
+        parts.append(box((0.62, 0.04, 2.02), (0, y, 0), "steel"))
+    for y, z, w in [(0.68, -0.6, 0.42), (0.68, 0.45, 0.42), (1.33, 0.1, 0.42), (1.98, -0.5, 0.42), (1.98, 0.62, 0.42), (0.33, 0.3, 0.5), (1.33, -0.7, 0.3)]:
+        parts.append(box((0.5, 0.3, w), (0.04, y, z), "cardboard"))
+        parts.append(box((0.51, 0.04, w * 0.5), (0.04, y + 0.05, z), "paper"))
+    return parts
+
+
+def pallet():
+    parts = [collider((1.2, 0.14, 1.2), (0, 0.07, 0), "wood", group="low_cover"), collider((1.0, 1.1, 1.0), (0, 0.69, 0), "cardboard")]
+    parts += pallet_boards(1.2, 1.2)
+    for dx in (-0.25, 0.25):
+        parts.append(box((0.48, 0.5, 0.96), (dx, 0.4, 0), "cardboard"))
+        parts.append(box((0.48, 0.5, 0.96), (dx, 0.92, 0), "cardboard"))
+        parts.append(box((0.1, 0.02, 0.98), (dx, 1.18, 0), "paper"))
+    parts.append(box((1.02, 0.06, 0.1), (0, 0.66, 0.0), "paper"))
+    return parts
+
+
+def pallet_stack():
+    parts = [collider((1.2, 1.3, 1.0), (0, 0.65, 0), "cardboard")]
+    parts += pallet_boards(1.25, 1.0)
+    for k, y in enumerate((0.38, 0.8, 1.22)):
+        parts.append(box((1.15, 0.4, 0.96), (0, y, 0), "cardboard"))
+        parts.append(box((0.1, 0.4, 0.98), (0, y, 0), "paper"))
+    parts.append(box((1.22, 0.02, 1.02), (0, 1.43, 0), "paper"))
+    return parts
+
+
+def extinguisher():
+    return [
+        lathe([(0, 0.1), (0.07, 0.1), (0.09, 0.14), (0.09, 0.5), (0.07, 0.58), (0.035, 0.62), (0, 0.62)], (0, 0, 0), "signal", 12),
+        lathe([(0.035, 0.62), (0.035, 0.7), (0.05, 0.72), (0.05, 0.74), (0, 0.74)], (0, 0, 0), "chrome", 8),
+        box((0.14, 0.03, 0.03), (0.05, 0.71, 0), "iron"),
+        box((0.025, 0.22, 0.025), (0.08, 0.5, 0.0), "iron"),
+        box((0.02, 0.1, 0.19), (0, 0.45, 0), "ivory"),
+        box((0.19, 0.03, 0.03), (0, 0.43, 0), "iron"),
+    ]
+
+
 # --- the casino's gaming tables -------------------------------------------------
 
 def padded_rail(length_x, length_z, y, color="leather", width=0.14, height=0.07, open_side=None):
@@ -478,6 +620,12 @@ RECIPES = {
         "bench": bench,
         "sedan": car,
         "van": van,
+        "crate_stack": cardboard_crate,
+        "dumpster": dumpster,
+        "file_cabinet": file_cabinet,
+        "shelving": shelving,
+        "pallet": pallet,
+        "extinguisher": extinguisher,
     },
     "casino": {
         "lamp_post": lamp_post,
@@ -492,6 +640,11 @@ RECIPES = {
         "counting_table": counting_table,
         "sedan": car,
         "van": van,
+        "crate_stack": cardboard_crate,
+        "dumpster": dumpster,
+        "file_cabinet": file_cabinet,
+        "shelving": shelving,
+        "extinguisher": extinguisher,
         "limo": lambda: car(5.6, 1.9, 1.96, "night", cover=False),
         "bar_stool": lambda: stool(0, 0) + [collider((0.4, 0.7, 0.4), (0, 0.35, 0), "cushion")],
     },
@@ -500,6 +653,13 @@ RECIPES = {
         "pier_lamp": pier_lamp,
         "bollard": bollard,
         "table": workbench_table,
+        "crate_stack": wooden_crate,
+        "barrel_trio": barrel_trio,
+        "pallet_stack": pallet_stack,
+        "dumpster": dumpster,
+        "file_cabinet": file_cabinet,
+        "shelving": shelving,
+        "extinguisher": extinguisher,
         "office_desk": office_desk,
         "sedan": car,
     },

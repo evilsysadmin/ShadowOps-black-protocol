@@ -1,0 +1,39 @@
+extends Node
+# Engine screenshots of a level from where the player would stand, for judging
+# visuals. Driven by scripts/scene-shot.sh; never part of the smoke run.
+#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>
+
+func _ready() -> void:
+	call_deferred("run")
+
+func run() -> void:
+	var out := OS.get_environment("SHOT_OUT")
+	for spec in OS.get_environment("SHOTS").split(";"):
+		var fields := spec.split("|")
+		var scene: Node = load("res://scenes/%s.tscn" % fields[0]).instantiate()
+		add_child(scene)
+		for i in range(6):
+			await get_tree().process_frame
+		var at := fields[1].split_floats(",")
+		var agent := scene.get_node("Agent") as Node3D
+		agent.global_position = Vector3(at[0], at[1], at[2])
+		agent.rotation.y = deg_to_rad(float(fields[2]))
+		agent.set("controls_enabled", false)
+		for i in range(30):
+			await get_tree().process_frame
+		hide_ui(scene)
+		for i in range(6):
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, fields[3]])
+		scene.queue_free()
+		for i in range(3):
+			await get_tree().process_frame
+	get_tree().quit(0)
+
+func hide_ui(node: Node) -> void:
+	if node is CanvasLayer:
+		(node as CanvasLayer).visible = false
+		return
+	for child in node.get_children():
+		hide_ui(child)

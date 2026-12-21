@@ -136,6 +136,10 @@ func _ready() -> void:
 	rank = GuardRank.rank_for(String(name), grade, kind, rank, OperationCatalog.flat_pay)
 	profile = GuardRank.profile(rank)
 	var kit := kit_for(String(name), kind)
+	var gear := gear_tints_for(String(name), kind, kit[0])
+	body.vest_tint = gear[0]
+	body.cap_tint = gear[1]
+	body.plate_tint = gear[2]
 	body.build(kit[0], kit[1])
 	body.add_rank(rank)
 	# A little height between guards, so a patrol is not four copies.
@@ -278,6 +282,20 @@ static func uniform_for(guard_name: String) -> Array:
 	var seed := absi(guard_name.hash())
 	var pair: Array = UNIFORMS[seed % UNIFORMS.size()]
 	return [pair[0], pair[1], BUILDS[(seed / UNIFORMS.size()) % BUILDS.size()]]
+
+const VESTS := [
+	Color(0.15, 0.18, 0.12), Color(0.07, 0.10, 0.19), Color(0.30, 0.26, 0.17),
+	Color(0.05, 0.05, 0.055), Color(0.20, 0.21, 0.22)]
+# The panel across the back: a grey ID plate, a dull orange one, a pale one, or taped over.
+const PLATES := [Color(0.50, 0.55, 0.58), Color(0.55, 0.30, 0.12), Color(0.78, 0.78, 0.74), Color(0.10, 0.10, 0.11)]
+
+# Vest, back panel and cap colours: the cap follows the uniform, the rest is the crew's own choice.
+static func gear_tints_for(guard_name: String, guard_kind: String, uniform: Color) -> Array:
+	if guard_kind != "patrol":
+		return [Color(0.07, 0.045, 0.04), uniform.darkened(0.5), Color(0.38, 0.34, 0.30)]
+	# Names that differ by a digit hash close together: scramble before picking.
+	var mixed := (absi(guard_name.hash()) * 2654435761) % 4294967296
+	return [VESTS[(mixed >> 7) % VESTS.size()], uniform.darkened(0.45), PLATES[(mixed >> 17) % PLATES.size()]]
 
 # About a third of the patrol goes without the cap.
 static func bareheaded_for(guard_name: String) -> bool:

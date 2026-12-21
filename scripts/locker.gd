@@ -154,12 +154,28 @@ func tile(flow: HFlowContainer, key: String, node_name: String) -> LockerTile:
 	return t
 
 func weapon_art(id: String) -> Texture2D:
-	var path := WEAPON_ART + id + ".png"
-	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return art_texture(WEAPON_ART + id + ".png")
 
 func gear_art(name: String) -> Texture2D:
-	var path := GEAR_ART + name + ".png"
-	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return art_texture(GEAR_ART + name + ".png")
+
+# The imported texture when the project has imported it; otherwise the PNG itself, read
+# from disk, so a checkout that has not been through the editor's import still shows its art.
+static var art_cache: Dictionary = {}
+static func art_texture(path: String) -> Texture2D:
+	if art_cache.has(path):
+		return art_cache[path]
+	var found: Texture2D = null
+	if ResourceLoader.exists(path):
+		found = load(path) as Texture2D
+	if found == null:
+		var disk := ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(disk):
+			var image := Image.load_from_file(disk)
+			if image != null and not image.is_empty():
+				found = ImageTexture.create_from_image(image)
+	art_cache[path] = found
+	return found
 
 func condition_tint(condition: float) -> Color:
 	if condition < 0.35:

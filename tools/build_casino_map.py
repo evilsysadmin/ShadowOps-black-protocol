@@ -303,11 +303,11 @@ DOOR_SPOTS = [
     ((-12, -8), 1.8, "", "", "Staff corridor"),
 ]
 
-# Doors (leaf art in the openings).
+# Door frames in the openings. The leaf is never art: a leaf that is drawn but cannot open (or
+# that stays drawn when the real sliding door is open) reads as a closed door you walk through.
 for x, z, kind in [(15, 10, "door_z"), (-17, -3, "door_z"), (-8, -3, "door_z"), (4, -3, "door_z"),
                    (-12, -8, "door_z"), (2, -8, "door_z"), (-14, 4, "door_x"), (10, -5.5, "door_x"), (10, 3, "door_x")]:
-    # Openings with a real, sliding door (see "doors" below) keep only the frame.
-    put(kind + "_frame" if (x, z) in [d[0] for d in DOOR_SPOTS] else kind, x, z)
+    put(kind + "_frame", x, z)
 
 # Gold trim and wallpaper so the house does not read as bare plaster.
 for x0, x1 in ((-13.8, -3.2), (-0.8, 9.8)):

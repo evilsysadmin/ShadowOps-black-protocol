@@ -111,12 +111,12 @@ func _ready() -> void:
 	ammo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(ammo_label)
 	ammo_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	ammo_label.offset_left = -280
+	ammo_label.offset_left = -440
 	ammo_label.offset_right = -24
 	ammo_label.offset_top = -76
 	ammo_label.offset_bottom = -18
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ammo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ammo_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	FieldHud.dress(ammo_label, 20, FieldHud.TEXT, true)
 	pip_row = HBoxContainer.new()
 	pip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -124,20 +124,20 @@ func _ready() -> void:
 	pip_row.alignment = BoxContainer.ALIGNMENT_END
 	hud.add_child(pip_row)
 	pip_row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	pip_row.offset_left = -280
-	pip_row.offset_right = -24
-	pip_row.offset_top = -98
-	pip_row.offset_bottom = -78
+	pip_row.offset_left = -440
+	pip_row.offset_right = -34
+	pip_row.offset_top = -73
+	pip_row.offset_bottom = -57
 	weapon_label = Label.new()
 	weapon_label.name = "WeaponName"
 	weapon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	weapon_label.text = weapon_text()
 	hud.add_child(weapon_label)
 	weapon_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	weapon_label.offset_left = -280
+	weapon_label.offset_left = -440
 	weapon_label.offset_right = -24
-	weapon_label.offset_top = -98
-	weapon_label.offset_bottom = -76
+	weapon_label.offset_top = -100
+	weapon_label.offset_bottom = -78
 	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	FieldHud.dress(weapon_label, 13, FieldHud.MUTED)
 	update_ammo()

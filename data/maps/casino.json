@@ -1905,7 +1905,7 @@
 			"color": "walnut"
 		},
 		{
-			"tile": "door_z",
+			"tile": "door_z_frame",
 			"at": [
 				15,
 				0.0,
@@ -1921,7 +1921,7 @@
 			]
 		},
 		{
-			"tile": "door_z",
+			"tile": "door_z_frame",
 			"at": [
 				-8,
 				0.0,
@@ -1929,7 +1929,7 @@
 			]
 		},
 		{
-			"tile": "door_z",
+			"tile": "door_z_frame",
 			"at": [
 				4,
 				0.0,
@@ -1953,7 +1953,7 @@
 			]
 		},
 		{
-			"tile": "door_x",
+			"tile": "door_x_frame",
 			"at": [
 				-14,
 				0.0,
@@ -1961,7 +1961,7 @@
 			]
 		},
 		{
-			"tile": "door_x",
+			"tile": "door_x_frame",
 			"at": [
 				10,
 				0.0,
@@ -1969,7 +1969,7 @@
 			]
 		},
 		{
-			"tile": "door_x",
+			"tile": "door_x_frame",
 			"at": [
 				10,
 				0.0,

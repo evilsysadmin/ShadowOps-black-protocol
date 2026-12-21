@@ -12,19 +12,20 @@ const ORDER := ["rookie", "regular", "veteran", "sergeant"]
 # approach: goes to look at unseen gunfire after the hold. search: how long a hunt lasts.
 # flanks: after the first move, shifts to cover on the other side of the threat.
 # rally: shouts orders that bring squadmates onto the same threat.
+# blind: wild shots over the cover at where the agent was last, per hold (rookies panic, veterans suppress).
 const RANKS := {
 	"rookie": {"tag": "ROOKIE", "notice": 0.8, "sight": 0.9, "aim": 0.85, "react": 1.6, "freeze": 0.7,
 		"hold": 5.0, "radio_delay": 0.4, "peeks": 1, "burst": 1, "cover_range": 5.0, "bounds": false,
-		"advances": false, "flanks": false, "approach": false, "search": 0.7, "rally": false},
+		"advances": false, "flanks": false, "approach": false, "search": 0.7, "rally": false, "blind": 1},
 	"regular": {"tag": "", "notice": 1.0, "sight": 1.0, "aim": 1.0, "react": 1.0, "freeze": 0.3,
 		"hold": 3.5, "radio_delay": 1.5, "peeks": 2, "burst": 1, "cover_range": 6.0, "bounds": false,
-		"advances": false, "flanks": false, "approach": true, "search": 1.0, "rally": false},
+		"advances": false, "flanks": false, "approach": true, "search": 1.0, "rally": false, "blind": 0},
 	"veteran": {"tag": "VET", "notice": 1.15, "sight": 1.08, "aim": 1.05, "react": 0.75, "freeze": 0.1,
 		"hold": 2.5, "radio_delay": 1.0, "peeks": 3, "burst": 2, "cover_range": 7.0, "bounds": true,
-		"advances": true, "flanks": true, "approach": true, "search": 1.3, "rally": false},
+		"advances": true, "flanks": true, "approach": true, "search": 1.3, "rally": false, "blind": 2},
 	"sergeant": {"tag": "SGT", "notice": 1.15, "sight": 1.08, "aim": 1.05, "react": 0.7, "freeze": 0.0,
 		"hold": 2.2, "radio_delay": 0.6, "peeks": 3, "burst": 2, "cover_range": 7.0, "bounds": true,
-		"advances": true, "flanks": true, "approach": true, "search": 1.3, "rally": true},
+		"advances": true, "flanks": true, "approach": true, "search": 1.3, "rally": true, "blind": 3},
 }
 
 static func profile(rank: String) -> Dictionary:

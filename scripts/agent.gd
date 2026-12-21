@@ -430,6 +430,7 @@ func _physics_process(delta: float) -> void:
 	var camera_blend := 1.0 - exp(-10.0 * delta)
 	boom.spring_length = lerpf(boom.spring_length, framing.x, camera_blend)
 	camera.fov = lerpf(camera.fov, framing.y, camera_blend)
+	advance_flinch(delta)
 	# Use the model's orientation, not the camera or requested input.
 	var local_motion := model.global_transform.basis.inverse() * planar_motion
 	var reloading := is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0 and controls_enabled
@@ -724,7 +725,26 @@ func advance_footsteps(actual_speed: float) -> void:
 		loudness = 0.45
 	event_audio.cue("step%d" % randi_range(0, 2), loudness * (1.0 - Inventory.noise_cut()), 0.06)
 
+# A bullet cracking past makes the view jolt for a moment.
+var flinch := 0.0
+var flinch_clock := 0.0
+const FLINCH_TIME := 0.22
+
+func advance_flinch(delta: float) -> void:
+	if flinch <= 0.0:
+		if camera.h_offset != 0.0 or camera.v_offset != 0.0:
+			camera.h_offset = 0.0
+			camera.v_offset = 0.0
+		return
+	flinch = maxf(0.0, flinch - delta)
+	flinch_clock += delta
+	var strength := flinch / FLINCH_TIME
+	camera.h_offset = sin(flinch_clock * 71.0) * 0.07 * strength
+	camera.v_offset = cos(flinch_clock * 83.0) * 0.06 * strength
+
 func play_cue(key: String, loudness := 1.0) -> void:
+	if key == "whiz":
+		flinch = FLINCH_TIME
 	if key.begins_with("fire") and is_instance_valid(model):
 		model.trigger_shot()
 	elif key == "objective" and is_instance_valid(model):

@@ -827,8 +827,8 @@ func use_distraction() -> bool:
 # Guards within earshot of a landing spot, nearest first.
 func lure_listeners(at: Vector3) -> Array[Node3D]:
 	var listeners: Array[Node3D] = []
-	for member in get_parent().get_children():
-		if member is Node3D and member.is_in_group("field_security") and not member.is_queued_for_deletion():
+	for member in SceneGroups.under(get_parent(), ["field_security"]):
+		if member is Node3D and not member.is_queued_for_deletion():
 			var offset := (member as Node3D).global_position - at
 			if Vector2(offset.x, offset.z).length() <= Earshot.LURE:
 				listeners.append(member as Node3D)

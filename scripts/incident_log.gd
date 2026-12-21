@@ -24,7 +24,7 @@ func has_code(code: String) -> bool:
 
 # Each event is logged once per source, however long the state lasts.
 func observe(at: float, scene: Node) -> void:
-	for member in scene.get_children():
+	for member in SceneGroups.under(scene, ["field_security", "civilian_down", "civilians", "cctv"]):
 		if member.is_in_group("field_security"):
 			observe_guard(at, member)
 		elif member.is_in_group("civilian_down"):

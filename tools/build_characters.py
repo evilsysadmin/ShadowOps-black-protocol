@@ -190,7 +190,7 @@ def wrinkle(obj, rings, crease=None):
     mesh.update()
 
 
-def strands(obj, crown, wavelength=0.0085, depth=0.0022):
+def strands(obj, crown, wavelength=0.0085, depth=0.0011):
     """Combs grooves into a hair mass, running from the crown out to the ends.
 
     crown is the Godot-space point the strands fan out from.

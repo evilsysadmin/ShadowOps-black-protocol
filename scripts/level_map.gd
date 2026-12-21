@@ -264,7 +264,7 @@ func lathe(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 	mesh.material_override = material(part["color"], part.get("glow", false))
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mesh)
-	if not part.has("tag") and not part.has("name") and not part.has("turn"):
+	if not part.has("tag") and not part.has("name"):
 		fusable.append(mesh)
 	return root
 

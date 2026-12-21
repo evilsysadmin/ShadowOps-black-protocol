@@ -281,6 +281,20 @@ func collect_occluder(centre: Vector3, size: Vector3) -> void:
 
 const OCCLUDER_FACES := [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]
 
+# Occlusion culling is on only while a level with occluders is in the tree. Left on
+# in a scene without any (the safehouse), the renderer can keep the last level's
+# depth buffer and cull everything: a blank room behind the HUD.
+static var occluder_users := 0
+
+static func occluder_entered(instance: Node) -> void:
+	occluder_users += 1
+	instance.get_viewport().use_occlusion_culling = true
+
+static func occluder_exiting(instance: Node) -> void:
+	occluder_users = maxi(0, occluder_users - 1)
+	if occluder_users == 0:
+		instance.get_viewport().use_occlusion_culling = false
+
 func build_occluders() -> void:
 	for cell in occluders:
 		var occluder := ArrayOccluder3D.new()
@@ -288,6 +302,8 @@ func build_occluders() -> void:
 		var instance := OccluderInstance3D.new()
 		instance.name = "Occluders_%d_%d" % [cell.x, cell.y]
 		instance.occluder = occluder
+		instance.tree_entered.connect(occluder_entered.bind(instance))
+		instance.tree_exiting.connect(occluder_exiting.bind(instance))
 		host.add_child(instance)
 	occluders.clear()
 

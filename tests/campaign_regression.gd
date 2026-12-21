@@ -348,7 +348,7 @@ func run_regression() -> void:
 	check_hotel_layout(hotel)
 	# Walls hide the rooms behind them.
 	var occluders := hotel.find_children("Occluders_*", "OccluderInstance3D", true, false)
-	check(bool(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling", false)), "occlusion culling enabled")
+	check(get_viewport().use_occlusion_culling, "occlusion culling is on while a level with occluders is loaded")
 	check(occluders.size() >= 3, "hotel builds wall occluders")
 	var noir := hotel.get_node_or_null("NoirDetails")
 	check(is_instance_valid(noir), "hotel noir art pass exists")

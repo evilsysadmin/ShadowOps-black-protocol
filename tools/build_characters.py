@@ -11,6 +11,7 @@ Every object is authored in the local space of the rig joint it hangs from
 Coordinates below are Godot's: Y up, -Z forward.
 """
 import math
+import random
 from pathlib import Path
 
 import bpy  # must precede bmesh and mathutils under the bpy module
@@ -131,7 +132,7 @@ def select_only(objects):
     bpy.context.view_layer.objects.active = objects[0]
 
 
-def sculpt(parts, name, mat, voxel, smooth=4, triangles=1200):
+def sculpt(parts, name, mat, voxel, smooth=4, triangles=1200, folds=None):
     """Fuses overlapping primitives into one continuous smooth surface."""
     select_only(parts)
     if len(parts) > 1:
@@ -146,6 +147,9 @@ def sculpt(parts, name, mat, voxel, smooth=4, triangles=1200):
     soften.factor = 0.6
     soften.iterations = smooth
     bpy.ops.object.modifier_apply(modifier=soften.name)
+    if folds is not None:
+        # Folds go in while the surface is still dense, so the decimation keeps them.
+        wrinkle(obj, **folds)
     count = sum(len(p.vertices) - 2 for p in obj.data.polygons)
     if count > triangles:
         reduce = obj.modifiers.new("reduce", "DECIMATE")
@@ -156,6 +160,32 @@ def sculpt(parts, name, mat, voxel, smooth=4, triangles=1200):
     for polygon in obj.data.polygons:
         polygon.use_smooth = True
     return obj
+
+
+def wrinkle(obj, rings, crease=None):
+    """Pushes cloth folds into a sculpted limb so it reads as fabric, not as a tube.
+
+    rings:  (height, width, depth) bands that bunch the cloth, broken up by a slanted
+            pattern so they are not perfect hoops.  Positive depth rises, negative sinks.
+    crease: (half_width, height) a pressed trouser crease down the front of the leg.
+    Heights and widths are in Godot's local frame (Y up).
+    """
+    mesh = obj.data
+    centre = sum(v.co.x for v in mesh.vertices) / len(mesh.vertices)
+    for v in mesh.vertices:
+        gx, gy = v.co.x, v.co.z
+        n = v.normal
+        slant = math.atan2(-n.y, n.x)
+        push = 0.0
+        for y0, width, depth in rings:
+            band = math.exp(-((gy - y0) / width) ** 2)
+            push += depth * band * (0.55 + 0.45 * math.sin(2.0 * slant + gy * 260.0))
+        if crease is not None:
+            half, height = crease
+            front = max(0.0, n.y)  # Blender +Y is Godot -Z, the front of the leg
+            push += height * math.exp(-((gx - centre) / half) ** 2) * front
+        v.co += n * push
+    mesh.update()
 
 
 def decal(name, outline, mat, surface, lift, cuts=7):
@@ -281,9 +311,11 @@ def arms_and_legs():
         upper = [ellipsoid((-side * 0.018, -0.018, 0), (0.052, 0.058, 0.064))]
         upper += limb([((side * 0.018, -0.050, 0), 0.058), ((side * 0.033, -0.16, 0), 0.054),
                        ((side * 0.035, -0.29, 0), 0.047)])
-        sculpt(upper, "UpperArm" + tag, "jacket", 0.006, 4, 800)
+        sculpt(upper, "UpperArm" + tag, "jacket", 0.006, 4, 1100,
+               folds={"rings": [(-0.075, 0.020, 0.0050), (-0.26, 0.022, 0.0042)]})
         sculpt(limb([((0, 0.005, 0), 0.049), ((0, -0.06, 0), 0.052), ((0, -0.235, 0), 0.036)]),
-               "Forearm" + tag, "jacket", 0.005, 3, 700)
+               "Forearm" + tag, "jacket", 0.005, 3, 1000,
+               folds={"rings": [(-0.02, 0.014, 0.0058), (-0.058, 0.016, 0.0050), (-0.205, 0.022, 0.0065)]})
         band("Cuff" + tag, [(-0.236, 0.034, 0.036, 0), (-0.246, 0.0345, 0.0365, 0), (-0.258, 0.0335, 0.035, 0)], "shirt", 40)
         # Palm faces the body; four fingers and an opposed thumb.
         hand = [loft([(-0.250, 0.020, 0.027, 0), (-0.285, 0.019, 0.040, 0), (-0.322, 0.015, 0.038, 0)])]
@@ -295,9 +327,12 @@ def arms_and_legs():
                       ((-side * 0.022, -0.325, -0.052), 0.009)])
         sculpt(hand, "Hand" + tag, "skin", 0.0032, 2, 1300)
         sculpt(limb([((-side * 0.008, -0.008, 0), 0.074), ((0, -0.16, 0), 0.079), ((0, -0.42, 0), 0.061)]),
-               "Thigh" + tag, "trousers", 0.007, 4, 800)
+               "Thigh" + tag, "trousers", 0.007, 4, 1100,
+               folds={"rings": [(-0.045, 0.024, 0.0055), (-0.38, 0.024, 0.0045)], "crease": (0.006, 0.0042)})
         sculpt(limb([((0, 0.008, 0), 0.061), ((0, -0.11, 0.012), 0.064), ((0, -0.27, 0.004), 0.050),
-                     ((0, -0.355, 0), 0.049)]), "Shin" + tag, "trousers", 0.006, 4, 800)
+                     ((0, -0.355, 0), 0.049)]), "Shin" + tag, "trousers", 0.006, 4, 1100,
+               folds={"rings": [(0.0, 0.018, 0.0055), (-0.035, 0.018, 0.0048), (-0.30, 0.024, 0.0065)],
+                      "crease": (0.006, 0.0042)})
         # Trouser hem: a slightly flared turn-up that breaks over the shoe.
         band("Hem" + tag, [(-0.318, 0.052, 0.052, 0.004), (-0.332, 0.059, 0.059, 0.004), (-0.372, 0.062, 0.062, 0.002),
                            (-0.384, 0.058, 0.058, 0.002)], "trousers", 40)
@@ -411,11 +446,102 @@ def rook_kit(jacket):
                (0.002, 0.400), (0.030, 0.560)]], "leather", jacket, 0.011)
 
 
+# Flat decals lie on a surface they would otherwise shadow, so they never occlude.
+DECALS = ("Shirt", "Tie", "Lapel", "Pocket", "Button", "Seam", "Vent", "Strap", "Collar", "Badge", "VestPlate",
+          "VestBand", "Zip", "Flap", "NameBadge", "ScarfEnd", "CapBadge")
+
+
+def is_decal(obj):
+    return obj.name.startswith(DECALS) and not obj.name.startswith(("ShirtCollar", "JacketCollar"))
+
+
+HEAD_PARTS = ("Head", "Ears", "Hair", "Cap", "Brim", "CapBadge", "Crop", "Bun", "Glasses", "Beard")
+UPPER_LEG, LOWER_LEG = 0.42, 0.365
+
+
+def rig_offset(obj):
+    """Where the piece's joint sits on the standing figure, in Godot axes (hips at the origin).
+
+    Every piece is authored in the local space of the joint it hangs from, so
+    two pieces only occlude each other once each is put back where its joint is.
+    """
+    name = obj.name
+    if name.startswith(HEAD_PARTS):
+        return Vector((0.0, 0.79, 0.0))
+    side = {"L": -1.0, "R": 1.0}.get(name[-1:], 0.0)
+    stem = name[:-1]
+    if side and stem in ("UpperArm",):
+        return Vector((side * 0.265, 0.49, 0.0))
+    if side and stem in ("Forearm", "Cuff", "Hand"):
+        return Vector((side * 0.300, 0.20, 0.0))
+    if side and stem == "Thigh":
+        return Vector((side * 0.125, 0.0, 0.0))
+    if side and stem in ("Shin", "Hem"):
+        return Vector((side * 0.125, -UPPER_LEG, 0.0))
+    if side and stem in ("Shoe", "Sole", "Boot"):
+        return Vector((side * 0.125, -UPPER_LEG - LOWER_LEG, 0.0))
+    return Vector((0.0, 0.0, 0.0))
+
+
+def bake_occlusion(objects, occluders=None, samples=48, reach=0.055, floor=0.55):
+    """Writes ambient occlusion into each vertex as a grey vertex colour.
+
+    The figure has no textures, so this is what gives folds, eye sockets, the
+    underside of the chin and the armpits a little depth.  The game multiplies it
+    into the cloth, skin and leather tints.
+    """
+    rng = random.Random(7)
+    sources = [o for o in (occluders or objects) if not is_decal(o)]
+    bm = bmesh.new()
+    for o in sources:
+        part = bmesh.new()
+        part.from_mesh(o.data)
+        bmesh.ops.translate(part, vec=to_blender(rig_offset(o)), verts=part.verts)
+        part.to_mesh(scratch := bpy.data.meshes.new("scratch"))
+        part.free()
+        bm.from_mesh(scratch)
+        bpy.data.meshes.remove(scratch)
+    bm.faces.ensure_lookup_table()
+    tree = BVHTree.FromBMesh(bm)
+    bm.free()
+    directions = []
+    for _ in range(samples):
+        # Cosine-weighted hemisphere about +Z, rotated to each normal below.
+        u, v = rng.random(), rng.random()
+        r, a = math.sqrt(u), math.tau * v
+        directions.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(max(0.0, 1.0 - u)))))
+    for o in objects:
+        mesh = o.data
+        layer = mesh.color_attributes.new("Occlusion", "FLOAT_COLOR", "POINT")
+        shade = []
+        for v in mesh.vertices:
+            n = v.normal.normalized()
+            turn = Vector((0, 0, 1)).rotation_difference(n)
+            origin = v.co + to_blender(rig_offset(o)) + n * 0.0015
+            hits = 0.0
+            for d in directions:
+                hit = tree.ray_cast(origin, turn @ d, reach)
+                if hit[0] is not None:
+                    hits += 1.0 - hit[3] / reach * 0.5
+            shade.append(1.0 - hits / samples)
+        # One ray per vertex is noisy; spreading it over the neighbours leaves soft pools of shade.
+        near = [[] for _ in mesh.vertices]
+        for e in mesh.edges:
+            near[e.vertices[0]].append(e.vertices[1])
+            near[e.vertices[1]].append(e.vertices[0])
+        for _ in range(4):
+            shade = [0.5 * shade[i] + 0.5 * (sum(shade[j] for j in near[i]) / len(near[i]) if near[i] else shade[i])
+                     for i in range(len(shade))]
+        for v in mesh.vertices:
+            level = floor + (1.0 - floor) * min(1.0, shade[v.index] * 1.15)
+            layer.data[v.index].color = (level, level, level, 1.0)
+
+
 def export(name):
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / name
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_yup=True,
-                              export_animations=False, export_texcoords=False)
+                              export_animations=False, export_texcoords=False, export_vertex_color="ACTIVE")
     triangles = sum(len(p.vertices) - 2 for o in bpy.data.objects for p in o.data.polygons)
     print("%s objects=%d triangles=%d bytes=%d" % (name, len(bpy.data.objects), triangles, path.stat().st_size))
 
@@ -425,6 +551,7 @@ def build():
     torso()
     head()
     arms_and_legs()
+    bake_occlusion([o for o in bpy.data.objects])
     export("agent.glb")
     # The wardrobe is draped over the same torso, which is then left out.
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -436,6 +563,8 @@ def build():
     guest_kit(chest)
     handler_kit()
     rook_kit(chest)
+    # The wardrobe is shaded against the body it is draped over, then the body leaves.
+    bake_occlusion([o for o in bpy.data.objects if o not in body], occluders=list(bpy.data.objects))
     for obj in body:
         bpy.data.objects.remove(obj)
     export("wardrobe.glb")

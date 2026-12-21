@@ -31719,6 +31719,686 @@
 			"color": "ivory",
 			"art": true,
 			"detail": "trim"
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-66,
+				0.12,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-66,
+				0.9,
+				44.2
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-66,
+				1.45,
+				44.2
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-66,
+				3.13,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-66,
+				0.12,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-66,
+				0.9,
+				56.8
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-66,
+				1.45,
+				56.8
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-66,
+				3.13,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-58,
+				0.12,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-58,
+				0.9,
+				44.2
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-58,
+				1.45,
+				44.2
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-58,
+				3.13,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-58,
+				0.12,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-58,
+				0.9,
+				56.8
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-58,
+				1.45,
+				56.8
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-58,
+				3.13,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-50,
+				0.12,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-50,
+				0.9,
+				44.2
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-50,
+				1.45,
+				44.2
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-50,
+				3.13,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-50,
+				0.12,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-50,
+				0.9,
+				56.8
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-50,
+				1.45,
+				56.8
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-50,
+				3.13,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-42,
+				0.12,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-42,
+				0.9,
+				44.2
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-42,
+				1.45,
+				44.2
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-42,
+				3.13,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-42,
+				0.12,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-42,
+				0.9,
+				56.8
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-42,
+				1.45,
+				56.8
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-42,
+				3.13,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-34,
+				0.12,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-34,
+				0.9,
+				44.2
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-34,
+				1.45,
+				44.2
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-34,
+				3.13,
+				44.2
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.66,
+				0.24,
+				0.66
+			],
+			"at": [
+				-34,
+				0.12,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-34,
+				0.9,
+				56.8
+			],
+			"color": "caution",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.53,
+				0.55,
+				0.53
+			],
+			"at": [
+				-34,
+				1.45,
+				56.8
+			],
+			"color": "dark",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
+		},
+		{
+			"box": [
+				0.62,
+				0.14,
+				0.62
+			],
+			"at": [
+				-34,
+				3.13,
+				56.8
+			],
+			"color": "concrete",
+			"solid": false,
+			"art": true,
+			"ext": true,
+			"pillar_dress": true
 		}
 	],
 	"exit_point": [

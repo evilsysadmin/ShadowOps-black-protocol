@@ -200,11 +200,12 @@ def felt(name):
 def metal(name):
     """Brushed steel: streaks along x, a few scuffs."""
     r = rng(name)
-    streaks = fbm(r, 2, 3, stretch=(1, 40))
-    fine = fbm(r, 2, 2, stretch=(1, 90))
+    # Faint grain: on a tall column, strong horizontal streaks read as stripes.
+    streaks = fbm(r, 2, 3, stretch=(1, 12))
+    fine = fbm(r, 3, 2, stretch=(1, 6))
     scuff = np.clip((speckle(r, 1.4) - 0.62) * 5.0, 0, 1)
-    albedo = 0.78 + 0.18 * streaks + 0.08 * fine - 0.2 * scuff
-    pack(albedo, 0.55 + 0.2 * streaks - 0.25 * scuff, name)
+    albedo = 0.84 + 0.07 * streaks + 0.03 * fine - 0.2 * scuff
+    pack(albedo, 0.55 + 0.06 * streaks - 0.25 * scuff, name)
 
 
 def corrugated(name):

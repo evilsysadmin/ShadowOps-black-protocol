@@ -10,6 +10,7 @@ const ArchiveLevel = preload("res://scripts/archive.gd")
 const RelayLevel = preload("res://scripts/relay.gd")
 const CasinoLevel = preload("res://scripts/casino.gd")
 const DocksLevel = preload("res://scripts/docks.gd")
+const SiteIntel = preload("res://scripts/site_intel.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const WEAPON_ICONS := "res://assets/ui/weapon_icons/"
@@ -26,6 +27,8 @@ var relay_route_ids: Array[String] = []
 var intel_button: Button
 var intel_confirmation: ConfirmationDialog
 var pending_intel_price := -1
+var site_intel_button: Button
+var site_intel_confirmation: ConfirmationDialog
 var kit_selection: OptionButton
 var equipment_selection: OptionButton
 var equipment_ids: Array[String] = [""]
@@ -92,6 +95,13 @@ func _ready() -> void:
 	intel_confirmation.confirmed.connect(purchase_intel)
 	intel_confirmation.canceled.connect(clear_intel_quote)
 	add_child(intel_confirmation)
+	site_intel_button = Button.new()
+	site_intel_button.clip_text = true
+	site_intel_button.pressed.connect(request_site_intel)
+	panel.add_child(site_intel_button)
+	site_intel_confirmation = ConfirmationDialog.new()
+	site_intel_confirmation.confirmed.connect(purchase_site_intel)
+	add_child(site_intel_confirmation)
 	operation_selection.item_selected.connect(update_operation)
 	var initial := operation_ids.size() - (2 if Footage.due() else 1)
 	operation_selection.select(initial)
@@ -209,6 +219,7 @@ func update_operation(index: int) -> void:
 		operation_status.text = "INCOMING / %d clips of you are out there\nNo pay. The crew carries better kit than any guard you have met, and what they carry is yours. Win and the tapes go with them." % Footage.pending()
 		update_site_plan(operation)
 		intel_button.visible = false
+		site_intel_button.visible = false
 		return
 	var completed := Campaign.operation_completed(operation)
 	operation_status.text = "REPLAY — original campaign record preserved." if completed else "NEW OPERATION"
@@ -223,6 +234,7 @@ func update_operation(index: int) -> void:
 	if not best.is_empty():
 		operation_status.text += "\n" + best
 	update_site_plan(operation)
+	update_site_intel(operation)
 	intel_button.visible = operation == Operations.ARCHIVE
 	if operation == Operations.ARCHIVE:
 		if Campaign.rook_contract_accepted:
@@ -254,7 +266,62 @@ func site_entry(operation: String) -> Vector3:
 
 func update_site_plan(operation: String) -> void:
 	if site_plan != null:
-		site_plan.show_plan(Operations.map_for(operation), site_entry(operation), "SITE PLAN / " + Operations.title_for(operation))
+		var title := "SITE PLAN / " + Operations.title_for(operation)
+		site_plan.show_plan(Operations.map_for(operation), site_entry(operation), title + (" · TIP-OFF" if SiteIntel.has(operation) else ""), site_tips(operation))
+
+# What a tip-off shows: the main objective and every side job, if the intel is bought.
+func site_tips(operation: String) -> Array:
+	if not SiteIntel.has(operation):
+		return []
+	var tips: Array = []
+	var goal := main_objective_point(operation)
+	if goal != Vector3.INF:
+		tips.append({"at": Vector2(goal.x, goal.z), "label": "OBJECTIVE", "main": true})
+	for entry in LevelMap.read(Operations.map_for(operation)).get("side_objectives", []):
+		var at := LevelMap.vec(entry["at"])
+		tips.append({"at": Vector2(at.x, at.z), "label": str(entry.get("label", "")), "main": false})
+	return tips
+
+func main_objective_point(operation: String) -> Vector3:
+	match operation:
+		Operations.ARCHIVE:
+			return ArchiveLevel.LEDGER_POINT
+		Operations.RELAY:
+			return RelayLevel.DRIVE_POINT
+		Operations.CASINO:
+			return CasinoLevel.BOOKS_POINT
+		Operations.DOCKS:
+			return DocksLevel.MANIFEST_POINT
+		Operations.HOTEL:
+			var map := LevelMap.read(Operations.map_for(operation))
+			return LevelMap.vec(map["intel_point"]) if map.has("intel_point") else Vector3.INF
+	return Vector3.INF
+
+func update_site_intel(operation: String) -> void:
+	site_intel_button.visible = true
+	var price := SiteIntel.price(operation)
+	if SiteIntel.has(operation):
+		site_intel_button.text = "Site intel acquired: objective, side jobs and stashes are marked"
+		site_intel_button.disabled = true
+	else:
+		site_intel_button.text = "Buy site intel (%d credits) · balance %d" % [price, Campaign.available_credits()]
+		site_intel_button.tooltip_text = "A permanent tip-off on where everything is: objective, side jobs and stashes, on the plan, the map and in the level."
+		site_intel_button.disabled = Campaign.save_blocked or Campaign.available_credits() < price
+
+func request_site_intel() -> void:
+	var operation := operation_ids[operation_selection.selected]
+	if transitioning or not bool(SiteIntel.can_buy(operation, Campaign.available_credits())["ok"]):
+		return
+	site_intel_confirmation.dialog_text = "Buy a permanent tip-off on %s for %d credits?\nThe objective, side jobs and stashes get marked." % [Operations.title_for(operation), SiteIntel.price(operation)]
+	site_intel_confirmation.popup_centered()
+
+func purchase_site_intel() -> void:
+	var operation := operation_ids[operation_selection.selected]
+	if transitioning or not SiteIntel.buy(operation, Campaign.available_credits()):
+		error_label.text = "Unable to buy the tip-off."
+		return
+	error_label.text = ""
+	update_operation(operation_selection.selected)
 
 func previewed_relay_route() -> String:
 	var index := relay_route_picker.selected

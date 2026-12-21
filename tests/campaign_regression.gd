@@ -800,6 +800,7 @@ func run_regression() -> void:
 	check_pay_scale()
 	check_guard_grade()
 	check_hideout()
+	check_site_intel()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -1255,6 +1256,22 @@ func check_sidearm() -> void:
 	Inv.save()
 	Inv.session = {}
 	Arms.issued_worn = false
+
+func check_site_intel() -> void:
+	var Tip := preload("res://scripts/site_intel.gd")
+	var Ops := preload("res://scripts/operation_catalog.gd")
+	Tip.owned = []
+	Tip.loaded = true
+	check(not Tip.has(Ops.DOCKS) and Tip.spent() == 0, "no site is tipped off at the start")
+	check(Ops.flat_pay or Tip.price(Ops.DOCKS) > Tip.price(Ops.HOTEL), "a better paid job costs more to scout")
+	check(not bool(Tip.can_buy(Ops.DOCKS, Tip.price(Ops.DOCKS) - 1)["ok"]) and not bool(Tip.can_buy(Ops.NIGHT_VISIT, 999)["ok"]), "a tip-off needs its price and the night visit has none")
+	var before: int = campaign_probe_spent()
+	check(Tip.buy(Ops.DOCKS, 500) and Tip.has(Ops.DOCKS) and not Tip.buy(Ops.DOCKS, 500), "a tip-off is bought once")
+	check(campaign_probe_spent() == before + Tip.price(Ops.DOCKS), "it comes out of the same credits")
+	# The tactical map hides stashes and side jobs until the site is tipped off.
+	check(Tip.has(Ops.DOCKS) and not Tip.has(Ops.CASINO), "the tip-off is per site")
+	Tip.owned = []
+	Tip.save()
 
 func check_hideout() -> void:
 	var Hide := preload("res://scripts/hideout.gd")

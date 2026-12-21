@@ -17,6 +17,8 @@ var solids: Array[Rect2] = []
 var bounds := Rect2()
 var entry := Vector2.INF
 var caption := ""
+# Tip-off markers: {"at": Vector2, "label": String, "main": bool}. Empty without intel.
+var marks: Array = []
 
 # What a person walks into, as floor-plan rectangles: [floors, solids].
 static func footprints(map: Dictionary, library: Dictionary) -> Array:
@@ -82,7 +84,7 @@ static func wall(part: Dictionary, start: Vector3, side: float, solids_found: Ar
 		else:
 			solids_found.append(Rect2(start.x - thickness * 0.5, run[0], thickness, length))
 
-func show_plan(map_path: String, entry_point: Vector3, title: String) -> void:
+func show_plan(map_path: String, entry_point: Vector3, title: String, tips: Array = []) -> void:
 	var map := LevelMap.read(map_path)
 	var library := LevelMap.read(map.get("tiles", ""))
 	var found := footprints(map, library)
@@ -90,6 +92,7 @@ func show_plan(map_path: String, entry_point: Vector3, title: String) -> void:
 	solids.assign(found[1])
 	entry = Vector2(entry_point.x, entry_point.z)
 	caption = title
+	marks = tips
 	bounds = Rect2()
 	var first := true
 	for rect in floors + solids:
@@ -123,3 +126,10 @@ func _draw() -> void:
 		var at := origin + entry * scale
 		draw_rect(Rect2(at - Vector2(5, 5), Vector2(10, 10)), FieldHud.ACCENT, false, 2.0)
 		draw_string(font, at + Vector2(9, 4), "ENTRY", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.ACCENT)
+	for tip in marks:
+		var spot: Vector2 = origin + (tip["at"] as Vector2) * scale
+		var tint := FieldHud.AMBER if bool(tip["main"]) else Color(0.55, 0.9, 0.6)
+		if bool(tip["main"]):
+			draw_colored_polygon(PackedVector2Array([spot + Vector2(0, -7), spot + Vector2(7, 0), spot + Vector2(0, 7), spot + Vector2(-7, 0)]), tint)
+		else:
+			draw_arc(spot, 4.0, 0.0, TAU, 14, tint, 1.5)

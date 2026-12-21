@@ -79,3 +79,9 @@ or set `"surface": "<name>"` on a palette entry. The PNGs are built by
 `tools/build_surface_textures.py` (RGB neutral albedo that the palette colour tints,
 A = height, normal map derived at load). Furniture and fixtures are rewritten by
 `tools/dress_props.py`; both tools are idempotent.
+
+## Iterating on the look
+
+1. Edit a recipe (`tools/build_surface_textures.py` for textures, `tools/dress_props.py` for fixtures and furniture, `tools/add_wall_detail.py` / `tools/add_interior_trim.py` for walls) and rerun it. Run the wall tools after the map builders.
+2. Look at it: `bash scripts/scene-shot.sh "casino|-3,0.1,8|0|floor;docks|-60,0.1,24|90|pier" /tmp/shots` takes engine screenshots from where the agent would stand (position, yaw, name per shot; software GL).
+3. `bash scripts/smoke.sh` before committing.

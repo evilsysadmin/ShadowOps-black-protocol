@@ -376,6 +376,11 @@ def guard_kit(shirt_front):
     decal("Badge", [(0.072, 0.455), (0.128, 0.455), (0.124, 0.410), (0.100, 0.392), (0.076, 0.410)],
           "metal", vest, 0.004, 3)
     sculpt([loft([(0.135, 0.190, 0.136, 0), (0.085, 0.194, 0.140, 0)])], "Belt", "leather", 0.004, 1, 500)
+    # A torch on the left hip and a handcuff case in the small of the back.
+    torch = limb([((-0.215, 0.064, 0.012), 0.027), ((-0.215, 0.044, 0.012), 0.020), ((-0.215, -0.085, 0.012), 0.019)])
+    sculpt(torch, "Torch", "metal", 0.0025, 1, 420)
+    case_back = [ellipsoid((x, 0.062, 0.150), (0.026, 0.040, 0.020)) for x in (-0.045, 0.0, 0.045)]
+    sculpt(case_back, "CuffCase", "leather", 0.003, 2, 360)
     # The back is what the chase camera sees: an ID panel and two reflective bands.
     back_decal("VestPlate", [(-0.095, 0.475), (0.095, 0.475), (0.095, 0.385), (-0.095, 0.385)], "metal", vest, 0.006, 6)
     for index, y in enumerate((0.335, 0.305)):
@@ -391,11 +396,20 @@ def guard_kit(shirt_front):
     cap = [ellipsoid((0, 0.122, 0.014), (0.114, 0.050, 0.120)),
            loft([(0.118, 0.110, 0.118, 0.012), (0.082, 0.110, 0.117, 0.012)])]
     cap_surface = sculpt(cap, "Cap", "cap", 0.0045, 3, 1100)
-    sculpt([ellipsoid((0, 0.088, -0.098), (0.078, 0.009, 0.062))], "Brim", "leather", 0.003, 1, 300)
+    peak = sculpt([ellipsoid((0, 0.088, -0.098), (0.078, 0.009, 0.062))], "Brim", "leather", 0.003, 1, 300)
+    # The peak is angled down and its edge curls with the head, not a flat plate.
+    for v in peak.data.vertices:
+        gx, gy, gz = v.co.x, v.co.z, -v.co.y
+        reach = max(0.0, -gz - 0.07)
+        v.co.z -= reach * 0.45
+        v.co.z -= (gx / 0.078) ** 2 * 0.012 * min(1.0, reach / 0.03)
+    peak.data.update()
     decal("CapBadge", [(-0.017, 0.140), (0.017, 0.140), (0.019, 0.120), (0.0, 0.104), (-0.019, 0.120)], "metal", cap_surface, 0.006, 3)
     sculpt([ellipsoid((0, 0.060, 0.036), (0.109, 0.085, 0.096))], "Crop", "hair", 0.0045, 3, 700)
     for tag in "LR":
         sculpt(limb([((0, 0.075, 0), 0.058), ((0, -0.040, 0), 0.060)]), "Boot" + tag, "leather", 0.004, 2, 300)
+        # Hard-shell knee pad over the trouser knee (the Shin joint sits at the knee).
+        sculpt([ellipsoid((0, -0.030, -0.066), (0.050, 0.056, 0.026))], "KneePad" + tag, "vest", 0.003, 2, 320)
 
 
 def clerk_kit(jacket):
@@ -476,7 +490,7 @@ def rig_offset(obj):
         return Vector((side * 0.300, 0.20, 0.0))
     if side and stem == "Thigh":
         return Vector((side * 0.125, 0.0, 0.0))
-    if side and stem in ("Shin", "Hem"):
+    if side and stem in ("Shin", "Hem", "KneePad"):
         return Vector((side * 0.125, -UPPER_LEG, 0.0))
     if side and stem in ("Shoe", "Sole", "Boot"):
         return Vector((side * 0.125, -UPPER_LEG - LOWER_LEG, 0.0))

@@ -464,7 +464,12 @@
 			],
 			"roughness": 0.3,
 			"metallic": 0.1
-		}
+		},
+		"plaster_flat": [
+			0.45,
+			0.44,
+			0.4
+		]
 	},
 	"tiles": {
 		"lounge_sofa": [

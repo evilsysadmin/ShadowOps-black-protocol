@@ -31,21 +31,21 @@ func render_icon(id: String) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.72, 0.78)
-	env.ambient_light_energy = 0.8
+	env.ambient_light_color = Color(0.50, 0.58, 0.64)
+	env.ambient_light_energy = 0.3
 	var world := WorldEnvironment.new()
 	world.environment = env
 	view.add_child(world)
-	for setup in [[Vector3(-35, 50, 0), 1.5, Color(1.0, 0.96, 0.9)], [Vector3(-20, -130, 0), 0.8, Color(0.55, 0.85, 0.9)]]:
+	for setup in [[Vector3(-35, 50, 0), 2.3, Color(1.0, 0.94, 0.84)], [Vector3(-20, -130, 0), 1.0, Color(0.45, 0.80, 0.92)], [Vector3(25, 20, 0), 0.5, Color(0.9, 0.9, 1.0)]]:
 		var light := DirectionalLight3D.new()
 		light.rotation_degrees = setup[0]
 		light.light_energy = setup[1]
 		light.light_color = setup[2]
 		view.add_child(light)
 	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.74, 0.80, 0.82)
-	metal.metallic = 0.35
-	metal.roughness = 0.5
+	metal.albedo_color = Color(0.62, 0.68, 0.72)
+	metal.metallic = 0.3
+	metal.roughness = 0.38
 	var root := Node3D.new()
 	view.add_child(root)
 	var box := AABB()
@@ -64,7 +64,8 @@ func render_icon(id: String) -> void:
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	view.add_child(cam)
 	var centre := box.get_center()
-	cam.position = centre + Vector3(2.0, 0, 0)
+	# A little off the true side so the planes of the slide and grip catch the light.
+	cam.position = centre + Vector3(2.0, 0.55, -0.55)
 	cam.look_at(centre, Vector3.UP)
 	var right := cam.global_transform.basis.x
 	var up := cam.global_transform.basis.y

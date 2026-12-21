@@ -131,6 +131,13 @@ const LOOKS := {
 		"skin": Color(0.56, 0.37, 0.27), "hair": Color(0.13, 0.09, 0.065), "shirt": Color(0.075, 0.080, 0.085)},
 }
 static var authored_meshes: Dictionary = {}
+# The jacket skirt is cloth: morph targets let it ride over the driving thigh,
+# give way to the trailing one and stream behind at a run.
+const HEM_TOP := 0.14
+const HEM_BOTTOM := -0.06
+const HEM_SHAPES := ["kick_l", "kick_r", "trail_l", "trail_r", "tail"]
+static var hem_cache: Dictionary = {}
+var hem_pieces: Array[MeshInstance3D] = []
 static var weapon_parts: Dictionary = {}
 var mouth: MeshInstance3D
 var jaw: Node3D
@@ -332,6 +339,10 @@ func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	# Deployment colours still come from the rig's caller.
 	var surface: String = mesh.mesh.surface_get_material(0).resource_name
 	mesh.material_override = tints.get(surface)
+	# Only figures that keep named pieces: merged crowds stay rigid.
+	if not merge_parts and host == torso and mesh.mesh.get_aabb().position.y < HEM_TOP:
+		mesh.mesh = cloth_mesh(part, mesh.mesh)
+		hem_pieces.append(mesh)
 	if part in DETAIL_PARTS:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.visibility_range_end = DETAIL_RANGE
@@ -466,6 +477,62 @@ static func load_authored_meshes() -> Dictionary:
 				authored_meshes[str(part.name)] = with_lods(found)
 		source.free()
 	return authored_meshes
+
+# How far one morph target moves a point of the torso, in the torso's own frame
+# (front is -z). Nothing above the waist moves.
+static func hem_offset(shape: int, at: Vector3) -> Vector3:
+	var low := 1.0 - smoothstep(HEM_BOTTOM, HEM_TOP, at.y)
+	var left := clampf(0.5 - at.x / 0.14, 0.0, 1.0)
+	var front := clampf(0.5 - at.z / 0.14, 0.0, 1.0)
+	match shape:
+		0:
+			return Vector3(0.0, 0.035, -0.095) * low * front * left
+		1:
+			return Vector3(0.0, 0.035, -0.095) * low * front * (1.0 - left)
+		2:
+			return Vector3(0.0, 0.015, 0.070) * low * (1.0 - front) * left
+		3:
+			return Vector3(0.0, 0.015, 0.070) * low * (1.0 - front) * (1.0 - left)
+	return Vector3(0.0, 0.022, 0.045) * low * (1.0 - front)
+
+static func cloth_mesh(part: String, source: ArrayMesh) -> ArrayMesh:
+	if hem_cache.has(part):
+		return hem_cache[part]
+	var cloth := ArrayMesh.new()
+	for shape_name in HEM_SHAPES:
+		cloth.add_blend_shape(shape_name)
+	cloth.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		var shapes: Array[Array] = []
+		for index in HEM_SHAPES.size():
+			var moved: PackedVector3Array = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+			for v in moved.size():
+				moved[v] += hem_offset(index, moved[v])
+			var shape := []
+			shape.resize(Mesh.ARRAY_MAX)
+			shape[Mesh.ARRAY_VERTEX] = moved
+			shape[Mesh.ARRAY_NORMAL] = arrays[Mesh.ARRAY_NORMAL]
+			shape[Mesh.ARRAY_TANGENT] = arrays[Mesh.ARRAY_TANGENT]
+			shapes.append(shape)
+		cloth.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes)
+		cloth.surface_set_material(surface, source.surface_get_material(surface))
+	hem_cache[part] = cloth
+	return cloth
+
+# Drives the skirt from the thighs, measured against the leaning torso.
+func sway_hem(gait_weight: float) -> void:
+	if hem_pieces.is_empty():
+		return
+	var weights := [0.0, 0.0, 0.0, 0.0, run_blend * gait_weight * (0.75 + 0.25 * sin(phase * 2.0))]
+	for i in range(2):
+		var bend := thighs[i].rotation.x - torso.rotation.x
+		weights[i] = sin(clampf(bend, 0.0, 1.25))
+		weights[2 + i] = sin(clampf(-bend, 0.0, 1.0))
+	for piece in hem_pieces:
+		if is_instance_valid(piece):
+			for index in weights.size():
+				piece.set_blend_shape_value(index, weights[index])
 
 # The animated eyes, brows and mouth sit on the authored face.
 func build_face(style: Dictionary) -> void:
@@ -889,6 +956,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 			shoulders[i].rotation.x += (1.05 if not lunging else 1.25) * act.x * used * act_weight
 			elbows[i].rotation.x += (0.35 * act.x + 0.95 * act.y) * used * act_weight
 		shoulders[i].rotation.z += (0.20 if i == 0 else -0.20) * jolt
+	sway_hem(gait_weight)
 	hold_with_support_hand()
 
 # Where the support hand closes on the gun, in the gun's own frame: against its

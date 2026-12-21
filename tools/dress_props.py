@@ -284,6 +284,94 @@ def skirt(width, depth, color="mahogany", top=0.78, foot=0.1):
     return parts
 
 
+
+# --- vehicles -------------------------------------------------------------------
+
+def wheel(x, z, radius=0.36, half=0.13, y=None):
+    y = radius if y is None else y
+    turn = [0, 0, 1.5708]
+    side = -1 if x < 0 else 1
+    tyre = [(radius * 0.6, -half), (radius * 0.93, -half), (radius, -half * 0.7), (radius, half * 0.7), (radius * 0.93, half), (radius * 0.6, half)]
+    rim = [(0, side * half * 0.9), (radius * 0.58, side * half * 0.95), (radius * 0.6, side * half * 0.6), (0, side * half * 0.6)]
+    out = [lathe(tyre, (x, y, z), "tyre", 14, turn=turn)]
+    out.append(lathe([(0, -half * 0.9), (radius * 0.6, -half * 0.9), (radius * 0.6, half * 0.9), (0, half * 0.9)], (x, y, z), "chrome", 12, turn=turn))
+    out.append(lathe([(0, side * half * 1.0), (radius * 0.22, side * half * 1.0), (radius * 0.12, side * half * 1.12), (0, side * half * 1.15)], (x, y, z), "iron", 8, turn=turn))
+    return out
+
+
+def car(length=4.3, cabin=1.14, width=1.9, paint="carpaint", cover=True):
+    """A saloon, nose toward -z: lower body, sloped glass, roof, seams, bumpers, wheels.
+    The solid footprint is unchanged (a hidden low_cover box)."""
+    half = length / 2
+    if cover:
+        parts = [collider((width, 0.8, length), (0, 0.62, 0), paint, group="low_cover")]
+    else:
+        parts = [collider((width, 1.2, length), (0, 0.6, 0), paint)]
+    parts.append(box((width, 0.5, length), (0, 0.62, 0), paint))
+    parts.append(box((width + 0.03, 0.12, length + 0.05), (0, 0.42, 0), "tyre"))
+    # glasshouse, set back from the nose by the length of the bonnet
+    front = -half + 1.3
+    rear = front + 0.5 + cabin
+    parts.append(box((width - 0.12, 0.05, 0.62), (0, 1.05, front + 0.28), "glass", tilt_x=-0.65))
+    parts.append(box((width - 0.12, 0.05, 0.62), (0, 1.05, rear - 0.24), "glass", tilt_x=0.65))
+    parts.append(box((width - 0.2, 0.05, cabin), (0, 1.255, (front + 0.52 + rear - 0.48) / 2), paint))
+    parts.append(box((width - 0.14, 0.34, cabin + 0.12), (0, 1.05, (front + 0.5 + rear - 0.5) / 2), "glass"))
+    for z in (front + 0.5, rear - 0.5):
+        for side in (-1, 1):
+            parts.append(box((0.07, 0.4, 0.09), (side * (width / 2 - 0.1), 1.07, z), paint))
+    mid = (front + rear) / 2
+    for side in (-1, 1):
+        parts.append(box((0.06, 0.36, 0.06), (side * (width / 2 - 0.08), 1.06, mid), paint))
+        parts.append(box((0.02, 0.5, 0.012), (side * (width / 2 + 0.002), 0.64, mid + 0.05), "tyre"))
+        parts.append(box((0.02, 0.5, 0.012), (side * (width / 2 + 0.002), 0.64, mid - 0.9), "tyre"))
+        parts.append(box((0.1, 0.022, 0.022), (side * (width / 2 + 0.01), 0.88, mid - 0.15), "chrome"))
+        parts.append(box((0.1, 0.022, 0.022), (side * (width / 2 + 0.01), 0.88, mid + 0.55), "chrome"))
+        parts.append(box((0.12, 0.09, 0.15), (side * (width / 2 + 0.06), 1.0, front + 0.35), paint))
+        parts.append(box((0.04, 0.1, length * 0.55), (side * (width / 2 + 0.005), 0.4, 0), "tyre"))
+    # nose and tail
+    parts.append(box((0.95, 0.2, 0.04), (0, 0.68, -half - 0.005), "tyre"))
+    for k in (-0.3, 0, 0.3):
+        parts.append(box((0.025, 0.17, 0.03), (k, 0.68, -half - 0.02), "chrome"))
+    parts.append(box((width - 0.05, 0.1, 0.1), (0, 0.44, -half - 0.04), "chrome"))
+    parts.append(box((width - 0.05, 0.1, 0.1), (0, 0.44, half + 0.04), "chrome"))
+    parts.append(box((0.5, 0.13, 0.02), (0, 0.56, half + 0.012), "paper"))
+    for x in (-0.62, 0.62):
+        parts.append(box((0.34, 0.12, 0.03), (x, 0.7, -half - 0.01), "headlight", glow=True))
+        parts.append(box((0.34, 0.1, 0.03), (x, 0.74, half + 0.01), "tail", glow=True))
+    for x in (-0.93, 0.93):
+        parts += wheel(x, -half + 0.72) + wheel(x, half - 0.72)
+    return parts
+
+
+def van():
+    parts = [collider((2.2, 1.8, 5.2), (0, 1.0, 0), "carpaint", group="low_cover")]
+    parts.append(box((2.2, 1.55, 5.2), (0, 1.07, 0), "carpaint"))
+    parts.append(box((2.28, 0.14, 5.28), (0, 0.38, 0), "tyre"))
+    parts.append(box((2.0, 0.06, 1.2), (0, 1.97, -1.5), "carpaint"))
+    parts.append(box((2.0, 0.05, 0.9), (0, 1.62, -2.35), "glass", tilt_x=-0.9))
+    parts.append(box((2.18, 0.45, 1.1), (0, 1.55, -1.55), "glass"))
+    parts.append(box((2.1, 0.07, 3.6), (0, 1.88, 1.1), "steel"))
+    for z in (-0.2, 1.1, 2.2):
+        parts.append(box((2.0, 0.1, 0.1), (0, 1.94, z), "steel"))
+    for side in (-1, 1):
+        x = side * 1.105
+        parts.append(box((0.02, 1.3, 0.014), (x, 1.1, -0.4), "tyre"))
+        parts.append(box((0.02, 1.3, 0.014), (x, 1.1, 2.05), "tyre"))
+        parts.append(box((0.02, 0.014, 1.65), (x, 1.75, 0.8), "tyre"))
+        parts.append(box((0.1, 0.022, 0.022), (x, 1.1, -0.3), "chrome"))
+        parts.append(box((0.16, 0.12, 0.2), (side * 1.2, 1.55, -2.2), "carpaint"))
+    parts.append(box((0.03, 1.3, 0.014), (0, 1.1, 2.61), "tyre"))
+    parts.append(box((2.2, 0.12, 0.14), (0, 0.5, -2.64), "chrome"))
+    parts.append(box((2.2, 0.12, 0.14), (0, 0.5, 2.64), "chrome"))
+    parts.append(box((0.7, 0.2, 0.03), (0, 0.78, -2.6), "tyre"))
+    for x in (-0.7, 0.7):
+        parts.append(box((0.4, 0.12, 0.03), (x, 0.8, -2.61), "headlight", glow=True))
+        parts.append(box((0.4, 0.1, 0.03), (x, 0.85, 2.61), "tail", glow=True))
+    for x in (-1.1, 1.1):
+        parts += wheel(x, -1.7, 0.4, 0.14) + wheel(x, 1.7, 0.4, 0.14)
+    return parts
+
+
 # --- the casino's gaming tables -------------------------------------------------
 
 def padded_rail(length_x, length_z, y, color="leather", width=0.14, height=0.07, open_side=None):
@@ -388,6 +476,8 @@ RECIPES = {
         "coffee_table": coffee_table,
         "office_desk": office_desk,
         "bench": bench,
+        "sedan": car,
+        "van": van,
     },
     "casino": {
         "lamp_post": lamp_post,
@@ -400,6 +490,9 @@ RECIPES = {
         "roulette": roulette,
         "poker_table": poker_table,
         "counting_table": counting_table,
+        "sedan": car,
+        "van": van,
+        "limo": lambda: car(5.6, 1.9, 1.96, "night", cover=False),
         "bar_stool": lambda: stool(0, 0) + [collider((0.4, 0.7, 0.4), (0, 0.35, 0), "cushion")],
     },
     "docks": {
@@ -408,6 +501,7 @@ RECIPES = {
         "bollard": bollard,
         "table": workbench_table,
         "office_desk": office_desk,
+        "sedan": car,
     },
 }
 

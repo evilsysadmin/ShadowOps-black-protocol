@@ -26,8 +26,8 @@ def noise(r, cells_x, cells_y=None):
     """Tileable value noise with smooth interpolation, 0..1."""
     cells_y = cells_y or cells_x
     grid = r.random((cells_y, cells_x))
-    big = zoom(grid, (SIZE / cells_y, SIZE / cells_x), order=3, mode="grid-wrap")
-    big = big[:SIZE, :SIZE]
+    # grid_mode treats each cell as a sample, so the wrap is exact: the tile is seamless
+    big = zoom(grid, (SIZE / cells_y, SIZE / cells_x), order=3, mode="grid-wrap", grid_mode=True)
     return (big - big.min()) / max(1e-6, big.max() - big.min())
 
 
@@ -48,7 +48,7 @@ def speckle(r, sigma=0.6):
 
 def grid_lines(count_x, count_y, width, offset_rows=False):
     """1 inside a joint, 0 inside a cell. Optionally a running bond."""
-    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    y, x = (np.mgrid[0:SIZE, 0:SIZE] + 0.5) / SIZE
     row = np.floor(y * count_y)
     cell_h = 1.0 / count_y
     xs = x * count_x + (0.5 * (row % 2) if offset_rows else 0.0)
@@ -61,7 +61,7 @@ def grid_lines(count_x, count_y, width, offset_rows=False):
 
 
 def cell_ids(count_x, count_y, offset_rows=False):
-    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    y, x = (np.mgrid[0:SIZE, 0:SIZE] + 0.5) / SIZE
     row = np.floor(y * count_y)
     xs = x * count_x + (0.5 * (row % 2) if offset_rows else 0.0)
     col = np.floor(xs) % count_x
@@ -88,7 +88,7 @@ def wood_planks(name):
     planks = 4
     ids = cell_ids(planks, 1)
     tone = 0.80 + per_cell(r, ids, 0.18)
-    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    y, x = (np.mgrid[0:SIZE, 0:SIZE] + 0.5) / SIZE
     warp = fbm(r, 3, 2) * 0.35
     grain = np.sin((x * planks * 13.0 + warp * 7.0 + noise(r, 4) * 3.0) * np.pi) * 0.5 + 0.5
     grain = 0.55 * grain + 0.45 * fbm(r, 2, 4, stretch=(6, 1))
@@ -164,7 +164,7 @@ def marble(name):
     cx = cy = 2
     joint, _, _ = grid_lines(cx, cy, 1.1)
     ids = cell_ids(cx, cy)
-    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    y, x = (np.mgrid[0:SIZE, 0:SIZE] + 0.5) / SIZE
     warp = fbm(r, 3, 4) * 3.0
     veins = np.abs(np.sin((x * 3.0 + y * 2.0 + warp) * np.pi))
     veins = np.clip(1.0 - veins * 14.0, 0.0, 1.0) * 0.45
@@ -180,7 +180,7 @@ def marble(name):
 def carpet(name):
     """Fine pile with a woven diamond lattice."""
     r = rng(name)
-    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    y, x = (np.mgrid[0:SIZE, 0:SIZE] + 0.5) / SIZE
     diamond = np.abs(((x * 4.0) % 1.0) - 0.5) + np.abs(((y * 4.0) % 1.0) - 0.5)
     lattice = np.clip(1.0 - np.abs(diamond - 0.5) / 0.05, 0.0, 1.0)
     inner = np.clip(1.0 - np.abs(diamond - 0.24) / 0.035, 0.0, 1.0)
@@ -210,7 +210,7 @@ def metal(name):
 def corrugated(name):
     """Vertical sheet-metal ridges, weathered."""
     r = rng(name)
-    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    y, x = (np.mgrid[0:SIZE, 0:SIZE] + 0.5) / SIZE
     ridge = np.sin(x * 16 * 2 * np.pi) * 0.5 + 0.5
     grime = fbm(r, 2, 4, stretch=(4, 1))
     rust = np.clip((fbm(r, 3, 3) - 0.62) * 4.0, 0, 1) * grime
@@ -240,7 +240,7 @@ def tile(name):
 def wallpaper(name):
     """Tall damask stripe with a repeating lozenge."""
     r = rng(name)
-    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    y, x = (np.mgrid[0:SIZE, 0:SIZE] + 0.5) / SIZE
     stripe = np.sin(x * 8 * 2 * np.pi) * 0.5 + 0.5
     cell = np.abs(((x * 4.0) % 1.0) - 0.5) + np.abs(((y * 8.0) % 1.0) - 0.5)
     lozenge = np.clip(1.0 - np.abs(cell - 0.27) / 0.05, 0, 1)
@@ -250,7 +250,7 @@ def wallpaper(name):
 
 def cardboard(name):
     r = rng(name)
-    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    y, x = (np.mgrid[0:SIZE, 0:SIZE] + 0.5) / SIZE
     flute = np.sin(y * 24 * 2 * np.pi) * 0.5 + 0.5
     fibre = fbm(r, 2, 3, stretch=(30, 1))
     pack(0.78 + 0.1 * flute + 0.12 * fibre, 0.5 + 0.25 * flute, name)

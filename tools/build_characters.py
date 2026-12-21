@@ -132,7 +132,7 @@ def select_only(objects):
     bpy.context.view_layer.objects.active = objects[0]
 
 
-def sculpt(parts, name, mat, voxel, smooth=4, triangles=1200, folds=None):
+def sculpt(parts, name, mat, voxel, smooth=4, triangles=1200, folds=None, comb=None):
     """Fuses overlapping primitives into one continuous smooth surface."""
     select_only(parts)
     if len(parts) > 1:
@@ -147,6 +147,8 @@ def sculpt(parts, name, mat, voxel, smooth=4, triangles=1200, folds=None):
     soften.factor = 0.6
     soften.iterations = smooth
     bpy.ops.object.modifier_apply(modifier=soften.name)
+    if comb is not None:
+        strands(obj, **comb)
     if folds is not None:
         # Folds go in while the surface is still dense, so the decimation keeps them.
         wrinkle(obj, **folds)
@@ -185,6 +187,25 @@ def wrinkle(obj, rings, crease=None):
             front = max(0.0, n.y)  # Blender +Y is Godot -Z, the front of the leg
             push += height * math.exp(-((gx - centre) / half) ** 2) * front
         v.co += n * push
+    mesh.update()
+
+
+def strands(obj, crown, wavelength=0.0085, depth=0.0022):
+    """Combs grooves into a hair mass, running from the crown out to the ends.
+
+    crown is the Godot-space point the strands fan out from.
+    """
+    mesh = obj.data
+    cx, cy, cz = crown
+    for v in mesh.vertices:
+        gx, gy, gz = v.co.x, v.co.z, -v.co.y
+        dx, dy, dz = gx - cx, gy - cy, gz - cz
+        flat = math.hypot(dx, dz)
+        # Distance across the strands: arc length around the crown at this radius.
+        across = math.atan2(dx, dz) * max(flat, 0.03)
+        wobble = 0.0035 * math.sin(dy * 55.0 + across * 20.0)
+        groove = math.sin((across + wobble) * math.tau / wavelength)
+        v.co += v.normal * (depth * groove)
     mesh.update()
 
 
@@ -303,7 +324,7 @@ def head():
             # Tapered nape, seen by the chase camera.
             ellipsoid((0, 0.008, 0.058), (0.078, 0.056, 0.056)),
             ellipsoid((0, -0.030, 0.050), (0.060, 0.030, 0.040))]
-    sculpt(hair, "Hair", "hair", 0.0042, 3, 2400)
+    sculpt(hair, "Hair", "hair", 0.0042, 3, 3600, comb={"crown": (0.0, 0.13, 0.0)})
 
 
 def arms_and_legs():

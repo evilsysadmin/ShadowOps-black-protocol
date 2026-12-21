@@ -500,7 +500,7 @@ func can_see_body(at: Vector3) -> bool:
 # Walk to a fallen colleague, then call it in unless stopped first.
 func spot_body() -> void:
 	for member in get_parent().get_children():
-		if member == self or not member.is_in_group("field_security"):
+		if member == self or not (member.is_in_group("field_security") or member.is_in_group("civilian_down")):
 			continue
 		if int(member.get("health")) > 0 or bool(member.get("found")):
 			continue
@@ -518,7 +518,7 @@ func advance_body_report(delta: float) -> void:
 		return
 	body_report_remaining = maxf(0.0, body_report_remaining - delta)
 	if body_report_remaining <= 0.0 and is_instance_valid(reported_body) and is_instance_valid(mission):
-		mission.call("raise_external_alarm", reported_body.global_position, "DISPATCH / Officer down. All units.")
+		mission.call("raise_external_alarm", reported_body.global_position, "DISPATCH / Civilian down, shots fired. All units." if reported_body.is_in_group("civilian_down") else "DISPATCH / Officer down. All units.")
 
 func begin_search(from_alert: bool) -> void:
 	state = GuardState.SEARCH

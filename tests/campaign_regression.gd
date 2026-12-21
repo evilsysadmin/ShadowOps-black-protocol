@@ -2977,6 +2977,26 @@ func check_civilians(hotel: Node) -> void:
 	clerk.call("advance", 2.0, false)
 	check(clerk.get("mood") == 2, "panicked civilian raises alarm")
 	check(guard.get("ever_alerted") and guard.get("search_moving"), "guard investigates the alarm")
+	# Civilians can be shot: a limb hit leaves them panicking, a head shot or enough hits kills.
+	var civilian_script := preload("res://scripts/civilian.gd")
+	var shot_people: Array[Node] = []
+	for i in 2:
+		var person := StaticBody3D.new()
+		person.set_script(civilian_script)
+		hotel.add_child(person)
+		person.global_position = Vector3(-60.0 + i * 3.0, 0.0, -60.0)
+		shot_people.append(person)
+	var wounded: Node = shot_people[0]
+	wounded.call("receive_zone_hit", 1, 3, Vector3(0, 0, -1))
+	check(int(wounded.get("health")) == 1 and int(wounded.get("mood")) == 1, "a wounded civilian panics")
+	wounded.call("receive_zone_hit", 1, 3, Vector3(0, 0, -1))
+	check(int(wounded.get("health")) == 0 and wounded.is_in_group("civilian_down") and int(wounded.get("collision_layer")) == 0, "a civilian can be killed")
+	check(int(wounded.get("mood")) == 0 and bool(wounded.get("body").collapsing), "a dead civilian is down and raises no alarm")
+	var head_victim: Node = shot_people[1]
+	head_victim.call("receive_zone_hit", 1, 1, Vector3(0, 0, -1))
+	check(int(head_victim.get("health")) == 0, "a head shot kills a civilian outright")
+	for person in shot_people:
+		person.queue_free()
 	# Guard fire is telegraphed and can miss.
 	var fire := preload("res://scripts/guard_fire.gd")
 	var guard_script := preload("res://scripts/guard.gd")

@@ -27,6 +27,8 @@ func observe(at: float, scene: Node) -> void:
 	for member in scene.get_children():
 		if member.is_in_group("field_security"):
 			observe_guard(at, member)
+		elif member.is_in_group("civilian_down"):
+			record(at, "casualty", str(member.name), "%s: civilian down." % str(member.name))
 		elif member.is_in_group("civilians") and int(member.get("mood")) == 2:
 			record(at, "witness", str(member.name), "%s reports an armed individual." % str(member.name))
 		elif member.is_in_group("cctv"):

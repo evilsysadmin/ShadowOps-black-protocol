@@ -3,6 +3,7 @@ extends StaticBody3D
 # after a short hesitation, raises the alarm. Never counts as field security.
 
 const VisualRig = preload("res://scripts/character_visual.gd")
+const HitZones = preload("res://scripts/hit_zones.gd")
 const AIM_RANGE := 6.0
 const HEARING_RANGE := 14.0
 const NOTICE_RANGE := 3.2
@@ -22,6 +23,10 @@ var mood: Mood = Mood.CALM
 var aim_seen := 0.0
 var alarm_remaining := 0.0
 var heard_shots := 0
+# Unarmed and unprotected: a body shot or a limb shot or two puts one down, a head shot at once.
+var health := 2
+# Set once a guard or another civilian has seen the body.
+var found := false
 var player: CharacterBody3D
 var mission: Node
 var body: VisualRig
@@ -53,6 +58,9 @@ func _ready() -> void:
 	add_child(speech)
 
 func _physics_process(delta: float) -> void:
+	if health <= 0:
+		body.animate_pose(delta, 0.0, false, false)
+		return
 	if not bool(player.get("controls_enabled")):
 		return
 	var combat: Node = player.get("combat")
@@ -103,11 +111,46 @@ func pose(delta: float) -> void:
 	body.rotation.y = lerp_angle(body.rotation.y, yaw, 1.0 - exp(-5.0 * delta))
 	speech.text = greeting if near else ""
 
+func receive_hit(amount: int) -> void:
+	receive_hit_from(amount, Vector3.ZERO)
+
+# Where on the body a point in the world sits (same zones as the guards).
+func zone_at(world_point: Vector3) -> int:
+	return HitZones.classify(to_local(world_point))
+
+func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
+	if health <= 0 or amount <= 0:
+		return
+	if zone == HitZones.Zone.HEAD:
+		fall(incoming_world)
+		return
+	receive_hit_from(HitZones.damage_for(zone, amount), incoming_world)
+
+func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
+	if health <= 0 or amount <= 0:
+		return
+	health = maxi(0, health - amount)
+	if health == 0:
+		fall(incoming_world)
+	else:
+		panic()
+
+func fall(incoming_world: Vector3) -> void:
+	health = 0
+	# Dead people raise no alarm; the body does that for them.
+	mood = Mood.CALM
+	collision_layer = 0
+	collision_mask = 0
+	speech.visible = false
+	add_to_group("civilian_down")
+	var local_travel := body.global_transform.basis.inverse() * incoming_world
+	body.begin_collapse(Vector2(local_travel.x, local_travel.z), int(absf(global_position.x * 73.0 + global_position.z * 131.0)) + get_index())
+
 # Anyone lying on the floor nearby is reason enough to scream.
 func spot_body() -> void:
 	var origin := global_position + Vector3(0, EYE_HEIGHT, 0)
 	for member in get_parent().get_children():
-		if not member.is_in_group("field_security") or int(member.get("health")) > 0 or bool(member.get("found")):
+		if not (member.is_in_group("field_security") or member.is_in_group("civilian_down")) or int(member.get("health")) > 0 or bool(member.get("found")):
 			continue
 		var target := (member as Node3D).global_position + Vector3(0, 0.25, 0)
 		if origin.distance_to(target) > AIM_RANGE:

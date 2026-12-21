@@ -1,7 +1,7 @@
 extends Node
 # Engine screenshots of a level from where the player would stand, for judging
 # visuals. Driven by scripts/scene-shot.sh; never part of the smoke run.
-#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>
+#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)
 
 func _ready() -> void:
 	call_deferred("run")
@@ -19,9 +19,15 @@ func run() -> void:
 		agent.global_position = Vector3(at[0], at[1], at[2])
 		agent.rotation.y = deg_to_rad(float(fields[2]))
 		agent.set("controls_enabled", false)
+		if OS.get_environment("SHOT_OPEN") == "1":
+			var doors := scene.find_child("Doors", true, false)
+			if doors != null:
+				for door in doors.get("doors"):
+					door["by_player"] = true
 		for i in range(30):
 			await get_tree().process_frame
-		hide_ui(scene)
+		if OS.get_environment("SHOT_HUD") != "1":
+			hide_ui(scene)
 		for i in range(6):
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw

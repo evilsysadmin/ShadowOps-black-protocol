@@ -107,7 +107,7 @@ const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "He
 # every figure that is not close to the camera.
 const DETAIL_PARTS := ["Button0", "Button1", "Seam", "Vent", "PocketL", "PocketR", "ShirtCollar",
 	"CuffL", "CuffR", "Ears", "SoleL", "SoleR", "Tie", "Zip", "FlapL", "FlapR", "NameBadge", "Badge",
-	"Pouch0", "Pouch1", "Pouch2", "Radio", "Glasses", "CapBadge", "VestBand0", "VestBand1"]
+	"Pouch0", "Pouch1", "Pouch2", "Radio", "Glasses", "CapBadge", "VestBand0", "VestBand1", "Torch", "CuffCase", "KneePadL", "KneePadR"]
 const DETAIL_RANGE := 15.0
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
@@ -115,7 +115,7 @@ const LOOKS := {
 	"guard": {"drop": ["Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1", "Hair",
 		"ShirtCollar", "JacketCollar", "Hem"],
 		"add": ["Vest", "StrapL", "StrapR", "CollarL", "CollarR", "Pouch0", "Pouch1", "Pouch2", "Radio",
-			"Badge", "Belt", "VestPlate", "VestBand0", "VestBand1", "Holster", "Cap", "Brim", "CapBadge", "Crop"], "limb_add": ["Boot"],
+			"Badge", "Belt", "VestPlate", "VestBand0", "VestBand1", "Holster", "Torch", "CuffCase", "Cap", "Brim", "CapBadge", "Crop"], "limb_add": ["Boot", "KneePad"],
 		"skin": Color(0.46, 0.30, 0.22), "plain_cuffs": true},
 	"clerk": {"drop": ["Hair"], "add": ["Bun", "NameBadge"], "limb_add": [],
 		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
@@ -255,7 +255,7 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 	for i in range(2):
 		var tag := "L" if i == 0 else "R"
 		var joints := {"UpperArm": shoulders[i], "Forearm": elbows[i], "Cuff": elbows[i], "Hand": elbows[i],
-			"Thigh": thighs[i], "Shin": knees[i], "Hem": knees[i], "Shoe": ankles[i], "Sole": ankles[i], "Boot": ankles[i]}
+			"Thigh": thighs[i], "Shin": knees[i], "Hem": knees[i], "KneePad": knees[i], "Shoe": ankles[i], "Sole": ankles[i], "Boot": ankles[i]}
 		for part in LIMB_PARTS + style["limb_add"]:
 			if not part in style["drop"]:
 				attach_part(part + tag, joints[part], tints)

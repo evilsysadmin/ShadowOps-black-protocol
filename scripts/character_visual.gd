@@ -179,7 +179,7 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 		var knee := joint(thigh, Vector3(0, -UPPER_LEG, 0))
 		knees.append(knee)
 		ankles.append(joint(knee, Vector3(0, -LOWER_LEG, 0)))
-		var shoulder := joint(torso, Vector3(side * 0.265, 0.49, 0))
+		var shoulder := joint(torso, Vector3(side * 0.258, 0.49, 0))
 		shoulders.append(shoulder)
 		elbows.append(joint(shoulder, Vector3(side * 0.035, -0.29, 0)))
 	dress(style, cloth, pants)

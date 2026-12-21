@@ -722,6 +722,7 @@ func run_regression() -> void:
 		check(GameSettings.save_audio_volumes(0.5, 1.5) and is_equal_approx(GameSettings.ambient_volume, 1.0), "combined save clamps ambient")
 		check(GameSettings.save_effects_volume(0.8) and is_equal_approx(GameSettings.ambient_volume, 1.0), "effects save preserves ambient")
 		check(not GameSettings.save_audio_volumes(NAN, 0.5), "nonfinite audio setting rejected")
+		check(preload("res://scripts/perf_overlay.gd").report().contains("draw calls"), "F3 performance report reads the engine counters")
 		check(not GameSettings.light_graphics and get_tree().root.msaa_3d == Viewport.MSAA_2X, "graphics start at full quality")
 		check(GameSettings.save_light_graphics(true) and GameSettings.light_graphics and get_tree().root.msaa_3d == Viewport.MSAA_DISABLED, "light graphics switch off edge smoothing at once")
 		var live_world := WorldEnvironment.new()

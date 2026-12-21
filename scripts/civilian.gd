@@ -63,7 +63,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if health <= 0:
-		body.animate_pose(delta, 0.0, false, false)
+		# The fall runs on its own clock: without it the body stays as it stood.
+		body.advance_collapse(delta)
 		return
 	if not bool(player.get("controls_enabled")):
 		return

@@ -220,10 +220,13 @@ def corrugated(name):
 
 def plaster(name):
     r = rng(name)
-    soft = 0.84 + 0.16 * fbm(r, 2, 4)
+    soft = 0.74 + 0.26 * fbm(r, 2, 4)
     trowel = fbm(r, 3, 3, stretch=(2, 1)) - 0.5
-    albedo = soft * (1.0 + 0.1 * trowel) * (0.95 + 0.06 * speckle(r, 0.6))
-    pack(albedo, 0.5 + 0.2 * fbm(r, 12, 3), name)
+    # Damp and dirt run down a wall: long vertical streaks, mostly faint, a few darker.
+    streak = fbm(r, 2, 3, stretch=(8, 1))
+    stain = np.clip((streak - 0.55) * 2.2, 0.0, 1.0)
+    albedo = soft * (1.0 + 0.18 * trowel) * (1.0 - 0.16 * stain) * (0.93 + 0.08 * speckle(r, 0.6))
+    pack(albedo, 0.5 + 0.28 * fbm(r, 12, 3) + 0.1 * trowel, name)
 
 
 def tile(name):

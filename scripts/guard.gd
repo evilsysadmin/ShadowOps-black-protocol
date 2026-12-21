@@ -116,8 +116,16 @@ var shots_hit := 0
 var last_zone := HitZones.Zone.TORSO
 var shots_missed := 0
 var warned := false
+# Blind fire: wild shots over the cover at where the agent was last seen. They
+# never hit; they pin the agent down and tell everyone where the fight is.
+var blind_left := 0
+var blind_clock := 0.0
+var blind_raise := 0.0
+var blind_shots := 0
+var blind_rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	blind_rng.seed = absi(name.hash()) + 7
 	add_to_group("field_security")
 	var job := get_parent().get_node_or_null("Mission") if get_parent() else null
 	if job != null and job.get("operation_id") != null:
@@ -828,13 +836,16 @@ func advance_cover(delta: float, visible: bool) -> void:
 				set_tactic(Tactic.HOLD)
 				var patience := 2.0 if from_gunfire and not bool(profile["approach"]) else 1.0
 				hold_timer = float(profile["hold"]) * patience * rng.randf_range(0.85, 1.2)
+				blind_left = int(profile["blind"])
+				blind_clock = blind_rng.randf_range(0.8, 1.6)
 		Tactic.HOLD:
 			if visible:
 				return_fire(delta)
 			else:
 				exposed_time = 0.0
 				face_toward(threat)
-				weapon_up = open_cover
+				blind_fire(delta)
+				weapon_up = open_cover or blind_raise > 0.0
 			# He keys the mic from where nobody can see him, not in the open.
 			if keying or not visible:
 				advance_radio(delta)
@@ -868,6 +879,35 @@ func advance_cover(delta: float, visible: bool) -> void:
 		give_up_cover()
 	if is_instance_valid(status):
 		update_status()
+
+# A shot over the cover at the last known spot. The streak stops at whatever it
+# hits first, it can only miss, and the sound carries.
+func blind_fire(delta: float) -> void:
+	blind_raise = maxf(0.0, blind_raise - delta)
+	if blind_left <= 0 or keying or threat == Vector3.INF or not is_inside_tree():
+		return
+	blind_clock -= delta
+	if blind_clock > 0.0:
+		return
+	blind_left -= 1
+	blind_clock = blind_rng.randf_range(1.4, 2.4)
+	blind_raise = 0.5
+	var level := get_parent()
+	var from := muzzle_point()
+	var aim := threat + Vector3(blind_rng.randf_range(-1.8, 1.8), 1.0 + blind_rng.randf_range(-0.3, 0.5), blind_rng.randf_range(-1.8, 1.8))
+	var query := PhysicsRayQueryParameters3D.create(from, aim)
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var end: Vector3 = hit["position"] if not hit.is_empty() else aim
+	body.trigger_shot()
+	Effects.muzzle_flash(level, from, facing)
+	Effects.tracer(level, from, end)
+	if not hit.is_empty():
+		Effects.sparks(level, end, (from - end).normalized())
+	player.call("play_cue", "guard_fire")
+	blind_shots += 1
+	if player.global_position.distance_to(end) < 3.5:
+		player.call("play_cue", "whiz")
 
 # Seen while hiding: shoot back from where he is, slowly; if the spot is
 # compromised for too long, look for another.

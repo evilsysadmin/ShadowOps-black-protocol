@@ -256,6 +256,23 @@ func check_arena() -> void:
 	check(int(regular.get("state")) == Guard.GuardState.SEARCH and regular.cautious, "after hiding he goes to look, carefully")
 	regular.free()
 
+	# Blind fire: seniority decides who sprays over the cover; it never hurts.
+	check(int(Rank.profile("regular")["blind"]) == 0 and int(Rank.profile("rookie")["blind"]) >= 1 and int(Rank.profile("sergeant")["blind"]) > int(Rank.profile("veteran")["blind"]), "rookies panic, regulars hold, sergeants suppress")
+	var spray := add_guard(arena, "Spray", "veteran", start)
+	spray.call("enter_alert", true)
+	drive(spray, 4.0, func() -> bool: return int(spray.get("tactic")) == Guard.Tactic.HOLD)
+	var before: int = agent.hits
+	drive(spray, 6.0, func() -> bool: return int(spray.get("blind_shots")) >= 2)
+	check(int(spray.get("blind_shots")) >= 1, "a veteran in cover fires blind at where the agent was (%d)" % int(spray.get("blind_shots")))
+	check(agent.hits == before, "blind fire never hits")
+	spray.free()
+	var calm := add_guard(arena, "Calm", "regular", start)
+	calm.call("enter_alert", true)
+	drive(calm, 10.0, func() -> bool: return int(calm.get("tactic")) == Guard.Tactic.HOLD)
+	drive(calm, 3.0)
+	check(int(calm.get("blind_shots")) == 0, "a regular keeps his head down")
+	calm.free()
+
 	# Downed mid-call: no call, no backup.
 	mission.set("calls", 0)
 	mission.set("recent", false)

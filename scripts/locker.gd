@@ -23,6 +23,7 @@ var weight_label: Label
 var credits_label: Label
 var weight_bar: ProgressBar
 var status: Label
+var mag_index := 0        # which magazine of the weapon is being filled: 0 in the gun, 1.. spares
 var picked := ""          # "w:<uid>", "g:<uid>", "s:<kind>" or "l:<grade>"
 var tiles: Dictionary = {}
 
@@ -79,10 +80,16 @@ func _ready() -> void:
 	card.custom_minimum_size.x = 340
 	card.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.95))
 	body.add_child(card)
+	# The card scrolls: a weapon with magazines and its buttons can be taller than a small screen.
+	var card_scroll := ScrollContainer.new()
+	card_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card.add_child(card_scroll)
 	detail = VBoxContainer.new()
 	detail.name = "Detail"
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail.add_theme_constant_override("separation", 6)
-	card.add_child(detail)
+	card_scroll.add_child(detail)
 	# Footer.
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 16)
@@ -286,6 +293,8 @@ func supply_unit(key: String, _amount: int) -> float:
 func select(key: String) -> void:
 	if not tiles.has(key):
 		return
+	if key != picked:
+		mag_index = 0
 	picked = key
 	for other in tiles:
 		(tiles[other] as LockerTile).set_picked(other == key)
@@ -378,27 +387,48 @@ func detail_weapon(uid: int) -> void:
 	act(column, "Sell_%d" % uid, "Sell to the fence · %d cr" % Fence.weapon_value(id, condition), sell_weapon.bind(uid))
 	act(column, "Drop_%d" % uid, "Leave behind", discard_weapon.bind(uid))
 
-# The magazine this weapon takes out: press rounds of what is in stock onto the top
-# (the last one in fires first); whatever is left empty is filled with the issued grade.
+# The magazines this weapon takes out: the one in the gun and up to two spares (three with
+# a utility rig). Pick one, then press rounds of what is in stock onto it: the last one in
+# fires first. The gun's gaps are filled with the issued grade; a spare is only what you
+# put in it, and with any spare prepared loose rounds stop refilling the gun on their own.
 func mag_editor(uid: int, weapon_id: String) -> void:
 	var ItemIcon = preload("res://scripts/item_icon.gd")
 	var size := Inventory.mag_capacity(weapon_id)
-	var plan := Inventory.mag_plan(uid)
 	var default_grade := Inventory.mag_default_grade(weapon_id)
-	line(detail, "MAGAZINE FOR THE NEXT JOB  ·  last in fires first, gaps filled with %s" % Gear.short_name(default_grade).to_lower(), 12, FieldHud.ACCENT)
-	var pips := HBoxContainer.new()
-	pips.name = "MagPips"
-	pips.add_theme_constant_override("separation", 3)
-	detail.add_child(pips)
-	var filler := size - plan.size()
-	for i in range(maxi(0, filler)):
-		pips.add_child(mag_pip(ItemIcon.grade_tint(default_grade).darkened(0.55)))
-	for id in plan:
-		pips.add_child(mag_pip(ItemIcon.grade_tint(str(id))))
+	var spare_count := Inventory.spare_list(uid).size()
+	mag_index = clampi(mag_index, 0, spare_count)
+	line(detail, "MAGAZINES FOR THE NEXT JOB  ·  last in fires first", 12, FieldHud.ACCENT)
+	for index in range(spare_count + 1):
+		var row := HBoxContainer.new()
+		row.name = "MagRow_%d" % index
+		row.add_theme_constant_override("separation", 6)
+		detail.add_child(row)
+		var pick := Button.new()
+		pick.name = "MagPick_%d" % index
+		pick.text = ("IN GUN" if index == 0 else "SPARE %d" % index) + ("  <" if index == mag_index else "")
+		pick.custom_minimum_size = Vector2(84, 24)
+		pick.focus_mode = Control.FOCUS_NONE
+		pick.add_theme_font_size_override("font_size", 11)
+		pick.pressed.connect(mag_pick.bind(index))
+		row.add_child(pick)
+		var pips := HBoxContainer.new()
+		pips.name = "MagPips" if index == 0 else "MagPips_%d" % index
+		pips.add_theme_constant_override("separation", 3)
+		row.add_child(pips)
+		var plan := Inventory.mag_get(uid, index)
+		if index == 0:
+			for i in range(maxi(0, size - plan.size())):
+				pips.add_child(mag_pip(ItemIcon.grade_tint(default_grade).darkened(0.55)))
+		else:
+			for i in range(maxi(0, size - plan.size())):
+				pips.add_child(mag_pip(Color(0.16, 0.2, 0.22)))
+		for id in plan:
+			pips.add_child(mag_pip(ItemIcon.grade_tint(str(id))))
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 4)
 	flow.add_theme_constant_override("v_separation", 4)
 	detail.add_child(flow)
+	var plan := Inventory.mag_get(uid, mag_index)
 	var grades: Array = [default_grade]
 	for id in Gear.ORDER:
 		if Gear.is_ammo(id) and id != default_grade and int(Inventory.lots.get(id, 0)) > 0:
@@ -406,11 +436,30 @@ func mag_editor(uid: int, weapon_id: String) -> void:
 	for id in grades:
 		var left := Inventory.mag_available(uid, weapon_id, str(id))
 		var label := "+ %s" % Gear.short_name(str(id)) + ("" if str(id) == default_grade else "  %d" % left)
-		var button := act(flow, "MagAdd_" + str(id), label, mag_add.bind(uid, weapon_id, str(id)), plan.size() >= size or left <= 0)
+		var button := act(flow, "MagAdd_" + str(id), label, mag_add.bind(uid, weapon_id, str(id), mag_index), plan.size() >= size or left <= 0)
 		button.custom_minimum_size.y = 30
 		button.add_theme_color_override("font_color", ItemIcon.grade_tint(str(id)))
-	act(flow, "MagUndo", "Take last out", mag_undo.bind(uid), plan.is_empty()).custom_minimum_size.y = 30
-	act(flow, "MagClear", "Clear", mag_clear.bind(uid), plan.is_empty()).custom_minimum_size.y = 30
+	act(flow, "MagUndo", "Take last out", mag_undo.bind(uid, mag_index), plan.is_empty()).custom_minimum_size.y = 30
+	act(flow, "MagClear", "Clear", mag_clear.bind(uid, mag_index), plan.is_empty()).custom_minimum_size.y = 30
+	if spare_count < Inventory.max_spares():
+		act(flow, "SpareAdd", "+ Spare magazine", spare_add.bind(uid)).custom_minimum_size.y = 30
+	if mag_index > 0:
+		act(flow, "SpareRemove", "Remove this spare", spare_remove.bind(uid, mag_index)).custom_minimum_size.y = 30
+
+func mag_pick(index: int) -> void:
+	mag_index = index
+	refresh()
+
+func spare_add(uid: int) -> void:
+	var ok := Inventory.spare_add(uid)
+	if ok:
+		mag_index = Inventory.spare_list(uid).size()
+	done(ok, "Spare magazine added.")
+
+func spare_remove(uid: int, index: int) -> void:
+	var ok := Inventory.spare_remove(uid, index)
+	mag_index = 0
+	done(ok, "Spare magazine removed.")
 
 func mag_pip(tint: Color) -> ColorRect:
 	var pip := ColorRect.new()
@@ -418,14 +467,14 @@ func mag_pip(tint: Color) -> ColorRect:
 	pip.color = tint
 	return pip
 
-func mag_add(uid: int, weapon_id: String, grade: String) -> void:
-	done(Inventory.mag_add(uid, weapon_id, grade), "Loaded into the magazine.")
+func mag_add(uid: int, weapon_id: String, grade: String, index := 0) -> void:
+	done(Inventory.mag_add(uid, weapon_id, grade, index), "Loaded into the magazine.")
 
-func mag_undo(uid: int) -> void:
-	done(Inventory.mag_undo(uid), "Taken out.")
+func mag_undo(uid: int, index := 0) -> void:
+	done(Inventory.mag_undo(uid, index), "Taken out.")
 
-func mag_clear(uid: int) -> void:
-	done(Inventory.mag_clear(uid), "Magazine cleared.")
+func mag_clear(uid: int, index := 0) -> void:
+	done(Inventory.mag_clear(uid, index), "Magazine cleared.")
 
 func detail_gear(uid: int) -> void:
 	var g := Inventory.stored_gear(uid)

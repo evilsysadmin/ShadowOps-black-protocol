@@ -2792,6 +2792,38 @@ func check_field_inventory(level: Node, mission: Node, agent: Node) -> void:
 	check(str(combat.call("next_grade")) == "hollow_rounds" and int(combat.call("mag_counts").get("hollow_rounds", 0)) == 1 and not (combat.get("shelved") as Dictionary).has("hollow_rounds") and (combat.get("mag_grades") as Array).size() == int(combat.get("magazine_size")), "the prepared magazine loads from stock, and a grade that ran out is skipped")
 	Inv.mags = prepared_mags
 	combat.get("mag_grades").clear()
+	# Spare magazines: R swaps to one; with any prepared, loose rounds no longer refill the gun.
+	var prepared_spares: Dictionary = Inv.spares.duplicate(true)
+	var uid_now := int(Inv.session["equipped"])
+	Inv.spares = {str(uid_now): [["service_rounds", "service_rounds"]]}
+	Inv.mags = {}
+	combat.set("shelved", {"service_rounds": 2})
+	combat.set("reserve", 5)
+	combat.set("rounds", int(combat.get("magazine_size")))
+	combat.call("load_prepared_magazine")
+	check(bool(combat.get("locked")) and (combat.get("spare_mags") as Array).size() == 1 and not (combat.get("shelved") as Dictionary).has("service_rounds"), "a prepared spare comes off the shelf and locks the gun to magazines")
+	combat.set("rounds", 0)
+	combat.get("mag_grades").clear()
+	combat.set("reload_remaining", 0.0)
+	agent.set("controls_enabled", true)
+	agent.set("aiming", false)
+	combat.set("reload_requested", true)
+	combat.call("_physics_process", 0.016)
+	check(bool(combat.get("swap_pending")) and float(combat.get("reload_remaining")) > 0.0, "R starts swapping magazines")
+	combat.set("reload_remaining", 0.001)
+	combat.call("_physics_process", 0.016)
+	check(int(combat.get("rounds")) == 2 and str(combat.call("next_grade")) == "service_rounds" and (combat.get("spare_mags") as Array).is_empty(), "the spare is in the gun with its own rounds")
+	combat.set("rounds", 0)
+	combat.get("mag_grades").clear()
+	combat.set("reload_requested", true)
+	combat.call("_physics_process", 0.016)
+	check(int(combat.get("rounds")) == 0 and not bool(combat.get("swap_pending")) and str(combat.call("empty_message")).begins_with("NO MAGAZINE"), "with no magazine left the reserve does not refill the gun")
+	combat.set("reload_requested", false)
+	check(combat.call("dump_spares") == null and not bool(combat.get("locked")), "stowing the pocket releases the lock")
+	agent.set("controls_enabled", was_active)
+	agent.set("aiming", was_aiming)
+	Inv.spares = prepared_spares
+	combat.set("shelved", {})
 	# End of job: everything goes back to the issued grade, the rest is kept as lots.
 	combat.set("grade", "service_rounds")
 	combat.call("refit")
@@ -3312,6 +3344,23 @@ func check_civilians(hotel: Node) -> void:
 	check(Inv.mag_plan(8).is_empty() and (locker_scene.find_child("MagPips", true, false) as Node).get_child_count() == Inv.mag_capacity("service_pistol"), "each weapon has its own plan and every place shows")
 	locker_scene.call("mag_undo", 7)
 	check(Inv.mag_plan(7).size() == 2 and Inv.clean_mags({"7": ["hollow_rounds", "bogus"], "9": []}) == {"7": ["hollow_rounds"]}, "undo takes the last one out, and a saved plan keeps only real grades")
+	# Spare magazines in the locker: each is its own list, drawing on the same stock.
+	Inv.spares = {}
+	Inv.lots = {"service_rounds": 3, "hollow_rounds": 2}
+	check(not Inv.mag_add(7, "service_pistol", "service_rounds", 1), "there is no spare to fill until one is added")
+	locker_scene.call("spare_add", 7)
+	locker_scene.call("spare_add", 7)
+	check(Inv.spare_list(7).size() == 2 and not Inv.spare_add(7) and Inv.max_spares() >= 2, "a weapon carries up to the limit of spares")
+	locker_scene.call("mag_add", 7, "service_pistol", "service_rounds", 1)
+	locker_scene.call("mag_add", 7, "service_pistol", "service_rounds", 2)
+	locker_scene.call("mag_add", 7, "service_pistol", "service_rounds", 2)
+	locker_scene.call("mag_add", 7, "service_pistol", "service_rounds", 2)
+	check(Inv.mag_get(7, 1) == ["service_rounds"] and Inv.mag_get(7, 2) == ["service_rounds", "service_rounds"] and Inv.spares_planned(7), "the spares share the one stock: three rounds, three places")
+	check(locker_scene.find_child("MagRow_2", true, false) != null and locker_scene.find_child("MagPips_2", true, false) != null, "the locker shows every magazine as a row")
+	check(Inv.clean_spares({"7": [["service_rounds", "bogus"], [], [], [], []]}) == {"7": [["service_rounds"], [], []]}, "a saved list of spares keeps real grades and at most three magazines")
+	locker_scene.call("spare_remove", 7, 1)
+	check(Inv.spare_list(7).size() == 1 and Inv.mag_get(7, 1) == ["service_rounds", "service_rounds"], "a spare can be taken off")
+	Inv.spares = {}
 	Inv.mags = {}
 	locker_scene.call("select", "s:rounds")
 	check(locker_scene.find_child("Drop_rounds", true, false) != null and locker_scene.find_child("Sell_rounds", true, false) != null, "picking the rounds offers to sell or drop them")

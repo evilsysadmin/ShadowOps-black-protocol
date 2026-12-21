@@ -209,6 +209,7 @@ func build_frame() -> void:
 # right), a button per grade carried to press one more on top, and UNLOAD.
 var mag_pips: HBoxContainer
 var mag_buttons: HBoxContainer
+var mag_spares: HBoxContainer
 var mag_note: Label
 var mag_signature := ""
 
@@ -229,6 +230,10 @@ func build_magazine() -> void:
 	mag_note = Label.new()
 	FieldHud.dress(mag_note, 11, FieldHud.MUTED)
 	head.add_child(mag_note)
+	mag_spares = HBoxContainer.new()
+	mag_spares.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mag_spares.add_theme_constant_override("separation", 10)
+	column.add_child(mag_spares)
 	mag_buttons = HBoxContainer.new()
 	mag_buttons.add_theme_constant_override("separation", 4)
 	column.add_child(mag_buttons)
@@ -239,7 +244,7 @@ func update_magazine() -> void:
 	var loose := {}
 	for id in c.call("grades_held"):
 		loose[str(id)] = int(c.call("loose_of", str(id)))
-	var signature := var_to_str([c.get("mag_grades").duplicate(), loose, int(c.get("magazine_size")), holding, float(c.get("reload_remaining")) > 0.0])
+	var signature := var_to_str([c.get("mag_grades").duplicate(), (c.get("spare_mags") as Array).duplicate(true), loose, int(c.get("magazine_size")), holding, float(c.get("reload_remaining")) > 0.0])
 	if signature == mag_signature:
 		return
 	mag_signature = signature
@@ -248,6 +253,9 @@ func update_magazine() -> void:
 		child.queue_free()
 	for child in mag_buttons.get_children():
 		mag_buttons.remove_child(child)
+		child.queue_free()
+	for child in mag_spares.get_children():
+		mag_spares.remove_child(child)
 		child.queue_free()
 	c.call("sync_mag")
 	var size := int(c.get("magazine_size"))
@@ -258,6 +266,18 @@ func update_magazine() -> void:
 	for id in grades:
 		mag_pips.add_child(mag_pip(ItemIcon.grade_tint(str(id))))
 	mag_note.text = ("next: %s" % Gear.short_name(str(c.call("next_grade")))) if grades.size() > 0 else "empty"
+	var pocket: Array = c.get("spare_mags")
+	if not pocket.is_empty() or bool(c.get("locked")):
+		var spare_caption := Label.new()
+		spare_caption.text = "SPARE MAGS  (R swaps)" if not pocket.is_empty() else "NO SPARE MAGAZINE: load rounds by hand"
+		FieldHud.dress(spare_caption, 11, FieldHud.MUTED)
+		mag_spares.add_child(spare_caption)
+		for plan in pocket:
+			var group := HBoxContainer.new()
+			group.add_theme_constant_override("separation", 2)
+			for id in plan:
+				group.add_child(mag_pip(ItemIcon.grade_tint(str(id))))
+			mag_spares.add_child(group)
 	if not holding:
 		return
 	for id in loose:

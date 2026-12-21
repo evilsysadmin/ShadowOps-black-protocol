@@ -35,6 +35,8 @@ static var lots: Dictionary = {}  # grade id -> spare rounds of a grade other th
 static var fired: Dictionary = {} # grade id -> rounds fired on completed jobs (the ledger)
 static var layout: Dictionary = {} # pack key -> [x, y, turned]: where each thing sits (see pack.gd)
 static var sales := 0            # credits made selling looted kit to the fence
+static var written_off := 0      # what a surrendered bought weapon had counted as spent (see Campaign.surrender_weapon)
+static var starter_gone := false # the free sidearm has been sold or left behind
 # The job in progress works on a copy; commit() makes it stick.
 static var session: Dictionary = {}
 static var loaded := false
@@ -50,6 +52,8 @@ static func load_saved() -> void:
 	worn = {}
 	next_uid = 1
 	sales = 0
+	written_off = 0
+	starter_gone = false
 	lots = {}
 	fired = {}
 	layout = {}
@@ -57,6 +61,8 @@ static func load_saved() -> void:
 	if config.load(SAVE_PATH) != OK:
 		return
 	sales = maxi(0, int(config.get_value("economy", "sales", 0)))
+	written_off = maxi(0, int(config.get_value("economy", "written_off", 0)))
+	starter_gone = bool(config.get_value("carry", "starter_gone", false))
 	lots = clean_counts(config.get_value("carry", "lots", {}))
 	fired = clean_counts(config.get_value("ledger", "fired", {}))
 	layout = clean_layout(config.get_value("carry", "layout", {}))
@@ -87,6 +93,31 @@ static func load_saved() -> void:
 	dressings = clampi(int(config.get_value("carry", "dressings", 0)), 0, MAX_COUNT)
 	var wanted := int(config.get_value("carry", "equipped", 0))
 	equipped = wanted if weapons.any(func(w): return int(w["uid"]) == wanted) else 0
+	settle_equipped()
+
+# With no sidearm left, a looted weapon is the one taken out rather than bare hands.
+static func settle_equipped() -> void:
+	if equipped == 0 and not weapons.is_empty() and sidearm_saved_id() == Weapons.UNARMED:
+		equipped = int(weapons[0]["uid"])
+
+# The sidearm the next job starts with: the campaign's carried weapon, unless the free one
+# is gone, in which case there is none.
+static func sidearm_saved_id() -> String:
+	var id := Campaign.current_weapon()
+	return Weapons.UNARMED if id == Weapons.STARTER and starter_gone else id
+
+static func starter_is_gone() -> bool:
+	if not loaded:
+		load_saved()
+	return starter_gone
+
+# The same during a job, where it may have been put on the floor.
+static func sidearm_id() -> String:
+	ensure()
+	if bool(session["sidearm_gone"]):
+		return Weapons.UNARMED
+	var id := Campaign.current_weapon()
+	return Weapons.UNARMED if id == Weapons.STARTER and bool(session["starter_gone"]) else id
 
 # Start a job: work on a copy of what is saved.
 static func begin() -> void:
@@ -97,6 +128,7 @@ static func begin() -> void:
 		"rounds": rounds, "lures": lures, "next_uid": next_uid, "lots": lots.duplicate(),
 		"gear": gear.duplicate(true), "worn": worn.duplicate(), "layout": layout.duplicate(true),
 		"keys": [],   # keys open one job's doors, so they are never kept
+		"starter_gone": starter_gone, "sidearm_gone": false, "lost_sidearm": "",
 	}
 
 static func ensure() -> void:
@@ -165,18 +197,20 @@ static func entry(uid: int) -> Dictionary:
 static func active_weapon() -> String:
 	ensure()
 	var w := entry(int(session["equipped"]))
-	return str(w["id"]) if not w.is_empty() else Campaign.current_weapon()
+	return str(w["id"]) if not w.is_empty() else sidearm_id()
 
 # The issued weapon's own state when nothing looted is in hand (Weapons.issued_condition).
 static func active_condition() -> float:
 	ensure()
 	var w := entry(int(session["equipped"]))
-	return float(w["condition"]) if not w.is_empty() else Weapons.issued_condition(Campaign.current_weapon())
+	return float(w["condition"]) if not w.is_empty() else Weapons.issued_condition(sidearm_id())
 
 # Issued weapon first, then what has been looted.
 static func cycle_list() -> Array:
 	ensure()
-	var list: Array = [0]
+	var list: Array = []
+	if sidearm_id() != Weapons.UNARMED or session["weapons"].is_empty():
+		list.append(0)
 	for w in session["weapons"]:
 		list.append(int(w["uid"]))
 	return list
@@ -199,6 +233,23 @@ static func drop_weapon(uid: int) -> Dictionary:
 	session["weapons"].erase(gone)
 	if int(session["equipped"]) == uid:
 		session["equipped"] = 0
+	return gone
+
+# The issued sidearm leaves the hand for the floor. It comes back as an ordinary looted
+# weapon if it is picked up again; a bought one is surrendered when the job is kept.
+static func drop_sidearm() -> Dictionary:
+	ensure()
+	var id := sidearm_id()
+	if id == Weapons.UNARMED:
+		return {}
+	var gone := {"id": id, "condition": Weapons.issued_condition(id)}
+	session["sidearm_gone"] = true
+	if id == Weapons.STARTER:
+		session["starter_gone"] = true
+	else:
+		session["lost_sidearm"] = id
+	if int(session["equipped"]) == 0 and not session["weapons"].is_empty():
+		session["equipped"] = int(session["weapons"][0]["uid"])
 	return gone
 
 # Armour leaves the pack (or the body) for the floor.
@@ -314,6 +365,10 @@ static func commit(spare_rounds: int, spare_lures: int, spare_lots: Dictionary =
 	weapons = session["weapons"].duplicate(true)
 	dressings = clampi(int(session["dressings"]), 0, MAX_COUNT)
 	equipped = int(session["equipped"])
+	starter_gone = bool(session["starter_gone"])
+	var lost := str(session["lost_sidearm"])
+	if lost != "" and Campaign.surrender_weapon(lost):
+		written_off += Weapons.cost(lost)
 	next_uid = int(session["next_uid"])
 	gear = session["gear"].duplicate(true)
 	worn = session["worn"].duplicate()
@@ -349,8 +404,49 @@ static func choose_start(uid: int) -> bool:
 		load_saved()
 	if uid != 0 and stored_entry(uid).is_empty():
 		return false
+	if uid == 0 and sidearm_saved_id() == Weapons.UNARMED:
+		return false
 	equipped = uid
 	return save()
+
+# The sidearm, from the locker: sold to the fence or left behind. Hands are all that is left
+# if nothing looted is carried: that is the player's lookout.
+static func sell_sidearm() -> int:
+	if not loaded:
+		load_saved()
+	var id := sidearm_saved_id()
+	if id == Weapons.UNARMED:
+		return -1
+	var price := Fence.weapon_value(id, Weapons.issued_condition(id))
+	var kept := sales
+	sales += price
+	if not discard_sidearm():
+		sales = kept
+		return -1
+	return price
+
+static func discard_sidearm() -> bool:
+	if not loaded:
+		load_saved()
+	var id := sidearm_saved_id()
+	if id == Weapons.UNARMED:
+		return false
+	var was_equipped := equipped
+	if id == Weapons.STARTER:
+		starter_gone = true
+	else:
+		written_off += Weapons.cost(id)
+		if not Campaign.surrender_weapon(id):
+			written_off -= Weapons.cost(id)
+			return false
+	if equipped == 0:
+		settle_equipped()
+	if save():
+		return true
+	if id == Weapons.STARTER:
+		starter_gone = false
+	equipped = was_equipped
+	return false
 
 static func discard_weapon(uid: int) -> bool:
 	if not loaded:
@@ -432,7 +528,7 @@ static func maintain(uid: int) -> bool:
 static func sales_total() -> int:
 	if not loaded:
 		load_saved()
-	return sales
+	return sales - written_off
 
 # Sell a stored weapon or piece of gear, or one lot of supplies, to the fence.
 # Returns the credits it fetched, or -1 if nothing was sold or it could not be saved.
@@ -529,6 +625,8 @@ static func save() -> bool:
 	config.set_value("carry", "gear", gear)
 	config.set_value("carry", "worn", worn)
 	config.set_value("economy", "sales", sales)
+	config.set_value("economy", "written_off", written_off)
+	config.set_value("carry", "starter_gone", starter_gone)
 	config.set_value("carry", "lots", lots)
 	config.set_value("carry", "layout", layout)
 	config.set_value("ledger", "fired", fired)

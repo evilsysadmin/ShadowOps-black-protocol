@@ -756,6 +756,7 @@ func run_regression() -> void:
 	check_guard_grade()
 	check_hideout()
 	check_issued_wear()
+	check_sidearm()
 	await check_night_visit()
 	check_footage()
 	check_contract_branches()
@@ -1021,6 +1022,8 @@ func check_weapon_progression() -> void:
 	again.load_campaign()
 	check(not again.save_blocked and again.current_weapon() == "service_pistol" and again.owns_weapon("service_pistol") and again.available_credits() == credits - weapons.cost("service_pistol"), "sidearms and the balance survive a reload")
 	check(again.equip_weapon(weapons.STARTER) and again.current_weapon() == weapons.STARTER and again.owns_weapon("service_pistol"), "switching back keeps the purchase")
+	check(again.equip_weapon("service_pistol") and again.surrender_weapon("service_pistol") and not again.owns_weapon("service_pistol") and again.current_weapon() == weapons.STARTER, "a bought sidearm can be surrendered and the cheap one is carried again")
+	check(not again.surrender_weapon(weapons.STARTER) and again.buy_weapon("service_pistol") and again.equip_weapon(weapons.STARTER), "the free pistol is not surrendered this way, and a surrendered gun can be bought again")
 	var config := ConfigFile.new()
 	check(config.load("user://campaign.cfg") == OK, "campaign file readable")
 	config.set_value("economy", "weapons_owned", ["service_pistol", "suppressed_pistol"])
@@ -1157,6 +1160,55 @@ func check_issued_wear() -> void:
 	check(starter < 0.65 and starter > 0.4 and Inv.condition_name(starter) == "Serviceable", "the cheap illegal starter pistol is only serviceable, never pristine")
 	check(is_equal_approx(Arms.issued_condition("service_pistol"), 1.0), "a gun bought new is pristine")
 	check(Inv.damage_scale(starter) < 1.0 and Inv.jam_penalty(starter) > 0.0, "and it shows in damage and jams")
+	Arms.issued_worn = false
+
+func check_sidearm() -> void:
+	var Arms := preload("res://scripts/weapons.gd")
+	var Inv := preload("res://scripts/inventory.gd")
+	var Fence := preload("res://scripts/fence.gd")
+	var Combat := preload("res://scripts/gear.gd")
+	Arms.issued_worn = true
+	Inv.load_saved()
+	Inv.starter_gone = false
+	Inv.written_off = 0
+	Inv.sales = 0
+	Inv.weapons = []
+	Inv.equipped = 0
+	Inv.save()
+	check(Inv.sidearm_saved_id() == Arms.STARTER and Inv.choose_start(0), "the free pistol is the sidearm to begin with")
+	var price: int = Fence.weapon_value(Arms.STARTER, Arms.issued_condition(Arms.STARTER))
+	var credits: int = Campaign.available_credits()
+	check(Inv.sell_sidearm() == price and Inv.starter_gone and Inv.sales == price and Campaign.available_credits() == credits + price, "the issued pistol sells to the fence like any other gun")
+	check(Inv.sell_sidearm() == -1 and not Inv.discard_sidearm() and Inv.sidearm_saved_id() == Arms.UNARMED, "it cannot be sold twice, and nothing is left in the hand")
+	check(not Inv.choose_start(0) and not Campaign.equip_weapon(Arms.STARTER), "a sold pistol cannot be taken out again or re-equipped for free")
+	check(int(Arms.definition(Arms.UNARMED)["magazine"]) == 0 and int(Combat.effective(Arms.UNARMED, [])["magazine"]) == 0 and not Arms.known(Arms.UNARMED), "bare hands hold nothing and are not a weapon to buy or sell")
+	Inv.begin()
+	check(Inv.active_weapon() == Arms.UNARMED and Inv.cycle_list() == [0] and Inv.sidearm_id() == Arms.UNARMED, "a job starts with bare hands once the pistol is gone")
+	Inv.load_saved()
+	check(Inv.starter_gone, "the sale is saved")
+	Inv.weapons = [{"uid": 5, "id": "service_pistol", "condition": 0.5}]
+	Inv.equipped = 0
+	Inv.settle_equipped()
+	check(Inv.equipped == 5, "with a looted gun on the rack it goes out instead of bare hands")
+	Inv.begin()
+	check(Inv.active_weapon() == "service_pistol" and Inv.cycle_list() == [5], "the looted gun is the one in hand and the only choice")
+	# Put on the floor in the field, then kept: the pistol is gone for good.
+	Inv.starter_gone = false
+	Inv.weapons = []
+	Inv.equipped = 0
+	Inv.save()
+	Inv.begin()
+	var dropped: Dictionary = Inv.drop_sidearm()
+	check(str(dropped["id"]) == Arms.STARTER and Inv.sidearm_id() == Arms.UNARMED and Inv.drop_sidearm().is_empty(), "the issued pistol can be put on the floor mid-job")
+	Inv.commit(0, 0)
+	check(Inv.starter_gone and Inv.sidearm_saved_id() == Arms.UNARMED, "and it stays gone when the job is kept")
+	Inv.starter_gone = false
+	Inv.written_off = 0
+	Inv.sales = 0
+	Inv.weapons = []
+	Inv.equipped = 0
+	Inv.save()
+	Inv.session = {}
 	Arms.issued_worn = false
 
 func check_hideout() -> void:
@@ -2853,7 +2905,7 @@ func check_pack(agent: Node) -> void:
 	check(panel.call("can_drop", {"where": "grid", "item": lure_item}, {"where": "ground"}) and panel.call("drop", {"where": "grid", "item": lure_item}, {"where": "ground"}) and int(agent.get("distraction_charges")) == lures_before - 1 and (floor_drops.get("things") as Array).size() == 1, "a lure dropped on the ground leaves the pack and lies there")
 	var gun_uid: int = Inv.add_weapon("compact_smg", 0.3)
 	var gun_item := {"key": "w:%d" % gun_uid, "kind": "weapon", "uid": gun_uid, "id": "compact_smg", "w": 4, "h": 2}
-	check(not panel.call("can_drop", {"where": "grid", "item": {"key": "w:0", "kind": "weapon", "uid": 0, "id": "service_pistol", "w": 2, "h": 2}}, {"where": "ground"}), "the issued sidearm is not left behind")
+	check(panel.call("can_drop", {"where": "grid", "item": {"key": "w:0", "kind": "weapon", "uid": 0, "id": "service_pistol", "w": 2, "h": 2}}, {"where": "ground"}), "the issued sidearm can be left on the floor too")
 	check(panel.call("drop", {"where": "grid", "item": gun_item}, {"where": "ground"}) and Inv.entry(gun_uid).is_empty() and (floor_drops.get("things") as Array).size() == 2, "a looted gun can be left on the floor")
 	check(floor_drops.call("offer", agent, false) != "", "something on the floor offers to be picked up")
 	Inv.session["weapons"] = []
@@ -3150,10 +3202,19 @@ func check_civilians(hotel: Node) -> void:
 	var kept_mouse := Input.mouse_mode
 	var locker_scene: Control = load("res://scenes/locker.tscn").instantiate()
 	add_child(locker_scene)
-	check(locker_scene.find_child("Weapon_7", true, false) != null and locker_scene.find_child("Drop_rounds", true, false) != null, "the locker screen lists weapons and supplies")
-	check(locker_scene.find_child("Sell_7", true, false) != null and locker_scene.find_child("Sell_rounds", true, false) != null and locker_scene.find_child("Credits", true, false) != null, "the locker screen offers to sell and shows the credits")
+	check(locker_scene.find_child("Tile_w7", true, false) != null and locker_scene.find_child("Tile_w0", true, false) != null and locker_scene.find_child("Tile_s_rounds", true, false) != null, "the locker wall shows the sidearm, a looted weapon and the supplies as things on a rack")
+	locker_scene.call("select", "w:7")
+	check(locker_scene.find_child("Sell_7", true, false) != null and locker_scene.find_child("Maintain_7", true, false) != null and locker_scene.find_child("Credits", true, false) != null, "picking a weapon offers to sell and clean it, and the credits show")
+	locker_scene.call("select", "w:0")
+	check(locker_scene.find_child("Sell_0", true, false) != null and locker_scene.find_child("Drop_0", true, false) != null and locker_scene.find_child("Maintain_0", true, false) == null, "the issued sidearm can be sold or left behind too")
+	locker_scene.call("select", "s:rounds")
+	check(locker_scene.find_child("Drop_rounds", true, false) != null and locker_scene.find_child("Sell_rounds", true, false) != null, "picking the rounds offers to sell or drop them")
+	locker_scene.call("sell_weapon", 0)
+	check(Inv.starter_gone and locker_scene.find_child("Tile_w0", true, false) == null and locker_scene.find_child("Tile_w7", true, false) != null, "selling the issued pistol clears its cradle")
 	locker_scene.free()
 	Input.mouse_mode = kept_mouse
+	Inv.starter_gone = false
+	Inv.written_off = 0
 	Inv.sales = 0
 	Inv.weapons = []
 	Inv.gear = []

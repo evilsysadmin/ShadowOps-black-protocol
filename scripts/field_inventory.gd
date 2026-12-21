@@ -222,7 +222,7 @@ func update_counters() -> void:
 # ---- what the player sees of each thing ----
 
 func weapon_item(uid: int) -> Dictionary:
-	var id := Campaign.current_weapon() if uid == 0 else str(Inventory.entry(uid).get("id", ""))
+	var id := Inventory.sidearm_id() if uid == 0 else str(Inventory.entry(uid).get("id", ""))
 	var size := Pack.footprint("weapon", id)
 	return {"key": "w:%d" % uid, "kind": "weapon", "uid": uid, "id": id, "w": size.x, "h": size.y, "condition": Weapons.issued_condition(id) if uid == 0 else float(Inventory.entry(uid).get("condition", 0.5))}
 
@@ -234,8 +234,10 @@ func gear_item(g: Dictionary) -> Dictionary:
 func slot_items() -> Dictionary:
 	var out := {}
 	var in_hand := int(Inventory.session["equipped"])
-	out["hand"] = weapon_item(in_hand)
-	if in_hand != 0:
+	var sidearm := Inventory.sidearm_id() != Weapons.UNARMED
+	if in_hand != 0 or sidearm:
+		out["hand"] = weapon_item(in_hand)
+	if in_hand != 0 and sidearm:
 		out["holster"] = weapon_item(0)
 	for slot in Worn.SLOTS:
 		var uid := int(Inventory.session["worn"].get(slot, 0))
@@ -247,7 +249,8 @@ func slot_items() -> Dictionary:
 func build_actions() -> void:
 	actions.clear()
 	var c := combat()
-	actions.append({"type": "weapon", "uid": 0, "key": "w:0"})
+	if Inventory.sidearm_id() != Weapons.UNARMED:
+		actions.append({"type": "weapon", "uid": 0, "key": "w:0"})
 	for w in Inventory.session["weapons"]:
 		actions.append({"type": "weapon", "uid": int(w["uid"]), "key": "w:%d" % int(w["uid"])})
 	for g in Inventory.session["gear"]:
@@ -421,7 +424,7 @@ func can_leave(item: Dictionary) -> bool:
 		return false
 	match str(item["kind"]):
 		"weapon":
-			return int(item["uid"]) != 0 and not (int(item["uid"]) == int(Inventory.session["equipped"]) and float(combat().get("reload_remaining")) > 0.0)
+			return not (int(item["uid"]) == int(Inventory.session["equipped"]) and float(combat().get("reload_remaining")) > 0.0)
 		"gear":
 			return not Inventory.gear_entry(int(item["uid"])).is_empty()
 		"box", "lure", "dressing":
@@ -436,7 +439,7 @@ func drop_item(item: Dictionary) -> bool:
 	var entry := {}
 	match str(item["kind"]):
 		"weapon":
-			var gone := Inventory.drop_weapon(int(item["uid"]))
+			var gone := Inventory.drop_sidearm() if int(item["uid"]) == 0 else Inventory.drop_weapon(int(item["uid"]))
 			if gone.is_empty():
 				return false
 			agent.call("equip_visual", Inventory.active_weapon())

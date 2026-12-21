@@ -3123,8 +3123,8 @@ func check_civilians(hotel: Node) -> void:
 	check(int(wounded.get("health")) == 0 and wounded.is_in_group("civilian_down") and int(wounded.get("collision_layer")) == 0, "a civilian can be killed")
 	check(int(wounded.get("mood")) == 0 and bool(wounded.get("body").collapsing), "a dead civilian is down and raises no alarm")
 	var head_victim: Node = shot_people[1]
-	head_victim.call("receive_zone_hit", 1, 1, Vector3(0, 0, -1))
-	check(int(head_victim.get("health")) == 0, "a head shot kills a civilian outright")
+	head_victim.call("receive_zone_hit", 0, 1, Vector3(0, 0, -1))
+	check(int(head_victim.get("health")) == 0, "a head shot kills a civilian outright, even from a round that rounds to no damage")
 	for person in shot_people:
 		person.queue_free()
 	# Guard fire is telegraphed and can miss.

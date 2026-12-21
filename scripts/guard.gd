@@ -674,10 +674,14 @@ func zone_at(world_point: Vector3) -> int:
 # A round that struck a known part. A head shot kills outright; limbs take
 # less damage but leave a mark that lasts.
 func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
-	if health <= 0 or amount <= 0:
+	if health <= 0:
 		return
+	# A head shot kills whatever the round is worth: soft or worn ammunition that
+	# rounds to no damage elsewhere on the body still ends it here.
 	if zone == HitZones.Zone.HEAD:
 		fall(incoming_world)
+		return
+	if amount <= 0:
 		return
 	if zone == HitZones.Zone.LEG:
 		leg_wounds = mini(HitZones.MAX_LEG_WOUNDS, leg_wounds + 1)

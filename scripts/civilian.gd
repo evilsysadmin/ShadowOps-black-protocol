@@ -120,10 +120,14 @@ func zone_at(world_point: Vector3) -> int:
 	return HitZones.classify(to_local(world_point))
 
 func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
-	if health <= 0 or amount <= 0:
+	if health <= 0:
 		return
+	# A head shot kills whatever the round is worth: soft or worn ammunition that
+	# rounds to no damage elsewhere on the body still ends it here.
 	if zone == HitZones.Zone.HEAD:
 		fall(incoming_world)
+		return
+	if amount <= 0:
 		return
 	receive_hit_from(HitZones.damage_for(zone, amount), incoming_world)
 

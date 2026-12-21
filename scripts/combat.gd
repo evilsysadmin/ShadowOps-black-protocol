@@ -52,6 +52,11 @@ var shelved: Dictionary = {}
 var mag_grades: Array = []
 # The grade of the round being fired, for the length of one shot.
 var shot_grade := ""
+# Magazines in the pocket, each a list of grades (bottom first). Present only when the
+# safehouse prepared some: then loose rounds do not refill the gun, a magazine does.
+var spare_mags: Array = []
+var locked := false
+var swap_pending := false
 # A top-up or an unload takes a moment, and does not refill from the spare pool.
 var quick_load := false
 var fired_by_grade: Dictionary = {}
@@ -71,11 +76,11 @@ func _ready() -> void:
 	magazine_size = int(loadout["magazine"])
 	reload_duration = float(loadout["reload"])
 	rounds = magazine_size
-	load_prepared_magazine()
 	reserve = Campaign.kit_reserve()
 	if Campaign.equipment_active("utility_rig"):
 		reserve += 8
 	reserve += int(Inventory.session.get("rounds", 0))
+	load_prepared_magazine()
 	var hud := CanvasLayer.new()
 	hud.layer = 3
 	add_child(hud)
@@ -178,6 +183,7 @@ func swap_weapon(id: String) -> void:
 	weapon = Weapons.definition(id)
 	refit()
 	# A smaller magazine gives its extra rounds back to the spare pool: none vanish.
+	dump_spares()
 	sync_mag()
 	while rounds > magazine_size:
 		var back := str(mag_grades.pop_front())
@@ -214,9 +220,14 @@ func update_ammo() -> void:
 		ammo_label.text = "NO WEAPON"
 		ammo_label.modulate = FieldHud.AMBER
 		return
-	ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]
-	if shelf_total() > 0:
-		ammo_label.text += "  +%d" % shelf_total()
+	if locked:
+		ammo_label.text = "AMMO  %02d  ·  MAGS %d" % [rounds, spare_mags.size()]
+		if reserve + shelf_total() > 0:
+			ammo_label.text += "  +%d loose" % (reserve + shelf_total())
+	else:
+		ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]
+		if shelf_total() > 0:
+			ammo_label.text += "  +%d" % shelf_total()
 	if rounds > 0 and (mixed_magazine() or next_grade() != default_grade):
 		ammo_label.text += "  NEXT " + Gear.short_name(next_grade()).to_upper()
 	if reload_remaining > 0.0:
@@ -245,7 +256,10 @@ func _physics_process(delta: float) -> void:
 	if reload_remaining > 0.0:
 		reload_remaining = maxf(0.0, reload_remaining - delta)
 		if reload_remaining <= 0.0:
-			if quick_load:
+			if swap_pending:
+				swap_pending = false
+				swap_magazine()
+			elif quick_load:
 				quick_load = false
 			else:
 				var transferred := mini(magazine_size - rounds, reserve)
@@ -255,7 +269,12 @@ func _physics_process(delta: float) -> void:
 				for i in transferred:
 					mag_grades.append(grade)
 			agent.call("play_cue", "reload_done")
-	elif reload_requested and rounds < magazine_size and reserve > 0:
+	elif reload_requested and locked and not spare_mags.is_empty():
+		reload_total = reload_duration * 0.8 * (1.0 - Inventory.reload_cut()) * arm_slowdown(HitZones.ARM_RELOAD)
+		reload_remaining = reload_total
+		swap_pending = true
+		agent.call("play_cue", "reload")
+	elif reload_requested and not locked and rounds < magazine_size and reserve > 0:
 		reload_total = reload_duration * (1.0 - Inventory.reload_cut()) * arm_slowdown(HitZones.ARM_RELOAD)
 		reload_remaining = reload_total
 		agent.call("play_cue", "reload")
@@ -286,7 +305,7 @@ func _physics_process(delta: float) -> void:
 				Earshot.emit(agent.get_parent(), agent.global_position, noise, noise >= 9.0)
 				cooldown = float(weapon["cooldown"]) * arm_slowdown(HitZones.ARM_COOLDOWN)
 		else:
-			feedback.text = "NOTHING TO SHOOT WITH" if weapon_id == Weapons.UNARMED else ("EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO")
+			feedback.text = empty_message()
 			agent.call("play_cue", "dry")
 			feedback_time = 0.65
 	pending = false
@@ -306,11 +325,21 @@ func shelf_total() -> int:
 
 # Every round carried that is not in the magazine.
 func spare_total() -> int:
-	return reserve + shelf_total()
+	return reserve + shelf_total() + spare_mag_total()
+
+# Rounds in the magazines in the pocket.
+func spare_mag_total() -> int:
+	var total := 0
+	for plan in spare_mags:
+		total += (plan as Array).size()
+	return total
 
 # Rounds of one grade, wherever they are.
 func stock_of(id: String) -> int:
-	return int(shelved.get(id, 0)) + int(mag_counts().get(id, 0)) + (reserve if id == grade else 0)
+	var pocket := 0
+	for plan in spare_mags:
+		pocket += (plan as Array).count(id)
+	return int(shelved.get(id, 0)) + int(mag_counts().get(id, 0)) + pocket + (reserve if id == grade else 0)
 
 func fired_total() -> int:
 	return Inventory.count_total(fired_by_grade)
@@ -378,6 +407,7 @@ func load_grade(id: String) -> bool:
 # At the end of a job everything goes back to the issued grade, so the saved
 # kit is one pool of that grade and a shelf of the rest.
 func stow_to_default() -> void:
+	dump_spares()
 	if grade == default_grade:
 		# Anything else still in the magazine goes back on the shelf in its own grade.
 		sync_mag()
@@ -416,11 +446,30 @@ func load_prepared_magazine() -> void:
 		elif int(shelved.get(str(id), 0)) > 0:
 			shelved[str(id)] = int(shelved[str(id)]) - 1
 			top.append(str(id))
-	shelved = Inventory.clean_counts(shelved)
 	mag_grades = []
 	for i in range(magazine_size - top.size()):
 		mag_grades.append(default_grade)
 	mag_grades.append_array(top)
+	# Spare magazines: stock comes off the shelf, issued rounds out of the kit reserve; what is
+	# no longer there is left out. Any spare at all means loose rounds stop refilling the gun.
+	spare_mags = []
+	var uid := int(Inventory.session.get("equipped", 0))
+	for plan in Inventory.spare_list(uid):
+		var filled: Array = []
+		for id in plan:
+			if filled.size() >= magazine_size:
+				break
+			if str(id) == default_grade:
+				if reserve > 0:
+					reserve -= 1
+					filled.append(str(id))
+			elif int(shelved.get(str(id), 0)) > 0:
+				shelved[str(id)] = int(shelved[str(id)]) - 1
+				filled.append(str(id))
+		if not filled.is_empty():
+			spare_mags.append(filled)
+	locked = Inventory.spares_planned(uid)
+	shelved = Inventory.clean_counts(shelved)
 
 func sync_mag() -> void:
 	while mag_grades.size() > rounds:
@@ -471,6 +520,40 @@ func shelve_magazine() -> void:
 # Loose rounds of one grade, not in the gun: the spare pool if it is the grade loaded.
 func loose_of(id: String) -> int:
 	return reserve if id == grade else int(shelved.get(id, 0))
+
+# Put the next spare magazine in; the one that was in the gun goes to the pocket with what is left.
+func swap_magazine() -> void:
+	if spare_mags.is_empty():
+		return
+	sync_mag()
+	var incoming: Array = spare_mags.pop_front()
+	var outgoing: Array = mag_grades.duplicate()
+	mag_grades = incoming
+	rounds = incoming.size()
+	if not outgoing.is_empty():
+		spare_mags.append(outgoing)
+	update_pips()
+
+# Every round in a pocket magazine back loose, each in its own grade.
+func dump_spares() -> void:
+	for plan in spare_mags:
+		for id in plan:
+			if str(id) == grade:
+				reserve += 1
+			else:
+				shelved[str(id)] = int(shelved.get(str(id), 0)) + 1
+	spare_mags = []
+	locked = false
+	shelved = Inventory.clean_counts(shelved)
+
+func empty_message() -> String:
+	if weapon_id == Weapons.UNARMED:
+		return "NOTHING TO SHOOT WITH"
+	if locked:
+		if not spare_mags.is_empty():
+			return "EMPTY — R FOR THE NEXT MAGAZINE"
+		return "NO MAGAZINE — LOAD ROUNDS (I)" if reserve + shelf_total() > 0 else "NO AMMO"
+	return "EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO"
 
 # Press rounds of one grade onto the top of the magazine; the last one in fires first.
 func load_rounds(id: String, count := 1) -> int:

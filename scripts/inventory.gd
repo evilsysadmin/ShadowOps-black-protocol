@@ -62,6 +62,7 @@ static func load_saved() -> void:
 	fired = {}
 	layout = {}
 	mags = {}
+	spares = {}
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
 		return
@@ -72,6 +73,7 @@ static func load_saved() -> void:
 	fired = clean_counts(config.get_value("ledger", "fired", {}))
 	layout = clean_layout(config.get_value("carry", "layout", {}))
 	mags = clean_mags(config.get_value("carry", "mags", {}))
+	spares = clean_spares(config.get_value("carry", "spares", {}))
 	for entry in config.get_value("carry", "weapons", []):
 		if not entry is Dictionary or not Weapons.known(str(entry.get("id", ""))):
 			continue
@@ -172,6 +174,63 @@ static func clean_mags(source: Variant) -> Dictionary:
 
 # ---- the prepared magazine ----
 
+# Spare magazines carried for each weapon: a list of magazines, each a list of grades
+# from the bottom up. Whoever prepares any spare has chosen what to carry, and loose
+# rounds no longer refill the gun by themselves.
+static var spares: Dictionary = {}
+const SPARE_BASE := 2
+
+static func max_spares() -> int:
+	return SPARE_BASE + (1 if Campaign.equipment_active("utility_rig") else 0)
+
+static func clean_spares(source: Variant) -> Dictionary:
+	var result := {}
+	if not source is Dictionary:
+		return result
+	for key in source:
+		var list: Array = []
+		if source[key] is Array:
+			for entry in source[key]:
+				var plan: Array = []
+				if entry is Array:
+					for id in entry:
+						if plan.size() < 30 and Gear.is_ammo(str(id)):
+							plan.append(str(id))
+				if list.size() < 3:
+					list.append(plan)
+		if not list.is_empty() and str(key).length() <= 12:
+			result[str(key)] = list
+	return result
+
+static func spare_list(uid: int) -> Array:
+	return (spares.get(str(uid), []) as Array).duplicate(true)
+
+# True once any spare magazine has rounds in it.
+static func spares_planned(uid: int) -> bool:
+	for plan in spare_list(uid):
+		if not (plan as Array).is_empty():
+			return true
+	return false
+
+# Magazine 0 is the one in the gun, 1 and up the spares.
+static func mag_get(uid: int, index := 0) -> Array:
+	if index <= 0:
+		return mag_plan(uid)
+	var list := spare_list(uid)
+	return (list[index - 1] as Array).duplicate() if index - 1 < list.size() else []
+
+static func mag_put(uid: int, index: int, plan: Array) -> void:
+	if index <= 0:
+		if plan.is_empty():
+			mags.erase(str(uid))
+		else:
+			mags[str(uid)] = plan
+		return
+	var list := spare_list(uid)
+	if index - 1 < list.size():
+		list[index - 1] = plan
+		spares[str(uid)] = list
+
 static func mag_plan(uid: int) -> Array:
 	return (mags.get(str(uid), []) as Array).duplicate()
 
@@ -181,41 +240,69 @@ static func mag_capacity(weapon_id: String) -> int:
 static func mag_default_grade(weapon_id: String) -> String:
 	return str(Gear.effective(weapon_id, Campaign.gear_fitted)["ammo"])
 
-# Rounds of a grade that the plan for this weapon has not yet used up (the issued grade is endless).
+# How many rounds of a grade the whole plan for this weapon uses.
+static func planned_of(uid: int, grade: String) -> int:
+	var total := mag_plan(uid).count(grade)
+	for plan in spare_list(uid):
+		total += (plan as Array).count(grade)
+	return total
+
+# Rounds of a grade that the plan has not yet used up (the issued grade is endless in the gun,
+# and what the spares use of it comes out of the kit reserve on the job).
 static func mag_available(uid: int, weapon_id: String, grade: String) -> int:
 	if grade == mag_default_grade(weapon_id):
 		return 99
-	return maxi(0, int(lots.get(grade, 0)) - mag_plan(uid).count(grade))
+	return maxi(0, int(lots.get(grade, 0)) - planned_of(uid, grade))
 
-static func mag_add(uid: int, weapon_id: String, grade: String) -> bool:
+static func mag_add(uid: int, weapon_id: String, grade: String, index := 0) -> bool:
 	if not loaded:
 		load_saved()
-	var plan := mag_plan(uid)
-	if not Gear.is_ammo(grade) or plan.size() >= mag_capacity(weapon_id) or mag_available(uid, weapon_id, grade) <= 0:
+	var plan := mag_get(uid, index)
+	if index > spare_list(uid).size() or not Gear.is_ammo(grade) or plan.size() >= mag_capacity(weapon_id) or mag_available(uid, weapon_id, grade) <= 0:
 		return false
 	plan.append(grade)
-	mags[str(uid)] = plan
+	mag_put(uid, index, plan)
 	return save()
 
-static func mag_undo(uid: int) -> bool:
+static func mag_undo(uid: int, index := 0) -> bool:
 	if not loaded:
 		load_saved()
-	var plan := mag_plan(uid)
+	var plan := mag_get(uid, index)
 	if plan.is_empty():
 		return false
 	plan.pop_back()
-	if plan.is_empty():
-		mags.erase(str(uid))
-	else:
-		mags[str(uid)] = plan
+	mag_put(uid, index, plan)
 	return save()
 
-static func mag_clear(uid: int) -> bool:
+static func mag_clear(uid: int, index := 0) -> bool:
 	if not loaded:
 		load_saved()
-	if not mags.has(str(uid)):
+	if mag_get(uid, index).is_empty():
 		return false
-	mags.erase(str(uid))
+	mag_put(uid, index, [])
+	return save()
+
+static func spare_add(uid: int) -> bool:
+	if not loaded:
+		load_saved()
+	var list := spare_list(uid)
+	if list.size() >= max_spares():
+		return false
+	list.append([])
+	spares[str(uid)] = list
+	return save()
+
+static func spare_remove(uid: int, index: int) -> bool:
+	if not loaded:
+		load_saved()
+	var list := spare_list(uid)
+	if index < 1 or index > list.size():
+		return false
+	list.remove_at(index - 1)
+	if list.is_empty():
+		spares.erase(str(uid))
+	else:
+		spares[str(uid)] = list
 	return save()
 
 # A saved {grade: count} table with only known grades and positive counts.
@@ -699,6 +786,7 @@ static func save() -> bool:
 	config.set_value("carry", "lots", lots)
 	config.set_value("carry", "layout", layout)
 	config.set_value("carry", "mags", mags)
+	config.set_value("carry", "spares", spares)
 	config.set_value("ledger", "fired", fired)
 	if config.save(TEMP_PATH) != OK:
 		return false

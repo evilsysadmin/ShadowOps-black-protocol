@@ -342,6 +342,8 @@ var loft_cache := {}
 func loft(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 	var root := Node3D.new()
 	attach(root, position, parent)
+	if part.has("turn"):
+		root.rotation = vec(part["turn"])
 	var key := str([part["loft"], part.get("segments", 3)])
 	if not loft_cache.has(key):
 		loft_cache[key] = MeshKit.loft(part["loft"], int(part.get("segments", 3)))

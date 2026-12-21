@@ -979,6 +979,9 @@ func make_material(tint: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = tint
 	mat.roughness = 0.83
+	# The authored pieces carry baked occlusion in their vertex colours (folds,
+	# sockets, under the chin); procedural pieces have none and read as white.
+	mat.vertex_color_use_as_albedo = true
 	return mat
 
 func ellipsoid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:

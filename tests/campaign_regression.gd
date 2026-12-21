@@ -65,6 +65,27 @@ func check_authored_agent() -> void:
 		check(rig.eyes.size() == 2 and (look != "agent" or rig.outfit.get_child_count() == 4), look + " keeps equipment and face rig")
 		rig.animate_pose(0.1, 3.6, false, false)
 		rig.free()
+	# Scenery people far from the camera rewrite their joints a quarter as often.
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.make_current()
+	var far_rig := script.new()
+	far_rig.merge_parts = true
+	add_child(far_rig)
+	far_rig.build(Color.BLACK, Color.BLACK, "")
+	far_rig.global_position = Vector3(0, 0, -60)
+	var phase_before: float = far_rig.phase
+	for i in range(3):
+		far_rig.animate_pose(1.0 / 60.0, 3.0, false, false)
+	check(is_equal_approx(far_rig.phase, phase_before), "a distant figure skips most pose updates")
+	far_rig.animate_pose(1.0 / 60.0, 3.0, false, false)
+	check(not is_equal_approx(far_rig.phase, phase_before), "and catches up on the fourth")
+	far_rig.global_position = Vector3(0, 0, -5)
+	phase_before = far_rig.phase
+	far_rig.animate_pose(1.0 / 60.0, 3.0, false, false)
+	check(not is_equal_approx(far_rig.phase, phase_before), "a near figure animates every tick")
+	far_rig.free()
+	camera.free()
 
 # Drives the radio net with stand-ins, so each reaction is checked on its own.
 # The gait is only convincing if the foot on the ground stays where it landed.

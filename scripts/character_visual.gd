@@ -678,7 +678,32 @@ static func reload_acting(progress: float) -> Vector4:
 	var second := sin(clampf((p - 0.32) / 0.58, 0.0, 1.0) * PI)
 	return Vector4(0.32 * envelope, 0.42 * first + 0.17 * envelope, 0.55 * second + 0.12 * envelope, 0.18 * envelope)
 
+# A figure far from the camera is a few pixels tall: its joints are rewritten a
+# quarter as often, with the time it missed, which no one can see at that range.
+const FAR_POSE := 35.0
+const FAR_POSE_EVERY := 4
+var far_skipped := 0
+var far_delta := 0.0
+
+func pose_can_wait(delta: float) -> bool:
+	if collapsing or not is_inside_tree():
+		return false
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or global_position.distance_squared_to(camera.global_position) < FAR_POSE * FAR_POSE:
+		far_skipped = 0
+		far_delta = 0.0
+		return false
+	far_skipped += 1
+	far_delta += delta
+	return far_skipped < FAR_POSE_EVERY
+
 func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, reloading := false, travel := Vector2(0.0, -1.0), in_cover := false, world_travel := Vector2.ZERO, reload_progress := 0.0) -> void:
+	if merge_parts and pose_can_wait(delta):
+		return
+	if far_delta > 0.0:
+		delta = far_delta
+		far_delta = 0.0
+		far_skipped = 0
 	var blend := 1.0 - exp(-12.0 * delta)
 	update_motion_transfer(delta, speed, world_travel, not crouched and not aiming and not reloading and not in_cover and not collapsing)
 	# Only confirmed cover requests the braced pose; aim and reload take priority.

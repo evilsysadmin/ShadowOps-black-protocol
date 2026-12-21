@@ -650,7 +650,7 @@ func fire() -> void:
 		if is_instance_valid(target) and target.has_method("receive_zone_hit"):
 			var zone: int = target.call("zone_at", position_hit)
 			# Plate over the torso blunts soft rounds; head, arms and legs are bare.
-			var plated: bool = bool(target.get("armored")) and zone == HitZones.Zone.TORSO
+			var plated: bool = target.get("armored") == true and zone == HitZones.Zone.TORSO
 			var armor_factor: float = Gear.armor_scale(shot_grade if not shot_grade.is_empty() else grade) if plated else 1.0
 			target.call("receive_zone_hit", shot_damage(armor_factor), zone, position_hit - muzzle)
 			target_hits += 1

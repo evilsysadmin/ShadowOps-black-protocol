@@ -3125,6 +3125,7 @@ func check_civilians(hotel: Node) -> void:
 	var head_victim: Node = shot_people[1]
 	head_victim.call("receive_zone_hit", 0, 1, Vector3(0, 0, -1))
 	check(int(head_victim.get("health")) == 0, "a head shot kills a civilian outright, even from a round that rounds to no damage")
+	check(head_victim.get("armored") == false, "a civilian declares no armour, which the fire path reads on every zone hit")
 	for person in shot_people:
 		person.queue_free()
 	# Guard fire is telegraphed and can miss.

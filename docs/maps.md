@@ -82,6 +82,6 @@ A = height, normal map derived at load). Furniture and fixtures are rewritten by
 
 ## Iterating on the look
 
-1. Edit a recipe (`tools/build_surface_textures.py` for textures, `tools/dress_props.py` for fixtures and furniture, `tools/add_wall_detail.py` / `tools/add_interior_trim.py` for walls) and rerun it. Run the wall tools after the map builders.
+1. Edit a recipe (`tools/build_surface_textures.py` for textures, `tools/dress_props.py` for fixtures and furniture, `tools/add_wall_detail.py` / `tools/add_interior_trim.py` for walls) and rerun it. Run the wall tools and `tools/vary_cars.py` (spreads the saloon paint variants `sedan`, `sedan_b`..`e` over the placed cars) after the map builders.
 2. Look at it: `bash scripts/scene-shot.sh "casino|-3,0.1,8|0|floor;docks|-60,0.1,24|90|pier" /tmp/shots` takes engine screenshots from where the agent would stand (position, yaw, name per shot; software GL).
 3. `bash scripts/smoke.sh` before committing.

@@ -82,6 +82,36 @@ def rebuild(tile):
     return out[:1] + new + out[1:]
 
 
+# The van: a lofted bonnet and cab base, the old cab glass on top, a lofted cargo box.
+VAN_FRONT = [
+    [-2.60, 0.96, 0.42, 0.95, 0.16],
+    [-2.40, 1.06, 0.38, 1.10, 0.18],
+    [-1.90, 1.10, 0.36, 1.28, 0.15],
+    [-1.00, 1.10, 0.36, 1.30, 0.12],
+]
+VAN_CARGO = [
+    [-1.00, 1.04, 0.40, 1.80, 0.10],
+    [-0.90, 1.10, 0.36, 1.86, 0.12],
+    [2.50, 1.10, 0.36, 1.86, 0.12],
+    [2.60, 1.02, 0.40, 1.80, 0.14],
+]
+
+
+def rebuild_van(tile):
+    if any("loft" in part for part in tile):
+        return tile
+    paint = tile[1]["color"]
+    out = [p for p in tile if not (p.get("box") == [2.2, 1.55, 5.2])]
+    new = [
+        {"loft": VAN_FRONT, "at": [0, 0, 0], "color": paint, "segments": 4, "art": True},
+        {"loft": VAN_CARGO, "at": [0, 0, 0], "color": paint, "segments": 4, "art": True},
+    ]
+    for side in (-1, 1):
+        for z in (-2.08, -1.02):
+            new.append({"box": [0.1, 0.52, 0.1], "at": [side * 1.07, 1.56, z], "color": paint, "art": True})
+    return out[:1] + new + out[1:]
+
+
 def main():
     for name in LIBRARIES:
         path = os.path.join(ROOT, name + ".json")
@@ -91,6 +121,10 @@ def main():
         for variant in VARIANTS:
             if variant in data["tiles"]:
                 data["tiles"][variant] = rebuild(data["tiles"][variant])
+        with open(path, "w") as out:
+            out.write(json.dumps(data, indent="\t", ensure_ascii=False) + "\n")
+        if "van" in data["tiles"]:
+            data["tiles"]["van"] = rebuild_van(data["tiles"]["van"])
         with open(path, "w") as out:
             out.write(json.dumps(data, indent="\t", ensure_ascii=False) + "\n")
         print(name, "ok")

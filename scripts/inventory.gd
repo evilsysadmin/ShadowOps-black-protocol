@@ -33,6 +33,10 @@ static var worn: Dictionary = {} # slot -> uid of the gear put on
 static var next_uid := 1
 static var lots: Dictionary = {}  # grade id -> spare rounds of a grade other than the one issued
 static var fired: Dictionary = {} # grade id -> rounds fired on completed jobs (the ledger)
+# The magazine prepared at the safehouse for each weapon (by uid, 0 the issued sidearm):
+# grades from the bottom up, the last one fires first. Whatever the plan does not
+# fill is topped up with the issued grade when the job starts.
+static var mags: Dictionary = {}
 static var layout: Dictionary = {} # pack key -> [x, y, turned]: where each thing sits (see pack.gd)
 static var sales := 0            # credits made selling looted kit to the fence
 static var written_off := 0      # what a surrendered bought weapon had counted as spent (see Campaign.surrender_weapon)
@@ -57,6 +61,7 @@ static func load_saved() -> void:
 	lots = {}
 	fired = {}
 	layout = {}
+	mags = {}
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
 		return
@@ -66,6 +71,7 @@ static func load_saved() -> void:
 	lots = clean_counts(config.get_value("carry", "lots", {}))
 	fired = clean_counts(config.get_value("ledger", "fired", {}))
 	layout = clean_layout(config.get_value("carry", "layout", {}))
+	mags = clean_mags(config.get_value("carry", "mags", {}))
 	for entry in config.get_value("carry", "weapons", []):
 		if not entry is Dictionary or not Weapons.known(str(entry.get("id", ""))):
 			continue
@@ -148,6 +154,69 @@ static func clean_layout(source: Variant) -> Dictionary:
 		if str(key).length() <= 40 and spot is Array and spot.size() == 3:
 			result[str(key)] = [clampi(int(spot[0]), 0, 20), clampi(int(spot[1]), 0, 20), 1 if int(spot[2]) == 1 else 0]
 	return result
+
+# A saved {uid: [grade, ...]} table of prepared magazines: known grades only.
+static func clean_mags(source: Variant) -> Dictionary:
+	var result := {}
+	if not source is Dictionary:
+		return result
+	for key in source:
+		var plan: Array = []
+		if source[key] is Array:
+			for id in source[key]:
+				if plan.size() < 60 and Gear.is_ammo(str(id)):
+					plan.append(str(id))
+		if not plan.is_empty() and str(key).length() <= 12:
+			result[str(key)] = plan
+	return result
+
+# ---- the prepared magazine ----
+
+static func mag_plan(uid: int) -> Array:
+	return (mags.get(str(uid), []) as Array).duplicate()
+
+static func mag_capacity(weapon_id: String) -> int:
+	return int(Gear.effective(weapon_id, Campaign.gear_fitted)["magazine"])
+
+static func mag_default_grade(weapon_id: String) -> String:
+	return str(Gear.effective(weapon_id, Campaign.gear_fitted)["ammo"])
+
+# Rounds of a grade that the plan for this weapon has not yet used up (the issued grade is endless).
+static func mag_available(uid: int, weapon_id: String, grade: String) -> int:
+	if grade == mag_default_grade(weapon_id):
+		return 99
+	return maxi(0, int(lots.get(grade, 0)) - mag_plan(uid).count(grade))
+
+static func mag_add(uid: int, weapon_id: String, grade: String) -> bool:
+	if not loaded:
+		load_saved()
+	var plan := mag_plan(uid)
+	if not Gear.is_ammo(grade) or plan.size() >= mag_capacity(weapon_id) or mag_available(uid, weapon_id, grade) <= 0:
+		return false
+	plan.append(grade)
+	mags[str(uid)] = plan
+	return save()
+
+static func mag_undo(uid: int) -> bool:
+	if not loaded:
+		load_saved()
+	var plan := mag_plan(uid)
+	if plan.is_empty():
+		return false
+	plan.pop_back()
+	if plan.is_empty():
+		mags.erase(str(uid))
+	else:
+		mags[str(uid)] = plan
+	return save()
+
+static func mag_clear(uid: int) -> bool:
+	if not loaded:
+		load_saved()
+	if not mags.has(str(uid)):
+		return false
+	mags.erase(str(uid))
+	return save()
 
 # A saved {grade: count} table with only known grades and positive counts.
 static func clean_counts(source: Variant) -> Dictionary:
@@ -629,6 +698,7 @@ static func save() -> bool:
 	config.set_value("carry", "starter_gone", starter_gone)
 	config.set_value("carry", "lots", lots)
 	config.set_value("carry", "layout", layout)
+	config.set_value("carry", "mags", mags)
 	config.set_value("ledger", "fired", fired)
 	if config.save(TEMP_PATH) != OK:
 		return false

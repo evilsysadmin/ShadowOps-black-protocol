@@ -29,6 +29,7 @@ Every entry has `at` (`[x, y, z]`, metres) and exactly one of:
 | `"lamp": {"range", "energy"}` | Omni light |
 | `"sign": "TEXT"` (+ `size`, `turn`) | Wall lettering |
 | `"cylinder"` (+ `turn`), `"leaf"` | Round pieces: stems, wheels, puddles |
+| `"lathe"`: `[[radius, height], ...]` (+ `segments`) | A turned shape swept round the vertical axis: lamp posts, stools, pedestals, bowls. Smooth on gentle bends, crisp where the profile turns sharply; end on radius 0 to close it. Render-only (pair with a `"hidden": true` box for collision) |
 | `"foliage": [w, h, d]` (+ `"form": "cone"`) | A clump of leaf cards as one mesh. Render-only: pair it with a hidden box to collide |
 
 Optional on any entry: `repeat` (`{"count", "step"}`), `mirror_x` (adds the
@@ -69,3 +70,12 @@ collides with, so the guard navigation grid ignores them.
 counted in `base_counts`. Running the script strips its own work first, so it
 can be repeated safely. It audits every post, patrol, civilian, supply and
 stash against the footprints it placed.
+
+## Surfaces
+
+A palette key picks a hand-authored texture from `assets/textures/` (see
+`SURFACE_OF` in `scripts/surface_kit.gd`: wood, brick, paving, marble, carpet, ...),
+or set `"surface": "<name>"` on a palette entry. The PNGs are built by
+`tools/build_surface_textures.py` (RGB neutral albedo that the palette colour tints,
+A = height, normal map derived at load). Furniture and fixtures are rewritten by
+`tools/dress_props.py`; both tools are idempotent.

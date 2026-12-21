@@ -98,3 +98,53 @@ static func foliage(size: Vector3, form := "box") -> ArrayMesh:
 			tool.set_normal(outward)
 			tool.add_vertex(corner)
 	return tool.commit()
+
+# A turned shape: "profile" is [[radius, height], ...] from bottom to top, swept
+# round the vertical axis. Smooth where the profile bends gently, hard where it
+# turns sharply (repeat a point to make a crisp ring). End the profile on the axis
+# (radius 0) to close it. Lamp posts, stools, pedestals, bowls, shades.
+const LATHE_CREASE := 0.55
+static func lathe(profile: Array, segments := 14) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := profile.size() - 1
+	var normals: Array[Vector2] = []
+	for i in range(count):
+		var d := Vector2(float(profile[i + 1][0]) - float(profile[i][0]), float(profile[i + 1][1]) - float(profile[i][1]))
+		normals.append(Vector2(d.y, -d.x).normalized() if d.length() > 0.00001 else Vector2.RIGHT)
+	for i in range(count):
+		var near := [i, i + 1]
+		var edge_normals: Array[Vector2] = []
+		for end in range(2):
+			var n := normals[i]
+			var other := i - 1 if end == 0 else i + 1
+			if other >= 0 and other < count and normals[other].dot(n) > LATHE_CREASE:
+				n = (n + normals[other]).normalized()
+			edge_normals.append(n)
+		for step in range(segments):
+			var a0 := TAU * float(step) / float(segments)
+			var a1 := TAU * float(step + 1) / float(segments)
+			var corners := []
+			for pair in [[0, a0], [0, a1], [1, a1], [1, a0]]:
+				var point: Array = profile[near[pair[0]]]
+				var angle: float = pair[1]
+				var radius := float(point[0])
+				var normal2: Vector2 = edge_normals[pair[0]]
+				corners.append([
+					Vector3(cos(angle) * radius, float(point[1]), sin(angle) * radius),
+					Vector3(cos(angle) * normal2.x, normal2.y, sin(angle) * normal2.x),
+				])
+			for tri in [[0, 1, 2], [0, 2, 3]]:
+				var a: Array = corners[tri[0]]
+				var b: Array = corners[tri[1]]
+				var c: Array = corners[tri[2]]
+				var flat: Vector3 = ((b[0] - a[0]) as Vector3).cross((c[0] - a[0]) as Vector3)
+				if flat.length_squared() < 1e-10:
+					continue
+				var order := [a, b, c]
+				if flat.dot(a[1] + b[1] + c[1]) > 0.0:
+					order = [a, c, b]
+				for vertex in order:
+					tool.set_normal(vertex[1])
+					tool.add_vertex(vertex[0])
+	return tool.commit()

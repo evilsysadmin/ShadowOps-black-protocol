@@ -4,7 +4,7 @@ extends RefCounted
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
-const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf", "foliage"]
+const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf", "foliage", "lathe"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
 # Small boxes sharing a material are fused per square of floor this wide: fewer
@@ -147,6 +147,8 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		return
 	if part.has("box"):
 		node = box(part, position, parent)
+	elif part.has("lathe"):
+		node = lathe(part, position, parent)
 	elif part.has("lamp"):
 		var light := OmniLight3D.new()
 		light.light_color = color(part["color"])
@@ -245,6 +247,25 @@ func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		bounds.size = dimensions
 		collider.shape = bounds
 		root.add_child(collider)
+	return root
+
+# A turned shape (see MeshKit.lathe), render-only, fused like a small box.
+var lathe_cache := {}
+func lathe(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
+	var root := Node3D.new()
+	attach(root, position, parent)
+	if part.has("turn"):
+		root.rotation = vec(part["turn"])
+	var key := str([part["lathe"], part.get("segments", 14)])
+	if not lathe_cache.has(key):
+		lathe_cache[key] = MeshKit.lathe(part["lathe"], int(part.get("segments", 14)))
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = lathe_cache[key]
+	mesh.material_override = material(part["color"], part.get("glow", false))
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mesh)
+	if not part.has("tag") and not part.has("name") and not part.has("turn"):
+		fusable.append(mesh)
 	return root
 
 # A straight wall from "at" (its base) to "to", cut by door openings. Openings
@@ -389,7 +410,7 @@ func material(key: String, glow := false) -> StandardMaterial3D:
 		mat.emission = color(key)
 		mat.emission_energy_multiplier = 0.8
 	else:
-		SurfaceKit.finish(mat)
+		SurfaceKit.finish(mat, SurfaceKit.surface_for(key, entry))
 	cache[key] = mat
 	return mat
 

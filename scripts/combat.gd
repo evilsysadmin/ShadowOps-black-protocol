@@ -527,8 +527,8 @@ func notice(text: String) -> void:
 
 # Damage for this shot. A worn weapon does less; the fraction builds up, so a
 # ruined pistol still drops a guard, only after more hits.
-func shot_damage() -> int:
-	damage_carry += float(weapon["damage"]) * Inventory.damage_scale(Inventory.active_condition()) * Gear.damage_scale(shot_grade if not shot_grade.is_empty() else grade)
+func shot_damage(armor_factor := 1.0) -> int:
+	damage_carry += float(weapon["damage"]) * Inventory.damage_scale(Inventory.active_condition()) * Gear.damage_scale(shot_grade if not shot_grade.is_empty() else grade) * armor_factor
 	var whole := floori(damage_carry + 0.0001)
 	damage_carry -= float(whole)
 	return whole
@@ -566,11 +566,14 @@ func fire() -> void:
 		feedback.text = "IMPACT"
 		if is_instance_valid(target) and target.has_method("receive_zone_hit"):
 			var zone: int = target.call("zone_at", position_hit)
-			target.call("receive_zone_hit", shot_damage(), zone, position_hit - muzzle)
+			# Plate over the torso blunts soft rounds; head, arms and legs are bare.
+			var plated: bool = bool(target.get("armored")) and zone == HitZones.Zone.TORSO
+			var armor_factor: float = Gear.armor_scale(shot_grade if not shot_grade.is_empty() else grade) if plated else 1.0
+			target.call("receive_zone_hit", shot_damage(armor_factor), zone, position_hit - muzzle)
 			target_hits += 1
 			last_zone = zone
 			agent.call("play_cue", "hit")
-			feedback.text = HitZones.label(zone)
+			feedback.text = HitZones.label(zone) + (" · PLATE" if plated and armor_factor < 1.0 else "")
 			hit_flash = 0.30 if zone == HitZones.Zone.HEAD else 0.18
 		elif is_instance_valid(target) and target.has_method("receive_hit"):
 			if target.has_method("receive_hit_from"):

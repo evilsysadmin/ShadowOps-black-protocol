@@ -226,7 +226,7 @@ func build_rack() -> void:
 func build_shelf() -> void:
 	var flow := section("KIT SHELF", "worn pieces are on you when a job starts")
 	if Inventory.gear.is_empty():
-		line(flow, "Nothing but what you stand in. Armour, boots and gloves come off the people you search (G).", 14, FieldHud.MUTED)
+		line(flow, "Nothing but what you stand in. Armour, boots and gloves come off the people you search (G).", 14, FieldHud.MUTED).custom_minimum_size.x = 560
 		return
 	for g in Inventory.gear:
 		var uid := int(g["uid"])
@@ -385,7 +385,7 @@ func mag_editor(uid: int, weapon_id: String) -> void:
 	var size := Inventory.mag_capacity(weapon_id)
 	var plan := Inventory.mag_plan(uid)
 	var default_grade := Inventory.mag_default_grade(weapon_id)
-	line(detail, "MAGAZINE FOR THE NEXT JOB", 12, FieldHud.ACCENT)
+	line(detail, "MAGAZINE FOR THE NEXT JOB  ·  last in fires first, gaps filled with %s" % Gear.short_name(default_grade).to_lower(), 12, FieldHud.ACCENT)
 	var pips := HBoxContainer.new()
 	pips.name = "MagPips"
 	pips.add_theme_constant_override("separation", 3)
@@ -395,7 +395,6 @@ func mag_editor(uid: int, weapon_id: String) -> void:
 		pips.add_child(mag_pip(ItemIcon.grade_tint(default_grade).darkened(0.55)))
 	for id in plan:
 		pips.add_child(mag_pip(ItemIcon.grade_tint(str(id))))
-	line(detail, "%s on the bottom, then %s" % [Gear.short_name(default_grade), ", ".join(PackedStringArray(plan.map(func(id): return Gear.short_name(str(id)))))] if not plan.is_empty() else "Empty places are filled with %s rounds. The last one in fires first." % Gear.short_name(default_grade).to_lower(), 13, FieldHud.MUTED)
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 4)
 	flow.add_theme_constant_override("v_separation", 4)

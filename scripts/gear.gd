@@ -17,10 +17,10 @@ const CATALOG := {
 		"name": "Service rounds", "slot": "ammo", "cost": 60, "jam": 0.02,
 		"note": "Clean factory ball. A jam is rare."},
 	"hollow_rounds": {
-		"name": "Hollow-point rounds", "slot": "ammo", "cost": 90, "jam": 0.04, "damage_scale": 1.5, "reach_scale": 0.8,
-		"note": "Expand on impact: they hit half as hard again, but lose their punch at range and jam a little."},
+		"name": "Hollow rounds", "slot": "ammo", "cost": 90, "jam": 0.04, "damage_scale": 1.5, "reach_scale": 0.8, "armor_scale": 0.5,
+		"note": "Expand on impact: half again the damage, but half of it against plate, less reach, and a few jams."},
 	"subsonic_rounds": {
-		"name": "Subsonic rounds", "slot": "ammo", "cost": 110, "jam": 0.02, "noise_scale": 0.6, "damage_scale": 0.8, "reach_scale": 0.8,
+		"name": "Subsonic rounds", "slot": "ammo", "cost": 110, "jam": 0.02, "noise_scale": 0.6, "damage_scale": 0.8, "reach_scale": 0.8, "armor_scale": 0.75,
 		"note": "Slow loads that crack less: shots carry about half as far. They hit softer and fall short."},
 	"match_rounds": {
 		"name": "Match rounds", "slot": "ammo", "cost": 180, "jam": 0.0, "damage_scale": 1.1, "reach_scale": 1.25,
@@ -55,6 +55,10 @@ static func damage_scale(id: String) -> float:
 
 static func reach_scale(id: String) -> float:
 	return float(definition(id).get("reach_scale", 1.0))
+
+# Share of the damage that survives a torso hit on someone in plate.
+static func armor_scale(id: String) -> float:
+	return float(definition(id).get("armor_scale", 1.0))
 
 static func noise_scale(id: String) -> float:
 	return float(definition(id).get("noise_scale", 1.0))
@@ -128,6 +132,8 @@ static func stats_line(id: String) -> String:
 		parts.append("%d%% damage" % int(round(float(def["damage_scale"]) * 100.0)))
 	if def.has("reach_scale"):
 		parts.append("%d%% reach" % int(round(float(def["reach_scale"]) * 100.0)))
+	if def.has("armor_scale"):
+		parts.append("%d%% vs plate" % int(round(float(def["armor_scale"]) * 100.0)))
 	if def.has("noise_scale"):
 		parts.append("%d%% of the noise" % int(round(float(def["noise_scale"]) * 100.0)))
 	if def.has("flash_scale"):

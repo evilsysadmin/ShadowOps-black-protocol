@@ -299,13 +299,18 @@ func merge_authored(host: Node3D) -> void:
 		var members: Array = groups[key]
 		if members.size() < 2:
 			continue
-		var tool := SurfaceTool.new()
+		var signature := ""
 		for mesh: MeshInstance3D in members:
-			tool.append_from(mesh.mesh, 0, mesh.transform)
+			signature += "%s@%s;" % [mesh.name, mesh.transform]
+		if not merged_cache.has(signature):
+			var tool := SurfaceTool.new()
+			for mesh: MeshInstance3D in members:
+				tool.append_from(mesh.mesh, 0, mesh.transform)
+			merged_cache[signature] = with_lods(tool.commit())
 		var merged := MeshInstance3D.new()
 		merged.name = "AuthoredMerged%d" % host.get_child_count()
 		merged.set_meta("parts", members.map(func(m): return str(m.name).trim_prefix("Authored")))
-		merged.mesh = tool.commit()
+		merged.mesh = merged_cache[signature]
 		merged.material_override = key[0]
 		merged.cast_shadow = key[1]
 		merged.visibility_range_end = key[2]
@@ -427,6 +432,18 @@ static func load_weapon_parts(path: String) -> Array:
 
 # Read at runtime: the editor's scene importer logs a thumbnail error on clean
 # headless imports, which the smoke gate rightly treats as a failure.
+# The same mesh with simpler versions for when it is far or small on screen. The
+# engine picks one per frame, so a figure across the yard costs a fraction of one
+# beside the camera (a head alone is 4,200 triangles) and looks the same.
+static func with_lods(source: Mesh) -> ArrayMesh:
+	var importer := ImporterMesh.new()
+	for surface in source.get_surface_count():
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, source.surface_get_arrays(surface), [], {}, source.surface_get_material(surface), "part%d" % surface)
+	importer.generate_lods(25.0, 60.0, [])
+	return importer.get_mesh()
+
+static var merged_cache: Dictionary = {}
+
 static func load_authored_meshes() -> Dictionary:
 	if not authored_meshes.is_empty():
 		return authored_meshes
@@ -444,7 +461,7 @@ static func load_authored_meshes() -> Dictionary:
 			elif part is ImporterMeshInstance3D:
 				found = part.mesh.get_mesh()
 			if found != null:
-				authored_meshes[str(part.name)] = found
+				authored_meshes[str(part.name)] = with_lods(found)
 		source.free()
 	return authored_meshes
 

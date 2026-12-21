@@ -4,7 +4,7 @@ extends RefCounted
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
-const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf", "foliage", "lathe"]
+const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf", "foliage", "lathe", "loft"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
 # Small boxes sharing a material are fused per square of floor this wide: fewer
@@ -159,6 +159,8 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		node = box(part, position, parent)
 	elif part.has("lathe"):
 		node = lathe(part, position, parent)
+	elif part.has("loft"):
+		node = loft(part, position, parent)
 	elif part.has("lamp"):
 		var light := OmniLight3D.new()
 		light.light_color = color(part["color"])
@@ -328,6 +330,23 @@ func lathe(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		lathe_cache[key] = MeshKit.lathe(part["lathe"], int(part.get("segments", 14)))
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = lathe_cache[key]
+	mesh.material_override = material(part["color"], part.get("glow", false))
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mesh)
+	if not part.has("tag") and not part.has("name"):
+		fusable.append(mesh)
+	return root
+
+# A body lofted along z (see MeshKit.loft), render-only, fused like a small box.
+var loft_cache := {}
+func loft(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
+	var root := Node3D.new()
+	attach(root, position, parent)
+	var key := str([part["loft"], part.get("segments", 3)])
+	if not loft_cache.has(key):
+		loft_cache[key] = MeshKit.loft(part["loft"], int(part.get("segments", 3)))
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = loft_cache[key]
 	mesh.material_override = material(part["color"], part.get("glow", false))
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mesh)

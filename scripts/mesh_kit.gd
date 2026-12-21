@@ -70,6 +70,68 @@ static func add_triangle(tool: SurfaceTool, a: Array, b: Array, c: Array) -> voi
 		tool.set_normal(vertex[1])
 		tool.add_vertex(vertex[0])
 
+# A body lofted along z: each section is [z, half_width, y_bottom, y_top, corner_radius]
+# and becomes a rounded rectangle; consecutive sections are skinned together and the
+# two ends are capped. Smooth along the sides, flat on the caps. Car bodies, hulls.
+static func loft(sections: Array, corner_segments := 3) -> ArrayMesh:
+	var rings: Array = []
+	var centres: Array[Vector3] = []
+	for section in sections:
+		var z := float(section[0])
+		var hw := float(section[1])
+		var y0 := float(section[2])
+		var y1 := float(section[3])
+		var r := minf(float(section[4]), minf(hw, (y1 - y0) * 0.5) - 0.0005)
+		r = maxf(r, 0.0005)
+		var ring: Array[Vector3] = []
+		# Corners counter-clockwise from the lower right.
+		var corner_centres := [Vector2(hw - r, y0 + r), Vector2(-(hw - r), y0 + r), Vector2(-(hw - r), y1 - r), Vector2(hw - r, y1 - r)]
+		# Order: lower right (−90°→0), upper right (0→90), upper left (90→180), lower left (180→270)
+		var order := [0, 3, 2, 1]
+		var from_angles := [-PI * 0.5, 0.0, PI * 0.5, PI]
+		for k in range(4):
+			var centre: Vector2 = corner_centres[order[k]]
+			for step in range(corner_segments + 1):
+				var angle: float = from_angles[k] + (PI * 0.5) * float(step) / float(corner_segments)
+				ring.append(Vector3(centre.x + cos(angle) * r, centre.y + sin(angle) * r, z))
+		rings.append(ring)
+		centres.append(Vector3(0.0, (y0 + y1) * 0.5, z))
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(0)
+	var count: int = (rings[0] as Array).size()
+	for s in range(rings.size() - 1):
+		var a: Array = rings[s]
+		var b: Array = rings[s + 1]
+		var centre := (centres[s] + centres[s + 1]) * 0.5
+		for i in range(count):
+			var j := (i + 1) % count
+			loft_triangle(tool, a[i], a[j], b[j], centre)
+			loft_triangle(tool, a[i], b[j], b[i], centre)
+	tool.set_smooth_group(-1)
+	for end in range(2):
+		var ring: Array = rings[0] if end == 0 else rings[rings.size() - 1]
+		var centre: Vector3 = centres[0] if end == 0 else centres[centres.size() - 1]
+		var outward := centre + Vector3(0, 0, -1.0 if end == 0 else 1.0)
+		for i in range(count):
+			loft_triangle(tool, ring[i], ring[(i + 1) % count], centre, outward, true)
+	tool.generate_normals()
+	return tool.commit()
+
+# Godot front faces wind clockwise seen from outside, so the geometric normal
+# (counter-clockwise rule) must point inward; "outward" is a point beyond the face.
+static func loft_triangle(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, inside: Vector3, cap := false) -> void:
+	var cross := (b - a).cross(c - a)
+	var mid := (a + b + c) / 3.0
+	var out := (inside - mid) if cap else (mid - inside)
+	if cross.dot(out) > 0.0:
+		var swap := b
+		b = c
+		c = swap
+	tool.add_vertex(a)
+	tool.add_vertex(b)
+	tool.add_vertex(c)
+
 # A clump of small leaf cards filling a box or a cone, as one mesh. Seeded by its
 # size, so the same plant comes out every run.
 static func foliage(size: Vector3, form := "box") -> ArrayMesh:

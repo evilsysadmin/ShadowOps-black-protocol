@@ -787,7 +787,7 @@ func take_cover(at: Vector3, unseen: bool) -> bool:
 	route.clear()
 	advance_goal = Vector3.INF
 	if radio_clock < 0.0 and not radioed:
-		radio_clock = float(profile["radio_delay"])
+		radio_clock = float(profile["radio_delay"]) * (0.5 if health < 3 else 1.0)
 	speak("gunfire" if unseen else "cover")
 	update_status()
 	return true
@@ -896,6 +896,12 @@ func return_fire(delta: float) -> void:
 # The pause behind cover is over. Veterans move up to nearer cover, everyone
 # else leans out for a shot, and after enough tries the guard goes to look.
 func end_hold() -> void:
+	# A man with one hit left does not lean out to trade shots: he stays down,
+	# calls it in and waits for the others.
+	if health <= 1 and cover_age < COVER_LIMIT - 4.0:
+		hold_timer = 2.5
+		speak("hurt")
+		return
 	if from_gunfire and not bool(profile["approach"]):
 		# A rookie does not go and look: he waits for somebody senior, for a while.
 		if cover_age < UNSEEN_PATIENCE:

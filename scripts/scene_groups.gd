@@ -1,4 +1,3 @@
-class_name SceneGroups
 extends RefCounted
 # Members of one or more groups that sit directly under a level root. A level root
 # holds over a thousand children, so asking the tree for the group is far cheaper

@@ -1,4 +1,5 @@
 extends StaticBody3D
+const SceneGroups = preload("res://scripts/scene_groups.gd")
 # Unarmed bystander. Watches the agent, panics at a drawn weapon or gunfire and,
 # after a short hesitation, raises the alarm. Never counts as field security.
 

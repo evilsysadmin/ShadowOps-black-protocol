@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 var patrol_points: Array[Vector3] = [Vector3(0.8, 0.0, -6.0), Vector3(0.8, 0.0, 2.0)]
 const SPEED := 1.45

@@ -1,4 +1,5 @@
 extends RefCounted
+const SceneGroups = preload("res://scripts/scene_groups.gd")
 # The guards' radio net, overheard by the agent. It only watches what guards,
 # witnesses and cameras already do; it never changes behaviour, rewards or saves.
 

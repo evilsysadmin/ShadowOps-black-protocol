@@ -1,4 +1,5 @@
 extends Node3D
+const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 const SceneAmbience = preload("res://scripts/scene_ambience.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")

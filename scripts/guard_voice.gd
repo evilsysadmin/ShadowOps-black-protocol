@@ -12,6 +12,7 @@ const LINES := {
 		"mate_down": ["Man down! Man down!", "Oh no, oh no, oh no..."],
 		"answer": ["Coming... I think.", "Copy. Don't leave me alone out here."],
 		"peek": ["Is he gone?", "Please be gone."],
+		"hurt": ["It hurts! Somebody help me!", "I'm bleeding, I'm bleeding!"],
 	},
 	"regular": {
 		"startle": ["Armed intruder!", "Hey! Stop right there!", "Contact!"],
@@ -22,6 +23,7 @@ const LINES := {
 		"mate_down": ["Man down!", "Somebody check on him!"],
 		"answer": ["Copy, on my way.", "Moving to you."],
 		"peek": ["Where did he go?", "Anyone got eyes on him?"],
+		"hurt": ["I'm hurt. Staying down. Need help!", "Hit. I'm not going out there."],
 	},
 	"veteran": {
 		"startle": ["Contact. Armed.", "Intruder. Stay sharp."],
@@ -32,6 +34,7 @@ const LINES := {
 		"mate_down": ["One down. Watch your flank.", "Man down. Eyes open."],
 		"answer": ["Copy. Moving up.", "On my way. Watching the corners."],
 		"peek": ["Checking the corner.", "Moving up. Cover me."],
+		"hurt": ["Hit. Holding here. Send someone.", "Wounded. Staying put."],
 	},
 	"sergeant": {
 		"startle": ["Contact! All on me!", "Armed intruder! Hold your positions!"],
@@ -42,6 +45,7 @@ const LINES := {
 		"mate_down": ["Man down! Close ranks!", "Tighten up! He's good!"],
 		"answer": ["Copy. Converging.", "Coming up on your side."],
 		"peek": ["Two on the left, one on the right. Go!", "Move up in pairs!"],
+		"hurt": ["I'm hit! Someone take over!", "Hit! Pulling back, you take the lead!"],
 	},
 }
 

@@ -259,6 +259,16 @@ func check_arena() -> void:
 	drive(rookie, 14.0, func() -> bool: return int(rookie.get("state")) != Guard.GuardState.COVER)
 	check(int(rookie.get("state")) != Guard.GuardState.COVER, "but not for ever")
 
+	# A wounded man stays down instead of leaning out.
+	agent.global_position = Vector3(-3.2, 0.05, 6.0)
+	var hurt := add_guard(arena, "Hurt", "veteran", start)
+	hurt.health = 1
+	hurt.call("enter_alert", true)
+	drive(hurt, 14.0)
+	check(int(hurt.get("state")) == Guard.GuardState.COVER and hurt.peeks_done == 0, "a man with one hit left stays in cover and does not lean out")
+	hurt.free()
+	agent.global_position = Vector3(0, 0.05, -6.0)
+
 	# With nothing to hide behind he gives ground and stays on his feet, never kneeling in the open.
 	agent.global_position = Vector3(0, 0.05, -6.0)
 	var exposed := add_guard(arena, "Exposed", "regular", Vector3(0, 0.05, 6.0))

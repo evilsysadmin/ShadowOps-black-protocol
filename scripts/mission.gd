@@ -8,6 +8,7 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const IncidentLog = preload("res://scripts/incident_log.gd")
 const FieldOverlay = preload("res://scripts/field_overlay.gd")
 const SideObjectives = preload("res://scripts/side_objectives.gd")
+const LevelMap = preload("res://scripts/level_map.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const Doors = preload("res://scripts/doors.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
@@ -108,6 +109,8 @@ func _ready() -> void:
 	side = SideObjectives.new()
 	add_child(side)
 	side.call("setup", side_entries, hud)
+	if preload("res://scripts/site_intel.gd").has(operation_id):
+		place_tip_beacons()
 	drops = preload("res://scripts/floor_drops.gd").new()
 	drops.name = "Drops"
 	add_child(drops)
@@ -336,6 +339,17 @@ func advance_operation_intro(delta: float) -> void:
 		hide_operation_intro()
 	else:
 		intro_card.modulate.a = minf(1.0, intro_remaining / INTRO_FADE)
+
+# A tip-off marks every side job in the level, readable through walls.
+func place_tip_beacons() -> void:
+	for entry in side_entries:
+		var beacon := marker(LevelMap.vec(entry["at"]) + Vector3(0, 0.3, 0), str(entry.get("label", "")), Color(0.55, 0.9, 0.6), false)
+		for child in beacon.get_children():
+			var label := child as Label3D
+			if label != null:
+				label.no_depth_test = true
+				label.font_size = 28
+				label.position.y = 0.6
 
 func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node3D:
 	var root := Node3D.new()

@@ -26,6 +26,7 @@ var equipment_owned: Array[String] = []
 const Weapons = preload("res://scripts/weapons.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const Hideout = preload("res://scripts/hideout.gd")
+const SiteIntel = preload("res://scripts/site_intel.gd")
 const Gear = preload("res://scripts/gear.gd")
 # Bought sidearms; the starter is always owned and never stored. An empty
 # equipped id means the starter.
@@ -436,7 +437,7 @@ func total_spent() -> int:
 		spent += Weapons.cost(id)
 	for id in gear_owned:
 		spent += Gear.cost(id)
-	return spent + Hideout.spent() + (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
+	return spent + Hideout.spent() + SiteIntel.spent() + (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
 
 func available_credits() -> int:
 	# Someone who bought kit when pay was flat is never left in debt by the lower rates.

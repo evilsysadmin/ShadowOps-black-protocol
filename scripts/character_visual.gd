@@ -470,22 +470,28 @@ static func load_authored_meshes() -> Dictionary:
 # The animated eyes, brows and mouth sit on the authored face.
 func build_face(style: Dictionary) -> void:
 	var skin: Color = style.get("skin", AUTHORED_SKIN)
-	var iris := make_material(Color(0.22, 0.27, 0.26))
+	var iris := make_material(Color(0.13, 0.17, 0.18))
+	var lid := make_material(Color(skin.r * 0.84, skin.g * 0.80, skin.b * 0.78))
 	var sclera := make_material(Color(0.47, 0.42, 0.39))
-	var brow_colour := make_material(style.get("hair", AUTHORED_HAIR))
+	var brow_colour := make_material((style.get("hair", AUTHORED_HAIR) as Color).lerp(skin, 0.28))
 	jaw = joint(head, Vector3(0, -0.035, 0.025))
 	jaw.name = "Jaw"
 	mouth = ellipsoid(jaw, Vector3(0, -0.024, -0.119), Vector3(0.036, MOUTH_HEIGHT, 0.007),
 		make_material(Color(skin.r * 0.72, skin.g * 0.50, skin.b * 0.50)))
 	mouth.name = "Mouth"
+	mouth.scale.x = 0.040
+	ellipsoid(jaw, Vector3(0, -0.0315, -0.1165), Vector3(0.030, 0.0085, 0.008),
+		make_material(Color(skin.r * 0.90, skin.g * 0.70, skin.b * 0.70)))
 	for side in [-1.0, 1.0]:
 		var eye := joint(head, Vector3(side * 0.046, 0.023, -0.088))
 		eye.name = "EyeLeft" if side < 0.0 else "EyeRight"
 		eye.scale.x = 0.82
 		eyes.append(eye)
 		ellipsoid(eye, Vector3.ZERO, Vector3(0.035, 0.01118, 0.013), sclera)
-		ellipsoid(eye, Vector3(0, 0, -0.009), Vector3(0.012, 0.012, 0.008), iris)
-		var brow := ellipsoid(head, Vector3(side * 0.046, 0.045, -0.099), Vector3(0.039, 0.0078, 0.010), brow_colour)
+		ellipsoid(eye, Vector3(0, -0.0006, -0.0052), Vector3(0.0115, 0.0115, 0.0045), iris)
+		# A lid over the top of the eyeball: without it the eyes stare.
+		ellipsoid(head, Vector3(side * 0.046, 0.0300, -0.0915), Vector3(0.037, 0.0075, 0.012), lid)
+		var brow := ellipsoid(head, Vector3(side * 0.045, 0.0425, -0.0960), Vector3(0.036, 0.0060, 0.009), brow_colour)
 		brows.append(brow)
 		brow_rest.append(brow.position)
 

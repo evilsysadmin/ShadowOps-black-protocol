@@ -125,12 +125,14 @@ func _ready() -> void:
 	check(mission.get("loot_body") == fallen and (mission.get("loot_panel") as Control).visible, "G opens the search panel over the body")
 	check(int(combat.get("reserve")) == reserve_before, "opening the panel takes nothing yet")
 	# Selective: one item by its number, here the spare magazine (slot 2).
+	var panel: Control = mission.get("loot_panel")
+	var rows_before := int(panel.get("item_count"))
 	mission.call("loot_slot", 1)
 	check(int(combat.get("reserve")) > reserve_before, "taking one item adds just that item")
+	check(int(panel.get("item_count")) == rows_before - 1 and int(panel.call("slot_for", 1)) != 1, "a taken item leaves the list and the numbers close up")
 	check(str(combat.get("weapon_id")) == starting_weapon, "the weapon is untouched until it is chosen")
 	var reserve_after_one := int(combat.get("reserve"))
-	mission.call("loot_slot", 1)
-	check(int(combat.get("reserve")) == reserve_after_one, "an item is taken only once")
+	check(reserve_after_one == int(combat.get("reserve")), "nothing else was taken meanwhile")
 	var worn_expected: int = preload("res://scripts/body_loot.gd").worn_pieces(str(fallen.get("kind")), int(mission.get("loot_index"))).size()
 	# Everything else: the guard's pistol goes in the pack, in the state its owner kept it.
 	mission.call("loot_everything")

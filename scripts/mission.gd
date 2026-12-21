@@ -452,7 +452,11 @@ func refresh_loot() -> void:
 	loot_panel.call("show_items", "SEARCHING  ·  %s" % ("HEAVY GUARD" if kind == "heavy" else "GUARD"), BodyLoot.items(loot_body, loot_index), str(player.get("combat").get("weapon_id")),
 		"Carrying %.1f / %.1f kg" % [weight, Inventory.capacity()], weight, Inventory.capacity())
 
-func loot_slot(slot: int) -> void:
+func loot_slot(shown: int) -> void:
+	# The panel lists only what is left, so key N is the Nth row shown.
+	var slot: int = int(loot_panel.call("slot_for", shown)) if is_instance_valid(loot_panel) else shown
+	if slot < 0:
+		return
 	var note := BodyLoot.take(loot_body, loot_index, slot, player)
 	if not note.is_empty():
 		loot_notice = note

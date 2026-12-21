@@ -62,6 +62,12 @@ func _ready() -> void:
 		footer.add_child(label)
 	hide()
 
+# Which body slot each shown number stands for.
+var slots: Array[int] = []
+
+func slot_for(number_index: int) -> int:
+	return slots[number_index] if number_index >= 0 and number_index < slots.size() else -1
+
 # weight / capacity (kg) draw the carry bar; status is the line above it.
 func show_items(title: String, list: Array, current_weapon: String, status := "", weight := -1.0, capacity := 0.0) -> void:
 	title_label.text = title
@@ -70,16 +76,27 @@ func show_items(title: String, list: Array, current_weapon: String, status := ""
 		child.queue_free()
 	status_label.text = status
 	var held_condition := Inventory.active_condition()
+	# What has been taken is gone from the list; the number keys follow what is shown.
+	slots.clear()
+	var open_items: Array = []
+	for index in list.size():
+		if not bool(list[index]["taken"]):
+			slots.append(index)
+			open_items.append(list[index])
 	var number := 1
-	for item in list:
-		var gone := bool(item["taken"])
+	for item in open_items:
 		var spec := ItemCard.loot_spec(item, current_weapon, held_condition)
-		spec["state"] = "taken" if gone else "normal"
+		spec["state"] = "normal"
 		spec["key"] = str(number)
-		spec["compact"] = list.size() > 4
+		spec["compact"] = open_items.size() > 4
 		rows.add_child(ItemCard.build(spec))
 		number += 1
-	item_count = list.size()
+	if open_items.is_empty():
+		var empty := Label.new()
+		empty.text = "Nothing left on him."
+		FieldHud.dress(empty, 14, FieldHud.MUTED)
+		rows.add_child(empty)
+	item_count = open_items.size()
 	if weight >= 0.0 and capacity > 0.0:
 		weight_bar.show()
 		var ratio := weight / capacity

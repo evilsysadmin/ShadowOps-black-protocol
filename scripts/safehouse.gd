@@ -15,6 +15,8 @@ const LOCKERS := Vector3(2.95, 1.25, 1.0)
 const BED := Vector3(-2.2, 1.25, 1.5)
 const Hideout = preload("res://scripts/hideout.gd")
 const WALL := Color(0.19, 0.22, 0.25)
+# Same paint as the walls but smooth: the plaster texture stretched across a 10 m slab reads as smears.
+const CEILING := Color(0.185, 0.215, 0.245)
 const WOOD := Color(0.29, 0.19, 0.13)
 const METAL := Color(0.13, 0.17, 0.19)
 const BRASS := Color(0.60, 0.43, 0.23)
@@ -41,7 +43,7 @@ func _ready() -> void:
 	SurfaceKit.grade(world.environment)
 	add_child(world)
 	block(Vector3(0, -0.15, 0), Vector3(8, 0.3, 10), WOOD)
-	block(Vector3(0, 3.2, 0), Vector3(8, 0.2, 10), WALL)
+	block(Vector3(0, 3.2, 0), Vector3(8, 0.2, 10), CEILING)
 	for side in [-1.0, 1.0]:
 		block(Vector3(side * 4, 1.6, 0), Vector3(0.2, 3.2, 10), WALL)
 		block(Vector3(0, 1.6, side * 5), Vector3(8, 3.2, 0.2), WALL)

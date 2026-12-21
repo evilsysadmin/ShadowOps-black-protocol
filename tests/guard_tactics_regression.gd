@@ -282,6 +282,18 @@ func check_arena() -> void:
 	mission.set("alert_announced", false)
 	edgy.free()
 
+	# The man who finds a body stays by it for a while.
+	var victim := add_guard(arena, "Victim", "regular", Vector3(-6.0, 0.05, 4.0))
+	victim.set("health", 0)
+	var finder := add_guard(arena, "Finder", "regular", Vector3(-6.0, 0.05, 6.5))
+	finder.set("facing", Vector3(0, 0, -1))
+	drive(finder, 6.0, func() -> bool: return float(finder.get("scene_remaining")) > 0.0)
+	check(float(finder.get("scene_remaining")) > 0.0, "he calls it in and takes a post by the body")
+	drive(finder, 8.0)
+	check(finder.global_position.distance_to(victim.global_position) < 4.0, "he is still by the body a while later (%.1f m)" % finder.global_position.distance_to(victim.global_position))
+	finder.free()
+	victim.free()
+
 	# Downed mid-call: no call, no backup.
 	mission.set("calls", 0)
 	mission.set("recent", false)

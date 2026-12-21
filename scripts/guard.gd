@@ -104,6 +104,12 @@ var body_report_remaining := 0.0
 var reported_body: Node3D
 const BODY_SIGHT := 7.0
 const BODY_REPORT_DELAY := 1.8
+# The man who found a body stays near it for a while after the call, looking
+# outward, before he goes back to his round.
+const SCENE_WATCH := 28.0
+var scene_post := Vector3.INF
+var scene_remaining := 0.0
+var scene_turn := 0.0
 const TAKEDOWN_REACH := 1.3
 const ATTACK_INTERVAL := 1.35
 const ATTACK_DAMAGE := 15
@@ -541,6 +547,11 @@ func advance_body_report(delta: float) -> void:
 	body_report_remaining = maxf(0.0, body_report_remaining - delta)
 	if body_report_remaining <= 0.0 and is_instance_valid(reported_body) and is_instance_valid(mission):
 		mission.call("raise_external_alarm", reported_body.global_position, "DISPATCH / Civilian down, shots fired. All units." if reported_body.is_in_group("civilian_down") else "DISPATCH / Officer down. All units.")
+		var away := global_position - reported_body.global_position
+		away.y = 0.0
+		scene_post = reported_body.global_position + (away.normalized() if away.length() > 0.1 else Vector3.RIGHT) * 2.2
+		scene_remaining = SCENE_WATCH
+		cautious = true
 
 func begin_search(from_alert: bool) -> void:
 	state = GuardState.SEARCH
@@ -618,7 +629,28 @@ func face_player() -> void:
 	if direction.length_squared() > 0.001:
 		facing = direction.normalized()
 
+# Standing over the scene: go to the post, then turn slowly one way and the other.
+func hold_scene(delta: float) -> void:
+	scene_remaining = maxf(0.0, scene_remaining - delta)
+	var offset := scene_post - global_position
+	offset.y = 0.0
+	if offset.length() > 0.5:
+		var heading := steer(global_position, scene_post) - global_position
+		heading.y = 0.0
+		if heading.length() > 0.05:
+			facing = heading.normalized()
+			velocity.x = facing.x * walk_speed * 0.8
+			velocity.z = facing.z * walk_speed * 0.8
+			return
+	velocity.x = 0.0
+	velocity.z = 0.0
+	scene_turn += delta
+	facing = facing.rotated(Vector3.UP, sin(scene_turn * 0.9) * delta * 1.6)
+
 func patrol(delta: float) -> void:
+	if scene_remaining > 0.0 and scene_post != Vector3.INF:
+		hold_scene(delta)
+		return
 	if pause_time > 0.0:
 		pause_time -= delta
 		velocity.x = 0.0

@@ -4,7 +4,7 @@ A level's static scenery is data. `data/maps/<level>.json` places things;
 `data/tiles/<library>.json` defines the reusable tiles and the colour palette.
 `scripts/level_map.gd` reads both and builds the scene. The hotel is the first
 level on this format. The casino is authored entirely as data with its own tile
-library (`tools/build_casino_map.py` regenerates both files). Pier Nine works the same way (`tools/build_docks_map.py`). Archive and Relay take walls, floors, furniture, extra
+library (`tools/build_casino_map.py` regenerates both files). Pier Nine works the same way, but `tools/build_docks_map.py` is stale: it no longer reproduces `data/maps/docks.json` (it drops the side objectives and about 270 parts), so edit the committed map and `data/tiles/docks.json` directly and never rerun it over them. Archive and Relay take walls, floors, furniture, extra
 guards and optional jobs from their map files; their fine detail, lighting and
 first guards are still in code.
 
@@ -94,3 +94,11 @@ solid boxes (walls and slabs, not hidden, glowing, tagged or named) are gathered
 into `Occluders_*` nodes by `level_map.gd`, so the renderer skips rooms behind walls:
 hotel from the spawn went from about 4,500 to 2,300 draw calls. A box that must not
 hide things (glass, a door that opens) needs `"hidden"`, `"tag"`, `"name"` or `"group"`.
+
+Character meshes carry LODs (`CharacterVisual.with_lods`, meshoptimizer through
+`ImporterMesh.generate_lods`), so figures far from the camera cost a fraction of the
+triangles; the Compatibility renderer honours them. Keep new authored or merged
+character meshes going through it. Prop cylinders are built lean in `level_map.gd`
+(12 to 32 sides, one ring) rather than with the engine default of 64 sides, and lamps
+fade out beyond 34 m from the camera. Fused chunks stay at 6 m: wider ones push meshes
+past the 16-light limit that the smoke test checks.

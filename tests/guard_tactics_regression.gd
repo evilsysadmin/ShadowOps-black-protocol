@@ -258,6 +258,19 @@ func check_arena() -> void:
 	check(int(rookie.get("state")) == Guard.GuardState.COVER, "a rookie keeps his head down and waits")
 	drive(rookie, 14.0, func() -> bool: return int(rookie.get("state")) != Guard.GuardState.COVER)
 	check(int(rookie.get("state")) != Guard.GuardState.COVER, "but not for ever")
+
+	# With nothing to hide behind he gives ground and stays on his feet, never kneeling in the open.
+	agent.global_position = Vector3(0, 0.05, -6.0)
+	var exposed := add_guard(arena, "Exposed", "regular", Vector3(0, 0.05, 6.0))
+	exposed.profile = exposed.profile.duplicate(true)
+	exposed.profile["cover_range"] = 0.4
+	var gave := bool(exposed.call("take_cover", agent.global_position, true))
+	check(gave and exposed.open_cover and int(exposed.get("state")) == Guard.GuardState.COVER, "with no cover he still reacts, in the open")
+	check(exposed.cover_point.distance_to(agent.global_position) > exposed.global_position.distance_to(agent.global_position), "he backs away from the threat")
+	drive(exposed, 5.0, func() -> bool: return int(exposed.get("tactic")) == Guard.Tactic.HOLD)
+	drive(exposed, 0.2)
+	check(exposed.weapon_up, "he holds the open ground weapon up, not crouched")
+	exposed.free()
 	check(int(mission.get("calls")) >= 1, "somebody radioed in the shots")
 	rookie.free()
 	veteran.free()

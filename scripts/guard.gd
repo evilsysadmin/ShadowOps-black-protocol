@@ -53,6 +53,8 @@ var tactic := Tactic.RUN
 var tactic_time := 0.0
 var cover_point := Vector3.INF
 var peek_point := Vector3.INF
+# No cover anywhere near: he gave ground and stands weapon up instead of kneeling in the open.
+var open_cover := false
 # Where the danger is, and whether the agent was actually seen there.
 var threat := Vector3.INF
 var threat_seen := false
@@ -218,7 +220,7 @@ func _physics_process(delta: float) -> void:
 	var actual_speed := Vector2(actual_motion.x, actual_motion.z).length()
 	observe_patrol_progress(delta, patrol_commanded, forward_progress(commanded_motion, actual_motion))
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
-	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up
+	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
 	body.animate_pose(delta, actual_speed, ducking, (state == GuardState.ALERT and visible) or weapon_up)
 	update_status()
 
@@ -759,12 +761,15 @@ func take_cover(at: Vector3, unseen: bool) -> bool:
 	if not is_inside_tree() or health <= 0:
 		return false
 	var found := GuardCover.find(self, at, float(profile["cover_range"]))
+	open_cover = false
 	if found.is_empty():
 		if not unseen:
 			cover_cooldown = 2.0
 			return false
-		# Nowhere to hide: down on one knee where he stands.
-		found = {"cover": global_position, "peek": Vector3.INF}
+		# Nowhere to hide: back away from where it came from and cover that
+		# direction on his feet. Kneeling in the open is not cover.
+		found = {"cover": fall_back_point(at), "peek": Vector3.INF}
+		open_cover = true
 	cover_point = found["cover"]
 	peek_point = found["peek"]
 	threat = at
@@ -786,6 +791,23 @@ func take_cover(at: Vector3, unseen: bool) -> bool:
 	speak("gunfire" if unseen else "cover")
 	update_status()
 	return true
+
+# A spot a few metres further from the threat, on a clear line, else where he stands.
+func fall_back_point(from_threat: Vector3) -> Vector3:
+	var away := global_position - from_threat
+	away.y = 0.0
+	if away.length() < 0.1:
+		away = -facing
+	away = away.normalized()
+	var space := get_world_3d().direct_space_state
+	var chest := global_position + Vector3(0, 1.0, 0)
+	for distance in [6.0, 4.0, 2.5]:
+		var target: Vector3 = global_position + away * distance
+		var query := PhysicsRayQueryParameters3D.create(chest, target + Vector3(0, 1.0, 0) + away * 0.5)
+		query.exclude = [get_rid()]
+		if space.intersect_ray(query).is_empty():
+			return target
+	return global_position
 
 func set_tactic(next: Tactic) -> void:
 	tactic = next
@@ -810,6 +832,7 @@ func advance_cover(delta: float, visible: bool) -> void:
 			else:
 				exposed_time = 0.0
 				face_toward(threat)
+				weapon_up = open_cover
 			# He keys the mic from where nobody can see him, not in the open.
 			if keying or not visible:
 				advance_radio(delta)
@@ -908,6 +931,7 @@ func end_hold() -> void:
 
 # Enough hiding: go and look at where it came from, weapon up, taking it slowly.
 func give_up_cover() -> void:
+	open_cover = false
 	var at := threat
 	cover_point = Vector3.INF
 	peek_point = Vector3.INF

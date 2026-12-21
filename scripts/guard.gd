@@ -382,12 +382,18 @@ func scan_target() -> float:
 		return 0.0
 	return 0.35 if search_moving else 1.0
 
+# Once the alarm has gone off anywhere on the site every guard is sharper for the
+# rest of the job: they notice faster and see a little further.
+const EDGE_BONUS := 0.25
+func on_edge() -> float:
+	return 1.0 + EDGE_BONUS if is_instance_valid(mission) and mission.get("alert_announced") == true else 1.0
+
 # A curious guard must identify the player; a recently alerted guard can reacquire immediately.
 func update_detection(delta: float, player_crouched: bool) -> void:
 	if state == GuardState.ALERT or (state == GuardState.SEARCH and search_from_alert):
 		enter_alert(false)
 		return
-	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * float(profile["notice"]))
+	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * float(profile["notice"]) * on_edge())
 	state = GuardState.SUSPICIOUS
 	search_from_alert = false
 	if suspicion >= 1.0:
@@ -662,7 +668,7 @@ func sees_player() -> bool:
 	var offset := target - origin
 	var hostile := state == GuardState.ALERT or state == GuardState.SEARCH or state == GuardState.COVER
 	# Once the shooting starts a guard looks across the whole room, as far as you can see him.
-	var sight_range := COVER_SIGHT if state == GuardState.COVER else 6.5 if hostile else (3.8 if bool(player.get("crouched")) else 5.5) * float(profile["sight"])
+	var sight_range := COVER_SIGHT if state == GuardState.COVER else 6.5 if hostile else (3.8 if bool(player.get("crouched")) else 5.5) * float(profile["sight"]) * on_edge()
 	if offset.length() > sight_range:
 		return false
 	var horizontal := Vector3(offset.x, 0, offset.z)

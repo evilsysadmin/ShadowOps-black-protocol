@@ -776,7 +776,7 @@ func record_security_alert() -> void:
 		alert_announced = true
 		if is_instance_valid(security_label):
 			security_label.show()
-			security_label.text = "SECURITY | Full alert recorded"
+			security_label.text = "SECURITY | Full alert recorded, guards on edge"
 			security_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.32))
 
 # Seconds a backup call keeps further calls from being made.

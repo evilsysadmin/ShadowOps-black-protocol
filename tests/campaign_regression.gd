@@ -3178,9 +3178,10 @@ func check_civilians(hotel: Node) -> void:
 		check(float(kit[2]) >= 0.95 and float(kit[2]) <= 1.06, guard_name + " has a plausible build")
 	check(distinct.size() >= 4, "the guards do not all look alike")
 	var rigged_guard := hotel.get_node("Guard")
-	var holster: Node = rigged_guard.find_child("AuthoredHolster", true, false)
+	var rig_script := preload("res://scripts/character_visual.gd")
 	var capped: bool = not guard_script.bareheaded_for("Guard")
-	check(holster != null and (rigged_guard.find_child("AuthoredCapBadge", true, false) != null) == capped and rigged_guard.find_child("AuthoredVestPlate", true, false) != null, "guards wear a holster and vest panel, and the cap badge unless bareheaded")
+	check(rig_script.has_part(rigged_guard, "Holster") and rig_script.has_part(rigged_guard, "CapBadge") == capped and rig_script.has_part(rigged_guard, "VestPlate"), "guards wear a holster and vest panel, and the cap badge unless bareheaded")
+	check(not rigged_guard.find_children("AuthoredMerged*", "MeshInstance3D", true, false).is_empty(), "scenery people draw their pieces merged")
 	var bare := 0
 	for guard_name in ["Guard", "GuardRestaurant", "GuardService", "GuardBack", "GuardPlant", "GuardReading", "GuardLobby", "GuardHall", "GuardOffice", "GuardYard", "GuardGate", "GuardQuay"]:
 		bare += 1 if guard_script.bareheaded_for(guard_name) else 0

@@ -259,6 +259,60 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 		for part in LIMB_PARTS + style["limb_add"]:
 			if not part in style["drop"]:
 				attach_part(part + tag, joints[part], tints)
+	var hosts: Array[Node3D] = [torso, head]
+	hosts.append_array(shoulders)
+	hosts.append_array(elbows)
+	hosts.append_array(thighs)
+	hosts.append_array(knees)
+	hosts.append_array(ankles)
+	if merge_parts:
+		for host in hosts:
+			merge_authored(host)
+
+# Set by the scenery's people (guards, civilians), who are drawn by the dozen: the
+# figure keeps its joints, only its pieces are merged. Portraits keep named pieces.
+var merge_parts := false
+
+# True when the rig wears the piece, merged into a group or standing alone.
+static func has_part(root: Node, part: String) -> bool:
+	if root.find_child("Authored" + part, true, false) != null:
+		return true
+	for node in root.find_children("AuthoredMerged*", "MeshInstance3D", true, false):
+		if part in node.get_meta("parts", []):
+			return true
+	return false
+
+# A figure is some forty authored pieces; the ones that ride the same joint, take
+# the same material and fade at the same range are one draw call. Only the draw
+# changes: the joints still move them.
+func merge_authored(host: Node3D) -> void:
+	var groups := {}
+	for child in host.get_children():
+		var mesh := child as MeshInstance3D
+		if mesh == null or not str(mesh.name).begins_with("Authored") or str(mesh.name).begins_with("AuthoredMerged") or mesh.mesh == null or mesh.get_active_material(0) == null:
+			continue
+		var key := [mesh.get_active_material(0), mesh.cast_shadow, mesh.visibility_range_end]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(mesh)
+	for key in groups:
+		var members: Array = groups[key]
+		if members.size() < 2:
+			continue
+		var tool := SurfaceTool.new()
+		for mesh: MeshInstance3D in members:
+			tool.append_from(mesh.mesh, 0, mesh.transform)
+		var merged := MeshInstance3D.new()
+		merged.name = "AuthoredMerged%d" % host.get_child_count()
+		merged.set_meta("parts", members.map(func(m): return str(m.name).trim_prefix("Authored")))
+		merged.mesh = tool.commit()
+		merged.material_override = key[0]
+		merged.cast_shadow = key[1]
+		merged.visibility_range_end = key[2]
+		host.add_child(merged)
+		for mesh: MeshInstance3D in members:
+			host.remove_child(mesh)
+			mesh.free()
 
 func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	var meshes := load_authored_meshes()

@@ -26,6 +26,7 @@ const MISSION_SOURCE := """extends Node
 var operation_id := "hotel"
 var calls := 0
 var recent := false
+var alert_announced := false
 var last_at := Vector3.ZERO
 func notify_security_alert(_source) -> void:
 	pass
@@ -272,6 +273,14 @@ func check_arena() -> void:
 	drive(calm, 3.0)
 	check(int(calm.get("blind_shots")) == 0, "a regular keeps his head down")
 	calm.free()
+
+	# After the alarm the whole site is on edge.
+	var edgy := add_guard(arena, "Edgy", "regular", start)
+	check(is_equal_approx(float(edgy.call("on_edge")), 1.0), "before any alarm guards are at normal sharpness")
+	mission.set("alert_announced", true)
+	check(float(edgy.call("on_edge")) > 1.2, "after the alarm guards notice more")
+	mission.set("alert_announced", false)
+	edgy.free()
 
 	# Downed mid-call: no call, no backup.
 	mission.set("calls", 0)

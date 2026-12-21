@@ -2772,6 +2772,15 @@ func check_field_inventory(level: Node, mission: Node, agent: Node) -> void:
 	check(int(combat.call("unload_magazine")) == in_gun_now and int(combat.get("rounds")) == 0 and int(combat.get("shelved")["hollow_rounds"]) == 4, "unloading returns each round to its own grade")
 	combat.set("reload_remaining", 0.0)
 	check(int(combat.call("stock_of", "hollow_rounds")) + int(combat.call("stock_of", "subsonic_rounds")) + int(combat.call("stock_of", "surplus_rounds")) == mix_total - 1, "unloading loses nothing (one round was fired)")
+	# A magazine prepared at the safehouse is in the gun at the start of a job, from stock.
+	var prepared_mags: Dictionary = Inv.mags.duplicate(true)
+	Inv.mags = {str(int(Inv.session["equipped"])): ["hollow_rounds", "hollow_rounds"]}
+	combat.set("shelved", {"hollow_rounds": 1})
+	combat.set("rounds", int(combat.get("magazine_size")))
+	combat.call("load_prepared_magazine")
+	check(str(combat.call("next_grade")) == "hollow_rounds" and int(combat.call("mag_counts").get("hollow_rounds", 0)) == 1 and not (combat.get("shelved") as Dictionary).has("hollow_rounds") and (combat.get("mag_grades") as Array).size() == int(combat.get("magazine_size")), "the prepared magazine loads from stock, and a grade that ran out is skipped")
+	Inv.mags = prepared_mags
+	combat.get("mag_grades").clear()
 	# End of job: everything goes back to the issued grade, the rest is kept as lots.
 	combat.set("grade", "service_rounds")
 	combat.call("refit")
@@ -3279,6 +3288,20 @@ func check_civilians(hotel: Node) -> void:
 	check(locker_scene.find_child("Sell_7", true, false) != null and locker_scene.find_child("Maintain_7", true, false) != null and locker_scene.find_child("Credits", true, false) != null, "picking a weapon offers to sell and clean it, and the credits show")
 	locker_scene.call("select", "w:0")
 	check(locker_scene.find_child("Sell_0", true, false) != null and locker_scene.find_child("Drop_0", true, false) != null and locker_scene.find_child("Maintain_0", true, false) == null, "the issued sidearm can be sold or left behind too")
+	# Prepare a magazine at the safehouse from the stock on the shelf.
+	Inv.lots = {"hollow_rounds": 2, "subsonic_rounds": 1}
+	Inv.mags = {}
+	locker_scene.call("select", "w:7")
+	check(locker_scene.find_child("MagAdd_hollow_rounds", true, false) != null and locker_scene.find_child("MagPips", true, false) != null, "a weapon in the locker offers its magazine, with the grades in stock")
+	locker_scene.call("mag_add", 7, "service_pistol", "hollow_rounds")
+	locker_scene.call("mag_add", 7, "service_pistol", "hollow_rounds")
+	locker_scene.call("mag_add", 7, "service_pistol", "hollow_rounds")
+	locker_scene.call("mag_add", 7, "service_pistol", "subsonic_rounds")
+	check(Inv.mag_plan(7) == ["hollow_rounds", "hollow_rounds", "subsonic_rounds"], "the plan cannot use more rounds of a grade than are in stock")
+	check(Inv.mag_plan(8).is_empty() and (locker_scene.find_child("MagPips", true, false) as Node).get_child_count() == Inv.mag_capacity("service_pistol"), "each weapon has its own plan and every place shows")
+	locker_scene.call("mag_undo", 7)
+	check(Inv.mag_plan(7).size() == 2 and Inv.clean_mags({"7": ["hollow_rounds", "bogus"], "9": []}) == {"7": ["hollow_rounds"]}, "undo takes the last one out, and a saved plan keeps only real grades")
+	Inv.mags = {}
 	locker_scene.call("select", "s:rounds")
 	check(locker_scene.find_child("Drop_rounds", true, false) != null and locker_scene.find_child("Sell_rounds", true, false) != null, "picking the rounds offers to sell or drop them")
 	locker_scene.call("sell_weapon", 0)

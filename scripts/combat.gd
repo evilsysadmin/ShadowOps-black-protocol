@@ -71,6 +71,7 @@ func _ready() -> void:
 	magazine_size = int(loadout["magazine"])
 	reload_duration = float(loadout["reload"])
 	rounds = magazine_size
+	load_prepared_magazine()
 	reserve = Campaign.kit_reserve()
 	if Campaign.equipment_active("utility_rig"):
 		reserve += 8
@@ -402,6 +403,24 @@ func stow_to_default() -> void:
 	update_ammo()
 
 # ---- the magazine as a stack of grades ----
+
+# The magazine prepared at the safehouse goes in on top of issued rounds. A grade
+# that is no longer in stock is skipped, never invented.
+func load_prepared_magazine() -> void:
+	var top: Array = []
+	for id in Inventory.mag_plan(int(Inventory.session.get("equipped", 0))):
+		if top.size() >= magazine_size:
+			break
+		if str(id) == default_grade:
+			top.append(str(id))
+		elif int(shelved.get(str(id), 0)) > 0:
+			shelved[str(id)] = int(shelved[str(id)]) - 1
+			top.append(str(id))
+	shelved = Inventory.clean_counts(shelved)
+	mag_grades = []
+	for i in range(magazine_size - top.size()):
+		mag_grades.append(default_grade)
+	mag_grades.append_array(top)
 
 func sync_mag() -> void:
 	while mag_grades.size() > rounds:

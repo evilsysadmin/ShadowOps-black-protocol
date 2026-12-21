@@ -336,7 +336,7 @@ func actions() -> VBoxContainer:
 	detail.add_child(column)
 	return column
 
-func act(column: VBoxContainer, node_name: String, text: String, callback: Callable, disabled := false) -> Button:
+func act(column: Container, node_name: String, text: String, callback: Callable, disabled := false) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.text = text
@@ -369,6 +369,7 @@ func detail_weapon(uid: int) -> void:
 	line(detail, str(Weapons.definition(id).get("note", "")), 13, FieldHud.MUTED)
 	if starts:
 		line(detail, "Goes out with you on the next job.", 14, FieldHud.ACCENT)
+	mag_editor(uid, id)
 	var column := actions()
 	if not starts:
 		act(column, "StartIssued" if uid == 0 else "Start_%d" % uid, "Take on next job", choose.bind(uid))
@@ -376,6 +377,56 @@ func detail_weapon(uid: int) -> void:
 		act(column, "Maintain_%d" % uid, "Clean and oil", maintain.bind(uid), not Inventory.can_maintain(uid))
 	act(column, "Sell_%d" % uid, "Sell to the fence · %d cr" % Fence.weapon_value(id, condition), sell_weapon.bind(uid))
 	act(column, "Drop_%d" % uid, "Leave behind", discard_weapon.bind(uid))
+
+# The magazine this weapon takes out: press rounds of what is in stock onto the top
+# (the last one in fires first); whatever is left empty is filled with the issued grade.
+func mag_editor(uid: int, weapon_id: String) -> void:
+	var ItemIcon = preload("res://scripts/item_icon.gd")
+	var size := Inventory.mag_capacity(weapon_id)
+	var plan := Inventory.mag_plan(uid)
+	var default_grade := Inventory.mag_default_grade(weapon_id)
+	line(detail, "MAGAZINE FOR THE NEXT JOB", 12, FieldHud.ACCENT)
+	var pips := HBoxContainer.new()
+	pips.name = "MagPips"
+	pips.add_theme_constant_override("separation", 3)
+	detail.add_child(pips)
+	var filler := size - plan.size()
+	for i in range(maxi(0, filler)):
+		pips.add_child(mag_pip(ItemIcon.grade_tint(default_grade).darkened(0.55)))
+	for id in plan:
+		pips.add_child(mag_pip(ItemIcon.grade_tint(str(id))))
+	line(detail, "%s on the bottom, then %s" % [Gear.short_name(default_grade), ", ".join(PackedStringArray(plan.map(func(id): return Gear.short_name(str(id)))))] if not plan.is_empty() else "Empty places are filled with %s rounds. The last one in fires first." % Gear.short_name(default_grade).to_lower(), 13, FieldHud.MUTED)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 4)
+	flow.add_theme_constant_override("v_separation", 4)
+	detail.add_child(flow)
+	var grades: Array = [default_grade]
+	for id in Gear.ORDER:
+		if Gear.is_ammo(id) and id != default_grade and int(Inventory.lots.get(id, 0)) > 0:
+			grades.append(id)
+	for id in grades:
+		var left := Inventory.mag_available(uid, weapon_id, str(id))
+		var label := "+ %s" % Gear.short_name(str(id)) + ("" if str(id) == default_grade else "  %d" % left)
+		var button := act(flow, "MagAdd_" + str(id), label, mag_add.bind(uid, weapon_id, str(id)), plan.size() >= size or left <= 0)
+		button.custom_minimum_size.y = 30
+		button.add_theme_color_override("font_color", ItemIcon.grade_tint(str(id)))
+	act(flow, "MagUndo", "Take last out", mag_undo.bind(uid), plan.is_empty()).custom_minimum_size.y = 30
+	act(flow, "MagClear", "Clear", mag_clear.bind(uid), plan.is_empty()).custom_minimum_size.y = 30
+
+func mag_pip(tint: Color) -> ColorRect:
+	var pip := ColorRect.new()
+	pip.custom_minimum_size = Vector2(9, 20)
+	pip.color = tint
+	return pip
+
+func mag_add(uid: int, weapon_id: String, grade: String) -> void:
+	done(Inventory.mag_add(uid, weapon_id, grade), "Loaded into the magazine.")
+
+func mag_undo(uid: int) -> void:
+	done(Inventory.mag_undo(uid), "Taken out.")
+
+func mag_clear(uid: int) -> void:
+	done(Inventory.mag_clear(uid), "Magazine cleared.")
 
 func detail_gear(uid: int) -> void:
 	var g := Inventory.stored_gear(uid)

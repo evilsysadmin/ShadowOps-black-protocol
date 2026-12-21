@@ -138,6 +138,10 @@ var brow_rest: Array[Vector3] = []
 var facial_clock := 0.0
 # Cloth that lights up for an instant when a round lands (guards only).
 var flash_fabrics: Array[StandardMaterial3D] = []
+# A guard's vest and cap are a colour of their own, so a crew is not four copies of one kit.
+var vest_tint := Color(-1, 0, 0)
+var cap_tint := Color(-1, 0, 0)
+var plate_tint := Color(-1, 0, 0)
 const HIT_FLASH := Color(1.0, 0.80, 0.62)
 const BLINK_PERIOD := 4.7
 
@@ -235,6 +239,12 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 			tints[surface] = make_material(style[surface])
 	if style.get("plain_cuffs", false):
 		tints["shirt"] = cloth
+	if vest_tint.r >= 0.0:
+		tints["vest"] = make_material(vest_tint)
+	if cap_tint.r >= 0.0:
+		tints["cap"] = make_material(cap_tint)
+	if plate_tint.r >= 0.0:
+		tints["metal"] = make_material(plate_tint)
 	for part in SUIT_PARTS:
 		if not part in style["drop"]:
 			attach_part(part, head if part in ["Head", "Ears", "Hair"] else torso, tints)

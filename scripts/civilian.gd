@@ -26,6 +26,8 @@ var alarm_remaining := 0.0
 var heard_shots := 0
 # Unarmed and unprotected: a body shot or a limb shot or two puts one down, a head shot at once.
 var health := 2
+# The fire path reads this on anything it can zone-hit; a bystander wears no plate.
+var armored := false
 # Set once a guard or another civilian has seen the body.
 var found := false
 var player: CharacterBody3D

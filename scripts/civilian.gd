@@ -14,6 +14,14 @@ const ALARM_DELAY := 1.2
 const EYE_HEIGHT := 1.5
 
 enum Mood { CALM, PANIC, ALARMED }
+# Someone with a gun on them runs, shouting, away from it rather than standing with their hands up.
+const RUN_SPEED := 4.4
+const FLEE_LEASH := 24.0
+const TURN_RATE := 9.0
+const SCREAM_EVERY := Vector2(1.5, 2.6)
+const SCREAMS := ["AAAH!", "Help!", "He's got a gun!", "Don't shoot!", "Call security!", "Somebody help!"]
+# Bearings tried in turn: straight away from the threat, then fanning out either side.
+const STEER_ANGLES := [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
 
 var uniform := Color(0.20, 0.09, 0.11)
 var trousers := Color(0.07, 0.07, 0.08)
@@ -30,6 +38,9 @@ var health := 2
 var armored := false
 # Set once a guard or another civilian has seen the body.
 var found := false
+var fleeing := false
+var flee_side := 1.0
+var scream_clock := 0.0
 var player: CharacterBody3D
 var mission: Node
 var body: VisualRig
@@ -76,6 +87,7 @@ func _physics_process(delta: float) -> void:
 			panic()
 	if mood == Mood.CALM:
 		spot_body()
+	flee(delta)
 	advance(delta, bool(player.get("aiming")) and sees_agent(AIM_RANGE))
 
 # Time-stepped reaction, separate from perception so it can be tested.
@@ -97,11 +109,69 @@ func panic() -> void:
 		return
 	mood = Mood.PANIC
 	alarm_remaining = ALARM_DELAY
-	speech.text = "!"
 	speech.modulate = Color(1.0, 0.64, 0.24)
+	flee_side = 1.0 if String(name).hash() % 2 == 0 else -1.0
+	scream()
+
+# A shout above their head and, if the agent is close enough to hear it, the sound.
+func scream() -> void:
+	scream_clock = randf_range(SCREAM_EVERY.x, SCREAM_EVERY.y)
+	speech.text = SCREAMS[randi() % SCREAMS.size()] if mood != Mood.ALARMED or randf() < 0.5 else "SECURITY!"
+	var audio: Variant = player.get("event_audio") if is_instance_valid(player) else null
+	if audio != null and is_instance_valid(audio):
+		var reach := global_position.distance_to(player.global_position)
+		var loudness := clampf(1.15 - reach / 40.0, 0.0, 1.0)
+		if loudness > 0.05:
+			audio.call("cue", "scream%d" % (absi(String(name).hash()) % 2), loudness, 0.08)
+
+# The bearing to run on, or ZERO when every way is blocked. `blocked` takes a unit
+# bearing and says whether a step that way would hit something or leave the floor.
+static func steer(away: Vector3, side: float, blocked: Callable) -> Vector3:
+	var flat := Vector3(away.x, 0.0, away.z)
+	if flat.length() < 0.01:
+		flat = Vector3(0.0, 0.0, -1.0)
+	flat = flat.normalized()
+	for angle in STEER_ANGLES:
+		var bearing := flat.rotated(Vector3.UP, float(angle) * side)
+		if not bool(blocked.call(bearing)):
+			return bearing
+	return Vector3.ZERO
+
+func bearing_blocked(bearing: Vector3, step: float) -> bool:
+	# Tested from a hand's width up, so the floor under the feet is not a wall.
+	if test_move(global_transform.translated(Vector3.UP * 0.08), bearing * step):
+		return true
+	# No floor a couple of paces on: a quay edge, a stairwell.
+	var ahead := global_position + bearing * (step * 4.0 + 0.4)
+	var query := PhysicsRayQueryParameters3D.create(ahead + Vector3.UP * 0.8, ahead + Vector3.DOWN * 1.2)
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+func flee(delta: float) -> void:
+	fleeing = false
+	if mood == Mood.CALM:
+		return
+	var away := global_position - player.global_position
+	away.y = 0.0
+	if away.length() > FLEE_LEASH:
+		return
+	var step := RUN_SPEED * delta
+	var bearing := steer(away, flee_side, func(b: Vector3) -> bool: return bearing_blocked(b, step))
+	if bearing == Vector3.ZERO:
+		return
+	global_position += bearing * step
+	fleeing = true
+	body.rotation.y = lerp_angle(body.rotation.y, atan2(-bearing.x, -bearing.z), 1.0 - exp(-TURN_RATE * delta))
+	scream_clock -= delta
+	if scream_clock <= 0.0:
+		scream()
 
 func pose(delta: float) -> void:
 	var cowering := mood != Mood.CALM
+	if fleeing:
+		# Running: the normal gait, upright, arms pumping.
+		body.animate_pose(delta, RUN_SPEED, false, false)
+		return
 	# Stay upright: a crouched clerk would vanish behind the desk.
 	body.animate_pose(delta, 0.0, false, false)
 	if cowering:

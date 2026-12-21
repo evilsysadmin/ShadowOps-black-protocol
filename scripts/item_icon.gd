@@ -7,6 +7,7 @@ const SIZE := Vector2(56, 40)
 const GRADE_TINT := {
 	"surplus_rounds": Color(0.62, 0.62, 0.56),
 	"service_rounds": Color(0.92, 0.94, 0.90),
+	"hollow_rounds": Color(0.95, 0.50, 0.38),
 	"subsonic_rounds": Color(0.45, 0.70, 1.00),
 	"match_rounds": Color(1.00, 0.82, 0.35),
 }

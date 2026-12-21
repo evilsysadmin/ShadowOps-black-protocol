@@ -7,6 +7,7 @@ const Weapons = preload("res://scripts/weapons.gd")
 const Gear = preload("res://scripts/gear.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
+const ItemIcon = preload("res://scripts/item_icon.gd")
 
 var agent: CharacterBody3D
 var reticle: Label
@@ -31,6 +32,9 @@ var reserve := 24
 var reload_remaining := 0.0
 var reload_total := 1.6
 var ammo_label: Label
+# One coloured pip per round in the gun, the next one to fire first.
+var pip_row: HBoxContainer
+var pip_signature := ""
 var reload_requested := false
 var hit_flash := 0.0
 var impact_mark: MeshInstance3D
@@ -42,6 +46,14 @@ var shots_fired := 0
 var grade := Gear.DEFAULT_AMMO
 var default_grade := Gear.DEFAULT_AMMO
 var shelved: Dictionary = {}
+# What each round in the magazine is, oldest first; the last one is fired next. The
+# gun can hold a mix. It is kept in step with `rounds` (sync_mag), so anything that
+# sets the count directly still leaves a consistent magazine.
+var mag_grades: Array = []
+# The grade of the round being fired, for the length of one shot.
+var shot_grade := ""
+# A top-up or an unload takes a moment, and does not refill from the spare pool.
+var quick_load := false
 var fired_by_grade: Dictionary = {}
 var jammed_by_grade: Dictionary = {}
 var target_hits := 0
@@ -100,6 +112,16 @@ func _ready() -> void:
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ammo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	FieldHud.dress(ammo_label, 20, FieldHud.TEXT, true)
+	pip_row = HBoxContainer.new()
+	pip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pip_row.add_theme_constant_override("separation", 3)
+	pip_row.alignment = BoxContainer.ALIGNMENT_END
+	hud.add_child(pip_row)
+	pip_row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	pip_row.offset_left = -280
+	pip_row.offset_right = -24
+	pip_row.offset_top = -98
+	pip_row.offset_bottom = -78
 	weapon_label = Label.new()
 	weapon_label.name = "WeaponName"
 	weapon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -155,16 +177,38 @@ func swap_weapon(id: String) -> void:
 	weapon = Weapons.definition(id)
 	refit()
 	# A smaller magazine gives its extra rounds back to the spare pool: none vanish.
-	if rounds > magazine_size:
-		reserve += rounds - magazine_size
-		rounds = magazine_size
+	sync_mag()
+	while rounds > magazine_size:
+		var back := str(mag_grades.pop_front())
+		rounds -= 1
+		add_rounds(back, 1)
 	reload_remaining = 0.0
 	cooldown = 0.4
 	if is_instance_valid(weapon_label):
 		weapon_label.text = weapon_text()
 	update_ammo()
 
+# The magazine drawn as coloured pips, the round that fires next on the right.
+func update_pips() -> void:
+	if not is_instance_valid(pip_row):
+		return
+	sync_mag()
+	var signature := ",".join(PackedStringArray(mag_grades.map(func(id): return str(id))))
+	if signature == pip_signature:
+		return
+	pip_signature = signature
+	for child in pip_row.get_children():
+		pip_row.remove_child(child)
+		child.queue_free()
+	for id in mag_grades:
+		var pip := ColorRect.new()
+		pip.custom_minimum_size = Vector2(7, 16)
+		pip.color = ItemIcon.grade_tint(str(id))
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pip_row.add_child(pip)
+
 func update_ammo() -> void:
+	update_pips()
 	if weapon_id == Weapons.UNARMED:
 		ammo_label.text = "NO WEAPON"
 		ammo_label.modulate = FieldHud.AMBER
@@ -172,6 +216,8 @@ func update_ammo() -> void:
 	ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]
 	if shelf_total() > 0:
 		ammo_label.text += "  +%d" % shelf_total()
+	if rounds > 0 and (mixed_magazine() or next_grade() != default_grade):
+		ammo_label.text += "  NEXT " + Gear.short_name(next_grade()).to_upper()
 	if reload_remaining > 0.0:
 		ammo_label.text += "  RELOADING"
 	ammo_label.modulate = FieldHud.AMBER if reload_remaining > 0.0 or rounds == 0 else Color.WHITE
@@ -198,9 +244,15 @@ func _physics_process(delta: float) -> void:
 	if reload_remaining > 0.0:
 		reload_remaining = maxf(0.0, reload_remaining - delta)
 		if reload_remaining <= 0.0:
-			var transferred := mini(magazine_size - rounds, reserve)
-			rounds += transferred
-			reserve -= transferred
+			if quick_load:
+				quick_load = false
+			else:
+				var transferred := mini(magazine_size - rounds, reserve)
+				sync_mag()
+				rounds += transferred
+				reserve -= transferred
+				for i in transferred:
+					mag_grades.append(grade)
 			agent.call("play_cue", "reload_done")
 	elif reload_requested and rounds < magazine_size and reserve > 0:
 		reload_total = reload_duration * (1.0 - Inventory.reload_cut()) * arm_slowdown(HitZones.ARM_RELOAD)
@@ -208,23 +260,29 @@ func _physics_process(delta: float) -> void:
 		agent.call("play_cue", "reload")
 	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
 		if rounds > 0:
+			# The round on top of the magazine decides how this shot behaves.
+			var round_grade := next_grade()
+			mag_grades.pop_back()
 			rounds -= 1
 			var draw := forced_draw if forced_draw >= 0.0 else rng.randf()
-			if Gear.jams(float(loadout["jam"]) + Inventory.jam_penalty(Inventory.active_condition()), draw):
+			if Gear.jams(float(Gear.definition(round_grade)["jam"]) + Inventory.jam_penalty(Inventory.active_condition()), draw):
 				# A jam wastes the round and makes no report, only a click.
 				jams += 1
-				jammed_by_grade[grade] = int(jammed_by_grade.get(grade, 0)) + 1
+				jammed_by_grade[round_grade] = int(jammed_by_grade.get(round_grade, 0)) + 1
 				agent.call("play_cue", "dry")
 				feedback.text = "JAM — CLEARING"
 				feedback_time = Gear.JAM_RECOVERY
 				cooldown = Gear.JAM_RECOVERY
 			else:
 				shots_fired += 1
-				fired_by_grade[grade] = int(fired_by_grade.get(grade, 0)) + 1
+				fired_by_grade[round_grade] = int(fired_by_grade.get(round_grade, 0)) + 1
 				Inventory.wear()
 				agent.call("play_cue", "fire_" + weapon_id)
+				shot_grade = round_grade
 				fire()
-				Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]), float(loadout["noise"]) >= 9.0)
+				shot_grade = ""
+				var noise := shot_noise(round_grade)
+				Earshot.emit(agent.get_parent(), agent.global_position, noise, noise >= 9.0)
 				cooldown = float(weapon["cooldown"]) * arm_slowdown(HitZones.ARM_COOLDOWN)
 		else:
 			feedback.text = "NOTHING TO SHOOT WITH" if weapon_id == Weapons.UNARMED else ("EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO")
@@ -251,7 +309,7 @@ func spare_total() -> int:
 
 # Rounds of one grade, wherever they are.
 func stock_of(id: String) -> int:
-	return int(shelved.get(id, 0)) + ((rounds + reserve) if id == grade else 0)
+	return int(shelved.get(id, 0)) + int(mag_counts().get(id, 0)) + (reserve if id == grade else 0)
 
 func fired_total() -> int:
 	return Inventory.count_total(fired_by_grade)
@@ -296,8 +354,8 @@ func remove_rounds(id: String, amount: int) -> int:
 func load_grade(id: String) -> bool:
 	if id == grade or reload_remaining > 0.0 or int(shelved.get(id, 0)) <= 0:
 		return false
-	shelved[grade] = int(shelved.get(grade, 0)) + rounds + reserve
-	rounds = 0
+	shelve_magazine()
+	shelved[grade] = int(shelved.get(grade, 0)) + reserve
 	reserve = int(shelved[id])
 	shelved.erase(id)
 	grade = id
@@ -306,6 +364,8 @@ func load_grade(id: String) -> bool:
 		weapon_label.text = weapon_text()
 	rounds = mini(magazine_size, reserve)
 	reserve -= rounds
+	mag_grades.clear()
+	sync_mag()
 	shelved = Inventory.clean_counts(shelved)
 	reload_total = reload_duration * 0.6 * (1.0 - Inventory.reload_cut())
 	reload_remaining = reload_total
@@ -318,9 +378,20 @@ func load_grade(id: String) -> bool:
 # kit is one pool of that grade and a shelf of the rest.
 func stow_to_default() -> void:
 	if grade == default_grade:
+		# Anything else still in the magazine goes back on the shelf in its own grade.
+		sync_mag()
+		var kept: Array = []
+		for id in mag_grades:
+			if str(id) == default_grade:
+				kept.append(id)
+			else:
+				shelved[str(id)] = int(shelved.get(str(id), 0)) + 1
+		mag_grades = kept
+		rounds = kept.size()
+		shelved = Inventory.clean_counts(shelved)
 		return
-	shelved[grade] = int(shelved.get(grade, 0)) + rounds + reserve
-	rounds = 0
+	shelve_magazine()
+	shelved[grade] = int(shelved.get(grade, 0)) + reserve
 	reserve = int(shelved.get(default_grade, 0))
 	shelved.erase(default_grade)
 	grade = default_grade
@@ -329,6 +400,103 @@ func stow_to_default() -> void:
 	if is_instance_valid(weapon_label):
 		weapon_label.text = weapon_text()
 	update_ammo()
+
+# ---- the magazine as a stack of grades ----
+
+func sync_mag() -> void:
+	while mag_grades.size() > rounds:
+		mag_grades.pop_front()
+	while mag_grades.size() < rounds:
+		mag_grades.push_front(grade)
+
+# How many rounds of each grade are in the gun.
+func mag_counts() -> Dictionary:
+	sync_mag()
+	var counts := {}
+	for id in mag_grades:
+		counts[str(id)] = int(counts.get(str(id), 0)) + 1
+	return counts
+
+# "2 Hollow · 3 Surplus", the next round's grade first.
+func mag_text() -> String:
+	var parts: Array[String] = []
+	var order: Array = []
+	for i in range(mag_grades.size() - 1, -1, -1):
+		if not order.has(str(mag_grades[i])):
+			order.append(str(mag_grades[i]))
+	var counts := mag_counts()
+	for id in order:
+		parts.append("%d %s" % [int(counts[id]), Gear.short_name(str(id))])
+	return " · ".join(parts)
+
+func mixed_magazine() -> bool:
+	return mag_counts().size() > 1
+
+# The grade of the round that fires next.
+func next_grade() -> String:
+	sync_mag()
+	return str(mag_grades.back()) if not mag_grades.is_empty() else grade
+
+# One shot's report: the weapon's, as fitted, scaled to this round.
+func shot_noise(id: String) -> float:
+	var base := float(loadout["noise"])
+	return maxf(2.0, base * Gear.noise_scale(id) / maxf(Gear.noise_scale(grade), 0.01)) if base > 2.0 else base
+
+# The magazine's contents back on the shelf, each in its own grade.
+func shelve_magazine() -> void:
+	for id in mag_counts():
+		shelved[str(id)] = int(shelved.get(str(id), 0)) + int(mag_counts()[id])
+	mag_grades.clear()
+	rounds = 0
+
+# Loose rounds of one grade, not in the gun: the spare pool if it is the grade loaded.
+func loose_of(id: String) -> int:
+	return reserve if id == grade else int(shelved.get(id, 0))
+
+# Press rounds of one grade onto the top of the magazine; the last one in fires first.
+func load_rounds(id: String, count := 1) -> int:
+	if reload_remaining > 0.0 or weapon_id == Weapons.UNARMED or not Gear.is_ammo(id):
+		return 0
+	var n := mini(mini(count, magazine_size - rounds), loose_of(id))
+	if n <= 0:
+		return 0
+	sync_mag()
+	if id == grade:
+		reserve -= n
+	else:
+		shelved[id] = int(shelved.get(id, 0)) - n
+		shelved = Inventory.clean_counts(shelved)
+	for i in n:
+		mag_grades.append(id)
+	rounds += n
+	quick_load = true
+	reload_total = 0.3 * n * (1.0 - Inventory.reload_cut())
+	reload_remaining = reload_total
+	agent.call("play_cue", "reload")
+	notice("%d × %s ON TOP" % [n, Gear.short_name(id).to_upper()])
+	update_ammo()
+	return n
+
+# Empty the magazine back into the pack, each round in its own grade.
+func unload_magazine() -> int:
+	if reload_remaining > 0.0 or rounds <= 0:
+		return 0
+	sync_mag()
+	var n := rounds
+	for id in mag_grades:
+		if str(id) == grade:
+			reserve += 1
+		else:
+			shelved[str(id)] = int(shelved.get(str(id), 0)) + 1
+	mag_grades.clear()
+	rounds = 0
+	quick_load = true
+	reload_total = 0.4 * (1.0 - Inventory.reload_cut())
+	reload_remaining = reload_total
+	agent.call("play_cue", "reload")
+	notice("UNLOADED · %d ROUNDS" % n)
+	update_ammo()
+	return n
 
 # A wounded arm makes every handling time longer.
 func arm_slowdown(factor: float) -> float:
@@ -341,7 +509,7 @@ func notice(text: String) -> void:
 # Damage for this shot. A worn weapon does less; the fraction builds up, so a
 # ruined pistol still drops a guard, only after more hits.
 func shot_damage() -> int:
-	damage_carry += float(weapon["damage"]) * Inventory.damage_scale(Inventory.active_condition())
+	damage_carry += float(weapon["damage"]) * Inventory.damage_scale(Inventory.active_condition()) * Gear.damage_scale(shot_grade if not shot_grade.is_empty() else grade)
 	var whole := floori(damage_carry + 0.0001)
 	damage_carry -= float(whole)
 	return whole
@@ -363,7 +531,7 @@ func fire() -> void:
 	var impact := space.intersect_ray(shot)
 	feedback.text = "MISS"
 	# Beyond the weapon's reach (shorter when worn) the round falls short.
-	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > Weapons.reach(weapon_id) * Inventory.range_scale(Inventory.active_condition()):
+	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > Weapons.reach(weapon_id) * Inventory.range_scale(Inventory.active_condition()) * Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade):
 		impact = {}
 		feedback.text = "OUT OF RANGE"
 	var along := (aim_point - muzzle).normalized()

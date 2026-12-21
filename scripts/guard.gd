@@ -143,6 +143,7 @@ func _ready() -> void:
 	body.vest_tint = gear[0]
 	body.cap_tint = gear[1]
 	body.plate_tint = gear[2]
+	body.merge_parts = true
 	body.build(kit[0], kit[1])
 	body.add_rank(rank)
 	# A little height between guards, so a patrol is not four copies.

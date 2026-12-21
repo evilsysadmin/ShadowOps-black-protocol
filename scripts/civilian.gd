@@ -47,6 +47,7 @@ func _ready() -> void:
 	body.look = look
 	body.armed = false
 	add_child(body)
+	body.merge_parts = true
 	body.build(uniform, trousers)
 	body.rotation.y = home_yaw
 	speech = Label3D.new()

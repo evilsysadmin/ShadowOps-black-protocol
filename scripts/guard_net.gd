@@ -70,7 +70,7 @@ static var ambient_turn := 0
 
 func advance(delta: float, scene: Node) -> void:
 	clock += delta
-	for member in scene.get_children():
+	for member in SceneGroups.under(scene, ["field_security", "civilians", "cctv"]):
 		if member.is_in_group("field_security"):
 			watch_guard(member)
 		elif member.is_in_group("civilians"):

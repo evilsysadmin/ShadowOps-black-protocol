@@ -503,8 +503,8 @@ func can_see_body(at: Vector3) -> bool:
 
 # Walk to a fallen colleague, then call it in unless stopped first.
 func spot_body() -> void:
-	for member in get_parent().get_children():
-		if member == self or not (member.is_in_group("field_security") or member.is_in_group("civilian_down")):
+	for member in SceneGroups.under(get_parent(), ["field_security", "civilian_down"]):
+		if member == self:
 			continue
 		if int(member.get("health")) > 0 or bool(member.get("found")):
 			continue

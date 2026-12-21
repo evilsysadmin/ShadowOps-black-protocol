@@ -764,8 +764,8 @@ func refresh_overlay() -> void:
 
 func security_roster() -> Array[Node]:
 	var result: Array[Node] = []
-	for member in get_parent().get_children():
-		if member.is_in_group("field_security") and not member.is_queued_for_deletion():
+	for member in SceneGroups.under(get_parent(), ["field_security"]):
+		if not member.is_queued_for_deletion():
 			result.append(member)
 	return result
 

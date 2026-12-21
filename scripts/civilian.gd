@@ -154,8 +154,8 @@ func fall(incoming_world: Vector3) -> void:
 # Anyone lying on the floor nearby is reason enough to scream.
 func spot_body() -> void:
 	var origin := global_position + Vector3(0, EYE_HEIGHT, 0)
-	for member in get_parent().get_children():
-		if not (member.is_in_group("field_security") or member.is_in_group("civilian_down")) or int(member.get("health")) > 0 or bool(member.get("found")):
+	for member in SceneGroups.under(get_parent(), ["field_security", "civilian_down"]):
+		if int(member.get("health")) > 0 or bool(member.get("found")):
 			continue
 		var target := (member as Node3D).global_position + Vector3(0, 0.25, 0)
 		if origin.distance_to(target) > AIM_RANGE:

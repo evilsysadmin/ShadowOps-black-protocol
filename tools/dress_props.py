@@ -19,6 +19,18 @@ NEW_COLORS = {
 }
 
 
+# Car paint. Metallic with no reflection probe just darkens the albedo, so these stay
+# mostly diffuse; tools/vary_cars.py spreads the variants over the placed saloons.
+PAINTS = {
+    "carpaint": {"rgb": [0.22, 0.32, 0.5], "roughness": 0.3, "metallic": 0.1},
+    "paint_cream": {"rgb": [0.66, 0.6, 0.46], "roughness": 0.3, "metallic": 0.1},
+    "paint_maroon": {"rgb": [0.4, 0.07, 0.09], "roughness": 0.3, "metallic": 0.1},
+    "paint_green": {"rgb": [0.09, 0.3, 0.17], "roughness": 0.3, "metallic": 0.1},
+    "paint_grey": {"rgb": [0.42, 0.43, 0.45], "roughness": 0.3, "metallic": 0.1},
+}
+CAR_VARIANTS = {"sedan_b": "paint_cream", "sedan_c": "paint_maroon", "sedan_d": "paint_green", "sedan_e": "paint_grey"}
+
+
 def r(v):
     return round(v, 4)
 
@@ -672,6 +684,11 @@ def main():
         data = json.load(open(path))
         for key, value in NEW_COLORS.items():
             data["palette"].setdefault(key, value)
+        data["palette"].update(PAINTS)
+        if "sedan" in recipes:
+            for variant, paint in CAR_VARIANTS.items():
+                recipes[variant] = lambda paint=paint: car(paint=paint)
+                data["tiles"].setdefault(variant, [])
         for name, build in recipes.items():
             fallback = {"marble": "stone", "green": "olive", "ivory": "linen", "leather": "dark"}
             if name not in data["tiles"]:

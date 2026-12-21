@@ -3236,7 +3236,7 @@
 			]
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_c",
 			"at": [
 				-3.6,
 				0,
@@ -12454,7 +12454,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_b",
 			"at": [
 				-6,
 				0.0,
@@ -12463,7 +12463,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_c",
 			"at": [
 				6,
 				0.0,

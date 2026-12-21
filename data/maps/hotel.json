@@ -3370,7 +3370,7 @@
 			"art": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_d",
 			"at": [
 				-12.3,
 				0,
@@ -3378,7 +3378,7 @@
 			]
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_e",
 			"at": [
 				12.6,
 				0,
@@ -12899,7 +12899,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_d",
 			"at": [
 				12,
 				0.0,
@@ -13116,7 +13116,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_e",
 			"at": [
 				-65,
 				0.0,
@@ -13125,7 +13125,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_b",
 			"at": [
 				-65,
 				0.0,
@@ -13134,7 +13134,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_d",
 			"at": [
 				-60.5,
 				0.0,
@@ -13143,7 +13143,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_b",
 			"at": [
 				-56,
 				0.0,
@@ -13152,7 +13152,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_c",
 			"at": [
 				-56,
 				0.0,
@@ -13161,7 +13161,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_d",
 			"at": [
 				-51.5,
 				0.0,
@@ -13170,7 +13170,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_d",
 			"at": [
 				-47,
 				0.0,
@@ -13188,7 +13188,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_c",
 			"at": [
 				-42.5,
 				0.0,
@@ -13197,7 +13197,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_b",
 			"at": [
 				-42.5,
 				0.0,
@@ -13215,7 +13215,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_b",
 			"at": [
 				-33.5,
 				0.0,
@@ -13224,7 +13224,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_e",
 			"at": [
 				-33.5,
 				0.0,
@@ -13493,7 +13493,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_c",
 			"at": [
 				-62,
 				0.0,
@@ -13502,7 +13502,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_d",
 			"at": [
 				-54,
 				0.0,
@@ -13511,7 +13511,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_e",
 			"at": [
 				-46,
 				0.0,
@@ -15866,7 +15866,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_e",
 			"at": [
 				39,
 				0.0,
@@ -15884,7 +15884,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_c",
 			"at": [
 				45,
 				0.0,
@@ -15893,7 +15893,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_d",
 			"at": [
 				45,
 				0.0,
@@ -15902,7 +15902,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_b",
 			"at": [
 				51,
 				0.0,
@@ -15911,7 +15911,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_d",
 			"at": [
 				57,
 				0.0,
@@ -15920,7 +15920,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_e",
 			"at": [
 				57,
 				0.0,
@@ -15929,7 +15929,7 @@
 			"ext": true
 		},
 		{
-			"tile": "sedan",
+			"tile": "sedan_b",
 			"at": [
 				63,
 				0.0,

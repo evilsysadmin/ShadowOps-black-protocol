@@ -16288,6 +16288,114 @@
 			"color": "stone",
 			"art": true,
 			"detail": "wall"
+		},
+		{
+			"wall": {
+				"to": [
+					-69.85,
+					62.0
+				],
+				"height": 3.0,
+				"thickness": 0.3
+			},
+			"at": [
+				-69.85,
+				0.0,
+				-40.0
+			],
+			"color": "brick",
+			"ext": true,
+			"world_edge": true
+		},
+		{
+			"wall": {
+				"to": [
+					69.85,
+					62.0
+				],
+				"height": 3.0,
+				"thickness": 0.3
+			},
+			"at": [
+				69.85,
+				0.0,
+				-40.0
+			],
+			"color": "brick",
+			"ext": true,
+			"world_edge": true
+		},
+		{
+			"wall": {
+				"to": [
+					70.0,
+					61.85
+				],
+				"height": 3.0,
+				"thickness": 0.3
+			},
+			"at": [
+				-70.0,
+				0.0,
+				61.85
+			],
+			"color": "brick",
+			"ext": true,
+			"world_edge": true
+		},
+		{
+			"wall": {
+				"to": [
+					-60.0,
+					-39.85
+				],
+				"height": 3.0,
+				"thickness": 0.3
+			},
+			"at": [
+				-70.0,
+				0.0,
+				-39.85
+			],
+			"color": "brick",
+			"ext": true,
+			"world_edge": true
+		},
+		{
+			"wall": {
+				"to": [
+					70.0,
+					-39.85
+				],
+				"height": 3.0,
+				"thickness": 0.3
+			},
+			"at": [
+				60.0,
+				0.0,
+				-39.85
+			],
+			"color": "brick",
+			"ext": true,
+			"world_edge": true
+		},
+		{
+			"wall": {
+				"to": [
+					60.0,
+					10.3
+				],
+				"height": 3.0,
+				"thickness": 0.3
+			},
+			"at": [
+				56.0,
+				0.0,
+				10.3
+			],
+			"color": "brick",
+			"ext": true,
+			"world_edge": true
 		}
 	]
 }

@@ -41058,6 +41058,34 @@
 			"art": true,
 			"ext": true,
 			"wall_trim": true
+		},
+		{
+			"box": [
+				0.5,
+				0.3,
+				3.2
+			],
+			"at": [
+				-84.0,
+				-0.15,
+				8.0
+			],
+			"color": "relay_floor",
+			"world_edge": true
+		},
+		{
+			"box": [
+				0.5,
+				0.3,
+				3.2
+			],
+			"at": [
+				84.0,
+				-0.15,
+				8.0
+			],
+			"color": "relay_floor",
+			"world_edge": true
 		}
 	],
 	"base_counts": {

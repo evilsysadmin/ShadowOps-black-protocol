@@ -5,6 +5,7 @@ const VisualRig = preload("res://scripts/character_visual.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Gear = preload("res://scripts/gear.gd")
+const Inventory = preload("res://scripts/inventory.gd")
 var rook_viewport: SubViewport
 var rook_rig: VisualRig
 var rook_caption: Label
@@ -277,7 +278,10 @@ func refresh() -> void:
 	for id in Weapons.ORDER:
 		var weapon_button: Button = weapon_buttons[id]
 		var cost := Weapons.cost(id)
-		if Campaign.current_weapon() == id:
+		if id == Weapons.STARTER and Inventory.starter_is_gone():
+			weapon_button.text = "Sold"
+			weapon_button.disabled = true
+		elif Campaign.current_weapon() == id:
 			weapon_button.text = "Carried"
 			weapon_button.disabled = true
 		elif Campaign.owns_weapon(id):

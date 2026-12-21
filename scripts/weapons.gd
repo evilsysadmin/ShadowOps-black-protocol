@@ -59,7 +59,17 @@ static var issued_worn := true
 static func issued_condition(id: String) -> float:
 	return float(definition(id).get("condition", 1.0)) if issued_worn else 1.0
 
+# Nothing in hand: what is left when the sidearm has been sold or left behind and
+# nothing looted has taken its place. Not in the catalogue, so it is never sold or bought.
+const UNARMED := "hands"
+const UNARMED_DEF := {
+	"range": 0.0, "weight": 0.0, "name": "Bare hands", "cost": 0, "magazine": 0, "damage": 0, "cooldown": 0.5, "reload": 0.0,
+	"noise": 2.0, "flash": 0.0, "model": "", "muzzle": Vector3.ZERO, "ext_model": "",
+	"note": "Nothing to shoot with. Search someone who has something."}
+
 static func definition(id: String) -> Dictionary:
+	if id == UNARMED:
+		return UNARMED_DEF
 	return CATALOG[id] if CATALOG.has(id) else CATALOG[STARTER]
 
 # Effective range in metres, as new. Shots that would land further fall short.
@@ -76,6 +86,8 @@ static func display_name(id: String) -> String:
 	return String(definition(id)["name"])
 
 static func stats_line(id: String) -> String:
+	if id == UNARMED:
+		return "Nothing to shoot with"
 	var weapon := definition(id)
 	var hits := int(ceil(3.0 / float(weapon["damage"])))
 	var rate := "full auto" if automatic(id) else "%.2fs between shots" % float(weapon["cooldown"])

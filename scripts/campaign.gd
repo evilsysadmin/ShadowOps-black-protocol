@@ -521,7 +521,18 @@ func buy_weapon(id: String) -> bool:
 	next_owned.append(id)
 	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, next_owned)
 
+# A bought weapon leaves the kit for good (sold or left behind). The caller settles the
+# credits: the cost it had counted as spent comes back through Inventory.written_off.
+func surrender_weapon(id: String) -> bool:
+	if save_blocked or id == Weapons.STARTER or not weapons_owned.has(id):
+		return false
+	var next_owned: Array[String] = weapons_owned.duplicate()
+	next_owned.erase(id)
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, next_owned, "")
+
 func equip_weapon(id: String) -> bool:
+	if id == Weapons.STARTER and Inventory.starter_is_gone():
+		return false
 	if save_blocked or not owns_weapon(id):
 		return false
 	if current_weapon() == id:

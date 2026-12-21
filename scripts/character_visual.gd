@@ -269,6 +269,8 @@ func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 # The pistol is authored with Y up and -Z forward; the held prop's own frame
 # runs forward along -Y with up along -Z (the forearm's axes while aiming).
 func build_pistol(host: Node3D) -> void:
+	if weapon_model == "":
+		return
 	var parts := load_weapon_parts(weapon_model)
 	var pistol := Node3D.new()
 	pistol.name = "Pistol"

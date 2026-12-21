@@ -143,6 +143,8 @@ func reload_progress() -> float:
 
 # The sidearm's name, its state, and the ammunition fitted.
 func weapon_text() -> String:
+	if weapon_id == Weapons.UNARMED:
+		return "BARE HANDS · search someone for a weapon"
 	var text := Weapons.display_name(weapon_id).to_upper()
 	text += " · " + Inventory.condition_name(Inventory.active_condition()).to_upper()
 	return "%s · %s" % [text, Gear.tag(loadout)]
@@ -163,6 +165,10 @@ func swap_weapon(id: String) -> void:
 	update_ammo()
 
 func update_ammo() -> void:
+	if weapon_id == Weapons.UNARMED:
+		ammo_label.text = "NO WEAPON"
+		ammo_label.modulate = FieldHud.AMBER
+		return
 	ammo_label.text = "AMMO  %02d / %02d" % [rounds, reserve]
 	if shelf_total() > 0:
 		ammo_label.text += "  +%d" % shelf_total()
@@ -221,7 +227,7 @@ func _physics_process(delta: float) -> void:
 				Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]), float(loadout["noise"]) >= 9.0)
 				cooldown = float(weapon["cooldown"]) * arm_slowdown(HitZones.ARM_COOLDOWN)
 		else:
-			feedback.text = "EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO"
+			feedback.text = "NOTHING TO SHOOT WITH" if weapon_id == Weapons.UNARMED else ("EMPTY — R TO RELOAD" if reserve > 0 else "NO AMMO")
 			agent.call("play_cue", "dry")
 			feedback_time = 0.65
 	pending = false

@@ -65,7 +65,7 @@ static func cloth(material: StandardMaterial3D) -> void:
 const SURFACES := {
 	"wood_planks": [1.2, 0.9], "brick": [1.0, 1.6], "concrete": [2.0, 0.8], "paving": [1.5, 1.2],
 	"asphalt": [1.5, 0.7], "marble": [1.5, 0.5], "carpet": [1.0, 0.7], "felt": [0.5, 0.5],
-	"metal": [1.0, 0.4], "corrugated": [1.0, 1.5], "plaster": [2.0, 0.25], "tile": [1.0, 0.6],
+	"metal": [1.0, 0.4], "corrugated": [1.0, 1.5], "plaster": [2.5, 0.5], "tile": [1.0, 0.6],
 	"wallpaper": [1.0, 0.7], "cardboard": [0.6, 0.6], "linen": [0.4, 0.5],
 }
 # Palette key -> surface. Anything not listed keeps the generic grain below.

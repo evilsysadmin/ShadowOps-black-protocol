@@ -241,6 +241,8 @@ static func loot_spec(item: Dictionary, held_id: String, held_condition: float) 
 				chips.append(["%d%% damage" % roundi(float(def["damage_scale"]) * 100.0), GOOD if float(def["damage_scale"]) >= 1.0 else BAD])
 			if def.has("reach_scale"):
 				chips.append(["%d%% reach" % roundi(float(def["reach_scale"]) * 100.0), GOOD if float(def["reach_scale"]) >= 1.0 else BAD])
+			if def.has("armor_scale"):
+				chips.append(["%d%% vs plate" % roundi(float(def["armor_scale"]) * 100.0), BAD])
 			if def.has("noise_scale"):
 				chips.append(["%d%% noise" % roundi(float(def["noise_scale"]) * 100.0), ItemIcon.grade_tint(grade)])
 			chips.append(["%.1f kg" % (float(item["amount"]) * Inventory.ROUND_WEIGHT), NEUTRAL])

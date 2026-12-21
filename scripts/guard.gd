@@ -7,6 +7,8 @@ var mission: Node
 var waypoint := 1
 var suspicion := 0.0
 var health := 3
+# Wears plate over the torso: soft rounds (hollow points) do far less there.
+var armored := false
 # Wounds from called shots: legs slow the guard, an arm spoils the aim.
 var leg_wounds := 0
 var arm_wounded := false
@@ -22,7 +24,7 @@ var grade := 1.0
 const KINDS := {
 	"patrol": {"health": 3, "speed": 1.45, "damage": 15},
 	# Armoured and slow: a tough fight, answered by going round or by a takedown from behind.
-	"heavy": {"health": 5, "speed": 1.2, "damage": 24, "uniform": Color(0.38, 0.14, 0.12), "trousers": Color(0.12, 0.09, 0.09), "build": 1.07},
+	"heavy": {"armored": true, "health": 5, "speed": 1.2, "damage": 24, "uniform": Color(0.38, 0.14, 0.12), "trousers": Color(0.12, 0.09, 0.09), "build": 1.07},
 }
 const OperationCatalog = preload("res://scripts/operation_catalog.gd")
 const GuardRank = preload("res://scripts/guard_rank.gd")
@@ -131,6 +133,7 @@ func _ready() -> void:
 	add_child(body)
 	var spec: Dictionary = KINDS.get(kind, KINDS["patrol"])
 	health = int(spec["health"])
+	armored = bool(spec.get("armored", false))
 	walk_speed = float(spec["speed"])
 	damage = int(spec["damage"])
 	rank = GuardRank.rank_for(String(name), grade, kind, rank, OperationCatalog.flat_pay)

@@ -23,6 +23,7 @@ func _ready() -> void:
 	else:
 		light_graphics = integrated_gpu()
 	apply_graphics()
+	add_child(preload("res://scripts/perf_overlay.gd").new())
 
 # First run, before the player has chosen: laptops with shared-memory graphics
 # start on the light profile (no edge smoothing, no bloom). The name is all the

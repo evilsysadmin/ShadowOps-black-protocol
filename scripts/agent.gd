@@ -165,7 +165,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · Space jump · C cover · Q shoulder · E interact / takedown / drag body\nG search body · I inventory · X weapon · Z put on gear · B dressing · O optional list · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · Space jump · C cover · Q shoulder · E interact / takedown / drag body\nG search body · I inventory · X weapon · Z put on gear · B dressing · O optional list · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · F3 performance · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)

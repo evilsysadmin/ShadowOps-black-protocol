@@ -1,4 +1,5 @@
 extends RefCounted
+const SceneGroups = preload("res://scripts/scene_groups.gd")
 # The opposition's side of the story: watches what their people and systems
 # could actually have noticed and writes it up as a post-incident review.
 # Presentation only; never changes rewards, saves or field reports.

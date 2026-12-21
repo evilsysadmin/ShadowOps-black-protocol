@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 const WALK_SPEED := 2.3
 const RUN_SPEED := 5.6

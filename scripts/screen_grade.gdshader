@@ -7,8 +7,12 @@ uniform float grain = 0.020;
 // 0..1: edges close in red and pulse when the agent is badly hurt.
 uniform float distress = 0.0;
 
+// A hash without sin(): the classic sin(dot()) * 43758 form loses precision on
+// integrated GPUs and draws flickering horizontal stripes over the whole picture.
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
 }
 
 void fragment() {

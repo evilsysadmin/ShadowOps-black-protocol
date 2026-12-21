@@ -361,6 +361,13 @@ func block_material(tint: Color, glow: bool) -> StandardMaterial3D:
 		mat.emission_enabled = true
 		mat.emission = tint
 	else:
-		SurfaceKit.finish(mat)
+		var surface := ""
+		if tint == WOOD:
+			surface = "wood_planks"
+		elif tint == WALL:
+			surface = "plaster"
+		elif tint == METAL:
+			surface = "metal"
+		SurfaceKit.finish(mat, surface)
 	materials[tint] = mat
 	return mat

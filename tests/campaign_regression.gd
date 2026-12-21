@@ -202,6 +202,25 @@ func run_regression() -> void:
 	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.BACK, -1.0), -0.24), "cover mirrors left shoulder")
 	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.RIGHT, 1.0), PI * 0.5 + 0.24), "cover orientation follows wall normal")
 	check(agent_script.camera_framing(false, true, 5.6, 5.6, true).is_equal_approx(Vector2(2.25, 65.0)), "crouch takes precedence over sprint framing")
+	var run_up := Vector2.ZERO
+	var peak := 0.0
+	for tick in 6:
+		run_up = agent_script.planar_step(run_up, Vector2(agent_script.WALK_SPEED, 0.0), 1.0 / 60.0)
+	check(run_up.x > 0.2 and run_up.x < agent_script.WALK_SPEED * 0.6, "a walk eases in rather than snapping to speed")
+	for tick in 60:
+		run_up = agent_script.planar_step(run_up, Vector2(agent_script.WALK_SPEED, 0.0), 1.0 / 60.0)
+	check(run_up.is_equal_approx(Vector2(agent_script.WALK_SPEED, 0.0)), "and settles exactly on the walking speed")
+	for tick in 10:
+		run_up = agent_script.planar_step(run_up, Vector2(0.0, agent_script.WALK_SPEED), 1.0 / 60.0)
+		peak = maxf(peak, run_up.length())
+	check(peak <= agent_script.WALK_SPEED + 0.001, "a sharp turn never overshoots the walking speed")
+	check(run_up.y > 0.5 and run_up.x > 0.0 and run_up.x < agent_script.WALK_SPEED, "a turn swings round instead of cutting one axis at a time")
+	var coast := Vector2(agent_script.WALK_SPEED, 0.0)
+	coast = agent_script.planar_step(coast, Vector2.ZERO, 1.0 / 60.0)
+	check(coast.x > 1.5 and coast.x < agent_script.WALK_SPEED, "stopping takes a few frames")
+	for tick in 40:
+		coast = agent_script.planar_step(coast, Vector2.ZERO, 1.0 / 60.0)
+	check(coast.is_zero_approx(), "and the agent comes to rest")
 	check(agent_script.camera_framing(false, false, 0.0, 5.6, true, true).is_equal_approx(Vector2(2.05, 62.0)), "cover uses compact framing")
 	check(agent_script.camera_framing(true, true, 5.6, 5.6, true, true).is_equal_approx(Vector2(1.9, 55.0)), "aim retains framing precedence in cover")
 	check(is_equal_approx(agent_script.camera_shoulder_offset(-1.0, true, false, false), -0.98), "left shoulder aim opens framing")

@@ -4,6 +4,11 @@ const SceneGroups = preload("res://scripts/scene_groups.gd")
 const WALK_SPEED := 2.3
 const RUN_SPEED := 5.6
 const ACCELERATION := 16.0
+# How quickly ground speed closes on what is asked (per second, exponential).
+const START_EASE := 8.0
+const STOP_EASE := 12.0
+# A hard landing dips the camera, then it settles.
+const LANDING_DIP := 0.07
 # A standing hop clears about a metre: low crates and rails, not walls.
 const JUMP_SPEED := 4.3
 const LANDING_MIN_AIR := 0.3
@@ -84,6 +89,7 @@ var health := MAX_HEALTH
 # Wounds from called shots: a leg slows the agent, an arm spoils handling.
 var leg_wounds := 0
 var arm_wounded := false
+var landing_dip := 0.0
 var crouch_speed := 1.25
 var sprint_speed := RUN_SPEED
 var air_time := 0.0
@@ -384,8 +390,9 @@ func _physics_process(delta: float) -> void:
 		velocity.x = lateral_velocity.x
 		velocity.z = lateral_velocity.z
 		speed = minf(speed, 1.65)
-	velocity.x = move_toward(velocity.x, direction.x * speed, ACCELERATION * delta)
-	velocity.z = move_toward(velocity.z, direction.z * speed, ACCELERATION * delta)
+	var planar := planar_step(Vector2(velocity.x, velocity.z), Vector2(direction.x, direction.z) * speed, delta)
+	velocity.x = planar.x
+	velocity.z = planar.y
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 		air_time += delta
@@ -402,6 +409,7 @@ func _physics_process(delta: float) -> void:
 			Earshot.emit(get_parent(), global_position, Earshot.SPRINT * (1.0 - Inventory.noise_cut()))
 			play_cue("step1", 0.9 * (1.0 - Inventory.noise_cut()))
 			Effects.dust(get_parent(), global_position)
+			landing_dip = LANDING_DIP * clampf(air_time / 0.6, 0.4, 1.0)
 		air_time = 0.0
 	if cover_active and not cover_contact():
 		leave_cover()
@@ -428,6 +436,20 @@ func _physics_process(delta: float) -> void:
 	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
 	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
 	advance_footsteps(actual_speed)
+
+# Ground speed eases towards the wanted velocity as one vector, so a change of
+# direction swings round instead of cutting each axis on its own. Starting is a
+# touch slower than stopping, which gives the body some weight; the linear floor
+# makes sure it settles instead of trailing off for ever.
+static func planar_step(current: Vector2, wanted: Vector2, delta: float) -> Vector2:
+	var starting := wanted.length_squared() > current.length_squared()
+	var rate := START_EASE if starting else STOP_EASE
+	var gap := wanted - current
+	var step := gap * (1.0 - exp(-rate * delta))
+	var floor_step := ACCELERATION * 0.5 * delta
+	if step.length() < floor_step:
+		step = gap.limit_length(floor_step)
+	return current + step
 
 # The character faces the obstacle with a modest shoulder bias. This is purely
 # visual: neither the collision body nor the aiming/camera direction rotates.
@@ -563,7 +585,8 @@ func update_stance(want_crouch: bool, delta: float) -> void:
 		body_capsule.height = height
 		body_collider.position.y = height * 0.5
 	var blend := 1.0 - exp(-12.0 * delta)
-	pivot.position.y = lerpf(pivot.position.y, 1.02 if crouched else 1.63, blend)
+	landing_dip = lerpf(landing_dip, 0.0, 1.0 - exp(-7.0 * delta))
+	pivot.position.y = lerpf(pivot.position.y, (1.02 if crouched else 1.63) - landing_dip, blend)
 
 func can_stand() -> bool:
 	var shape := CapsuleShape3D.new()

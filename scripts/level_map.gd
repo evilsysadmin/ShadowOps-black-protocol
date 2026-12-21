@@ -10,6 +10,8 @@ const DOOR_HEIGHT := 3.0
 # Small boxes sharing a material are fused per square of floor this wide: fewer
 # draw calls, while each result stays local enough for the per-mesh light limit.
 const CHUNK := 6.0
+const LAMP_FADE_BEGIN := 34.0
+const LAMP_FADE_LENGTH := 10.0
 
 var palette := {}
 var tiles := {}
@@ -163,6 +165,10 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		light.light_energy = part["lamp"]["energy"]
 		light.omni_range = part["lamp"]["range"]
 		light.shadow_enabled = shadows
+		# A lamp far behind the camera lights nothing anyone sees; let it go dark.
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = LAMP_FADE_BEGIN
+		light.distance_fade_length = LAMP_FADE_LENGTH
 		node = light
 		attach(node, position, parent)
 		if part["lamp"].get("pool", false):
@@ -199,6 +205,9 @@ func prop(part: Dictionary) -> MeshInstance3D:
 		cylinder.top_radius = part["cylinder"]["top"]
 		cylinder.bottom_radius = part["cylinder"]["bottom"]
 		cylinder.height = part["cylinder"]["height"]
+		# The default is 64 sides and 4 rings: a bin or a lamp post needs a fraction of that.
+		cylinder.radial_segments = clampi(int(8.0 + maxf(cylinder.top_radius, cylinder.bottom_radius) * 24.0), 12, 32)
+		cylinder.rings = 1
 		mesh.mesh = cylinder
 		if part.has("turn"):
 			mesh.rotation = vec(part["turn"])

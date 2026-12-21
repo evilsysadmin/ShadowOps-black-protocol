@@ -52,6 +52,8 @@ static func ammo_lot(kind: String, index: int, grade := 1.0) -> Dictionary:
 	if kind == "heavy":
 		if draw < 0.05:
 			return {"grade": "match_rounds", "amount": 4 + int(roll(kind, index, 8) * 3.0)}
+		if draw < 0.16:
+			return {"grade": "hollow_rounds", "amount": amount}
 		if draw < 0.30:
 			return {"grade": "service_rounds", "amount": amount}
 		return {}

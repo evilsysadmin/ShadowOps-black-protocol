@@ -6,22 +6,25 @@ extends RefCounted
 const Weapons = preload("res://scripts/weapons.gd")
 
 const DEFAULT_AMMO := "surplus_rounds"
-const ORDER := ["surplus_rounds", "service_rounds", "subsonic_rounds", "match_rounds", "suppressor", "extended_magazine"]
+const ORDER := ["surplus_rounds", "service_rounds", "hollow_rounds", "subsonic_rounds", "match_rounds", "suppressor", "extended_magazine"]
 const SLOT_AMMO := "ammo"
 const JAM_RECOVERY := 0.9
 const CATALOG := {
 	"surplus_rounds": {
 		"name": "Surplus rounds", "slot": "ammo", "cost": 0, "jam": 0.08,
-		"note": "Old stock sold by the crate. They fire, mostly."},
+		"note": "Old ball ammunition sold by the crate. It fires, mostly."},
 	"service_rounds": {
 		"name": "Service rounds", "slot": "ammo", "cost": 60, "jam": 0.02,
-		"note": "Clean factory loads. A jam is rare."},
+		"note": "Clean factory ball. A jam is rare."},
+	"hollow_rounds": {
+		"name": "Hollow-point rounds", "slot": "ammo", "cost": 90, "jam": 0.04, "damage_scale": 1.5, "reach_scale": 0.8,
+		"note": "Expand on impact: they hit half as hard again, but lose their punch at range and jam a little."},
 	"subsonic_rounds": {
-		"name": "Subsonic rounds", "slot": "ammo", "cost": 110, "jam": 0.02, "noise_scale": 0.6,
-		"note": "Slow loads that crack less. Shots carry about half as far."},
+		"name": "Subsonic rounds", "slot": "ammo", "cost": 110, "jam": 0.02, "noise_scale": 0.6, "damage_scale": 0.8, "reach_scale": 0.8,
+		"note": "Slow loads that crack less: shots carry about half as far. They hit softer and fall short."},
 	"match_rounds": {
-		"name": "Match rounds", "slot": "ammo", "cost": 180, "jam": 0.0,
-		"note": "Hand-checked lots, picked round by round."},
+		"name": "Match rounds", "slot": "ammo", "cost": 180, "jam": 0.0, "damage_scale": 1.1, "reach_scale": 1.25,
+		"note": "Hand-checked lots, picked round by round. They never jam and carry further."},
 	"suppressor": {
 		"name": "Suppressor", "slot": "muzzle", "cost": 120, "noise_scale": 0.35, "flash_scale": 0.4, "restricted": true,
 		"note": "Screws onto the muzzle. Quiet, with almost no flash. Nobody sells these openly: only Rook's channel."},
@@ -41,6 +44,20 @@ static func cost(id: String) -> int:
 
 static func display_name(id: String) -> String:
 	return str(definition(id)["name"])
+
+# "Subsonic", for a line that has room for one word.
+static func short_name(id: String) -> String:
+	return display_name(id).replace(" rounds", "")
+
+# What one round of this grade does to a shot, beside the weapon's own numbers.
+static func damage_scale(id: String) -> float:
+	return float(definition(id).get("damage_scale", 1.0))
+
+static func reach_scale(id: String) -> float:
+	return float(definition(id).get("reach_scale", 1.0))
+
+static func noise_scale(id: String) -> float:
+	return float(definition(id).get("noise_scale", 1.0))
 
 # Restricted gear is not sold over the counter; it needs an independent supplier.
 static func restricted(id: String) -> bool:
@@ -107,6 +124,10 @@ static func stats_line(id: String) -> String:
 	var parts: Array[String] = []
 	if def.has("jam"):
 		parts.append("never jams" if float(def["jam"]) <= 0.0 else "jams %d%% of shots" % int(round(float(def["jam"]) * 100.0)))
+	if def.has("damage_scale"):
+		parts.append("%d%% damage" % int(round(float(def["damage_scale"]) * 100.0)))
+	if def.has("reach_scale"):
+		parts.append("%d%% reach" % int(round(float(def["reach_scale"]) * 100.0)))
 	if def.has("noise_scale"):
 		parts.append("%d%% of the noise" % int(round(float(def["noise_scale"]) * 100.0)))
 	if def.has("flash_scale"):

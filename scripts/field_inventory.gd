@@ -121,7 +121,10 @@ func close() -> void:
 # The numbers, as text: where every round is.
 func ledger_text() -> String:
 	var c := combat()
-	return "Rounds  in gun %d  ·  spare %d  ·  shelved %d  ·  fired %d  ·  jammed %d" % [int(c.get("rounds")), int(c.get("reserve")), int(c.call("shelf_total")), int(c.call("fired_total")), int(c.call("jammed_total"))]
+	var text := "Rounds  in gun %d  ·  spare %d  ·  shelved %d  ·  fired %d  ·  jammed %d" % [int(c.get("rounds")), int(c.get("reserve")), int(c.call("shelf_total")), int(c.call("fired_total")), int(c.call("jammed_total"))]
+	if int(c.get("rounds")) > 0:
+		text += "\nMagazine, next first: " + str(c.call("mag_text"))
+	return text
 
 # One counter of the ledger: a big number over its caption.
 func counter(id: String, caption: String, tint: Color) -> Control:
@@ -178,6 +181,7 @@ func build_frame() -> void:
 	counters.add_child(counter("shelved", "SHELVED", ItemIcon.grade_tint("subsonic_rounds")))
 	counters.add_child(counter("fired", "FIRED", FieldHud.AMBER))
 	counters.add_child(counter("jammed", "JAMMED", FieldHud.MUTED))
+	build_magazine()
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 8)
@@ -201,7 +205,95 @@ func build_frame() -> void:
 	column.add_child(detail)
 	show_detail({})
 
+# The magazine of the gun in hand: its rounds as coloured pips (next to fire on the
+# right), a button per grade carried to press one more on top, and UNLOAD.
+var mag_pips: HBoxContainer
+var mag_buttons: HBoxContainer
+var mag_note: Label
+var mag_signature := ""
+
+func build_magazine() -> void:
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_theme_constant_override("separation", 8)
+	column.add_child(head)
+	var caption := Label.new()
+	caption.text = "MAGAZINE"
+	FieldHud.dress(caption, 12, FieldHud.ACCENT)
+	head.add_child(caption)
+	mag_pips = HBoxContainer.new()
+	mag_pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mag_pips.add_theme_constant_override("separation", 3)
+	mag_pips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(mag_pips)
+	mag_note = Label.new()
+	FieldHud.dress(mag_note, 11, FieldHud.MUTED)
+	head.add_child(mag_note)
+	mag_buttons = HBoxContainer.new()
+	mag_buttons.add_theme_constant_override("separation", 4)
+	column.add_child(mag_buttons)
+
+func update_magazine() -> void:
+	var c := combat()
+	var holding: bool = str(c.get("weapon_id")) != Weapons.UNARMED
+	var loose := {}
+	for id in c.call("grades_held"):
+		loose[str(id)] = int(c.call("loose_of", str(id)))
+	var signature := var_to_str([c.get("mag_grades").duplicate(), loose, int(c.get("magazine_size")), holding, float(c.get("reload_remaining")) > 0.0])
+	if signature == mag_signature:
+		return
+	mag_signature = signature
+	for child in mag_pips.get_children():
+		mag_pips.remove_child(child)
+		child.queue_free()
+	for child in mag_buttons.get_children():
+		mag_buttons.remove_child(child)
+		child.queue_free()
+	c.call("sync_mag")
+	var size := int(c.get("magazine_size"))
+	var grades: Array = c.get("mag_grades")
+	# Empty places first, so the next round to fire is always at the right-hand end.
+	for i in range(maxi(0, size - grades.size())):
+		mag_pips.add_child(mag_pip(Color(0.16, 0.2, 0.22)))
+	for id in grades:
+		mag_pips.add_child(mag_pip(ItemIcon.grade_tint(str(id))))
+	mag_note.text = ("next: %s" % Gear.short_name(str(c.call("next_grade")))) if grades.size() > 0 else "empty"
+	if not holding:
+		return
+	for id in loose:
+		var count: int = loose[id]
+		if count <= 0 or grades.size() >= size:
+			continue
+		mag_buttons.add_child(mag_button("+ %s  %d" % [Gear.short_name(str(id)), count], ItemIcon.grade_tint(str(id)), func(): press_round(str(id))))
+	if grades.size() > 0:
+		mag_buttons.add_child(mag_button("UNLOAD", FieldHud.MUTED, func(): press_unload()))
+
+func mag_pip(tint: Color) -> ColorRect:
+	var pip := ColorRect.new()
+	pip.custom_minimum_size = Vector2(8, 18)
+	pip.color = tint
+	pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return pip
+
+func mag_button(text: String, tint: Color, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_color_override("font_color", tint)
+	button.pressed.connect(action)
+	return button
+
+func press_round(id: String) -> void:
+	if int(combat().call("load_rounds", id, 1)) > 0:
+		refresh()
+
+func press_unload() -> void:
+	if int(combat().call("unload_magazine")) > 0:
+		refresh()
+
 func update_counters() -> void:
+	update_magazine()
 	var c := combat()
 	var jammed := int(c.call("jammed_total"))
 	counter_labels["gun"].text = str(int(c.get("rounds")))
@@ -287,7 +379,7 @@ func show_detail(item: Dictionary) -> void:
 		child.queue_free()
 	if item.is_empty():
 		var hint := Label.new()
-		hint.text = "Drag to move  ·  R turns what you hold\nDrop on IN HAND / a slot to use it  ·  right-click uses\nNumber keys: " + ", ".join(numbered_hint())
+		hint.text = "Drag to move  ·  R turns what you hold\nDrop on IN HAND / a slot to use it  ·  right-click uses\nAmmo: right-click swaps the grade  ·  Shift+right-click adds 1 round on top  ·  Shift+right-click IN HAND unloads\nNumber keys: " + ", ".join(numbered_hint())
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.custom_minimum_size = Vector2(WIDTH - 24.0, 0)
 		FieldHud.dress(hint, 12, FieldHud.MUTED)
@@ -385,6 +477,10 @@ func do_action(action: Dictionary) -> bool:
 			return set_gear(int(action["uid"]), not on)
 		"ammo":
 			return bool(combat().call("load_grade", str(action["grade"])))
+		"mag_add":
+			return int(combat().call("load_rounds", str(action["grade"]), 1)) > 0
+		"unload":
+			return int(combat().call("unload_magazine")) > 0
 	return false
 
 # One row's action, by its position (0-based).
@@ -410,8 +506,11 @@ func action_for_item(item: Dictionary) -> Dictionary:
 func use_quick(found: Dictionary) -> void:
 	var item: Dictionary = found["item"]
 	var action := action_for_item(item)
+	var shifted := Input.is_key_pressed(KEY_SHIFT)
 	if str(found["where"]) == "slot" and str(found["slot"]) == "hand":
-		action = {"type": "weapon", "uid": 0}
+		action = {"type": "unload"} if shifted else {"type": "weapon", "uid": 0}
+	elif shifted and str(action.get("type", "")) == "ammo":
+		action["type"] = "mag_add"
 	if not action.is_empty() and do_action(action):
 		refresh()
 

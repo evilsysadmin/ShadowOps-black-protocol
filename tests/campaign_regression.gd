@@ -325,6 +325,10 @@ func run_regression() -> void:
 	await get_tree().physics_frame
 	check_light_budget(hotel, "hotel")
 	check_hotel_layout(hotel)
+	# Walls hide the rooms behind them.
+	var occluders := hotel.find_children("Occluders_*", "OccluderInstance3D", true, false)
+	check(bool(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling", false)), "occlusion culling enabled")
+	check(occluders.size() >= 3, "hotel builds wall occluders")
 	var noir := hotel.get_node_or_null("NoirDetails")
 	check(is_instance_valid(noir), "hotel noir art pass exists")
 	if is_instance_valid(noir):

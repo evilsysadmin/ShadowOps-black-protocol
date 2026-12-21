@@ -23,6 +23,13 @@ var luminous_cache := {}
 # Floor footprints of what stands on the floor, for the soft contact shading
 # that grounds it. Each is [centre x, floor y, centre z, width, depth].
 var shade_rects: Array = []
+# Walls and slabs hide what is behind them from the renderer (Compatibility has no
+# other way to skip a room nobody can see): big, opaque, solid, fixed boxes are
+# gathered per square of floor into occluders. Needs rendering/occlusion_culling.
+const OCCLUDER_CELL := 24.0
+const OCCLUDER_MIN_WALL := Vector3(0.0, 2.0, 2.5)
+const OCCLUDER_MIN_SLAB := 4.0
+var occluders := {}
 const SHADE_MARGIN := 0.6
 const SHADE_ALPHA := 0.40
 const SHADE_MIN_HEIGHT := 0.3
@@ -124,6 +131,7 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 		place(entry)
 	fuse()
 	build_contact_shade()
+	build_occluders()
 
 # "repeat" steps copies along a vector; "mirror_x" adds the twin across x = 0.
 func place(entry: Dictionary) -> void:
@@ -229,6 +237,8 @@ func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		var bottom := position.y - dimensions.y * 0.5
 		if bottom <= SHADE_MAX_BOTTOM and bottom >= -0.3:
 			shade_rects.append([position.x, bottom, position.z, dimensions.x, dimensions.z])
+	if solid and occludes(part, dimensions):
+		collect_occluder(position, dimensions)
 	if not part.get("hidden", false):
 		var mesh := MeshInstance3D.new()
 		if not mesh_cache.has(dimensions):
@@ -248,6 +258,38 @@ func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		collider.shape = bounds
 		root.add_child(collider)
 	return root
+
+# Only what is drawn, opaque, still and big enough to matter hides things.
+func occludes(part: Dictionary, size: Vector3) -> bool:
+	if part.get("hidden", false) or part.get("glow", false) or part.has("tilt_x") or part.has("tag") or part.has("name") or part.has("group"):
+		return false
+	var wall: bool = size.y >= OCCLUDER_MIN_WALL.y and maxf(size.x, size.z) >= OCCLUDER_MIN_WALL.z
+	var slab: bool = size.y < 0.8 and size.x >= OCCLUDER_MIN_SLAB and size.z >= OCCLUDER_MIN_SLAB
+	return wall or slab
+
+func collect_occluder(centre: Vector3, size: Vector3) -> void:
+	var cell := Vector2i((Vector2(centre.x, centre.z) / OCCLUDER_CELL).floor())
+	if not occluders.has(cell):
+		occluders[cell] = [PackedVector3Array(), PackedInt32Array()]
+	var verts: PackedVector3Array = occluders[cell][0]
+	var indices: PackedInt32Array = occluders[cell][1]
+	var base := verts.size()
+	for i in range(8):
+		verts.append(centre + Vector3(size.x * (0.5 if i & 1 else -0.5), size.y * (0.5 if i & 2 else -0.5), size.z * (0.5 if i & 4 else -0.5)))
+	for face in OCCLUDER_FACES:
+		indices.append(base + face)
+
+const OCCLUDER_FACES := [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]
+
+func build_occluders() -> void:
+	for cell in occluders:
+		var occluder := ArrayOccluder3D.new()
+		occluder.set_arrays(occluders[cell][0], occluders[cell][1])
+		var instance := OccluderInstance3D.new()
+		instance.name = "Occluders_%d_%d" % [cell.x, cell.y]
+		instance.occluder = occluder
+		host.add_child(instance)
+	occluders.clear()
 
 # A turned shape (see MeshKit.lathe), render-only, fused like a small box.
 var lathe_cache := {}

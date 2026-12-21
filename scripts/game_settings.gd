@@ -16,8 +16,25 @@ func _ready() -> void:
 		var ambient: Variant = config.get_value("audio", "ambient_volume", 0.35)
 		if ambient is float or ambient is int:
 			ambient_volume = clampf(float(ambient), 0.0, 1.0)
-		light_graphics = config.get_value("video", "light_graphics", false) == true
+		if config.has_section_key("video", "light_graphics"):
+			light_graphics = config.get_value("video", "light_graphics", false) == true
+		else:
+			light_graphics = integrated_gpu()
+	else:
+		light_graphics = integrated_gpu()
 	apply_graphics()
+
+# First run, before the player has chosen: laptops with shared-memory graphics
+# start on the light profile (no edge smoothing, no bloom). The name is all the
+# Compatibility renderer reports, so this is a guess the setting overrides.
+const INTEGRATED_NAMES := ["intel", "uhd", "iris", "llvmpipe", "radeon graphics", "radeon(tm) graphics", "vega", "mesa dri"]
+
+func integrated_gpu() -> bool:
+	var adapter := RenderingServer.get_video_adapter_name().to_lower()
+	for name in INTEGRATED_NAMES:
+		if adapter.contains(name):
+			return true
+	return false
 
 func save_effects_volume(value: float) -> bool:
 	return save_audio_volumes(value, ambient_volume)

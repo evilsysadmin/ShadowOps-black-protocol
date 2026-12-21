@@ -1,7 +1,7 @@
 extends Node
 # Engine screenshots of a level from where the player would stand, for judging
 # visuals. Driven by scripts/scene-shot.sh; never part of the smoke run.
-#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)
+#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)
 
 func _ready() -> void:
 	call_deferred("run")
@@ -24,6 +24,9 @@ func run() -> void:
 			if doors != null:
 				for door in doors.get("doors"):
 					door["by_player"] = true
+		if OS.get_environment("SHOT_NOOCC") == "1":
+			for node in scene.find_children("Occluders_*", "OccluderInstance3D", true, false):
+				node.free()
 		for i in range(30):
 			await get_tree().process_frame
 		if OS.get_environment("SHOT_HUD") != "1":

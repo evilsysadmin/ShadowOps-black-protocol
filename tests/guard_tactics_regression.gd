@@ -205,6 +205,31 @@ func check_arena() -> void:
 		check(found["cover"].distance_to(agent.global_position) >= start.distance_to(agent.global_position) - 1.0, "he never runs at the shooter to hide")
 	probe.free()
 
+	# Squadmates do not pile into the same hole, and a veteran can be sent round to the side.
+	var first_man := add_guard(arena, "FirstMan", "regular", start)
+	check(bool(first_man.call("take_cover", agent.global_position, false)), "the first man finds cover")
+	var second_man := add_guard(arena, "SecondMan", "regular", start + Vector3(0.4, 0, 0))
+	var other := Cover.find(second_man, agent.global_position, 7.0)
+	check(not other.is_empty() and other["cover"].distance_to(first_man.cover_point) >= Cover.TAKEN_GAP, "the second man picks another spot than the first")
+	first_man.free()
+	second_man.free()
+	var wing := add_guard(arena, "Wing", "veteran", start)
+	var around := Cover.find(wing, agent.global_position, 7.0, INF, true)
+	check(not around.is_empty(), "there is cover to the side too")
+	if not around.is_empty():
+		var now := Vector2(start.x - agent.global_position.x, start.z - agent.global_position.z).normalized()
+		var then := Vector2(around["cover"].x - agent.global_position.x, around["cover"].z - agent.global_position.z).normalized()
+		check(absf(now.cross(then)) >= Cover.FLANK_ANGLE, "a flank is a different angle on the threat")
+	check(bool(Rank.profile("veteran")["flanks"]) and not bool(Rank.profile("regular")["flanks"]), "only veterans and sergeants flank")
+	wing.free()
+	# Under fire a guard looks across the room, so he does not crouch in plain view of someone 15 m off.
+	var watcher := add_guard(arena, "Watcher", "regular", Vector3(10.0, 0.05, 6.0))
+	watcher.set("state", Guard.GuardState.ALERT)
+	check(not (watcher.call("sees_player") as bool), "an alert guard still sees only so far")
+	watcher.set("state", Guard.GuardState.COVER)
+	check(watcher.call("sees_player") as bool, "a guard in cover sees the agent across the room")
+	watcher.free()
+
 	# A regular alerted in the open ducks behind cover rather than standing and firing.
 	var regular := add_guard(arena, "Regular", "regular", start)
 	regular.call("enter_alert", true)

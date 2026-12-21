@@ -80,6 +80,7 @@ const COVER_RUN := 2.8
 const PEEK_PACE := 2.0
 const RADIO_TIME := 1.8
 const COVER_LIMIT := 25.0
+const COVER_SIGHT := 16.0
 const UNSEEN_PATIENCE := 12.0
 const COVER_FIRE_INTERVAL := 1.6
 var state: GuardState = GuardState.PATROL
@@ -652,7 +653,8 @@ func sees_player() -> bool:
 	var target := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
 	var offset := target - origin
 	var hostile := state == GuardState.ALERT or state == GuardState.SEARCH or state == GuardState.COVER
-	var sight_range := 6.5 if hostile else (3.8 if bool(player.get("crouched")) else 5.5) * float(profile["sight"])
+	# Once the shooting starts a guard looks across the whole room, as far as you can see him.
+	var sight_range := COVER_SIGHT if state == GuardState.COVER else 6.5 if hostile else (3.8 if bool(player.get("crouched")) else 5.5) * float(profile["sight"])
 	if offset.length() > sight_range:
 		return false
 	var horizontal := Vector3(offset.x, 0, offset.z)
@@ -913,6 +915,18 @@ func end_hold() -> void:
 	if peeks_done >= int(profile["peeks"]):
 		give_up_cover()
 		return
+	if bool(profile["flanks"]) and peeks_done == 1:
+		# Second move of a veteran: not straight on, round to the side so the
+		# shooter has to deal with two angles.
+		var side := GuardCover.find(self, threat, float(profile["cover_range"]), INF, true)
+		if not side.is_empty():
+			cover_point = side["cover"]
+			peek_point = side["peek"]
+			route.clear()
+			peeks_done += 1
+			set_tactic(Tactic.RUN)
+			speak("peek")
+			return
 	if bool(profile["bounds"]):
 		var nearer := GuardCover.find(self, threat, float(profile["cover_range"]), global_position.distance_to(threat))
 		if not nearer.is_empty():

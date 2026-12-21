@@ -16,7 +16,7 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg",
 		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "dry", "takedown", "objective",
-		"failure", "distraction", "squelch", "warning", "heal", "search", "step0", "step1", "step2"]
+		"failure", "distraction", "squelch", "warning", "heal", "search", "step0", "step1", "step2", "scream0", "scream1"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
@@ -163,7 +163,32 @@ static func build(key: String) -> PackedFloat32Array:
 			noise(b, rng, 0.0, 0.07, 0.5, 0.02, 700.0 + 200.0 * float(variant), 150.0)
 			noise(b, rng, 0.0, 0.02, 0.15, 0.004, 9000.0, 2500.0)
 			return finish(b, 0.4)
+	if key.begins_with("scream"):
+		return scream(key, rng)
 	return blank(0.01)
+
+# A frightened shout: a voiced source whose pitch jumps up and tails off, shaped by
+# two vowel-like bands and roughened with breath. Two voices, one lower than the other.
+static func scream(key: String, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var voice := int(key.substr(key.length() - 1))
+	var b := blank(0.85)
+	var base := 300.0 + 150.0 * float(voice)
+	var phase := 0.0
+	for i in range(b.size()):
+		var t := float(i) / RATE
+		var rise := minf(1.0, t / 0.16)
+		var fall := 1.0 - 0.30 * clampf((t - 0.40) / 0.45, 0.0, 1.0)
+		var hz := base * (0.9 + 0.85 * rise) * fall * (1.0 + 0.03 * sin(TAU * 6.4 * t))
+		phase += TAU * hz / RATE
+		var level := minf(1.0, t * 40.0) * exp(-pow(maxf(0.0, t - 0.50) / 0.20, 2.0))
+		var tone := 0.0
+		for h in range(1, 9):
+			var f := hz * float(h)
+			var band := exp(-pow((f - 900.0) / 420.0, 2.0)) + 0.7 * exp(-pow((f - 2300.0) / 700.0, 2.0)) + 0.2
+			tone += sin(phase * float(h)) * band / pow(float(h), 0.6)
+		tone *= 1.0 + 0.3 * sin(TAU * 62.0 * t)
+		b[i] = (tone * 0.22 + (rng.randf() * 2.0 - 1.0) * 0.12) * level
+	return finish(b, 0.8)
 
 static func blank(seconds: float) -> PackedFloat32Array:
 	var b := PackedFloat32Array()

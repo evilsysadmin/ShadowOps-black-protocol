@@ -3125,6 +3125,8 @@ func check_civilians(hotel: Node) -> void:
 	check(clerk.get("mood") == 1 and not guard.get("ever_alerted"), "panic precedes alarm")
 	clerk.call("advance", 2.0, false)
 	check(clerk.get("mood") == 2, "panicked civilian raises alarm")
+	# The witness runs on afterwards; the alarm carries where they stood when they raised it.
+	var alarm_spot: Vector3 = (clerk as Node3D).global_position
 	check(guard.get("ever_alerted") and guard.get("search_moving"), "guard investigates the alarm")
 	# Civilians can be shot: a limb hit leaves them panicking, a head shot or enough hits kills.
 	var civilian_script := preload("res://scripts/civilian.gd")
@@ -3150,6 +3152,16 @@ func check_civilians(hotel: Node) -> void:
 	check(float(head_victim.get("body").collapse_elapsed) > 0.0, "a dead civilian actually goes down instead of standing there")
 	for person in shot_people:
 		person.queue_free()
+	# A civilian with a gun on them runs, shouting, away from it.
+	var runner_script := preload("res://scripts/civilian.gd")
+	var open_way: Vector3 = runner_script.steer(Vector3(0, 0, 3), 1.0, func(_b: Vector3) -> bool: return false)
+	check(open_way.is_equal_approx(Vector3(0, 0, 1)), "a frightened civilian runs straight away from the threat")
+	var around: Vector3 = runner_script.steer(Vector3(0, 0, 3), 1.0, func(b: Vector3) -> bool: return b.z > 0.9)
+	check(around != Vector3.ZERO and around.z > 0.2 and absf(around.x) > 0.3, "a wall ahead sends them round it, still moving away")
+	var boxed: Vector3 = runner_script.steer(Vector3(0, 0, 3), 1.0, func(_b: Vector3) -> bool: return true)
+	check(boxed == Vector3.ZERO, "a cornered civilian stays put")
+	check(runner_script.SCREAMS.size() >= 4 and runner_script.RUN_SPEED > 3.0, "civilians shout and run at a real pace")
+	check(preload("res://scripts/sound_synth.gd").stream("scream0").get_length() > 0.5 and preload("res://scripts/sound_synth.gd").stream("scream1").data.size() > 1000, "the scream cue exists for both voices")
 	# Guard fire is telegraphed and can miss.
 	var fire := preload("res://scripts/guard_fire.gd")
 	var guard_script := preload("res://scripts/guard.gd")
@@ -3485,7 +3497,7 @@ func check_civilians(hotel: Node) -> void:
 	agent.set("controls_enabled", kept_controls)
 	agent.global_position = shot_at
 	guard.global_position = shot_from
-	check(Vector3(guard.get("last_seen_position")).is_equal_approx((clerk as Node3D).global_position), "alarm shares witness position only")
+	check(Vector3(guard.get("last_seen_position")).is_equal_approx(alarm_spot), "alarm shares witness position only")
 	await get_tree().process_frame
 
 func check_camera_and_review(relay: Node) -> void:

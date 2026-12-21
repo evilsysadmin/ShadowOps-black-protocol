@@ -183,7 +183,8 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 		"gear":
 			weight = Worn.weight(str(item["gear"]))
 	if not Inventory.has_room(spare_rounds(agent), spare_lures(agent), weight):
-		return "Too heavy: drop something first"
+		var now: float = Inventory.carried_weight(spare_rounds(agent), spare_lures(agent))
+		return "Too heavy: %.1f kg on top of %.1f / %.1f kg. Drop something first" % [weight, now, Inventory.capacity()]
 	var id_taken := ""
 	var amount_taken := int(item.get("amount", 1))
 	match str(item["kind"]):

@@ -40,6 +40,19 @@ func label_for(item: Dictionary) -> String:
 			return "Noisemaker"
 	return "Field dressing"
 
+# Kilograms the thing adds to the pack.
+func weight_of(item: Dictionary) -> float:
+	match str(item["kind"]):
+		"weapon":
+			return Weapons.weight(str(item["weapon"]))
+		"gear":
+			return Worn.weight(str(item["gear"]))
+		"lot":
+			return float(item["amount"]) * Inventory.ROUND_WEIGHT
+		"lure":
+			return float(item["amount"]) * Inventory.LURE_WEIGHT
+	return Inventory.DRESSING_WEIGHT
+
 func build(item: Dictionary, at: Vector3) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Dropped"
@@ -123,7 +136,7 @@ func offer(player: Node3D, asked: bool) -> String:
 		return ""
 	var item: Dictionary = things[index]["item"]
 	if not asked:
-		return "[E] Pick up %s" % label_for(item)
+		return "[E] Pick up %s  ·  %.1f kg" % [label_for(item), weight_of(item)]
 	var note := pick_up(index, player)
 	if not note.is_empty() and is_instance_valid(player.get("combat")):
 		(player.get("combat") as Node).call("notice", note)

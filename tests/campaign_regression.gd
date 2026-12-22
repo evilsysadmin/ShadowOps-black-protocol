@@ -3250,6 +3250,8 @@ func check_civilians(hotel: Node) -> void:
 	# The witness runs on afterwards; the alarm carries where they stood when they raised it.
 	var alarm_spot: Vector3 = (clerk as Node3D).global_position
 	check(guard.get("ever_alerted") and guard.get("search_moving"), "guard investigates the alarm")
+	# Checked at once: later shots in this run are heard too and move the search.
+	check(Vector3(guard.get("last_seen_position")).is_equal_approx(alarm_spot), "alarm shares witness position only")
 	# Civilians can be shot: a limb hit leaves them panicking, a head shot or enough hits kills.
 	var civilian_script := preload("res://scripts/civilian.gd")
 	var shot_people: Array[Node] = []
@@ -3621,7 +3623,6 @@ func check_civilians(hotel: Node) -> void:
 	agent.set("controls_enabled", kept_controls)
 	agent.global_position = shot_at
 	guard.global_position = shot_from
-	check(Vector3(guard.get("last_seen_position")).is_equal_approx(alarm_spot), "alarm shares witness position only")
 	await get_tree().process_frame
 
 func check_camera_and_review(relay: Node) -> void:

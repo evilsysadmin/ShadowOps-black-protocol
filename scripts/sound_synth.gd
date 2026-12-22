@@ -16,7 +16,7 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg",
 		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
-		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "scream0", "scream1", "siren"]
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "scream0", "scream1", "siren", "police_siren"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
@@ -197,6 +197,8 @@ static func build(key: String) -> PackedFloat32Array:
 		return scream(key, rng)
 	if key == "siren":
 		return siren()
+	if key == "police_siren":
+		return wail()
 	return blank(0.01)
 
 # A two-tone klaxon, one second long and seamless when looped: both notes end
@@ -208,6 +210,19 @@ static func siren() -> PackedFloat32Array:
 		var hz := 770.0 if i < half else 610.0
 		var turn := TAU * hz * float(i % half) / float(RATE)
 		b[i] = 0.36 * (sin(turn) + 0.28 * sin(turn * 3.0) + 0.10 * sin(turn * 5.0))
+	return b
+
+# The police wail: one slow rise and fall, closed on a whole cycle so it loops.
+static func wail() -> PackedFloat32Array:
+	var b := blank(2.4)
+	var cycles := 0.0
+	for i in b.size():
+		cycles += (650.0 + 700.0 * (0.5 - 0.5 * cos(TAU * float(i) / float(b.size())))) / float(RATE)
+	var trim := roundf(cycles) / cycles
+	var turn := 0.0
+	for i in b.size():
+		turn += TAU * trim * (650.0 + 700.0 * (0.5 - 0.5 * cos(TAU * float(i) / float(b.size())))) / float(RATE)
+		b[i] = 0.34 * (sin(turn) + 0.22 * sin(turn * 2.0) + 0.12 * sin(turn * 3.0))
 	return b
 
 # A frightened cry: a buzzing source at a human pitch, jittered and breathy,

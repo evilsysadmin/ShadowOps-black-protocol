@@ -264,6 +264,46 @@ func add_rank(rank: String) -> void:
 		var band := make_material(Color(0.62, 0.10, 0.09))
 		cuboid(head, Vector3(0, 0.118, 0), Vector3(0.245, 0.026, 0.255), band)
 
+# A police officer is read by the lettering and a flat peaked cap with a white band.
+func add_police() -> void:
+	var cap := make_material(Color(0.035, 0.05, 0.12))
+	var band := make_material(Color(0.82, 0.84, 0.86))
+	var silver := make_material(Color(0.75, 0.77, 0.80))
+	silver.metallic = 0.8
+	silver.roughness = 0.3
+	var crown := CylinderMesh.new()
+	crown.top_radius = 0.170
+	crown.bottom_radius = 0.135
+	crown.height = 0.055
+	crown.radial_segments = 16
+	var top := MeshInstance3D.new()
+	top.mesh = crown
+	top.material_override = cap
+	top.position = Vector3(0, 0.178, 0.005)
+	head.add_child(top)
+	var ring := CylinderMesh.new()
+	ring.top_radius = 0.137
+	ring.bottom_radius = 0.137
+	ring.height = 0.028
+	ring.radial_segments = 16
+	var trim := MeshInstance3D.new()
+	trim.mesh = ring
+	trim.material_override = band
+	trim.position = Vector3(0, 0.140, 0.005)
+	head.add_child(trim)
+	cuboid(head, Vector3(0, 0.150, -0.134), Vector3(0.042, 0.048, 0.012), silver)
+	cuboid(torso, Vector3(-0.085, 0.45, -0.214), Vector3(0.055, 0.070, 0.012), silver)
+	for face in [[0.222, 0.0, 0.0032], [-0.226, PI, 0.0016]]:
+		var word := Label3D.new()
+		word.text = "POLICE"
+		word.font_size = 40
+		word.outline_size = 0
+		word.pixel_size = face[2]
+		word.modulate = Color(0.92, 0.94, 0.96)
+		word.position = Vector3(0, 0.37 if face[0] > 0.0 else 0.34, face[0])
+		word.rotation.y = face[1]
+		torso.add_child(word)
+
 # Hangs the authored meshes of this look on the joints.
 func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
 	var tints := {"jacket": cloth, "trousers": pants}

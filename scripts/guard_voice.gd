@@ -3,6 +3,17 @@ extends RefCounted
 # sergeants give orders. Presentation only: lines never change behaviour.
 
 const LINES := {
+	"police": {
+		"startle": ["POLICE! DROP THE WEAPON!", "ARMED POLICE! DOWN, NOW!", "HANDS! SHOW ME YOUR HANDS!"],
+		"cover": ["Get behind something!", "Cover! He's armed!", "Find cover!"],
+		"gunfire": ["Shots fired! Shots fired!", "He's shooting at us!", "Get down!"],
+		"radio": ["ALARM! Officers under fire, send everyone!", "ALARM! Requesting armed backup, now!"],
+		"hit": ["Officer hit!", "I'm hit!"],
+		"mate_down": ["Officer down!", "Man down, man down!"],
+		"answer": ["Unit responding.", "Moving in."],
+		"peek": ["I see him!", "There he is!"],
+		"hurt": ["I need a medic!", "Stay back!"],
+	},
 	"rookie": {
 		"startle": ["Oh god, he's armed!", "That's a gun! That's a real gun!", "Hey! HEY!"],
 		"cover": ["Get down! Get down!", "I'm not paid for this!", "Taking cover!"],

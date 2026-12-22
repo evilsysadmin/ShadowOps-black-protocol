@@ -36,6 +36,7 @@ const NavGrid = preload("res://scripts/nav_grid.gd")
 const Effects = preload("res://scripts/effects.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
 const GuardTorch = preload("res://scripts/guard_torch.gd")
+const Darkness = preload("res://scripts/darkness.gd")
 var torch: GuardTorch
 var body: VisualRig
 var status: Label3D
@@ -415,7 +416,8 @@ func update_detection(delta: float, player_crouched: bool) -> void:
 	if state == GuardState.ALERT or (state == GuardState.SEARCH and search_from_alert):
 		enter_alert(false)
 		return
-	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * float(profile["notice"]) * on_edge())
+	var murk := Darkness.NOTICE if agent_shadowed() and not torch_on_agent() else 1.0
+	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * murk * float(profile["notice"]) * on_edge())
 	state = GuardState.SUSPICIOUS
 	search_from_alert = false
 	if suspicion >= 1.0:
@@ -532,7 +534,8 @@ func fall(incoming_world: Vector3) -> void:
 func can_see_body(at: Vector3) -> bool:
 	var origin := global_position + Vector3(0, 1.65, 0)
 	var target := at + Vector3(0, 0.25, 0)
-	if origin.distance_to(target) > BODY_SIGHT:
+	# A body left in the dark is found from much closer.
+	if origin.distance_to(target) > Darkness.reach(BODY_SIGHT, Darkness.covers(get_parent(), at)):
 		return false
 	var horizontal := Vector3(target.x - origin.x, 0, target.z - origin.z)
 	if horizontal.length() > 0.65 and facing.dot(horizontal.normalized()) < 0.5:
@@ -717,6 +720,7 @@ func sees_player() -> bool:
 	var hostile := state == GuardState.ALERT or state == GuardState.SEARCH or state == GuardState.COVER
 	# Once the shooting starts a guard looks across the whole room, as far as you can see him.
 	var sight_range := COVER_SIGHT if state == GuardState.COVER else 6.5 if hostile else (3.8 if bool(player.get("crouched")) else 5.5) * float(profile["sight"]) * on_edge()
+	sight_range = Darkness.reach(sight_range, agent_shadowed())
 	if torch != null and torch.covers(offset, facing):
 		sight_range = maxf(sight_range, GuardTorch.REACH)
 	if offset.length() > sight_range:
@@ -728,6 +732,9 @@ func sees_player() -> bool:
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.get("collider") == player
+
+func agent_shadowed() -> bool:
+	return is_instance_valid(player) and get_parent() != null and Darkness.covers(get_parent(), player.global_position)
 
 func torch_on_agent() -> bool:
 	return torch != null and torch.covers(player.global_position - global_position, facing)

@@ -42,7 +42,7 @@ func _ready() -> void:
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = WARM
 	world.environment.ambient_light_energy = 0.62
-	SurfaceKit.grade(world.environment)
+	SurfaceKit.grade(world.environment, "casino")
 	add_child(world)
 	var map := LevelMap.read(MAP_PATH)
 	var level := LevelMap.new()

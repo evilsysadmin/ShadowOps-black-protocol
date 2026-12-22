@@ -28,7 +28,7 @@ func _ready() -> void:
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.63, 0.72, 0.85)
 	env.environment.ambient_light_energy = 0.52
-	SurfaceKit.grade(env.environment)
+	SurfaceKit.grade(env.environment, "hotel")
 	add_child(env)
 	RoamingRain.attach(self, street_rain(), map.get("interiors", []))
 	var level := LevelMap.new()

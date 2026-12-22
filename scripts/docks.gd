@@ -31,7 +31,7 @@ func _ready() -> void:
 	world.environment.fog_enabled = true
 	world.environment.fog_light_color = Color(0.10, 0.14, 0.20)
 	world.environment.fog_density = 0.010
-	SurfaceKit.grade(world.environment)
+	SurfaceKit.grade(world.environment, "docks")
 	# The harbour is mostly dark surfaces: open the exposure so guards and bodies read.
 	world.environment.tonemap_exposure = 1.6
 	add_child(world)

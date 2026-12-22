@@ -165,7 +165,40 @@ static func finish(material: StandardMaterial3D, surface := "") -> void:
 	# Grain darkens on average; compensate so scenes keep their exposure.
 	material.albedo_color = tint.lightened(0.08 if wood else 0.02)
 
-static func grade(environment: Environment) -> void:
+# Each place has its own light: what the shadows, the middle and the brightest
+# parts are pulled towards. Read per channel, so [r, g, b] at 0, 1/4, 1/2, 3/4, 1.
+const MOODS := {
+	# Velvet: violet shadows under gold.
+	"casino": [[0.020, 0.004, 0.034], [0.245, 0.215, 0.285], [0.525, 0.475, 0.500], [0.810, 0.735, 0.665], [1.000, 0.950, 0.860]],
+	# Sodium over black water: teal below, orange-yellow above.
+	"docks": [[0.000, 0.022, 0.030], [0.195, 0.265, 0.290], [0.500, 0.515, 0.470], [0.810, 0.755, 0.640], [1.000, 0.940, 0.800]],
+	# Moonlit grounds with warm windows.
+	"hotel": [[0.000, 0.010, 0.040], [0.215, 0.250, 0.315], [0.495, 0.500, 0.520], [0.790, 0.750, 0.685], [1.000, 0.955, 0.880]],
+	# Old paper and green-shaded lamps.
+	"archive": [[0.014, 0.020, 0.004], [0.245, 0.265, 0.210], [0.525, 0.515, 0.440], [0.795, 0.770, 0.645], [1.000, 0.970, 0.840]],
+	# Cold, clinical plant rooms.
+	"relay": [[0.000, 0.014, 0.030], [0.200, 0.262, 0.300], [0.465, 0.522, 0.550], [0.720, 0.780, 0.815], [0.940, 1.000, 1.000]],
+	# A plain blue night.
+	"night_visit": [[0.000, 0.002, 0.045], [0.200, 0.230, 0.320], [0.475, 0.500, 0.550], [0.750, 0.760, 0.765], [0.955, 0.970, 1.000]],
+}
+
+static var curves := {}
+
+static func curve(mood: String) -> GradientTexture1D:
+	if not curves.has(mood):
+		var ramp := Gradient.new()
+		var colors := PackedColorArray()
+		for rgb in MOODS[mood]:
+			colors.append(Color(rgb[0], rgb[1], rgb[2]))
+		ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75, 1.0])
+		ramp.colors = colors
+		var made := GradientTexture1D.new()
+		made.gradient = ramp
+		made.width = 256
+		curves[mood] = made
+	return curves[mood]
+
+static func grade(environment: Environment, mood := "") -> void:
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 1.18
 	environment.tonemap_white = 2.5
@@ -179,3 +212,5 @@ static func grade(environment: Environment) -> void:
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.08
 	environment.adjustment_saturation = 1.05
+	if MOODS.has(mood):
+		environment.adjustment_color_correction = curve(mood)

@@ -58,7 +58,7 @@ func _ready() -> void:
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = LIGHT
 	world.environment.ambient_light_energy = 0.7
-	SurfaceKit.grade(world.environment)
+	SurfaceKit.grade(world.environment, "relay")
 	add_child(world)
 	# Walls, floors and furniture come from the map; the hall's fine detail is below.
 	var map := LevelMap.read(MAP_PATH)

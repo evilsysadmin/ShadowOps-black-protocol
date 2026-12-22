@@ -496,6 +496,7 @@
 			"greeting": "Evening, sir. Members only."
 		},
 		{
+			"stroll": [[6.0, 16.0], [11.0, 19.0], [2.0, 18.0]],
 			"name": "Valet",
 			"at": [
 				6.0,
@@ -512,6 +513,7 @@
 			"greeting": "Keys at the stand, please."
 		},
 		{
+			"stroll": [[-9.5, 30.0], [-4.0, 33.0], [-9.0, 23.0]],
 			"name": "GuestFountain",
 			"at": [
 				-9.5,
@@ -528,6 +530,7 @@
 			"greeting": "Is it always this wet?"
 		},
 		{
+			"stroll": [[6.0, 34.0], [10.0, 24.0], [9.0, 37.0]],
 			"name": "GuestPair",
 			"at": [
 				6.0,
@@ -592,6 +595,7 @@
 			"greeting": "Requests are extra."
 		},
 		{
+			"stroll": [[32.0, -7.4], [38.0, -6.0], [31.0, 3.0]],
 			"name": "GuestBallA",
 			"at": [
 				32.0,
@@ -608,6 +612,7 @@
 			"greeting": "Divine. Utterly."
 		},
 		{
+			"stroll": [[45.0, 7.6], [47.0, -4.0], [39.0, 6.0]],
 			"name": "GuestBallB",
 			"at": [
 				45.0,
@@ -640,6 +645,7 @@
 			"greeting": "Last orders."
 		},
 		{
+			"stroll": [[-40.0, 3.0], [-45.0, 4.0], [-34.0, 4.0]],
 			"name": "Swimmer",
 			"at": [
 				-40.0,

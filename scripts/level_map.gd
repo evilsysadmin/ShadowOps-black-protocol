@@ -98,6 +98,10 @@ static func civilian(entry: Dictionary) -> StaticBody3D:
 	person.set("uniform", Color(tint[0], tint[1], tint[2]))
 	person.set("look", entry["look"])
 	person.set("greeting", entry["greeting"])
+	var places: Array[Vector3] = []
+	for point in entry.get("stroll", []):
+		places.append(Vector3(point[0], entry["at"][1], point[1]))
+	person.set("stroll", places)
 	return person
 
 # CCTV from a map's "cameras" list. A level short of light budget keeps the beam

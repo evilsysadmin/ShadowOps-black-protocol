@@ -5,6 +5,7 @@ extends RefCounted
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const StreetGlow = preload("res://scripts/street_glow.gd")
+const GroundDressing = preload("res://scripts/ground_dressing.gd")
 const WallDressing = preload("res://scripts/wall_dressing.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
 const SHAPES := ["box", "wall", "lamp", "sign", "neon", "cylinder", "leaf", "foliage", "lathe", "loft"]
@@ -125,6 +126,8 @@ static func vec(values: Array) -> Vector3:
 
 # Gathered while placing, so each light can be matched to its glowing fixture.
 var lamp_list: Array = []
+# Floor slabs as [footprint, top, color], for what gets strewn on the ground.
+var floor_slabs: Array = []
 var glow_list: Array = []
 # Solid wall runs, and where signs hang, for dressing the outdoor faces.
 var wall_runs: Array = []
@@ -144,8 +147,10 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 	for entry in map.get("place", []):
 		place(entry)
 	WallDressing.apply(self, wall_runs, map.get("interiors", []), sign_spots)
+	GroundDressing.apply(self, floor_slabs, map.get("interiors", []), bool(map.get("rain", false)))
 	wall_runs = []
 	sign_spots = []
+	floor_slabs = []
 	fuse()
 	build_contact_shade()
 	build_occluders()
@@ -295,6 +300,9 @@ func prop(part: Dictionary) -> MeshInstance3D:
 func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 	var solid: bool = part.get("solid", true) and not part.get("art", false)
 	var dimensions := vec(part["box"])
+	var top := position.y + dimensions.y * 0.5
+	if dimensions.y <= GroundDressing.SLAB and top <= GroundDressing.HIGHEST_TOP and dimensions.x * dimensions.z > 1.0:
+		floor_slabs.append([Rect2(position.x - dimensions.x * 0.5, position.z - dimensions.z * 0.5, dimensions.x, dimensions.z), top, str(part.get("color", ""))])
 	if part.get("glow", false) and not part.get("hidden", false):
 		glow_list.append(AABB(position - dimensions * 0.5, dimensions))
 	var root := Node3D.new()

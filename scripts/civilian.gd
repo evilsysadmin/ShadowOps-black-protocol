@@ -20,11 +20,13 @@ const RUN_SPEED := 4.4
 # How far off someone being killed in plain view is still unmistakable.
 const WITNESS_RANGE := 24.0
 # How far they try to get from the danger, nearest choice last.
-const ESCAPE_DISTANCES := [26.0, 18.0, 11.0]
+const ESCAPE_DISTANCES := [90.0, 65.0, 45.0, 30.0, 18.0, 11.0]
 const ESCAPE_BEARINGS := [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]
 # Under this the agent is on them again and they pick another way out.
 const TOO_CLOSE := 6.0
 const REPLAN_EVERY := 2.0
+# Arriving is not enough while the agent is still this close: they run on.
+const SAFE_DISTANCE := 55.0
 # No way out: looking again costs a whole-map search, so not straight away.
 const CORNERED_WAIT := 7.0
 # One search per physics frame, or a whole room planning at once stutters.
@@ -242,7 +244,7 @@ func flee(delta: float) -> void:
 	var threat := player.global_position
 	var gap := Vector2(global_position.x - threat.x, global_position.z - threat.z).length()
 	plan_clock -= delta
-	if escape.is_empty() and plan_clock <= 0.0 and (not escaped or gap < TOO_CLOSE) and Engine.get_physics_frames() != planned_frame:
+	if escape.is_empty() and plan_clock <= 0.0 and (not escaped or gap < SAFE_DISTANCE) and Engine.get_physics_frames() != planned_frame:
 		planned_frame = Engine.get_physics_frames()
 		escape = plan_escape(threat)
 		plan_clock = REPLAN_EVERY if not escape.is_empty() else CORNERED_WAIT

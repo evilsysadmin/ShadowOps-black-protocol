@@ -4,6 +4,14 @@ extends RefCounted
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const WaterShader = preload("res://scripts/water.gdshader")
+# A palette entry with "water": open sea, a lit pool or a small basin.
+const WATERS := {
+	"sea": {"sheen": Color(0.10, 0.17, 0.30), "steepness": 0.42, "waves_per_metre": 0.42, "speed": 0.45, "glow": 0.0, "caustics": 0.0},
+	"pool": {"sheen": Color(0.22, 0.52, 0.60), "steepness": 0.12, "waves_per_metre": 1.3, "speed": 0.55, "glow": 0.85, "caustics": 0.6},
+	"basin": {"sheen": Color(0.20, 0.42, 0.50), "steepness": 0.16, "waves_per_metre": 2.4, "speed": 0.9, "glow": 0.3, "caustics": 0.3},
+}
+var water_cache := {}
 const StreetGlow = preload("res://scripts/street_glow.gd")
 const GroundDressing = preload("res://scripts/ground_dressing.gd")
 const WallDressing = preload("res://scripts/wall_dressing.gd")
@@ -285,7 +293,7 @@ func prop(part: Dictionary) -> MeshInstance3D:
 		mesh.mesh = sphere
 		mesh.scale = vec(part["leaf"]["scale"])
 		mesh.rotation = vec(part["leaf"]["turn"])
-	mesh.material_override = material(part["color"])
+	mesh.material_override = coat(part)
 	if part.has("foliage"):
 		# Leaves are flat cards, lit from either side.
 		var leaves := material(part["color"]).duplicate() as StandardMaterial3D
@@ -323,7 +331,7 @@ func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		if not mesh_cache.has(dimensions):
 			mesh_cache[dimensions] = MeshKit.beveled_box(dimensions)
 		mesh.mesh = mesh_cache[dimensions]
-		mesh.material_override = material(part["color"], part.get("glow", false))
+		mesh.material_override = coat(part)
 		if not solid:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mesh)
@@ -398,7 +406,7 @@ func lathe(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		lathe_cache[key] = MeshKit.lathe(part["lathe"], int(part.get("segments", 14)))
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = lathe_cache[key]
-	mesh.material_override = material(part["color"], part.get("glow", false))
+	mesh.material_override = coat(part)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mesh)
 	if not part.has("tag") and not part.has("name"):
@@ -417,7 +425,7 @@ func loft(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		loft_cache[key] = MeshKit.loft(part["loft"], int(part.get("segments", 3)))
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = loft_cache[key]
-	mesh.material_override = material(part["color"], part.get("glow", false))
+	mesh.material_override = coat(part)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mesh)
 	if not part.has("tag") and not part.has("name"):
@@ -555,6 +563,22 @@ func light_pool(at: Vector3, reach: float, energy: float, tint: Color, parent: N
 	spot.position = Vector3(at.x, POOL_FLOOR, at.z)
 	spot.add_to_group("lamp_pools")
 	parent.add_child(spot)
+
+# What a part is finished in: water if its palette entry says so, else paint.
+func coat(part: Dictionary) -> Material:
+	var key: String = part["color"]
+	var entry: Variant = palette.get(key)
+	if not (entry is Dictionary and entry.has("water")):
+		return material(key, part.get("glow", false))
+	if not water_cache.has(key):
+		var water := ShaderMaterial.new()
+		water.shader = WaterShader
+		water.set_shader_parameter("deep", color(key))
+		var kind: Dictionary = WATERS[entry["water"]]
+		for name in kind:
+			water.set_shader_parameter(name, kind[name])
+		water_cache[key] = water
+	return water_cache[key]
 
 func material(key: String, glow := false) -> StandardMaterial3D:
 	var cache := luminous_cache if glow else material_cache

@@ -1067,6 +1067,7 @@
 			-24.0
 		]
 	],
+	"alarm_panels": [{"at": [-13.78, 1.55, 2.0], "face": [1, 0]}, {"at": [-8.0, 1.55, 49.78], "face": [0, -1]}, {"at": [26.0, 1.55, 49.78], "face": [0, -1]}, {"at": [20.22, 1.55, 1.5], "face": [1, 0]}, {"at": [-50.4, 1.55, -14.22], "face": [0, -1]}],
 	"side_objectives": [
 		{
 			"label": "Photograph the chip ledger",
@@ -1174,7 +1175,8 @@
 				0,
 				1
 			]
-		}
+		},
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [2.0, 1.25, -14.22], "seconds": 3.0, "effect": "alarm_off", "face": [0, -1]}
 	],
 	"place": [
 		{

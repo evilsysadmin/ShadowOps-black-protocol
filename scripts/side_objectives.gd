@@ -120,6 +120,14 @@ func apply_effect(effect: String, player: Node, at := Vector3.ZERO) -> void:
 	if effect == "blackout":
 		blackout(at)
 		return
+	if effect == "alarm_off":
+		var owner_mission := get_parent()
+		var klaxon: Node = owner_mission.get("alarm")
+		if is_instance_valid(klaxon):
+			klaxon.call("disable")
+		if owner_mission.has_method("show_radio"):
+			owner_mission.call("show_radio", "AGENT / Alarm system is dead. They can shout all they like.")
+		return
 	if effect == "wipe_footage":
 		if get_parent().has_method("wipe_footage"):
 			get_parent().call("wipe_footage")

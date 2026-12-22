@@ -88,6 +88,7 @@
 			28.349999999999998
 		]
 	],
+	"alarm_panels": [{"at": [2.8, 1.55, -8.56], "face": [0, 1]}, {"at": [-26.14, 1.55, 60.0], "face": [-1, 0]}, {"at": [24.0, 1.55, 63.76], "face": [0, -1]}, {"at": [-17.2, 1.55, 26.24], "face": [0, 1]}, {"at": [12.0, 1.55, 26.24], "face": [0, 1]}],
 	"side_objectives": [
 		{
 			"label": "Copy the guest register",
@@ -221,7 +222,8 @@
 				-1,
 				0
 			]
-		}
+		},
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.2, 1.25, -12.24], "seconds": 3.0, "effect": "alarm_off", "face": [0, -1]}
 	],
 	"doors": [
 		{

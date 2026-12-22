@@ -928,6 +928,7 @@
 			-54.599999999999994
 		]
 	],
+	"alarm_panels": [{"at": [-10.8, 1.55, -9.86], "face": [0, 1]}, {"at": [8.22, 1.55, 0.0], "face": [1, 0]}, {"at": [-8.31, 1.55, 13.2], "face": [1, 0]}, {"at": [-5.0, 1.55, 69.76], "face": [0, -1]}, {"at": [-62.0, 1.55, 38.19], "face": [0, 1]}],
 	"side_objectives": [
 		{
 			"label": "Splice the uplink trunk",
@@ -1061,7 +1062,8 @@
 				-1,
 				0
 			]
-		}
+		},
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.22, 1.25, 2.6], "seconds": 3.0, "effect": "alarm_off", "face": [-1, 0]}
 	],
 	"place": [
 		{

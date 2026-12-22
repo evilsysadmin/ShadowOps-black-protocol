@@ -1,5 +1,6 @@
 extends Node3D
 
+const RunCycle := preload("res://scripts/run_cycle.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 # Articulated visual rig, independent of the character collider. Bodies are
@@ -44,6 +45,13 @@ var was_drawn := false
 const HOLSTER_SECONDS := 0.75
 # Drawing is the hurried half of the pair: nothing fires until it is done.
 const DRAW_SECONDS := 0.5
+# How much of the source cycle's bounce, lean, shoulder twist and flared elbows
+# our suited agent keeps: at full strength it is a jogger in the park.
+const RUN_BOUNCE := 0.45
+const RUN_LEAN := 0.75
+const RUN_TWIST := 0.30
+const RUN_ELBOWS_OUT := 0.14
+const RUN_ARMS := 0.75
 # Where the grip disappears into the jacket, in torso space.
 const HOLSTER_AT := Vector3(-0.15, 0.38, -0.115)
 var shot_pose := 0.0
@@ -857,19 +865,26 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# A runner sinks into each landing and springs off it: more vertical travel
 	# and bent knees, where a straight-legged glide looks like walking on stilts.
 	var bob := lerpf(0.018, -0.030, airborne) * wave * gait_weight * (1.0 - stance * 0.6) * (1.0 - 0.35 * brace) * lerpf(1.0, 1.25, run_blend)
+	# A forward run is copied from an animated one; "copied" is how much of it
+	# shows. Walking, crouching and backing away keep the computed gait.
+	var copied := run_blend * (1.0 - stance) * clampf(-gait_direction.y, 0.0, 1.0)
+	var step_cycle := RunCycle.body_cycle(phase / TAU, duty)
+	bob = lerpf(bob, RunCycle.at(RunCycle.BOB, step_cycle) * RUN_BOUNCE * gait_weight, copied)
 	var drop := (0.075 - 0.025 * run_blend) * gait_weight * (1.0 - stance)
 	hips.position.y = lerpf(HIP_HEIGHT - drop, CROUCH_HIP_HEIGHT, stance) + bob + sin(idle_phase) * idle_weight * 0.004
 	# Weight shifts over the supporting foot; stays in collider envelope.
 	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55)
 	var lean := (lerpf(0.035, 0.20, clampf((speed - 1.5) / 4.0, 0.0, 1.0)) + 0.05 * run_blend) * gait_weight
+	lean = lerpf(lean, RunCycle.at(RunCycle.LEAN, step_cycle) * RUN_LEAN * gait_weight, copied)
 	torso.rotation.x = lerpf(0.0, -0.68, stance) - lean * (1.0 - aim_blend * 0.75) + sin(idle_phase) * idle_weight * 0.014
 	torso.rotation.z = cos(phase - PI * duty) * gait_weight * lerpf(0.022, 0.025, run_blend) * free_upper
 	# The trunk folds into each landing and opens in the air with the hips.
-	torso.rotation.x -= 0.020 * wave * gait_weight * run_blend * free_upper * (1.0 - brace)
+	torso.rotation.x -= 0.020 * wave * gait_weight * run_blend * free_upper * (1.0 - brace) * (1.0 - copied)
 	# The pelvis turns against the shoulders; a rigid trunk reads as a machine.
 	hips.rotation.y = -cos(phase) * gait_weight * 0.07 * run_blend * free_upper
 	# Shoulders counter the legs: the side opposite the leading foot comes forward.
 	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.12, run_blend) * free_upper
+	torso.rotation.y = lerpf(torso.rotation.y, -RunCycle.at(RunCycle.CHEST_YAW, step_cycle) * RUN_TWIST * gait_weight * free_upper, copied)
 	# Stay low and slightly forward without translating into the wall.
 	torso.rotation.x -= 0.08 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace
@@ -941,7 +956,12 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		var hang := 0.0
 		if turn > duty:
 			hang = -0.45 * sin(PI * clampf((turn - duty) / (1.0 - duty) * 1.35, 0.0, 1.0)) * run_blend * (1.0 - stance)
-		ankles[i].rotation.x = clampf(-(thighs[i].rotation.x + knees[i].rotation.x) + roll + hang, -0.9, 1.25)
+		var pitch := roll + hang
+		if turn > duty:
+			var swung := (turn - duty) / (1.0 - duty)
+			var aloft := smoothstep(0.0, 0.2, swung) * (1.0 - smoothstep(0.85, 1.0, swung))
+			pitch = lerpf(pitch, RunCycle.at(RunCycle.FOOT_PITCH, RunCycle.source_cycle(turn, duty)), aloft * copied)
+		ankles[i].rotation.x = clampf(-(thighs[i].rotation.x + knees[i].rotation.x) + pitch, -0.9, 1.25)
 		ankles[i].rotation.z = -thighs[i].rotation.z
 		# Each arm swings against its own leg.
 		var swing := -cos(phase + float(i) * PI) * gait_weight * -gait_direction.y
@@ -949,6 +969,8 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		# A leaning torso would leave the arms trailing on the floor, or aiming
 		# into it, so a crouch brings them forward.
 		var carry := swing * arm_reach - 0.12 * run_blend + 0.55 * stance
+		var side_cycle := RunCycle.body_cycle(turn, duty)
+		carry = lerpf(carry, (RunCycle.at(RunCycle.ARM, side_cycle) + lean) * RUN_ARMS, copied)
 		# A hand holding a gun low keeps it close and swings it far less.
 		var holding := drawn_blend if i == 1 else 0.0
 		carry = lerpf(carry, lerpf(0.20 + swing * 0.18, -0.12 + swing * 0.34, run_blend) + 0.55 * stance, holding)
@@ -958,8 +980,11 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		var out := (-0.05 if i == 0 else 0.05) * free_upper
 		shoulders[i].rotation.z = clampf(out - side * 0.15 * free_upper, -0.13, 0.13) + (-0.30 if i == 1 else 0.66) * aim_blend
 		shoulders[i].rotation.z += (0.12 if i == 0 else -0.12) * maxf(0.0, swing) * run_blend * free_upper * (1.0 - brace)
+		var away := (-1.0 if i == 0 else 1.0) * RunCycle.at(RunCycle.ARM_OUT, side_cycle) * RUN_ELBOWS_OUT
+		shoulders[i].rotation.z = lerpf(shoulders[i].rotation.z, away, copied * free_upper * (1.0 - brace) * (1.0 - holding))
 		var walking_elbow := lerpf(0.12, 0.95, airborne * gait_weight) + maxf(0.0, swing) * 0.35
 		var bent_elbow := lerpf(walking_elbow, 1.30 + swing * 0.10, run_blend)
+		bent_elbow = lerpf(bent_elbow, RunCycle.at(RunCycle.ELBOW, side_cycle), copied)
 		# A gun carried on the run points ahead and down, not at the ceiling.
 		bent_elbow = lerpf(bent_elbow, lerpf(0.45, 0.85 + swing * 0.08, run_blend), holding)
 		elbows[i].rotation.x = lerpf(bent_elbow + 0.75 * stance, 0.15 if i == 1 else 0.90, aim_blend)
@@ -1115,34 +1140,35 @@ static func foot_path(turn: float, duty: float, reach: float, lift: float, run :
 # How far behind the hips the whole stride sits when running.
 const RUN_FOOT_BACK := 0.10
 
-# The recovery leg of a runner: the heel kicks up towards the seat behind the
-# body, the knee then drives through high and the shin reaches forward and paws
-# back to the ground. Hermite spline through those shapes; both ends move at
-# the ground's speed so toe-off and landing stay smooth.
+# The recovery leg of a runner, taken from the animated cycle: the heel stays low
+# and back after toe-off, then the foot passes under the hips and reaches out. Its
+# ends are moved onto our own toe-off and landing, which move at ground speed.
 static func sprint_swing(s: float, duty: float, reach: float, back: float) -> Vector2:
+	const PIECES := 6
 	var ground := -reach * minf((1.0 - duty) / duty, 2.0)
-	var knots := [0.0, 0.24, 0.48, 0.74, 1.0]
-	var points := [
-		Vector2(-0.5 * reach - back, 0.0),
-		Vector2(-0.44, 0.25),
-		Vector2(-0.12, 0.34),
-		Vector2(0.32, 0.20),
-		Vector2(0.5 * reach - back, 0.0),
-	]
-	var i := 0
-	while i < 3 and s > float(knots[i + 1]):
-		i += 1
-	var span: float = knots[i + 1] - knots[i]
-	var t := clampf((s - float(knots[i])) / span, 0.0, 1.0)
+	var from := Vector2(-0.5 * reach - back, 0.0)
+	var to := Vector2(0.5 * reach - back, 0.0)
+	var source := func(t: float) -> Vector2:
+		var cycle := lerpf(RunCycle.TOE_OFF, 1.0, t)
+		return Vector2(RunCycle.at(RunCycle.ANKLE_X, cycle), RunCycle.at(RunCycle.ANKLE_Y, cycle))
+	var off_from: Vector2 = from - (source.call(0.0) as Vector2)
+	var off_to: Vector2 = to - (source.call(1.0) as Vector2)
+	var point := func(k: int) -> Vector2:
+		var t := float(k) / PIECES
+		var at: Vector2 = (source.call(t) as Vector2) + off_from.lerp(off_to, t)
+		return Vector2(at.x, maxf(0.0, at.y))
 	var tangent := func(k: int) -> Vector2:
 		if k == 0:
 			return Vector2(ground, 0.55)
-		if k == 4:
+		if k == PIECES:
 			return Vector2(ground, -0.25)
-		return ((points[k + 1] as Vector2) - (points[k - 1] as Vector2)) / (float(knots[k + 1]) - float(knots[k - 1]))
+		return ((point.call(k + 1) as Vector2) - (point.call(k - 1) as Vector2)) * PIECES * 0.5
+	var i := clampi(int(s * PIECES), 0, PIECES - 1)
+	var span := 1.0 / PIECES
+	var t := clampf(s * PIECES - i, 0.0, 1.0)
 	var t2 := t * t
 	var t3 := t2 * t
-	var at: Vector2 = (points[i] as Vector2) * (2.0 * t3 - 3.0 * t2 + 1.0) + (tangent.call(i) as Vector2) * (t3 - 2.0 * t2 + t) * span + (points[i + 1] as Vector2) * (-2.0 * t3 + 3.0 * t2) + (tangent.call(i + 1) as Vector2) * (t3 - t2) * span
+	var at: Vector2 = (point.call(i) as Vector2) * (2.0 * t3 - 3.0 * t2 + 1.0) + (tangent.call(i) as Vector2) * (t3 - 2.0 * t2 + t) * span + (point.call(i + 1) as Vector2) * (-2.0 * t3 + 3.0 * t2) + (tangent.call(i + 1) as Vector2) * (t3 - t2) * span
 	return Vector2(at.x, maxf(0.0, at.y))
 
 # Ankle pitch relative to the floor: positive lifts the toes.

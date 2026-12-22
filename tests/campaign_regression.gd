@@ -2511,6 +2511,37 @@ func check_side_objectives() -> void:
 		var listed: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level)).get("side_objectives", []) if level != "return_favour" else []
 		await check_level_jobs(level, listed.size())
 
+# Only a gun pointed at somebody frightens them.
+func check_gunpoint(scene: Node3D, agent: CharacterBody3D) -> void:
+	var person: Node3D = get_tree().get_nodes_in_group("civilians").filter(func(p): return scene.is_ancestor_of(p))[0]
+	var home := agent.global_position
+	person.global_position = home + Vector3(0, 0, -3.0)
+	agent.rotation.y = 0.0
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	agent.set("aiming", true)
+	agent.set("weapon_drawn", false)
+	agent.call("place_view", agent.global_position)
+	check(not person.call("held_at_gunpoint"), "empty hands raised frighten nobody")
+	agent.set("weapon_drawn", true)
+	check(person.call("held_at_gunpoint"), "a gun pointed at them does")
+	agent.rotation.y = PI * 0.5
+	agent.call("place_view", agent.global_position)
+	check(not person.call("held_at_gunpoint"), "aiming somewhere else is not a threat")
+	agent.set("aiming", false)
+	agent.set("weapon_drawn", false)
+	agent.rotation.y = 0.0
+	# Somebody who only heard about it takes the agent for one more stranger.
+	var other: Node3D = get_tree().get_nodes_in_group("civilians").filter(func(p): return scene.is_ancestor_of(p))[1]
+	other.global_position = home + Vector3(1.5, 0, 0)
+	other.call("hear_alarm", home + Vector3(30, 0, 0))
+	check(other.call("threat_spot").is_equal_approx(home + Vector3(30, 0, 0)), "they run from where the trouble was")
+	for i in 6:
+		other.call("scream", false)
+		check(not other.PLEAS.has(other.speech.text) and other.speech.text != "He's got a gun!", "and do not beg a man they never saw do anything")
+	other.set("knows_agent", true)
+	check(other.call("threat_spot").is_equal_approx(agent.global_position), "once they have seen him it is him they flee")
+
 func check_alarm() -> void:
 	for level in ["hotel", "archive", "relay", "casino", "docks"]:
 		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
@@ -2531,6 +2562,7 @@ func check_alarm() -> void:
 			var ahead := PhysicsRayQueryParameters3D.create(panel.global_position, panel.global_position + out * 0.3)
 			check(not space.intersect_ray(behind).is_empty() and space.intersect_ray(ahead).is_empty(), "%s: %s hangs on a wall, facing out" % [level, panel.name])
 		if level == "casino":
+			await check_gunpoint(scene, agent)
 			check(not alarm.ringing and not alarm.siren.playing, "quiet until somebody calls it in")
 			mission.call("call_backup", mission.call("security_roster")[0], agent.global_position)
 			check(alarm.ringing and alarm.banner.visible and alarm.times_rung == 1, "a radio call sets the klaxon off")

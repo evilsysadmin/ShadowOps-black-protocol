@@ -7,6 +7,10 @@ const VisualRig = preload("res://scripts/character_visual.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const AIM_RANGE := 6.0
+# How far off the sights (radians) still counts as being aimed at.
+const AIM_CONE := 0.3
+# How far off they can make out an armed man.
+const SEE_RANGE := 18.0
 const HEARING_RANGE := 14.0
 const NOTICE_RANGE := 3.2
 # A briefly raised weapon can be lowered before anyone reacts.
@@ -36,6 +40,8 @@ const SCREAM_EVERY := Vector2(1.5, 2.6)
 const SCREAMS := ["AAAH!", "Help!", "NOOO!", "He's got a gun!", "Run! RUN!", "Oh my God!", "Call security!", "Call the police!", "Somebody help!"]
 # With the gun right on them.
 const PLEAS := ["DON'T DO THIS!", "PLEASE! STOP!", "NOOO!", "Please, no...", "Don't shoot!", "I didn't see anything!", "I have kids!", "Take what you want!"]
+# For those who never saw who did it.
+const BLIND_SCREAMS := ["AAAH!", "Help!", "NOOO!", "What was that?!", "Run! RUN!", "Oh my God!", "Call security!", "Call the police!", "Somebody help!"]
 # Bearings tried in turn: straight away from the threat, then fanning out either side.
 const STEER_ANGLES := [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
 
@@ -48,6 +54,10 @@ var mood: Mood = Mood.CALM
 var aim_seen := 0.0
 var alarm_remaining := 0.0
 var heard_shots := 0
+# Whether they have seen the agent as the danger. Otherwise all they know is
+# where the trouble was, and he is just another man.
+var knows_agent := false
+var danger := Vector3.INF
 # Unarmed and unprotected: a body shot or a limb shot or two puts one down, a head shot at once.
 var health := 2
 # The fire path reads this on anything it can zone-hit; a bystander wears no plate.
@@ -109,18 +119,35 @@ func _physics_process(delta: float) -> void:
 	if shots > heard_shots:
 		heard_shots = shots
 		if global_position.distance_to(player.global_position) <= HEARING_RANGE:
+			if not knows_agent:
+				danger = player.global_position
 			panic()
 	if mood == Mood.CALM:
 		witness()
 		spot_body()
+	if mood != Mood.CALM:
+		look_for_agent()
 	flee(delta)
-	advance(delta, bool(player.get("aiming")) and sees_agent(AIM_RANGE))
+	advance(delta, held_at_gunpoint())
+
+# A gun in hand, sights up and pointed their way. Empty hands, or aiming at
+# something else across the room, frightens nobody.
+func held_at_gunpoint() -> bool:
+	if not bool(player.get("aiming")) or not bool(player.call("gun_showing")):
+		return false
+	var lens := player.get("camera") as Camera3D
+	var to := global_position + Vector3(0, 1.2, 0) - lens.global_position
+	var ahead := -lens.global_transform.basis.z
+	if absf(Vector2(ahead.x, ahead.z).angle_to(Vector2(to.x, to.z))) > AIM_CONE:
+		return false
+	return sees_agent(AIM_RANGE)
 
 # Time-stepped reaction, separate from perception so it can be tested.
 func advance(delta: float, threatened: bool) -> void:
 	if mood == Mood.CALM:
 		aim_seen = aim_seen + delta if threatened else 0.0
 		if aim_seen >= AIM_GRACE:
+			knows_agent = true
 			panic()
 	elif mood == Mood.PANIC:
 		alarm_remaining -= delta
@@ -141,17 +168,34 @@ func panic() -> void:
 	scream()
 
 # The klaxon: nobody left to run and tell, so just run.
-func hear_alarm(_at: Vector3) -> void:
+func hear_alarm(at: Vector3) -> void:
 	if health <= 0 or mood != Mood.CALM:
 		return
+	danger = at
 	panic()
 	mood = Mood.ALARMED
+
+# What they are running from.
+func threat_spot() -> Vector3:
+	if knows_agent or not danger.is_finite():
+		return player.global_position
+	return danger
+
+# Only what they see with their own eyes tells them who it is: a gun in plain
+# view, in front of them.
+func look_for_agent() -> void:
+	if knows_agent or not bool(player.call("gun_showing")):
+		return
+	var to := player.global_position - global_position
+	var ahead := -body.global_transform.basis.z
+	if Vector2(ahead.x, ahead.z).dot(Vector2(to.x, to.z).normalized()) > -0.2 and sees_agent(SEE_RANGE):
+		knows_agent = true
 
 # A shout above their head and, if the agent is close enough to hear it, the sound.
 func scream(aloud := true) -> void:
 	scream_clock = randf_range(SCREAM_EVERY.x, SCREAM_EVERY.y)
-	var close := is_instance_valid(player) and global_position.distance_to(player.global_position) < TOO_CLOSE
-	var lines: Array = PLEAS if close else SCREAMS
+	var close := knows_agent and is_instance_valid(player) and global_position.distance_to(player.global_position) < TOO_CLOSE
+	var lines: Array = PLEAS if close else (SCREAMS if knows_agent else BLIND_SCREAMS)
 	speech.text = lines[randi() % lines.size()] if close or mood != Mood.ALARMED or randf() < 0.6 else "SECURITY!"
 	if not aloud:
 		return
@@ -205,6 +249,7 @@ func witness() -> void:
 		query.exclude = [get_rid(), (member as CollisionObject3D).get_rid()]
 		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 			member.set("found", true)
+			danger = (member as Node3D).global_position
 			panic()
 			return
 
@@ -248,7 +293,7 @@ func flee(delta: float) -> void:
 	fleeing = false
 	if mood == Mood.CALM:
 		return
-	var threat := player.global_position
+	var threat := threat_spot()
 	var gap := Vector2(global_position.x - threat.x, global_position.z - threat.z).length()
 	plan_clock -= delta
 	if escape.is_empty() and plan_clock <= 0.0 and (not escaped or gap < SAFE_DISTANCE) and Engine.get_physics_frames() != planned_frame:
@@ -327,6 +372,7 @@ func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	if health == 0:
 		fall(incoming_world)
 	else:
+		knows_agent = true
 		panic()
 
 func fall(incoming_world: Vector3) -> void:
@@ -353,6 +399,7 @@ func spot_body() -> void:
 		query.exclude = [get_rid()]
 		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 			member.set("found", true)
+			danger = (member as Node3D).global_position
 			panic()
 			return
 

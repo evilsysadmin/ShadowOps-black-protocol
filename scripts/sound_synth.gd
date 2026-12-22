@@ -16,7 +16,7 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg",
 		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
-		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "scream0", "scream1"]
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "scream0", "scream1", "siren"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
@@ -195,7 +195,20 @@ static func build(key: String) -> PackedFloat32Array:
 			return finish(b, 0.4)
 	if key.begins_with("scream"):
 		return scream(key, rng)
+	if key == "siren":
+		return siren()
 	return blank(0.01)
+
+# A two-tone klaxon, one second long and seamless when looped: both notes end
+# on a whole number of cycles.
+static func siren() -> PackedFloat32Array:
+	var b := blank(1.0)
+	var half := b.size() / 2
+	for i in b.size():
+		var hz := 770.0 if i < half else 610.0
+		var turn := TAU * hz * float(i % half) / float(RATE)
+		b[i] = 0.36 * (sin(turn) + 0.28 * sin(turn * 3.0) + 0.10 * sin(turn * 5.0))
+	return b
 
 # A frightened cry: a buzzing source at a human pitch, jittered and breathy,
 # pushed through the three resonances of an open "ah". The pitch jumps at the

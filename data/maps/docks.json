@@ -1050,6 +1050,7 @@
 			1.2999999999999998
 		]
 	],
+	"alarm_panels": [{"at": [-53.24, 1.55, 25.0], "face": [-1, 0]}, {"at": [-71.79, 1.55, 23.2], "face": [1, 0]}, {"at": [-67.76, 1.55, -18.0], "face": [1, 0]}, {"at": [-35.8, 1.55, 14.71], "face": [0, -1]}, {"at": [0.11, 1.55, 16.4], "face": [-1, 0]}],
 	"side_objectives": [
 		{
 			"label": "Photograph the cargo seals",
@@ -1126,7 +1127,8 @@
 				1,
 				0
 			]
-		}
+		},
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-53.6, 1.25, -25.19], "seconds": 3.0, "effect": "alarm_off", "face": [0, -1]}
 	],
 	"interiors": [
 		[

@@ -883,6 +883,7 @@ func run_regression() -> void:
 	await check_guard_navigation()
 	await check_stealth_tools()
 	await check_side_objectives()
+	await check_alarm()
 	await check_ragdoll()
 	await check_failure_screen()
 	await check_sneak()
@@ -2506,9 +2507,43 @@ func check_side_objectives() -> void:
 	check(not bare.checklist.visible, "no jobs, no empty checklist")
 	bare.queue_free()
 	layer.queue_free()
-	for level in ["hotel", "archive", "relay", "return_favour"]:
+	for level in ["hotel", "archive", "relay", "casino", "docks", "return_favour"]:
 		var listed: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level)).get("side_objectives", []) if level != "return_favour" else []
 		await check_level_jobs(level, listed.size())
+
+func check_alarm() -> void:
+	for level in ["hotel", "archive", "relay", "casino", "docks"]:
+		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
+		add_child(scene)
+		var mission: Node = scene.get_node("Mission")
+		var agent := scene.get_node("Agent") as CharacterBody3D
+		agent.set_physics_process(false)
+		for member in mission.call("security_roster"):
+			member.set_physics_process(false)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var alarm: Node3D = mission.get("alarm")
+		check(alarm.panels.size() >= 3 and alarm.terminal != null and alarm.call("armed"), level + " has call points and a terminal")
+		var space := agent.get_world_3d().direct_space_state
+		for panel in alarm.panels:
+			var out: Vector3 = panel.global_transform.basis.z
+			var behind := PhysicsRayQueryParameters3D.create(panel.global_position, panel.global_position - out * 0.2)
+			var ahead := PhysicsRayQueryParameters3D.create(panel.global_position, panel.global_position + out * 0.3)
+			check(not space.intersect_ray(behind).is_empty() and space.intersect_ray(ahead).is_empty(), "%s: %s hangs on a wall, facing out" % [level, panel.name])
+		if level == "casino":
+			check(not alarm.ringing and not alarm.siren.playing, "quiet until somebody calls it in")
+			mission.call("call_backup", mission.call("security_roster")[0], agent.global_position)
+			check(alarm.ringing and alarm.banner.visible and alarm.times_rung == 1, "a radio call sets the klaxon off")
+			var civilians := get_tree().get_nodes_in_group("civilians").filter(func(person): return scene.is_ancestor_of(person) and person.health > 0)
+			check(not civilians.is_empty() and civilians.all(func(person): return person.mood != 0), "and the guests run for it")
+			alarm.call("_physics_process", alarm.RING_SECONDS + 1.0)
+			check(not alarm.ringing and not alarm.banner.visible, "it winds down by itself")
+			mission.call("raise_external_alarm", agent.global_position, "TEST")
+			check(alarm.ringing and alarm.times_rung == 2, "and can go off again")
+			mission.get("side").call("apply_effect", "alarm_off", agent)
+			check(alarm.disabled and not alarm.ringing and not alarm.call("trigger"), "the terminal kills it for good")
+		scene.queue_free()
+		await get_tree().process_frame
 
 func check_level_jobs(level: String, expected: int) -> void:
 	# The favour scene bounces to the safehouse unless the campaign offers it.
@@ -2635,6 +2670,7 @@ func check_stealth_tools() -> void:
 	# A civilian who sees a body panics.
 	var clerk := hotel.get_node("Cook") as Node3D
 	victim.set("found", false)
+	clerk.set("mood", 0)
 	clerk.global_position = victim.global_position + Vector3(2.0, 0, 0)
 	await get_tree().physics_frame
 	await get_tree().physics_frame

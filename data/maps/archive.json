@@ -965,6 +965,7 @@
 			-62.599999999999994
 		]
 	],
+	"alarm_panels": [{"at": [-12.0, 1.55, -4.06], "face": [0, 1]}, {"at": [7.22, 1.55, 1.0], "face": [1, 0]}, {"at": [-6.0, 1.55, 63.76], "face": [0, -1]}, {"at": [27.76, 1.55, -4.0], "face": [-1, 0]}, {"at": [-63.76, 1.55, 0.0], "face": [1, 0]}],
 	"side_objectives": [
 		{
 			"label": "Photograph the access log",
@@ -1087,7 +1088,8 @@
 				0,
 				1
 			]
-		}
+		},
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-11.4, 1.25, 0.78], "seconds": 3.0, "effect": "alarm_off", "face": [0, -1]}
 	],
 	"place": [
 		{

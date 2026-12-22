@@ -140,6 +140,13 @@ func panic() -> void:
 	plan_clock = float(absi(String(name).hash()) % 40) / 100.0
 	scream()
 
+# The klaxon: nobody left to run and tell, so just run.
+func hear_alarm(_at: Vector3) -> void:
+	if health <= 0 or mood != Mood.CALM:
+		return
+	panic()
+	mood = Mood.ALARMED
+
 # A shout above their head and, if the agent is close enough to hear it, the sound.
 func scream(aloud := true) -> void:
 	scream_clock = randf_range(SCREAM_EVERY.x, SCREAM_EVERY.y)

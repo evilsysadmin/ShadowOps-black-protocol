@@ -8,12 +8,15 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const IncidentLog = preload("res://scripts/incident_log.gd")
 const FieldOverlay = preload("res://scripts/field_overlay.gd")
 const SideObjectives = preload("res://scripts/side_objectives.gd")
+const Alarm = preload("res://scripts/alarm.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const Doors = preload("res://scripts/doors.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 const Footage = preload("res://scripts/footage.gd")
 var side_entries: Array = []
+var alarm_entries: Array = []
+var alarm: Node3D
 # Cameras that have a clear clip of the agent this job (by camera name).
 var footage: Array[String] = []
 var side: Node3D
@@ -109,6 +112,11 @@ func _ready() -> void:
 	side = SideObjectives.new()
 	add_child(side)
 	side.call("setup", side_entries, hud)
+	alarm = Alarm.new()
+	alarm.name = "Alarm"
+	add_child(alarm)
+	var consoles := side_entries.filter(func(job): return job.get("effect", "") == "alarm_off")
+	alarm.call("setup", alarm_entries, consoles[0] if not consoles.is_empty() else {}, hud)
 	if preload("res://scripts/site_intel.gd").has(operation_id):
 		place_tip_beacons()
 	drops = preload("res://scripts/floor_drops.gd").new()
@@ -836,6 +844,7 @@ func call_backup(source: Node, at: Vector3) -> bool:
 	backups_called += 1
 	record_security_alert()
 	show_radio("DISPATCH / Shots fired. Nearest units respond.")
+	sound_alarm(at)
 	# The few closest (and not too far) come to look; everyone else only goes on edge.
 	var candidates: Array[Node] = []
 	for member in security_roster():
@@ -873,12 +882,23 @@ func wipe_footage() -> void:
 	if is_instance_valid(side):
 		side.call("refresh")
 
+# Sets the klaxon off if the site still has one. Whoever calls this has already
+# told the guards; this is for everybody else.
+func sound_alarm(at: Vector3) -> void:
+	if not is_instance_valid(alarm) or not alarm.call("trigger"):
+		return
+	var level := get_parent()
+	for person in get_tree().get_nodes_in_group("civilians"):
+		if level.is_ancestor_of(person) and person.has_method("hear_alarm"):
+			person.call("hear_alarm", at)
+
 func raise_external_alarm(at: Vector3, message: String) -> void:
 	record_security_alert()
 	show_radio(message)
 	for member in security_roster():
 		if member.has_method("investigate_alarm"):
 			member.call("investigate_alarm", at)
+	sound_alarm(at)
 
 func security_summary() -> Dictionary:
 	var roster := security_roster()

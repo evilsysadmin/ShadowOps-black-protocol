@@ -12,7 +12,7 @@ const LIT_DISTANCE := 24.0
 const DRAW_DISTANCE := 40.0
 
 static var cone_mesh: ArrayMesh
-static var cone_material: StandardMaterial3D
+static var cone_material: ShaderMaterial
 
 var beam: MeshInstance3D
 var light: SpotLight3D
@@ -63,17 +63,34 @@ func follow(hand: Vector3) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	global_position = lens if hit.is_empty() else (hit["position"] as Vector3).move_toward(chest, 0.05)
 
+# A beam in damp air has no rim: it thins out towards its silhouette, and nearly
+# vanishes when seen down its own axis, where the flat cone read as a glass dome.
+const BEAM := """
+shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform float strength = 1.5;
+varying vec3 local;
+varying vec3 to_eye;
+void vertex() {
+	local = VERTEX;
+	to_eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz - VERTEX;
+}
+void fragment() {
+	float facing = pow(abs(dot(normalize(local.xy + vec2(1e-5)), normalize(to_eye.xy + vec2(1e-5)))), 2.0);
+	float sideways = 1.0 - 0.85 * smoothstep(0.70, 0.97, abs(normalize(to_eye).z));
+	ALBEDO = COLOR.rgb * COLOR.a * facing * sideways * strength;
+	ALPHA = 1.0;
+}
+"""
+
 # A unit-long open cone along -Z, bright at the lens and gone at the far end.
 static func shared_cone() -> ArrayMesh:
 	if cone_mesh != null:
 		return cone_mesh
-	cone_material = StandardMaterial3D.new()
-	cone_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cone_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cone_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	cone_material.disable_fog = true
-	cone_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cone_material.vertex_color_use_as_albedo = true
+	var shader := Shader.new()
+	shader.code = BEAM
+	cone_material = ShaderMaterial.new()
+	cone_material.shader = shader
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var radius := tan(HALF_ANGLE * 0.8)

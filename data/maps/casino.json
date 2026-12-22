@@ -16412,6 +16412,12 @@
 			"color": "brick",
 			"ext": true,
 			"world_edge": true
-		}
+		},
+		{"neon": "LUCKY 7", "size": 90, "color": "neon_red", "at": [5.5, 2.55, 10.16], "turn": [0, 0.0, 0]},
+		{"neon": "COCKTAILS", "size": 80, "color": "neon_blue", "at": [-12.5, 2.6, 10.16], "turn": [0, 0.0, 0]},
+		{"neon": "CASINO", "size": 120, "color": "neon_gold", "at": [-20.16, 2.7, -4.0], "turn": [0, -1.5708, 0]},
+		{"neon": "DANCING", "size": 80, "color": "neon_pink", "at": [-20.16, 2.5, 5.0], "turn": [0, -1.5708, 0]},
+		{"neon": "ROULETTE", "size": 80, "color": "neon_red", "at": [20.16, 2.6, -2.0], "turn": [0, 1.5708, 0]},
+		{"neon": "LIVE JAZZ", "size": 80, "color": "neon_blue", "at": [20.16, 2.5, -10.0], "turn": [0, 1.5708, 0]}
 	]
 }

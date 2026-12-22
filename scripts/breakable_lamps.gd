@@ -55,11 +55,12 @@ static func aimed(level: Node3D, from: Vector3, to: Vector3) -> Dictionary:
 
 static func smash(level: Node3D, entry: Dictionary, at: Vector3) -> void:
 	entry["broken"] = true
-	var light := entry["light"] as OmniLight3D
+	var lamp := entry["light"] as Node3D
 	# Out for good: a fuse box coming back on must not relight broken glass.
-	light.visible = false
-	light.light_energy = 0.0
-	light.omni_range = 0.001
+	lamp.visible = false
+	if lamp is OmniLight3D:
+		(lamp as OmniLight3D).light_energy = 0.0
+		(lamp as OmniLight3D).omni_range = 0.001
 	if is_instance_valid(entry["pool"]):
 		(entry["pool"] as Node).queue_free()
 	var dead := StandardMaterial3D.new()

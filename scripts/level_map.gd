@@ -5,8 +5,9 @@ extends RefCounted
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const StreetGlow = preload("res://scripts/street_glow.gd")
+const WallDressing = preload("res://scripts/wall_dressing.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
-const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf", "foliage", "lathe", "loft"]
+const SHAPES := ["box", "wall", "lamp", "sign", "neon", "cylinder", "leaf", "foliage", "lathe", "loft"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
 # Small boxes sharing a material are fused per square of floor this wide: fewer
@@ -125,6 +126,9 @@ static func vec(values: Array) -> Vector3:
 # Gathered while placing, so each light can be matched to its glowing fixture.
 var lamp_list: Array = []
 var glow_list: Array = []
+# Solid wall runs, and where signs hang, for dressing the outdoor faces.
+var wall_runs: Array = []
+var sign_spots: Array = []
 
 func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: String) -> void:
 	target.set_meta("public_zones", map.get("public", []))
@@ -139,6 +143,9 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 	host.add_child(art)
 	for entry in map.get("place", []):
 		place(entry)
+	WallDressing.apply(self, wall_runs, map.get("interiors", []), sign_spots)
+	wall_runs = []
+	sign_spots = []
 	fuse()
 	build_contact_shade()
 	build_occluders()
@@ -190,7 +197,12 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 			light_pool(position, part["lamp"]["range"], part["lamp"]["energy"], color(part["color"]), parent)
 			pool = parent.get_child(parent.get_child_count() - 1)
 		lamp_list.append([light, pool])
+	elif part.has("neon"):
+		node = neon(part)
+		attach(node, position, parent)
+		sign_spots.append(position)
 	elif part.has("sign"):
+		sign_spots.append(position)
 		var label := Label3D.new()
 		label.text = part["sign"]
 		label.font_size = int(part["size"])
@@ -215,6 +227,32 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		if not tagged.has(part["tag"]):
 			tagged[part["tag"]] = []
 		tagged[part["tag"]].append(node)
+
+# A lit tube sign: bright lettering with a soft rim, the wall washed in its
+# colour and the wet ground catching it.
+# A lantern that only looks lit: no light of its own, so it costs no budget.
+func wall_lamp(at: Vector3, face: Vector3, tint: Color) -> void:
+	var lantern := Node3D.new()
+	lantern.position = at
+	lantern.set_meta("wall_face", face)
+	lantern.set_meta("tint", tint)
+	host.add_child(lantern)
+	lamp_list.append([lantern, null])
+
+func neon(part: Dictionary) -> Label3D:
+	var tint := color(part["color"])
+	var label := Label3D.new()
+	label.text = part["neon"]
+	label.font_size = int(part["size"])
+	label.pixel_size = 0.006
+	label.modulate = tint.lightened(0.45)
+	label.outline_size = maxi(8, int(part["size"]) / 7)
+	label.outline_modulate = Color(tint.r, tint.g, tint.b, 0.55)
+	label.double_sided = false
+	if part.has("turn"):
+		label.rotation = vec(part["turn"])
+	StreetGlow.light_sign(label, tint, float(String(part["neon"]).length()) * float(part["size"]) * 0.0036)
+	return label
 
 func attach(node: Node3D, position: Vector3, parent: Node3D) -> void:
 	node.position = position
@@ -392,6 +430,9 @@ func wall(part: Dictionary, start: Vector3, side: float, parent: Node3D) -> void
 		var centre: float = door["at"] * (side if along_x else 1.0)
 		cuts.append([centre - door["width"] * 0.5, centre + door["width"] * 0.5])
 	cuts.sort_custom(func(a, b): return a[0] < b[0])
+	if not part.get("art", false) and not part.get("hidden", false) and absf(start.y) < 0.2:
+		var end := Vector3(to, start.y, start.z) if along_x else Vector3(start.x, start.y, to)
+		wall_runs.append({"from": start, "to": end, "height": height, "thickness": thickness, "color": part.get("color", ""), "doors": cuts.duplicate()})
 	var piece := func(a: float, b: float, bottom: float, top: float) -> void:
 		if b - a < 0.01 or top - bottom < 0.01:
 			return

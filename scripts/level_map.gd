@@ -121,6 +121,8 @@ static func vec(values: Array) -> Vector3:
 	return Vector3(values[0], values[1], values[2])
 
 func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: String) -> void:
+	target.set_meta("public_zones", map.get("public", []))
+	target.set_meta("private_zones", map.get("private", []))
 	for problem in problems(map, library):
 		push_error("Level data: " + problem)
 	host = target

@@ -4,6 +4,7 @@ extends Node
 # frame by frame so the checks do not depend on the clock.
 
 const Guard = preload("res://scripts/guard.gd")
+const PublicZones = preload("res://scripts/public_zones.gd")
 const Rank = preload("res://scripts/guard_rank.gd")
 const Voice = preload("res://scripts/guard_voice.gd")
 const Cover = preload("res://scripts/guard_cover.gd")
@@ -15,6 +16,9 @@ var controls_enabled := true
 var crouched := false
 var cover_active := false
 var hits := 0
+var blending := false
+func blends_in() -> bool:
+	return blending
 func eye_height() -> float:
 	return 1.6
 func play_cue(_name) -> void:
@@ -210,6 +214,39 @@ func check_torch(arena: Node3D, agent: CharacterBody3D) -> void:
 	agent.global_position = home
 	await get_tree().physics_frame
 
+# Public ground on a real map: the lobby is open to anyone, the offices and booths are not.
+func check_zones() -> void:
+	var map: Dictionary = preload("res://scripts/level_map.gd").read("res://data/maps/hotel.json")
+	var open: Array = map.get("public", [])
+	var closed: Array = map.get("private", [])
+	check(PublicZones.covers(open, closed, Vector3(0, 0, 0)), "the hotel lobby is public")
+	check(not PublicZones.covers(open, closed, Vector3(-14, 0, -9)), "the manager's office is not")
+	check(not PublicZones.covers(open, closed, Vector3(-23, 0, 60)), "nor is the gatehouse inside the public drive")
+
+# Someone who blends in is looked past, until the guard has heard an alarm.
+func check_blending(arena: Node3D, agent: CharacterBody3D) -> void:
+	var home := agent.global_position
+	var doorman := add_guard(arena, "Doorman", "regular", Vector3(10.0, 0.05, 4.0))
+	agent.global_position = Vector3(10.0, 0.05, 0.5)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	doorman.facing = Vector3.FORWARD
+	agent.set("blending", true)
+	check(bool(doorman.call("sees_player")) and bool(doorman.call("passes_as_public")), "a guest in a public place is seen but passes")
+	drive(doorman, 1.0)
+	check(float(doorman.get("suspicion")) == 0.0 and int(doorman.get("state")) == Guard.GuardState.PATROL, "and draws no suspicion")
+	doorman.facing = Vector3.FORWARD
+	agent.set("blending", false)
+	drive(doorman, 0.5)
+	check(float(doorman.get("suspicion")) > 0.0, "acting oddly gets noticed")
+	agent.set("blending", true)
+	doorman.ever_alerted = true
+	check(not bool(doorman.call("passes_as_public")), "after an alarm there is no blending in")
+	agent.set("blending", false)
+	doorman.free()
+	agent.global_position = home
+	await get_tree().physics_frame
+
 func check_arena() -> void:
 	var arena := make_arena()
 	await get_tree().physics_frame
@@ -217,6 +254,8 @@ func check_arena() -> void:
 	var agent: CharacterBody3D = arena.get_node("Agent")
 	var mission: Node = arena.get_node("Mission")
 	await check_torch(arena, agent)
+	check_zones()
+	await check_blending(arena, agent)
 	var start := Vector3(-3.2, 0.05, -0.5)
 
 	# Cover: somewhere the agent cannot see, reachable on foot.

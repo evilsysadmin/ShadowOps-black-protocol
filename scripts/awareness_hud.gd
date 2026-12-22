@@ -41,6 +41,16 @@ static func tint_for(level: float, state: int) -> Color:
 		return FieldHud.AMBER
 	return FieldHud.ACCENT
 
+# What the ground you stand on allows: [line, colour].
+static func standing(public: bool, blown: bool, odd: bool) -> Array:
+	if blown:
+		return ["COVER BLOWN", FieldHud.CRITICAL]
+	if not public:
+		return ["RESTRICTED AREA", FieldHud.AMBER]
+	if odd:
+		return ["PUBLIC AREA  ·  SUSPICIOUS", FieldHud.AMBER]
+	return ["PUBLIC AREA", FieldHud.ACCENT]
+
 # Compass angle of an offset relative to where the camera looks: 0 ahead,
 # positive to the right, +-PI behind.
 static func bearing(camera_basis: Basis, offset: Vector3) -> float:
@@ -91,6 +101,10 @@ func _draw() -> void:
 	var width := 220.0
 	var base := Vector2((size.x - width) * 0.5, size.y - 58.0)
 	draw_string(font, base + Vector2(0, 12), "EXPOSURE  " + caption(level, state, bool(reading["hunting"])), HORIZONTAL_ALIGNMENT_CENTER, width, 13, tint)
+	if agent.has_method("in_public_zone") and agent.get("field_mode") == true:
+		var blown := guards.any(func(guard): return guard.get("ever_alerted") == true and int(guard.get("health")) > 0)
+		var line := standing(bool(agent.call("in_public_zone")), blown, bool(agent.call("conspicuous")))
+		draw_string(font, base + Vector2(-40, -6), str(line[0]), HORIZONTAL_ALIGNMENT_CENTER, width + 80, 12, line[1])
 	var track := Rect2(base + Vector2(0, 18), Vector2(width, 6))
 	draw_rect(track, Color(0.035, 0.060, 0.075, 0.9))
 	draw_rect(Rect2(track.position, Vector2(track.size.x * level, track.size.y)), tint)

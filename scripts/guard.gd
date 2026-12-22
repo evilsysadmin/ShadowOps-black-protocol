@@ -216,7 +216,7 @@ func _physics_process(delta: float) -> void:
 	attack_timer = maxf(0.0, attack_timer - delta)
 	cover_cooldown = maxf(0.0, cover_cooldown - delta)
 	advance_speech(delta)
-	var visible := sees_player()
+	var visible := sees_player() and not passes_as_public()
 	watching = visible
 	advance_body_report(delta)
 	if state == GuardState.COVER:
@@ -399,6 +399,13 @@ func scan_target() -> float:
 const EDGE_BONUS := 0.25
 func on_edge() -> float:
 	return 1.0 + EDGE_BONUS if is_instance_valid(mission) and mission.get("alert_announced") == true else 1.0
+
+# A stranger strolling where anyone may is not worth a second look, until this
+# guard has heard an alarm: from then on he knows who he is looking for.
+func passes_as_public() -> bool:
+	if ever_alerted or on_edge() > 1.0 or state == GuardState.ALERT or state == GuardState.COVER:
+		return false
+	return player.has_method("blends_in") and bool(player.call("blends_in"))
 
 # A curious guard must identify the player; a recently alerted guard can reacquire immediately.
 func update_detection(delta: float, player_crouched: bool) -> void:

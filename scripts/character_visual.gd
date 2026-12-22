@@ -42,6 +42,8 @@ var drawn_blend := 0.0
 var holster_clock := -1.0
 var was_drawn := false
 const HOLSTER_SECONDS := 0.75
+# Drawing is the hurried half of the pair: nothing fires until it is done.
+const DRAW_SECONDS := 0.5
 # Where the grip disappears into the jacket, in torso space.
 const HOLSTER_AT := Vector3(-0.15, 0.38, -0.115)
 var shot_pose := 0.0
@@ -983,27 +985,35 @@ func advance_holster(delta: float, busy: bool) -> void:
 	if drawn != was_drawn:
 		was_drawn = drawn
 		# Changing your mind half way turns the hand round where it is.
-		holster_clock = 0.0 if holster_clock < 0.0 else maxf(0.0, HOLSTER_SECONDS - holster_clock)
+		var done := 1.0 if holster_clock < 0.0 else holster_clock / gesture_seconds(not drawn)
+		holster_clock = (1.0 - done) * gesture_seconds(drawn)
 	if holster_clock >= 0.0:
 		holster_clock += delta
-	if busy or holster_clock >= HOLSTER_SECONDS:
+	if busy or holster_clock >= gesture_seconds(drawn):
 		holster_clock = -1.0
 
 # The gun changes hands with the holster half way through the gesture.
 func gun_in_hand() -> bool:
 	if holster_clock < 0.0:
 		return drawn
-	return drawn == (holster_clock >= HOLSTER_SECONDS * 0.5)
+	return drawn == (holster_clock >= gesture_seconds(drawn) * 0.5)
+
+static func gesture_seconds(drawing: bool) -> float:
+	return DRAW_SECONDS if drawing else HOLSTER_SECONDS
+
+# Out, in the hand and the draw finished: the sights may come up.
+func gun_ready() -> bool:
+	return drawn and was_drawn and holster_clock < 0.0
 
 # How far the hand has gone towards the holster: in, a short beat, and back.
-static func holster_reach(seconds: float) -> float:
-	var t := clampf(seconds / HOLSTER_SECONDS, 0.0, 1.0)
+static func holster_reach(done: float) -> float:
+	var t := clampf(done, 0.0, 1.0)
 	return smoothstep(0.0, 0.42, t) * (1.0 - smoothstep(0.58, 1.0, t))
 
 func reach_for_holster() -> void:
 	if holster_clock < 0.0 or shoulders.size() < 2:
 		return
-	var reach := holster_reach(holster_clock)
+	var reach := holster_reach(holster_clock / gesture_seconds(drawn))
 	# The shoulders turn into the reach and the chin drops towards it.
 	torso.rotation.y += 0.16 * reach
 	head.rotation.y -= 0.10 * reach

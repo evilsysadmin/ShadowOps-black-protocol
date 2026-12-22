@@ -69,6 +69,8 @@ func _draw() -> void:
 			_lure(c, edge)
 		"dressing":
 			_dressing(c, edge)
+		"torch":
+			_torch(c, edge)
 		"key":
 			_key(c, edge)
 		_:
@@ -149,6 +151,12 @@ func _dressing(c: Color, edge: Color) -> void:
 	draw_rect(Rect2(24, 15, 8, 12), red)
 	draw_rect(Rect2(20, 19, 16, 4), red)
 	draw_line(Vector2(8, 16), Vector2(48, 16), edge, 1.0)
+
+func _torch(c: Color, edge: Color) -> void:
+	_poly([Vector2(6, 16), Vector2(30, 16), Vector2(38, 10), Vector2(42, 10), Vector2(42, 30), Vector2(38, 30), Vector2(30, 24), Vector2(6, 24)], c.darkened(0.25), edge)
+	draw_rect(Rect2(14, 17, 3, 6), c)
+	for end in [Vector2(52, 8), Vector2(54, 20), Vector2(52, 32)]:
+		draw_line(Vector2(45, 20).lerp(end, 0.2), end, c, 1.8, true)
 
 func _key(c: Color, edge: Color) -> void:
 	draw_arc(Vector2(16, 20), 8.0, 0.0, TAU, 20, c, 4.0, true)

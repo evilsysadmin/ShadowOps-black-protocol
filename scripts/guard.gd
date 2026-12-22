@@ -837,7 +837,7 @@ func sees_player() -> bool:
 	return hit.get("collider") == player
 
 func agent_shadowed() -> bool:
-	return is_instance_valid(player) and get_parent() != null and Darkness.covers(get_parent(), player.global_position)
+	return is_instance_valid(player) and get_parent() != null and Darkness.hides(get_parent(), player)
 
 func torch_on_agent() -> bool:
 	return torch != null and torch.covers(player.global_position - global_position, facing)

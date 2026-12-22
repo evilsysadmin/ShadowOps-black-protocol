@@ -27,6 +27,10 @@ static func covers(level: Node, at: Vector3) -> bool:
 			return false
 	return true
 
+# Whether the dark hides the agent: not while he is carrying a light.
+static func hides(level: Node, agent: Node3D) -> bool:
+	return agent.get("torch_on") != true and covers(level, agent.global_position)
+
 # How far a watcher who would see "reach" metres in the light sees into this.
 static func reach(distance: float, shadowed: bool) -> float:
 	return maxf(distance * SIGHT, minf(CLOSE, distance)) if shadowed else distance

@@ -60,7 +60,7 @@ func weight_of(item: Dictionary) -> float:
 		"lure":
 			return float(item["amount"]) * Inventory.LURE_WEIGHT
 		"torch":
-			return 0.0
+			return Inventory.TORCH_WEIGHT
 	return Inventory.DRESSING_WEIGHT
 
 func build(item: Dictionary, at: Vector3) -> Node3D:
@@ -204,7 +204,7 @@ func offer(player: Node3D, asked: bool) -> String:
 	var item: Dictionary = things[index]["item"]
 	if not asked:
 		if str(item["kind"]) == "torch":
-			return "[E] Take torch  ·  fences for %d" % Inventory.TORCH_PRICE
+			return "[E] Take torch  ·  L to use, fences for %d" % Inventory.TORCH_PRICE
 		return "[E] Pick up %s  ·  %.1f kg" % [label_for(item), weight_of(item)]
 	var note := pick_up(index, player)
 	if not note.is_empty() and is_instance_valid(player.get("combat")):

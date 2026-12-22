@@ -52,6 +52,7 @@ var controls_enabled := true
 var field_mode := true
 const EventAudio = preload("res://scripts/event_audio.gd")
 const Inventory = preload("res://scripts/inventory.gd")
+const GuardTorch = preload("res://scripts/guard_torch.gd")
 var event_audio: EventAudio
 var combat: Node
 var pause_menu: CanvasLayer
@@ -193,7 +194,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · Space jump · C cover · Q shoulder · E interact / takedown / drag body\nG search body · I inventory · H holster / draw · X weapon · Z put on gear · B dressing · O optional list · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nF1 show controls · F3 performance · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · Space jump · C cover · Q shoulder · E interact / takedown / drag body\nG search body · I inventory · H holster / draw · L torch · X weapon · Z put on gear · B dressing · O optional list · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nF1 show controls · F3 performance · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -340,6 +341,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			shoulder *= -1.0
 		elif field_mode and event.physical_keycode == KEY_H:
 			toggle_holster()
+		elif field_mode and event.physical_keycode == KEY_L:
+			toggle_torch()
 		elif field_mode and event.physical_keycode == KEY_F1:
 			controls_remaining = 0.0 if controls_remaining > 0.0 else CONTROLS_SECONDS
 		elif field_mode and event.physical_keycode == KEY_X and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -462,6 +465,7 @@ func _physics_process(delta: float) -> void:
 	elif direction.length_squared() > 0.01:
 		var local_direction := transform.basis.inverse() * direction
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-local_direction.x, -local_direction.z), 1.0 - exp(-18.0 * delta))
+	advance_torch()
 	var actual_motion := get_real_velocity()
 	var planar_motion := Vector3(actual_motion.x, 0.0, actual_motion.z)
 	var actual_speed := planar_motion.length()
@@ -651,6 +655,61 @@ func toggle_holster() -> void:
 		return
 	weapon_drawn = not weapon_drawn
 	play_cue("holster")
+
+# A torch taken off a guard. It lights his way and gives him away: nobody
+# carrying one is hidden by the dark.
+var torch_on := false
+var torch: GuardTorch
+
+func toggle_torch() -> bool:
+	if not controls_enabled or health <= 0 or (not torch_on and Inventory.torches() <= 0):
+		return false
+	torch_on = not torch_on
+	if torch == null:
+		torch = GuardTorch.new()
+		add_child(torch)
+		# His own is what he sees by, seen from behind: it needs more than a guard's.
+		torch.light.light_energy = 18.0
+		torch.light.spot_angle += 6.0
+		torch.light.spot_attenuation = 0.4
+	play_cue("latch", 0.5)
+	advance_torch()
+	return true
+
+# Held out in the free hand, pointing the way he faces; on his sights when aiming.
+func advance_torch() -> void:
+	if torch_on and (Inventory.torches() <= 0 or health <= 0):
+		torch_on = false
+	var showing := torch_on and not dragging
+	model.torch_out = showing
+	if torch == null:
+		return
+	torch.lit = showing
+	torch.visible = showing
+	if not showing:
+		return
+	var ahead := -(camera.global_transform.basis.z if aiming else model.global_transform.basis.z)
+	if not aiming:
+		ahead = (ahead + Vector3.DOWN * 0.22).normalized()
+	var hand := model.torch_hand()
+	var chest := Vector3(global_position.x, hand.y, global_position.z)
+	var lens := hand + Vector3(ahead.x, 0.0, ahead.z).normalized() * 0.12
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(chest, lens)
+	query.exclude = [get_rid()]
+	var near := space.intersect_ray(query)
+	if not near.is_empty():
+		lens = (near["position"] as Vector3).move_toward(chest, 0.05)
+	torch.global_transform = Transform3D(Basis.looking_at(ahead), lens)
+	query = PhysicsRayQueryParameters3D.create(lens, lens + ahead * GuardTorch.REACH)
+	query.exclude = [get_rid()]
+	var hit := space.intersect_ray(query)
+	torch.length = GuardTorch.REACH if hit.is_empty() else maxf(0.4, lens.distance_to(hit["position"]))
+	# Down the sights the cone would fog the view.
+	torch.beam.visible = not aiming
+	torch.beam.scale = Vector3.ONE * torch.length
+	# Reaching well past where it lands, or the range fade eats the pool of light.
+	torch.light.spot_range = torch.length * 1.6 + 2.0
 
 # Nothing fires from the holster: asking for the sights draws the gun first, and
 # they only come up once it is in the hand.

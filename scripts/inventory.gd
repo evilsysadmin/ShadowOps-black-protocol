@@ -19,6 +19,7 @@ const LURE_WEIGHT := 0.2
 const DRESSING_WEIGHT := 0.1
 const DRESSING_HEAL := 15
 const LURE_BASE := 3
+const TORCH_WEIGHT := 0.4
 # What the fence pays for a guard's torch, on a job that is completed.
 const TORCH_PRICE := 6
 const WEAR_PER_SHOT := 0.003
@@ -328,11 +329,16 @@ static func count_total(table: Dictionary) -> int:
 static func carried_weight(spare_rounds: int, spare_lures: int) -> float:
 	ensure()
 	var total := float(spare_rounds) * ROUND_WEIGHT + float(spare_lures) * LURE_WEIGHT + float(session["dressings"]) * DRESSING_WEIGHT
+	total += float(torches()) * TORCH_WEIGHT
 	for w in session["weapons"]:
 		total += Weapons.weight(str(w["id"]))
 	for g in session["gear"]:
 		total += Worn.weight(str(g["id"]))
 	return total
+
+# Torches taken off guards: carried for the job, sold to the fence after it.
+static func torches() -> int:
+	return int(session.get("torches", 0))
 
 static func has_room(spare_rounds: int, spare_lures: int, extra: float) -> bool:
 	return carried_weight(spare_rounds, spare_lures) + extra <= capacity() + 0.0001

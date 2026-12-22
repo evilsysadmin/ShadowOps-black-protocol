@@ -253,6 +253,9 @@ static func loot_spec(item: Dictionary, held_id: String, held_condition: float) 
 		"health":
 			spec = {"icon": ItemIcon.make("dressing", FieldHud.TEXT), "title": "Field dressing",
 				"chips": [["+1 dressing", GOOD], ["binds wounds", NEUTRAL], ["%.1f kg" % Inventory.DRESSING_WEIGHT, NEUTRAL]]}
+		"torch":
+			spec = {"icon": ItemIcon.make("torch", FieldHud.AMBER), "title": "Guard's torch",
+				"chips": [["L switches it on", GOOD], ["gives you away in the dark", BAD], ["%.1f kg" % Inventory.TORCH_WEIGHT, NEUTRAL]]}
 		"gear":
 			spec = gear_spec(str(item["gear"]), false, float(item.get("condition", 0.5)), float(item.get("bonus", 0.0)))
 		"key":

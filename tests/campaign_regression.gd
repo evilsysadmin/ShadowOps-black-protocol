@@ -2540,6 +2540,16 @@ func check_bodies_and_torches(scene: Node3D) -> void:
 	var held := int(preload("res://scripts/inventory.gd").session.get("torches", 0))
 	drops.call("pick_up", before, agent)
 	check(int(preload("res://scripts/inventory.gd").session.get("torches", 0)) == held + 1 and not drops.call("lit_near", things.back()["at"]), "taking it pockets the torch and puts the light out")
+	# In the pack, and it works.
+	var Pack := preload("res://scripts/pack.gd")
+	check(Pack.sync_for(agent)["placed"].any(func(item): return item["kind"] == "torch"), "the torch is in the pack")
+	var was_enabled := bool(agent.get("controls_enabled"))
+	agent.set("controls_enabled", true)
+	check(agent.call("toggle_torch") and agent.get("torch_on") and agent.get("torch").find_children("*", "SpotLight3D", true, false).size() == 1 and agent.get("torch").visible, "L lights the torch in his hand")
+	check(not preload("res://scripts/darkness.gd").hides(scene, agent), "nobody carrying a light is hidden")
+	agent.call("toggle_torch")
+	check(not agent.get("torch_on") and not agent.get("torch").visible, "and puts it out again")
+	agent.set("controls_enabled", was_enabled)
 	# A second man walking past a body already reported does not carry on as before.
 	var passer: CharacterBody3D = guards[1]
 	carrier.set("found", true)

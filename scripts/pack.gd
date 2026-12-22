@@ -66,6 +66,8 @@ static func entries(spare: Dictionary, lures: int) -> Array:
 		out.append({"key": "l:%d" % i, "kind": "lure", "id": "lure", "w": 1, "h": 1})
 	for i in range(maxi(0, int(Inventory.session["dressings"]))):
 		out.append({"key": "d:%d" % i, "kind": "dressing", "id": "dressing", "w": 1, "h": 1})
+	for i in range(maxi(0, Inventory.torches())):
+		out.append({"key": "t:%d" % i, "kind": "torch", "id": "torch", "w": 1, "h": 1})
 	return out
 
 # The cells an entry covers at a position, given a quarter-turn.
@@ -194,6 +196,8 @@ static func extras_for(kind: String, id: String, amount: int, spare: Dictionary,
 				extra.append({"key": "+lure:%d" % i, "kind": "lure", "id": "lure", "w": 1, "h": 1})
 		"health":
 			extra.append({"key": "+dressing", "kind": "dressing", "id": "dressing", "w": 1, "h": 1})
+		"torch":
+			extra.append({"key": "+torch", "kind": "torch", "id": "torch", "w": 1, "h": 1})
 	return extra
 
 # What the agent holds in spare rounds, by grade: the shelf, plus the reserve of the loaded grade.

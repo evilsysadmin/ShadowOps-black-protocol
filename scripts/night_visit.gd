@@ -23,7 +23,7 @@ func _ready() -> void:
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.45, 0.55, 0.72)
 	env.environment.ambient_light_energy = 0.42
-	SurfaceKit.grade(env.environment)
+	SurfaceKit.grade(env.environment, "night_visit")
 	add_child(env)
 	var rain := preload("res://scripts/hotel.gd").street_rain()
 	rain.position = Vector3(-9.0, 8.0, -4.0)

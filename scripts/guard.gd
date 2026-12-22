@@ -203,6 +203,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	aim_line.visible = false
+	body.torch_out = torch.lit and health > 0
+	if body.torch_out:
+		torch.follow(body.torch_hand())
 	torch.advance(delta, state == GuardState.SEARCH, health > 0, player.global_position)
 	if health <= 0:
 		velocity = Vector3.ZERO

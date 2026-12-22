@@ -42,6 +42,10 @@ var drawn_blend := 0.0
 # under the left arm. Negative while there is no gesture running.
 var holster_clock := -1.0
 var was_drawn := false
+# A guard searching in the dark carries his torch in the free hand, held out.
+var torch_out := false
+var torch_blend := 0.0
+var torch_prop: MeshInstance3D
 const HOLSTER_SECONDS := 0.75
 # Drawing is the hurried half of the pair: nothing fires until it is done.
 const DRAW_SECONDS := 0.5
@@ -1002,8 +1006,41 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 			elbows[i].rotation.x += (0.35 * act.x + 0.95 * act.y) * used * act_weight
 		shoulders[i].rotation.z += (0.20 if i == 0 else -0.20) * jolt
 	sway_hem(gait_weight)
+	carry_torch(blend)
 	reach_for_holster()
 	hold_with_support_hand()
+
+# The left arm holds the torch level; with the sights up it goes to the gun as
+# usual and the torch rides along under it.
+func carry_torch(blend: float) -> void:
+	torch_blend = lerpf(torch_blend, 1.0 if torch_out else 0.0, blend)
+	if torch_out and torch_prop == null and not elbows.is_empty():
+		var shell := CylinderMesh.new()
+		shell.top_radius = 0.020
+		shell.bottom_radius = 0.027
+		shell.height = 0.18
+		shell.radial_segments = 10
+		var metal := StandardMaterial3D.new()
+		metal.albedo_color = Color(0.09, 0.095, 0.11)
+		metal.metallic = 0.6
+		metal.roughness = 0.4
+		shell.material = metal
+		torch_prop = MeshInstance3D.new()
+		torch_prop.mesh = shell
+		torch_prop.position = Vector3(0, -PALM_REACH - 0.02, 0)
+		elbows[0].add_child(torch_prop)
+	if torch_prop != null:
+		torch_prop.visible = torch_out
+	var hold := torch_blend * (1.0 - aim_blend) * (1.0 - reload_pose)
+	if hold < 0.01:
+		return
+	shoulders[0].rotation.x = lerpf(shoulders[0].rotation.x, 0.38, hold)
+	shoulders[0].rotation.y = lerpf(shoulders[0].rotation.y, 0.0, hold)
+	shoulders[0].rotation.z = lerpf(shoulders[0].rotation.z, -0.06, hold)
+	elbows[0].rotation.x = lerpf(elbows[0].rotation.x, 1.20, hold)
+
+func torch_hand() -> Vector3:
+	return elbows[0].to_global(Vector3(0, -PALM_REACH, 0))
 
 # Aiming or reloading takes over at once: a gun needed now is not acted out.
 func advance_holster(delta: float, busy: bool) -> void:

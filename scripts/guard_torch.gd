@@ -1,5 +1,5 @@
 extends Node3D
-# A guard's chest torch. He switches it on where no lamp reaches and while he is
+# A guard's hand torch. He switches it on where no lamp reaches and while he is
 # searching; whoever stands in the beam is seen, crouched or not.
 
 const REACH := 8.5
@@ -52,6 +52,16 @@ func _init() -> void:
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(beam)
 	visible = false
+
+# The lens leads the hand that holds it, but never pokes through a wall.
+func follow(hand: Vector3) -> void:
+	var guard := get_parent() as CollisionObject3D
+	var lens := hand - guard.global_transform.basis.z * 0.12
+	var chest := guard.global_position + Vector3(0, hand.y - guard.global_position.y, 0)
+	var query := PhysicsRayQueryParameters3D.create(chest, lens)
+	query.exclude = [guard.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	global_position = lens if hit.is_empty() else (hit["position"] as Vector3).move_toward(chest, 0.05)
 
 # A unit-long open cone along -Z, bright at the lens and gone at the far end.
 static func shared_cone() -> ArrayMesh:

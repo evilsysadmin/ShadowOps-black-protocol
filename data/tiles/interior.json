@@ -379,6 +379,7 @@
 			"metallic": 0.1
 		},
 		"fountain_water": {
+			"water": "basin",
 			"rgb": [
 				0.07,
 				0.27,

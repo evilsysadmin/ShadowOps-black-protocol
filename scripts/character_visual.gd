@@ -37,6 +37,13 @@ var aim_blend := 0.0
 # Set while the weapon is out without being aimed: it rides low in the firing hand.
 var drawn := false
 var drawn_blend := 0.0
+# Putting the gun away or taking it out: the hand visits the shoulder holster
+# under the left arm. Negative while there is no gesture running.
+var holster_clock := -1.0
+var was_drawn := false
+const HOLSTER_SECONDS := 0.75
+# Where the grip disappears into the jacket, in torso space.
+const HOLSTER_AT := Vector3(-0.15, 0.38, -0.115)
 var shot_pose := 0.0
 var reload_pose := 0.0
 var reload_visual_progress := 0.0
@@ -821,8 +828,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# The combat timer is authoritative; there is no independent animation clock.
 	reload_visual_progress = clampf(reload_progress, 0.0, 1.0) if reloading else 0.0
 	var reload_act := reload_acting(reload_visual_progress) * reload_pose
-	held_prop.rotation.z = reload_act.w
-	held_prop.visible = drawn or aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
+	held_prop.rotation = Vector3(0.0, 0.0, reload_act.w)
+	advance_holster(delta, aiming or reloading or collapsing)
+	held_prop.visible = gun_in_hand() or aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
 	if pistol_node != null:
 		pistol_node.scale = GUN_BULK * lerpf(1.0, AIM_GUN_SCALE, maxf(maxf(aim_blend, reload_pose), drawn_blend * 0.6))
 	# One phase turn is two steps. Cadence follows actual travel, so a planted
@@ -967,7 +975,62 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 			elbows[i].rotation.x += (0.35 * act.x + 0.95 * act.y) * used * act_weight
 		shoulders[i].rotation.z += (0.20 if i == 0 else -0.20) * jolt
 	sway_hem(gait_weight)
+	reach_for_holster()
 	hold_with_support_hand()
+
+# Aiming or reloading takes over at once: a gun needed now is not acted out.
+func advance_holster(delta: float, busy: bool) -> void:
+	if drawn != was_drawn:
+		was_drawn = drawn
+		# Changing your mind half way turns the hand round where it is.
+		holster_clock = 0.0 if holster_clock < 0.0 else maxf(0.0, HOLSTER_SECONDS - holster_clock)
+	if holster_clock >= 0.0:
+		holster_clock += delta
+	if busy or holster_clock >= HOLSTER_SECONDS:
+		holster_clock = -1.0
+
+# The gun changes hands with the holster half way through the gesture.
+func gun_in_hand() -> bool:
+	if holster_clock < 0.0:
+		return drawn
+	return drawn == (holster_clock >= HOLSTER_SECONDS * 0.5)
+
+# How far the hand has gone towards the holster: in, a short beat, and back.
+static func holster_reach(seconds: float) -> float:
+	var t := clampf(seconds / HOLSTER_SECONDS, 0.0, 1.0)
+	return smoothstep(0.0, 0.42, t) * (1.0 - smoothstep(0.58, 1.0, t))
+
+func reach_for_holster() -> void:
+	if holster_clock < 0.0 or shoulders.size() < 2:
+		return
+	var reach := holster_reach(holster_clock)
+	# The shoulders turn into the reach and the chin drops towards it.
+	torso.rotation.y += 0.16 * reach
+	head.rotation.y -= 0.10 * reach
+	head.rotation.x -= 0.14 * reach
+	# The elbow stays low and in front, clear of the chest.
+	solve_arm(1, HOLSTER_AT, Vector3(0.3, -0.85, -0.45), reach)
+	# The muzzle points down into the holster rather than along the forearm.
+	held_prop.rotation.x = -0.9 * reach
+
+# Two-bone reach for one arm: the elbow hinges about its own x axis, then the
+# whole arm swivels about the shoulder-to-hand line to put the elbow near "pole".
+func solve_arm(side: int, target: Vector3, pole: Vector3, weight: float) -> void:
+	var local := target - shoulders[side].position
+	var upper := elbows[side].position
+	var reach := clampf(local.length(), absf(upper.length() - PALM_REACH) + 0.01, upper.length() + PALM_REACH - 0.004)
+	var cos_bend := (reach * reach - upper.length_squared() - PALM_REACH * PALM_REACH) / (2.0 * absf(upper.y) * PALM_REACH)
+	var bend := acos(clampf(cos_bend, -1.0, 1.0))
+	var arm_to_hand := upper + Basis(Vector3.RIGHT, bend) * Vector3(0.0, -PALM_REACH, 0.0)
+	var axis := local.normalized()
+	var solved := Quaternion(arm_to_hand.normalized(), axis)
+	var elbow_now := (solved * upper).slide(axis)
+	var elbow_wanted := pole.slide(axis)
+	if elbow_now.length() > 0.001 and elbow_wanted.length() > 0.001:
+		solved = Quaternion(axis, elbow_now.signed_angle_to(elbow_wanted, axis)) * solved
+	var current := shoulders[side].basis.get_rotation_quaternion()
+	shoulders[side].basis = Basis(current.slerp(solved, weight))
+	elbows[side].rotation.x = lerpf(elbows[side].rotation.x, bend, weight)
 
 # Where the support hand closes on the gun, in the gun's own frame: against its
 # left face, just ahead of the grip. Palm centre sits this far down the forearm.

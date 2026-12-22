@@ -3287,7 +3287,7 @@ func check_civilians(hotel: Node) -> void:
 	check(around != Vector3.ZERO and around.z > 0.2 and absf(around.x) > 0.3, "a wall ahead sends them round it, still moving away")
 	var boxed: Vector3 = runner_script.steer(Vector3(0, 0, 3), 1.0, func(_b: Vector3) -> bool: return true)
 	check(boxed == Vector3.ZERO, "a cornered civilian stays put")
-	check(runner_script.SCREAMS.size() >= 4 and runner_script.RUN_SPEED > 3.0, "civilians shout and run at a real pace")
+	check(runner_script.PLEAS.size() >= 4 and runner_script.SCREAMS.size() >= 4 and runner_script.RUN_SPEED > 3.0, "civilians shout and run at a real pace")
 	check(preload("res://scripts/sound_synth.gd").stream("scream0").get_length() > 0.4 and preload("res://scripts/sound_synth.gd").stream("scream1").data.size() > 1000, "the scream cue exists for both voices")
 	# Guard fire is telegraphed and can miss.
 	var fire := preload("res://scripts/guard_fire.gd")
@@ -3717,6 +3717,7 @@ func check_casino_scene() -> void:
 		check(space.intersect_shape(query, 1).is_empty(), "%s stands in the open, not inside furniture" % person.name)
 	check(casino.find_child("MarqueeLamp", true, false) != null, "the neon marquee has its lamp")
 	check(casino.marquee_lights.size() == 1, "the casino flicker drives the marquee lamp")
+	await check_panic_escape(casino)
 	check_street_walls(casino)
 	check_street_ground(casino)
 	var steady: float = casino.marquee_lights[0].light_energy
@@ -3868,6 +3869,30 @@ func check_street_ground(casino: Node) -> void:
 		var roofed: bool = interiors.any(func(box): return Rect2(Vector2(box[0], box[1]), Vector2(box[2] - box[0], box[3] - box[1])).abs().has_point(Vector2(pool.position.x, pool.position.z)))
 		check(not roofed and pool.position.y > 0.0 and pool.position.y < Ground.HIGHEST_TOP + 0.01, "a puddle lies on open ground")
 		check(pool.find_children("*", "CollisionShape3D", true, false).is_empty(), "a puddle is only paint")
+
+# A civilian in the open finds a real way out, and one who watches a man drop panics.
+func check_panic_escape(casino: Node) -> void:
+	var agent := casino.get_node("Agent") as CharacterBody3D
+	var guest := casino.get_node("GuestFountain") as Node3D
+	var from := guest.global_position
+	var threat := from + Vector3(0.0, 0.0, 5.0)
+	var path: Array = guest.call("plan_escape", threat)
+	check(not path.is_empty() and Vector2(path.back().x - threat.x, path.back().z - threat.z).length() > 14.0, "a civilian in the open has a way far from the danger")
+	var watcher := casino.get_node("Chauffeur") as Node3D
+	var victim := casino.get_node("GuestPair") as Node3D
+	var home := victim.global_position
+	victim.global_position = watcher.global_position + Vector3(-4.0, 0.0, 0.0)
+	await get_tree().physics_frame
+	watcher.call("witness")
+	check(int(watcher.get("mood")) == 0, "nobody panics at a man on his feet")
+	victim.set("health", 0)
+	watcher.call("witness")
+	check(int(watcher.get("mood")) != 0, "seeing someone go down is enough")
+	victim.set("health", 2)
+	victim.global_position = home
+	watcher.set("mood", 0)
+	(watcher.get("speech") as Label3D).text = ""
+	agent.velocity = Vector3.ZERO
 
 func check_casino_cameras(casino: Node) -> void:
 	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))

@@ -32,6 +32,10 @@ func build(level: Node3D) -> void:
 	var moving: Array[RID] = []
 	for body in level.find_children("*", "CharacterBody3D", true, false):
 		moving.append((body as CharacterBody3D).get_rid())
+	# Bystanders move too: where one stood at first is not a wall.
+	for body in level.find_children("*", "StaticBody3D", true, false):
+		if body.is_in_group("civilians"):
+			moving.append((body as StaticBody3D).get_rid())
 	query.exclude = moving
 	var low := Vector2.INF
 	var high := -Vector2.INF
@@ -97,8 +101,25 @@ func route(from: Vector3, to: Vector3) -> Array[Vector3]:
 		return direct
 	if clear_line(cells.back(), to):
 		cells.append(to)
-	# Keep only the corners: from each anchor, jump to the farthest visible cell.
-	var corners: Array[Vector3] = []
+	return corners(from, cells)
+
+# Like route(), but empty when there is no walkable way at all.
+func way(from: Vector3, to: Vector3) -> Array[Vector3]:
+	var none: Array[Vector3] = []
+	var start := free_cell(from)
+	var finish := free_cell(to)
+	if start == NONE or finish == NONE:
+		return none
+	var cells: Array[Vector3] = []
+	for cell in grid.get_id_path(start, finish):
+		cells.append(Vector3(cell.x * CELL, from.y, cell.y * CELL))
+	if cells.is_empty():
+		return none
+	return corners(from, cells)
+
+# Keep only the corners: from each anchor, jump to the farthest visible cell.
+func corners(from: Vector3, cells: Array[Vector3]) -> Array[Vector3]:
+	var kept: Array[Vector3] = []
 	var anchor := from
 	var next := 0
 	while next < cells.size():
@@ -108,6 +129,6 @@ func route(from: Vector3, to: Vector3) -> Array[Vector3]:
 				reach = candidate
 				break
 		anchor = cells[reach]
-		corners.append(anchor)
+		kept.append(anchor)
 		next = reach + 1
-	return corners
+	return kept

@@ -37,16 +37,6 @@ static func classify(local_point: Vector3) -> int:
 		return Zone.ARM
 	return Zone.TORSO
 
-static func label(zone: int) -> String:
-	match zone:
-		Zone.HEAD:
-			return "HEADSHOT"
-		Zone.LEG:
-			return "LEG SHOT"
-		Zone.ARM:
-			return "ARM SHOT"
-	return "TARGET HIT"
-
 # Damage a hit to this zone deals, before the head is treated as a kill.
 static func damage_for(zone: int, amount: int) -> int:
 	if zone == Zone.ARM or zone == Zone.LEG:

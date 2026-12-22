@@ -1453,6 +1453,15 @@ func check_ragdoll() -> void:
 		if bool(rig.ragdoll.get_meta("frozen", false)):
 			break
 	check(bool(rig.ragdoll.get_meta("frozen", false)), "the body freezes once it has settled")
+	var drawn: Array = rig.ragdoll.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.is_visible_in_tree())
+	check(drawn.size() == 1 and drawn[0].name == "Corpse" and drawn[0].mesh.get_surface_count() <= 6, "a body at rest is baked into one mesh of a few surfaces")
+	var floor_lamps: Node3D = preload("res://scripts/floor_drops.gd").new()
+	stage.add_child(floor_lamps)
+	for i in 6:
+		floor_lamps.call("leave", {"kind": "torch"}, Vector3(i * 2.0, 0.0, 4.0))
+	floor_lamps.call("light_nearest", Vector3.ZERO)
+	var burning := floor_lamps.find_children("*", "SpotLight3D", true, false).filter(func(l): return l.visible)
+	check(burning.size() == 4 and burning.all(func(l): return l.global_position.x < 8.0), "only the nearest dropped torches stay lit")
 	var hips := rig.ragdoll.get_node("hips") as Node3D
 	var torso := rig.ragdoll.get_node("torso") as Node3D
 	check(hips.global_position.y < 0.4 and torso.global_position.y < 0.5, "the body ends up lying on the floor")
@@ -3049,7 +3058,7 @@ func check_field_inventory(level: Node, mission: Node, agent: Node) -> void:
 			rounds_high = maxi(rounds_high, int(found["ammo"]))
 	check(patrol_good > 0 and patrol_good < 40 and heavy_good > patrol_good and heavy_good < 100, "good ammunition is rare: seldom on a patrol guard, likelier on a heavy")
 	check(match_seen > 0 and match_seen < 20 and Loot.ammo_lot("patrol", 5) == Loot.ammo_lot("patrol", 5) and Loot.supplies("heavy", 3) == Loot.supplies("heavy", 3), "match grade is almost never carried, and who carried what is fixed by who they were")
-	check(rounds_high - rounds_low >= 4 and empty_boxes > 0 and empty_boxes < 60, "issued rounds vary from guard to guard and some boxes are empty")
+	check(rounds_high - rounds_low >= 4 and empty_boxes == 0 and rounds_low >= 6, "every armed guard carries a spare magazine, not all equally full")
 	combat.call("add_rounds", "service_rounds", 12)
 	check(int(combat.call("stock_of", "service_rounds")) == 12 and int(combat.call("spare_total")) == 32 and int(combat.call("shelf_total")) == 12, "looted rounds of another grade go on the shelf and are counted")
 	combat.call("add_rounds", "surplus_rounds", 3)

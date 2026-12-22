@@ -6,7 +6,9 @@ extends RefCounted
 # can still be dragged with its guard. Visual only: the guard's own collision and
 # gameplay are untouched, and the bodies hit the world but not the living.
 
+const CorpseBake = preload("res://scripts/corpse_bake.gd")
 const WORLD_MASK := 1
+static var baked_frame := -1
 # Nothing the characters collide with: a corpse never blocks the way.
 const RAGDOLL_LAYER := 1 << 9
 const SETTLE_SECONDS := 3.2
@@ -133,7 +135,9 @@ static func advance(root: Node3D, delta: float) -> bool:
 	for rb in bodies_of(root):
 		if (rb as RigidBody3D).linear_velocity.length() > SPEED_AT_REST:
 			moving = true
-	if (age >= SETTLE_SECONDS and not moving) or age >= MAX_SECONDS:
+	# Baking a body costs a few milliseconds: several that settle together take turns.
+	if ((age >= SETTLE_SECONDS and not moving) or age >= MAX_SECONDS) and Engine.get_physics_frames() != baked_frame:
+		baked_frame = Engine.get_physics_frames()
 		for rb in bodies_of(root):
 			(rb as RigidBody3D).freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 			(rb as RigidBody3D).freeze = true
@@ -146,5 +150,6 @@ static func advance(root: Node3D, delta: float) -> bool:
 			var shift := Vector3(hips.global_position.x - host.global_position.x, 0.0, hips.global_position.z - host.global_position.z)
 			host.global_position += shift
 			root.global_position -= shift
+		CorpseBake.bake(root)
 		return true
 	return false

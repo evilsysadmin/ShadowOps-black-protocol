@@ -17,6 +17,27 @@ const SCATTER := 0.9
 
 # {"item": body-loot style entry, "node": Node3D, "at": Vector3, "known": bool}
 var things: Array[Dictionary] = []
+# A torch on the floor is a lamp the renderer pays for. Only the nearest few stay
+# lit; the rest keep their glinting lens until he comes closer.
+const LIT_TORCHES := 4
+var torch_clock := 0.0
+
+func _process(delta: float) -> void:
+	torch_clock -= delta
+	if torch_clock > 0.0:
+		return
+	torch_clock = 0.3
+	var eye := get_viewport().get_camera_3d()
+	if eye != null:
+		light_nearest(eye.global_position)
+
+func light_nearest(from: Vector3) -> void:
+	var torches: Array = things.filter(func(thing): return str(thing["item"]["kind"]) == "torch" and not bool(thing["item"]["taken"]) and is_instance_valid(thing["node"]))
+	torches.sort_custom(func(a, b): return (a["at"] as Vector3).distance_squared_to(from) < (b["at"] as Vector3).distance_squared_to(from))
+	for i in torches.size():
+		for node in (torches[i]["node"] as Node3D).get_children():
+			if node is SpotLight3D or node.has_meta("beam"):
+				node.visible = i < LIT_TORCHES
 
 # Put an entry down near a point. The item uses the body loot's own shape:
 # {"kind": "weapon"|"gear"|"lot"|"lure"|"health", ...}.
@@ -173,6 +194,7 @@ func lay_torch(root: Node3D, yaw: float) -> void:
 	light.rotation.x = -0.08
 	root.add_child(light)
 	var beam := MeshInstance3D.new()
+	beam.set_meta("beam", true)
 	beam.mesh = Torch.shared_cone()
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.position = Vector3(0, 0.05, -0.10)

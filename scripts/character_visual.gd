@@ -490,10 +490,10 @@ static func hem_offset(shape: int, at: Vector3) -> Vector3:
 		1:
 			return Vector3(0.0, 0.035, -0.095) * low * front * (1.0 - left)
 		2:
-			return Vector3(0.0, 0.015, 0.070) * low * (1.0 - front) * left
+			return Vector3(0.0, 0.012, 0.042) * low * (1.0 - front) * left
 		3:
-			return Vector3(0.0, 0.015, 0.070) * low * (1.0 - front) * (1.0 - left)
-	return Vector3(0.0, 0.022, 0.045) * low * (1.0 - front)
+			return Vector3(0.0, 0.012, 0.042) * low * (1.0 - front) * (1.0 - left)
+	return Vector3(0.0, 0.014, 0.022) * low * (1.0 - front)
 
 static func cloth_mesh(part: String, source: ArrayMesh) -> ArrayMesh:
 	if hem_cache.has(part):

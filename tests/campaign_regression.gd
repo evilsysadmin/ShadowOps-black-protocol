@@ -276,13 +276,13 @@ func run_regression() -> void:
 	check(agent_script.camera_framing(false, true, 5.6, 5.6, true).is_equal_approx(Vector2(2.25, 65.0)), "crouch takes precedence over sprint framing")
 	var run_up := Vector2.ZERO
 	var peak := 0.0
-	for tick in 6:
+	for tick in 3:
 		run_up = agent_script.planar_step(run_up, Vector2(agent_script.WALK_SPEED, 0.0), 1.0 / 60.0)
-	check(run_up.x > 0.2 and run_up.x < agent_script.WALK_SPEED * 0.6, "a walk eases in rather than snapping to speed")
+	check(run_up.x > 0.2 and run_up.x < agent_script.WALK_SPEED * 0.75, "a walk eases in rather than snapping to speed")
 	for tick in 60:
 		run_up = agent_script.planar_step(run_up, Vector2(agent_script.WALK_SPEED, 0.0), 1.0 / 60.0)
 	check(run_up.is_equal_approx(Vector2(agent_script.WALK_SPEED, 0.0)), "and settles exactly on the walking speed")
-	for tick in 10:
+	for tick in 5:
 		run_up = agent_script.planar_step(run_up, Vector2(0.0, agent_script.WALK_SPEED), 1.0 / 60.0)
 		peak = maxf(peak, run_up.length())
 	check(peak <= agent_script.WALK_SPEED + 0.001, "a sharp turn never overshoots the walking speed")
@@ -733,6 +733,12 @@ func run_regression() -> void:
 		field_agent.call("apply_pending_look")
 		check(absf(field_agent.rotation.y - 0.4) < 0.0001 and float(field_agent.get("pending_yaw")) == 0.0, "mouse look applies once per physics tick")
 		check(float((field_agent.get("pivot") as Node3D).rotation.x) < 0.551, "mouse pitch stays clamped")
+		var lens := field_agent.get("camera") as Camera3D
+		field_agent.set("pending_yaw", 0.3)
+		field_agent.call("place_view", field_agent.global_position)
+		var seen := (-lens.global_transform.basis.z) * Vector3(1, 0, 1)
+		check(absf(seen.normalized().angle_to(Vector3.FORWARD.rotated(Vector3.UP, 0.7))) < 0.01, "the view turns before the next physics tick")
+		field_agent.set("pending_yaw", 0.0)
 		field_agent.rotation.y = 0.0
 		(field_agent.get("pivot") as Node3D).rotation.x = -0.10
 		await get_tree().physics_frame

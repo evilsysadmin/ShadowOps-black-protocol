@@ -3,6 +3,7 @@ extends Node
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Earshot = preload("res://scripts/noise.gd")
 const Effects = preload("res://scripts/effects.gd")
+const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Gear = preload("res://scripts/gear.gd")
 const Inventory = preload("res://scripts/inventory.gd")
@@ -631,6 +632,11 @@ func fire() -> void:
 	var space := agent.get_world_3d().direct_space_state
 	var hit := space.intersect_ray(query)
 	var aim_point: Vector3 = hit.get("position", endpoint)
+	# A lamp under the crosshair is what he is aiming at, collider or not.
+	var level := agent.get_parent() as Node3D
+	var lamp := BreakableLamps.aimed(level, origin, aim_point + camera.project_ray_normal(center) * 0.2)
+	if not lamp.is_empty():
+		aim_point = lamp["point"]
 	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
 	# Resolve from the character as well, so the camera cannot fire through cover.
 	var shot := PhysicsRayQueryParameters3D.create(muzzle, aim_point + (aim_point - muzzle).normalized() * 0.05)
@@ -638,7 +644,8 @@ func fire() -> void:
 	var impact := space.intersect_ray(shot)
 	feedback.text = "MISS"
 	# Beyond the weapon's reach (shorter when worn) the round falls short.
-	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > Weapons.reach(weapon_id) * Inventory.range_scale(Inventory.active_condition()) * Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade):
+	var reach := Weapons.reach(weapon_id) * Inventory.range_scale(Inventory.active_condition()) * Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade)
+	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > reach:
 		impact = {}
 		feedback.text = "OUT OF RANGE"
 	var along := (aim_point - muzzle).normalized()
@@ -672,4 +679,9 @@ func fire() -> void:
 			agent.call("play_cue", "hit")
 			feedback.text = "TARGET HIT"
 			hit_flash = 0.18
+	# Nothing in the way and within reach: the glass goes.
+	if not lamp.is_empty() and muzzle.distance_to(lamp["point"]) <= reach and (impact.is_empty() or muzzle.distance_to(impact.get("position")) >= muzzle.distance_to(lamp["point"]) - 0.2):
+		BreakableLamps.smash(level, lamp["entry"], lamp["point"])
+		agent.call("play_cue", "glass")
+		feedback.text = "LAMP OUT"
 	feedback_time = 0.65

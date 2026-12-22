@@ -16,7 +16,7 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg",
 		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "dry", "takedown", "objective",
-		"failure", "distraction", "squelch", "warning", "heal", "search", "step0", "step1", "step2", "scream0", "scream1"]
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "search", "step0", "step1", "step2", "scream0", "scream1"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
@@ -126,6 +126,14 @@ static func build(key: String) -> PackedFloat32Array:
 			chime(b, 0.0, 220.0, 0.3, 0.2)
 			chime(b, 0.22, 165.0, 0.3, 0.26)
 			return finish(b, 0.3)
+		"glass":
+			# A bulb bursting: a sharp pop, then splinters landing.
+			var b := blank(0.5)
+			noise(b, rng, 0.0, 0.03, 0.8, 0.006, 12000.0, 3000.0)
+			thump(b, 0.0, 0.05, 0.3, 0.02, 320.0, 160.0)
+			for at in [0.02, 0.05, 0.09, 0.15, 0.2, 0.24, 0.31]:
+				ring(b, rng, at, 0.16, rng.randf_range(4200.0, 7800.0), 0.02)
+			return finish(b, 0.5)
 		"distraction":
 			# A can skittering across the floor.
 			var b := blank(0.45)

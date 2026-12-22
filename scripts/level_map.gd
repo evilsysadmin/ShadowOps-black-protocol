@@ -4,6 +4,7 @@ extends RefCounted
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
 const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf", "foliage", "lathe", "loft"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
@@ -120,6 +121,10 @@ static func guard(entry: Dictionary) -> CharacterBody3D:
 static func vec(values: Array) -> Vector3:
 	return Vector3(values[0], values[1], values[2])
 
+# Gathered while placing, so each light can be matched to its glowing fixture.
+var lamp_list: Array = []
+var glow_list: Array = []
+
 func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: String) -> void:
 	target.set_meta("public_zones", map.get("public", []))
 	target.set_meta("private_zones", map.get("private", []))
@@ -136,6 +141,9 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 	fuse()
 	build_contact_shade()
 	build_occluders()
+	BreakableLamps.register(host, lamp_list, glow_list)
+	lamp_list = []
+	glow_list = []
 
 # "repeat" steps copies along a vector; "mirror_x" adds the twin across x = 0.
 func place(entry: Dictionary) -> void:
@@ -175,8 +183,11 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		light.distance_fade_length = LAMP_FADE_LENGTH
 		node = light
 		attach(node, position, parent)
+		var pool: Node3D = null
 		if part["lamp"].get("pool", false):
 			light_pool(position, part["lamp"]["range"], part["lamp"]["energy"], color(part["color"]), parent)
+			pool = parent.get_child(parent.get_child_count() - 1)
+		lamp_list.append([light, pool])
 	elif part.has("sign"):
 		var label := Label3D.new()
 		label.text = part["sign"]
@@ -244,6 +255,8 @@ func prop(part: Dictionary) -> MeshInstance3D:
 func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 	var solid: bool = part.get("solid", true) and not part.get("art", false)
 	var dimensions := vec(part["box"])
+	if part.get("glow", false) and not part.get("hidden", false):
+		glow_list.append(AABB(position - dimensions * 0.5, dimensions))
 	var root := Node3D.new()
 	if solid:
 		root = StaticBody3D.new()

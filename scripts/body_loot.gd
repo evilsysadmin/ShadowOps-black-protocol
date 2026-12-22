@@ -28,12 +28,10 @@ static func roll(kind: String, index: int, salt: int) -> float:
 # What this guard was carrying besides the weapon.
 static func supplies(kind: String, index: int, grade := 1.0) -> Dictionary:
 	var found := {}
-	# The security firm skimps: how many rounds a guard was issued is anyone's guess,
-	# and now and then the box is simply empty.
-	if roll(kind, index, 1) >= lerpf(0.30, 0.12, grade):
-		var low := 4 if elite(kind) else 2
-		var span := 7 if elite(kind) else 6
-		found["ammo"] = maxi(1, int(round(float(low + int(roll(kind, index, 2) * float(span))) * lerpf(0.7, 1.0, grade))))
+	# Everyone issued a gun carries a spare magazine for it. The security firm
+	# skimps: how full it is depends on the man, and a cheap outfit's less so.
+	var magazine := float(Weapons.definition(carried_weapon(kind))["magazine"])
+	found["ammo"] = maxi(1, int(round(magazine * (0.6 + 0.4 * roll(kind, index, 2)) * lerpf(0.65, 1.0, grade))))
 	if elite(kind):
 		found["health"] = 15
 		return found

@@ -2212,6 +2212,20 @@ func check_guard_navigation() -> void:
 	var away := func(): return Vector2(guard.global_position.x - post.x, guard.global_position.z - post.z).length() > 0.15
 	clear = walk_guard(guard, query, func(step): guard.call("patrol", step), away)
 	check(clear and not away.call(), "guard finds the way back to its round")
+	# An alarm heard by two at once: one path is worked out per frame.
+	var other: CharacterBody3D = null
+	for member in get_tree().get_nodes_in_group("field_security"):
+		if member != guard and hotel.is_ancestor_of(member):
+			other = member
+			break
+	other.set_physics_process(false)
+	await get_tree().physics_frame
+	guard.call("investigate_alarm", noise)
+	other.call("investigate_alarm", noise)
+	check(not bool(guard.get("plan_due")) and bool(other.get("plan_due")), "a second guard's path waits a frame")
+	await get_tree().physics_frame
+	other.call("advance_search", 0.02, other.global_position)
+	check(not bool(other.get("plan_due")) and not (other.get("route") as Array).is_empty(), "and is worked out a beat later")
 	hotel.queue_free()
 	await get_tree().process_frame
 

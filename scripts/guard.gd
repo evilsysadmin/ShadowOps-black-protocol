@@ -680,11 +680,23 @@ func begin_search(from_alert: bool) -> void:
 	route.clear()
 	plan_search_time()
 
+# An alarm reaches the whole site in one frame, and a path across it costs some
+# milliseconds: only one guard works his out per frame, the rest a beat later.
+static var path_frame := -1
+var plan_due := false
+
 # Allow for the walk there, then a moment to look around.
 func plan_search_time() -> void:
+	plan_due = false
 	if not search_moving or not is_inside_tree():
 		return
 	route_goal = last_seen_position
+	if Engine.get_physics_frames() == path_frame:
+		plan_due = true
+		route.clear()
+		search_remaining = SEARCH_LIMIT * float(profile["search"])
+		return
+	path_frame = Engine.get_physics_frames()
 	route = NavGrid.for_level(get_parent()).route(global_position, route_goal)
 	var length := 0.0
 	var from := global_position
@@ -721,6 +733,12 @@ func advance_search(delta: float, at: Vector3) -> void:
 		velocity.z = 0.0
 		route.clear()
 		return
+	if search_moving and plan_due:
+		plan_search_time()
+		if plan_due:
+			velocity.x = 0.0
+			velocity.z = 0.0
+			return
 	if search_moving:
 		var offset := last_seen_position - at
 		offset.y = 0.0

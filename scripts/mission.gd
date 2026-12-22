@@ -436,7 +436,6 @@ func open_loot(body: Node3D, index: int) -> void:
 		player.get("field_inventory").call("close")
 	loot_body = body
 	loot_index = index
-	player.call("play_cue", "search")
 	refresh_loot()
 
 func close_loot() -> void:
@@ -461,7 +460,6 @@ func loot_slot(shown: int) -> void:
 	if not note.is_empty():
 		loot_notice = note
 		loot_notice_remaining = 3.0
-		player.call("play_cue", "search")
 	refresh_loot()
 
 func loot_everything() -> void:
@@ -469,7 +467,6 @@ func loot_everything() -> void:
 	if not note.is_empty():
 		loot_notice = note
 		loot_notice_remaining = 3.0
-		player.call("play_cue", "search")
 	refresh_loot()
 
 func return_to_safehouse() -> void:

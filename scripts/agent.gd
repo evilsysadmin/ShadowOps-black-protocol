@@ -618,7 +618,7 @@ func toggle_holster() -> void:
 	if not controls_enabled or aiming or dragging or health <= 0:
 		return
 	weapon_drawn = not weapon_drawn
-	play_cue("reload_done", 0.5)
+	play_cue("holster")
 
 # Nothing fires from the holster: asking for the sights draws the gun first, and
 # they only come up once it is in the hand.
@@ -724,7 +724,7 @@ func cycle_gear() -> void:
 		return
 	Inventory.wear_gear(pick)
 	combat.call("notice", "Put on: " + Inventory.gear_text(Inventory.gear_entry(pick)))
-	play_cue("reload_done", 0.6)
+	play_cue("holster")
 
 # Draw the next weapon being carried (the issued one first, then looted ones).
 func cycle_weapon() -> void:

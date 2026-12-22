@@ -3436,7 +3436,9 @@ func check_civilians(hotel: Node) -> void:
 	for id in preload("res://scripts/weapons.gd").CATALOG.keys():
 		weapon_cues = weapon_cues and voices.has("fire_" + id)
 	check(weapon_cues, "every weapon has its own report")
-	check(voices.has("step0") and voices.has("reload_done") and voices.has("dry") and voices.has("search"), "footsteps, rack, dry fire and search cues are built")
+	check(voices.has("step0") and voices.has("reload") and voices.has("reload_done") and voices.has("dry"), "footsteps, reload, rack and dry fire cues are built")
+	check(voices.has("load_rounds") and voices.has("holster") and voices.has("latch"), "thumbing rounds, holstering and unlocking have sounds of their own")
+	check(not voices.has("search") and not FileAccess.get_file_as_string("res://scripts/mission.gd").contains("play_cue\", \"search"), "going through a body is silent")
 	var report: AudioStreamWAV = Synth.stream("fire_service_pistol")
 	var cough: AudioStreamWAV = Synth.stream("fire_suppressed_pistol")
 	check(report.data.size() > cough.data.size() and report.data != cough.data, "a suppressed shot is shorter and different from an open one")

@@ -481,7 +481,7 @@ func set_gear(uid: int, want_on: bool) -> bool:
 		return Inventory.remove_gear(uid))
 	if done:
 		combat().call("notice", ("Put on: " + Inventory.gear_text(Inventory.gear_entry(uid))) if want_on else "Took off: " + Worn.display_name(str(piece["id"])))
-		agent.call("play_cue", "reload_done", 0.6)
+		agent.call("play_cue", "holster")
 	return done
 
 # One numbered action (a number key, or a right click).

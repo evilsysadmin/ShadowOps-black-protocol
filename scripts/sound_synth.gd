@@ -15,8 +15,8 @@ static func stream(key: String) -> AudioStreamWAV:
 
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg",
-		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "dry", "takedown", "objective",
-		"failure", "distraction", "glass", "squelch", "warning", "heal", "search", "step0", "step1", "step2", "scream0", "scream1"]
+		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "scream0", "scream1"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
@@ -92,20 +92,49 @@ static func build(key: String) -> PackedFloat32Array:
 			noise(b, rng, 0.03, 0.16, 0.15, 0.09, 2400.0, 700.0)
 			return finish(b, 0.6)
 		"reload":
-			# Magazine out, magazine in.
-			var b := blank(0.5)
-			click(b, rng, 0.0, 0.5, 1600.0)
-			noise(b, rng, 0.05, 0.1, 0.12, 0.06, 3000.0, 900.0)
-			thump(b, 0.3, 0.07, 0.5, 0.03, 150.0, 90.0)
-			click(b, rng, 0.3, 0.4, 2200.0)
-			return finish(b, 0.5)
+			# Catch, the empty sliding out, a hand at the pouch, the fresh one
+			# rammed home. Short of the quickest reload, so the slide comes after.
+			var b := blank(0.9)
+			metal(b, rng, 0.0, 0.45, 2100.0)
+			scrape(b, rng, 0.035, 0.11, 0.22, 3800.0, 700.0)
+			metal(b, rng, 0.14, 0.18, 1300.0)
+			scrape(b, rng, 0.32, 0.16, 0.07, 1600.0, 300.0)
+			scrape(b, rng, 0.62, 0.09, 0.20, 3200.0, 800.0)
+			thump(b, 0.72, 0.09, 0.75, 0.020, 210.0, 90.0)
+			metal(b, rng, 0.72, 0.75, 1150.0)
+			metal(b, rng, 0.757, 0.30, 2500.0)
+			return finish(b, 0.55)
 		"reload_done":
-			# The slide is racked.
+			# The slide drawn back, then let fly.
+			var b := blank(0.34)
+			scrape(b, rng, 0.0, 0.085, 0.26, 4600.0, 1100.0)
+			metal(b, rng, 0.08, 0.5, 1500.0)
+			thump(b, 0.17, 0.08, 0.55, 0.018, 240.0, 110.0)
+			metal(b, rng, 0.17, 0.85, 1900.0)
+			metal(b, rng, 0.188, 0.35, 3100.0)
+			return finish(b, 0.55)
+		"load_rounds":
+			# Cartridges thumbed in one over another.
 			var b := blank(0.3)
-			noise(b, rng, 0.0, 0.09, 0.28, 0.06, 4500.0, 1500.0)
-			click(b, rng, 0.1, 0.45, 1900.0)
-			click(b, rng, 0.16, 0.5, 2600.0)
-			return finish(b, 0.5)
+			for at in [0.0, 0.1, 0.19]:
+				scrape(b, rng, at, 0.035, 0.12, 3000.0, 900.0)
+				metal(b, rng, at + 0.035, 0.35, 2700.0 - at * 1500.0)
+			return finish(b, 0.35)
+		"holster":
+			# Cloth and leather, and the strap's stud.
+			var b := blank(0.3)
+			scrape(b, rng, 0.0, 0.17, 0.30, 2200.0, 350.0)
+			thump(b, 0.16, 0.07, 0.25, 0.020, 140.0, 80.0)
+			metal(b, rng, 0.2, 0.16, 1800.0)
+			return finish(b, 0.3)
+		"latch":
+			# A lock giving: the pick's tick, then the bolt.
+			var b := blank(0.3)
+			metal(b, rng, 0.0, 0.25, 3200.0)
+			metal(b, rng, 0.09, 0.3, 2600.0)
+			thump(b, 0.18, 0.09, 0.5, 0.025, 170.0, 80.0)
+			metal(b, rng, 0.18, 0.55, 900.0)
+			return finish(b, 0.4)
 		"dry":
 			var b := blank(0.08)
 			click(b, rng, 0.0, 0.6, 1400.0)
@@ -155,13 +184,6 @@ static func build(key: String) -> PackedFloat32Array:
 			chime(b, 0.0, 523.0, 0.2, 0.15)
 			chime(b, 0.07, 659.0, 0.2, 0.15)
 			chime(b, 0.14, 784.0, 0.2, 0.2)
-			return finish(b, 0.3)
-		"search":
-			# Fabric and a little metal.
-			var b := blank(0.38)
-			for at in [0.0, 0.09, 0.19]:
-				noise(b, rng, at, 0.09, 0.22, 0.04, 4200.0, 900.0)
-			ring(b, rng, 0.24, 0.15, 3400.0, 0.02)
 			return finish(b, 0.3)
 		"step0", "step1", "step2":
 			var variant := int(key.substr(4))
@@ -244,6 +266,37 @@ static func ring(b: PackedFloat32Array, rng: RandomNumberGenerator, start: float
 static func click(b: PackedFloat32Array, rng: RandomNumberGenerator, start: float, amp: float, hz: float) -> void:
 	noise(b, rng, start, 0.012, amp, 0.004, 10000.0, 2000.0)
 	ring(b, rng, start, amp * 0.5, hz, 0.012)
+
+# Steel on steel: a tight crack and several clashing partials that die at once,
+# so it reads as a knock and not as a note.
+static func metal(b: PackedFloat32Array, rng: RandomNumberGenerator, start: float, amp: float, hz: float) -> void:
+	noise(b, rng, start, 0.022, amp, 0.0035, 9000.0, 1200.0)
+	noise(b, rng, start, 0.045, amp * 0.5, 0.012, hz * 1.6, hz * 0.6)
+	var first := int(start * RATE)
+	var n := mini(int(0.035 * RATE), b.size() - first)
+	for part in [[1.0, 0.0060], [1.47, 0.0045], [2.09, 0.0035], [2.93, 0.0025]]:
+		var pitch: float = hz * float(part[0]) * rng.randf_range(0.96, 1.04)
+		for i in range(maxi(n, 0)):
+			var t := float(i) / RATE
+			b[first + i] += sin(TAU * pitch * t) * amp * 0.22 * exp(-t / float(part[1]))
+
+# Something dragged over something: filtered noise that swells and dies, broken
+# up into grain.
+static func scrape(b: PackedFloat32Array, rng: RandomNumberGenerator, start: float, length: float, amp: float, low_hz: float, high_hz: float) -> void:
+	var first := int(start * RATE)
+	var n := mini(int(length * RATE), b.size() - first)
+	var lp := 0.0
+	var hp := 0.0
+	var a_lp := 1.0 - exp(-TAU * low_hz / RATE)
+	var a_hp := 1.0 - exp(-TAU * high_hz / RATE)
+	var grain := 1.0
+	for i in range(n):
+		if i % 96 == 0:
+			grain = rng.randf_range(0.35, 1.0)
+		var x := rng.randf() * 2.0 - 1.0
+		lp += a_lp * (x - lp)
+		hp += a_hp * (lp - hp)
+		b[first + i] += (lp - hp) * amp * grain * sin(PI * float(i) / float(n))
 
 # A soft bell-like note.
 static func chime(b: PackedFloat32Array, start: float, hz: float, amp: float, decay: float) -> void:

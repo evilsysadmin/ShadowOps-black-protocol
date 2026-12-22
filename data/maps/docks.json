@@ -1,4 +1,5 @@
 {
+  "rain": true,
 	"public": [[-80, 29.8, 80, 48], [-72.8, 10, -45, 29.8]],
 	"private": [[-53, 24, -47, 29.5]],
 	"tiles": "res://data/tiles/docks.json",

@@ -3716,6 +3716,7 @@ func check_casino_scene() -> void:
 	check(casino.find_child("MarqueeLamp", true, false) != null, "the neon marquee has its lamp")
 	check(casino.marquee_lights.size() == 1, "the casino flicker drives the marquee lamp")
 	check_street_walls(casino)
+	check_street_ground(casino)
 	var steady: float = casino.marquee_lights[0].light_energy
 	casino.set("flicker_tick", 4)
 	casino.call("advance_flicker", casino.FLICKER_INTERVAL)
@@ -3854,6 +3855,17 @@ func check_street_walls(casino: Node) -> void:
 	var shot: Array = entries.filter(func(entry): return entry["light"] == lanterns[0])
 	preload("res://scripts/breakable_lamps.gd").smash(casino, shot[0], lanterns[0].global_position)
 	check(not lanterns[0].is_visible_in_tree(), "a shot lantern goes dark")
+
+# Puddles lie flat, in the open and on paving; nothing strewn on the ground collides.
+func check_street_ground(casino: Node) -> void:
+	var pools := get_tree().get_nodes_in_group("ground_pools").filter(func(node): return casino.is_ancestor_of(node))
+	check(pools.size() > 10, "the paved ground has puddles and stains")
+	var interiors: Array = preload("res://scripts/level_map.gd").read("res://data/maps/casino.json").get("interiors", [])
+	var Ground: Script = preload("res://scripts/ground_dressing.gd")
+	for pool: Node3D in pools:
+		var roofed: bool = interiors.any(func(box): return Rect2(Vector2(box[0], box[1]), Vector2(box[2] - box[0], box[3] - box[1])).abs().has_point(Vector2(pool.position.x, pool.position.z)))
+		check(not roofed and pool.position.y > 0.0 and pool.position.y < Ground.HIGHEST_TOP + 0.01, "a puddle lies on open ground")
+		check(pool.find_children("*", "CollisionShape3D", true, false).is_empty(), "a puddle is only paint")
 
 func check_casino_cameras(casino: Node) -> void:
 	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))

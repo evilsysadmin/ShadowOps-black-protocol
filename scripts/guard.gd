@@ -69,6 +69,7 @@ var cover_cooldown := 0.0
 var cover_wait := 0.0
 var exposed_time := 0.0
 var peeks_done := 0
+var just_moved := false
 var burst_left := 0
 var weapon_up := false
 var cautious := false
@@ -87,6 +88,10 @@ const COVER_LIMIT := 25.0
 const COVER_SIGHT := 16.0
 const UNSEEN_PATIENCE := 12.0
 const COVER_FIRE_INTERVAL := 1.6
+# Caught in the open behind his cover: this long before he moves.
+const EXPOSED_LIMIT := 1.2
+const PEEK_LOOK := 0.7
+const COVER_WIDEN := 1.6
 var state: GuardState = GuardState.PATROL
 var attack_timer := 0.0
 var search_remaining := 0.0
@@ -138,6 +143,19 @@ var blind_clock := 0.0
 var blind_raise := 0.0
 var blind_shots := 0
 var blind_rng := RandomNumberGenerator.new()
+const STAND_HEIGHT := 1.8
+var hitbox: CollisionShape3D
+# Down behind something: a smaller target, with lower eyes.
+var ducked := false
+
+# The collider follows the pose, so what hides the man hides him from bullets too.
+func set_ducked(low: bool) -> void:
+	if low == ducked or hitbox == null:
+		return
+	ducked = low
+	var height := GuardCover.DUCK_HEIGHT if low else STAND_HEIGHT
+	(hitbox.shape as CapsuleShape3D).height = height
+	hitbox.position.y = height * 0.5
 
 func _ready() -> void:
 	blind_rng.seed = absi(name.hash()) + 7
@@ -150,10 +168,11 @@ func _ready() -> void:
 	var collider := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.32
-	shape.height = 1.8
+	shape.height = STAND_HEIGHT
 	collider.shape = shape
-	collider.position.y = 0.9
+	collider.position.y = STAND_HEIGHT * 0.5
 	add_child(collider)
+	hitbox = collider
 	body = VisualRig.new()
 	body.look = "guard"
 	body.bareheaded = kind == "patrol" and bareheaded_for(String(name))
@@ -263,7 +282,8 @@ func _physics_process(delta: float) -> void:
 	observe_patrol_progress(delta, patrol_commanded, forward_progress(commanded_motion, actual_motion))
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
-	body.animate_pose(delta, actual_speed, ducking, (state == GuardState.ALERT and visible) or weapon_up or wary())
+	set_ducked(ducking)
+	body.animate_pose(delta, actual_speed, ducking, (state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary())
 	update_status()
 
 # Everything a guard does while not hiding: patrol, notice, search, shoot.
@@ -766,7 +786,7 @@ func observe_patrol_progress(delta: float, commanded: bool, progress_speed: floa
 		velocity.z = 0.0
 
 func sees_player() -> bool:
-	var origin := global_position + Vector3(0, 1.65, 0)
+	var origin := global_position + Vector3(0, 1.15 if ducked else GuardCover.STANDING_EYE, 0)
 	var target := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
 	var offset := target - origin
 	var hostile := state == GuardState.ALERT or state == GuardState.SEARCH or state == GuardState.COVER
@@ -800,6 +820,8 @@ func mobility() -> float:
 # Where on the guard a point in the world sits, as a part of the body.
 func zone_at(world_point: Vector3) -> int:
 	var local := to_local(world_point)
+	if ducked:
+		local.y *= STAND_HEIGHT / GuardCover.DUCK_HEIGHT
 	return HitZones.classify(local)
 
 # A round that struck a known part. A head shot kills outright; limbs take
@@ -836,6 +858,10 @@ func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 				keying = false
 				radio_clock = 1.2
 			speak("hit")
+			# Winged while leaning out: straight back down.
+			if tactic == Tactic.PEEK:
+				burst_left = 0
+				set_tactic(Tactic.RUN)
 		elif state != GuardState.ALERT:
 			enter_alert(true)
 		update_status()
@@ -889,6 +915,9 @@ func take_cover(at: Vector3, unseen: bool) -> bool:
 	if not is_inside_tree() or health <= 0:
 		return false
 	var found := GuardCover.find(self, at, float(profile["cover_range"]))
+	# Nothing close: anything is better than standing in the open.
+	if found.is_empty():
+		found = GuardCover.find(self, at, float(profile["cover_range"]) * COVER_WIDEN)
 	open_cover = false
 	if found.is_empty():
 		if not unseen:
@@ -910,6 +939,7 @@ func take_cover(at: Vector3, unseen: bool) -> bool:
 	hold_timer = 0.0
 	cover_age = 0.0
 	peeks_done = 0
+	just_moved = false
 	exposed_time = 0.0
 	keying = false
 	route.clear()
@@ -949,7 +979,7 @@ func advance_cover(delta: float, visible: bool) -> void:
 	velocity.z = 0.0
 	match tactic:
 		Tactic.RUN:
-			var arrived := go_to(cover_point, COVER_RUN) or tactic_time > 6.0
+			var arrived := go_to(cover_point, COVER_RUN, 0.08) or tactic_time > 6.0
 			if arrived:
 				set_tactic(Tactic.HOLD)
 				var patience := 2.0 if from_gunfire and not bool(profile["approach"]) else 1.0
@@ -963,7 +993,8 @@ func advance_cover(delta: float, visible: bool) -> void:
 				exposed_time = 0.0
 				face_toward(threat)
 				blind_fire(delta)
-				weapon_up = open_cover or blind_raise > 0.0
+				# Blind fire goes over the top: the gun comes up, the man does not.
+				weapon_up = open_cover
 			# He keys the mic from where nobody can see him, not in the open.
 			if keying or not visible:
 				advance_radio(delta)
@@ -990,9 +1021,13 @@ func advance_cover(delta: float, visible: bool) -> void:
 						player.call("play_cue", "warning")
 				if burst_left <= 0 and attack_timer <= 0.45:
 					set_tactic(Tactic.RUN)
-			elif go_to(peek_point, PEEK_PACE) or tactic_time > 4.0:
-				# Nothing there to shoot at: back behind the cover.
-				set_tactic(Tactic.RUN)
+			else:
+				var there := go_to(peek_point, PEEK_PACE, 0.06)
+				if there:
+					face_toward(threat)
+				# A moment to look; nothing there to shoot at, back behind the cover.
+				if (there and tactic_time > PEEK_LOOK) or tactic_time > 4.0:
+					set_tactic(Tactic.RUN)
 	if cover_age > COVER_LIMIT and not keying:
 		give_up_cover()
 	if is_instance_valid(status):
@@ -1045,7 +1080,7 @@ func return_fire(delta: float) -> void:
 		if not warned:
 			warned = true
 			player.call("play_cue", "warning")
-	if exposed_time > 2.0:
+	if exposed_time > EXPOSED_LIMIT:
 		exposed_time = 0.0
 		if not take_cover(player.global_position, false):
 			# No better spot: stand and fight until one opens up.
@@ -1073,29 +1108,16 @@ func end_hold() -> void:
 	if peeks_done >= int(profile["peeks"]):
 		give_up_cover()
 		return
-	if bool(profile["flanks"]) and peeks_done == 1:
-		# Second move of a veteran: not straight on, round to the side so the
-		# shooter has to deal with two angles.
-		var side := GuardCover.find(self, threat, float(profile["cover_range"]), INF, true)
-		if not side.is_empty():
-			cover_point = side["cover"]
-			peek_point = side["peek"]
-			route.clear()
-			peeks_done += 1
-			set_tactic(Tactic.RUN)
-			speak("peek")
+	# Between shots a veteran changes place: round to the side, so the shooter has
+	# two angles to deal with, or up to nearer cover. Never to a spot he cannot
+	# shoot from, and never twice running.
+	if not just_moved and peeks_done > 0:
+		if bool(profile["flanks"]) and peeks_done == 1 and move_up(INF, true):
 			return
-	if bool(profile["bounds"]):
-		var nearer := GuardCover.find(self, threat, float(profile["cover_range"]), global_position.distance_to(threat))
-		if not nearer.is_empty():
-			cover_point = nearer["cover"]
-			peek_point = nearer["peek"]
-			route.clear()
-			peeks_done += 1
-			set_tactic(Tactic.RUN)
-			speak("peek")
+		if bool(profile["bounds"]) and move_up(global_position.distance_to(threat), false):
 			return
 	if peek_point.is_finite():
+		just_moved = false
 		peeks_done += 1
 		burst_left = int(profile["burst"])
 		attack_timer = maxf(attack_timer, GuardFire.TELEGRAPH + 0.35)
@@ -1105,7 +1127,22 @@ func end_hold() -> void:
 		speak("peek")
 		hold_timer = float(profile["hold"]) * 0.6
 		return
-	give_up_cover()
+	# Safe but blind here: find somewhere he can fight from.
+	if just_moved or not move_up(INF, false):
+		give_up_cover()
+
+# Move to another piece of cover with a shot from it. False if there is none.
+func move_up(closer_than: float, flank: bool) -> bool:
+	var spot := GuardCover.find(self, threat, float(profile["cover_range"]), closer_than, flank)
+	if spot.is_empty() or not (spot["peek"] as Vector3).is_finite() or (spot["cover"] as Vector3).distance_to(cover_point) < 0.5:
+		return false
+	cover_point = spot["cover"]
+	peek_point = spot["peek"]
+	route.clear()
+	just_moved = true
+	set_tactic(Tactic.RUN)
+	speak("peek")
+	return true
 
 # Enough hiding: go and look at where it came from, weapon up, taking it slowly.
 func give_up_cover() -> void:
@@ -1128,10 +1165,10 @@ func give_up_cover() -> void:
 	update_status()
 
 # Walk toward a point; true once there (or nowhere further to go).
-func go_to(point: Vector3, pace: float) -> bool:
+func go_to(point: Vector3, pace: float, close := 0.3) -> bool:
 	var offset := point - global_position
 	offset.y = 0.0
-	if offset.length() < 0.3:
+	if offset.length() < close:
 		return true
 	var heading := steer(global_position, point) - global_position
 	heading.y = 0.0

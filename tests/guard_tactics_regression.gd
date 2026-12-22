@@ -405,6 +405,10 @@ func check_arena() -> void:
 	drive(rookie, 10.0)
 	check(int(veteran.get("state")) == Guard.GuardState.SEARCH or veteran.peeks_done > 0, "a veteran leans out or goes to look")
 	check(int(rookie.get("state")) == Guard.GuardState.COVER, "a rookie keeps his head down and waits")
+	drive(rookie, 4.0, func() -> bool: return rookie.ducked)
+	var box := rookie.hitbox.shape as CapsuleShape3D
+	check(rookie.ducked and box.height < 1.4, "ducked behind cover he is a smaller target, not a standing one")
+	check(rookie.call("zone_at", rookie.global_position + Vector3(0, 1.15, 0)) == preload("res://scripts/hit_zones.gd").Zone.HEAD, "a round at the top of a ducked man is a head shot")
 	drive(rookie, 14.0, func() -> bool: return int(rookie.get("state")) != Guard.GuardState.COVER)
 	check(int(rookie.get("state")) != Guard.GuardState.COVER, "but not for ever")
 

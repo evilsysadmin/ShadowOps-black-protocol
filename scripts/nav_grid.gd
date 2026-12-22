@@ -14,6 +14,8 @@ var space: PhysicsDirectSpaceState3D
 var query := PhysicsShapeQueryParameters3D.new()
 var shape := CapsuleShape3D.new()
 var grid := AStarGrid2D.new()
+# Which walled-off piece of the floor each free cell belongs to (0 is solid).
+var pieces := PackedInt32Array()
 
 # One grid per level, built on first use.
 static func for_level(level: Node3D) -> RefCounted:
@@ -59,6 +61,43 @@ func build(level: Node3D) -> void:
 			query.transform.origin = Vector3(x * CELL, 0.95, y * CELL)
 			if not space.intersect_shape(query, 1).is_empty():
 				grid.set_point_solid(Vector2i(x, y))
+	label_pieces()
+
+# Flood fill once, so an unreachable spot is known without searching for it.
+func label_pieces() -> void:
+	var width := grid.region.size.x
+	var height := grid.region.size.y
+	var solid := PackedByteArray()
+	solid.resize(width * height)
+	for x in width:
+		for y in height:
+			solid[y * width + x] = 1 if grid.is_point_solid(grid.region.position + Vector2i(x, y)) else 0
+	pieces = PackedInt32Array()
+	pieces.resize(width * height)
+	var piece := 0
+	var open := PackedInt32Array()
+	for first in width * height:
+		if solid[first] == 1 or pieces[first] != 0:
+			continue
+		piece += 1
+		pieces[first] = piece
+		open.append(first)
+		while not open.is_empty():
+			var at := open[open.size() - 1]
+			open.resize(open.size() - 1)
+			var x := at % width
+			for next in [at - 1 if x > 0 else -1, at + 1 if x < width - 1 else -1, at - width, at + width]:
+				if next >= 0 and next < solid.size() and solid[next] == 0 and pieces[next] == 0:
+					pieces[next] = piece
+					open.append(next)
+
+func piece_of(cell: Vector2i) -> int:
+	var local := cell - grid.region.position
+	return pieces[local.y * grid.region.size.x + local.x]
+
+# True when both cells are on the same stretch of floor.
+func joined(a: Vector2i, b: Vector2i) -> bool:
+	return piece_of(a) == piece_of(b)
 
 func clear_line(from: Vector3, to: Vector3) -> bool:
 	shape.radius = LINE_RADIUS
@@ -92,7 +131,7 @@ func route(from: Vector3, to: Vector3) -> Array[Vector3]:
 		return direct
 	var start := free_cell(from)
 	var finish := free_cell(to)
-	if start == NONE or finish == NONE:
+	if start == NONE or finish == NONE or not joined(start, finish):
 		return direct
 	var cells: Array[Vector3] = []
 	for cell in grid.get_id_path(start, finish):
@@ -108,7 +147,7 @@ func way(from: Vector3, to: Vector3) -> Array[Vector3]:
 	var none: Array[Vector3] = []
 	var start := free_cell(from)
 	var finish := free_cell(to)
-	if start == NONE or finish == NONE:
+	if start == NONE or finish == NONE or not joined(start, finish):
 		return none
 	var cells: Array[Vector3] = []
 	for cell in grid.get_id_path(start, finish):
@@ -124,10 +163,17 @@ func corners(from: Vector3, cells: Array[Vector3]) -> Array[Vector3]:
 	var next := 0
 	while next < cells.size():
 		var reach := next
-		for candidate in range(cells.size() - 1, next, -1):
-			if clear_line(anchor, cells[candidate]):
-				reach = candidate
-				break
+		var stride := 1
+		var limit := cells.size()
+		while reach + stride < limit:
+			if clear_line(anchor, cells[reach + stride]):
+				reach += stride
+				stride *= 2
+			else:
+				limit = reach + stride
+				stride = maxi(1, stride / 4)
+				if limit - reach <= 1:
+					break
 		anchor = cells[reach]
 		kept.append(anchor)
 		next = reach + 1

@@ -38,6 +38,7 @@ var overlay: Control
 var incident_log := IncidentLog.new()
 const Hideout = preload("res://scripts/hideout.gd")
 const GuardNet = preload("res://scripts/guard_net.gd")
+const NavGrid = preload("res://scripts/nav_grid.gd")
 var guard_net := GuardNet.new()
 var net_label: Label
 var net_heard := 0
@@ -505,7 +506,19 @@ func retry_operation() -> void:
 func return_failed(_result: int) -> void:
 	prompt.text = "Unable to leave the operation. Press R to return to the safehouse."
 
+var ticks_run := 0
+
+# The navigation grid takes most of a second on a big site: it is built as the
+# level opens, not on the first shot. The second tick, when physics has every wall.
+func warm_navigation() -> void:
+	if ticks_run >= 2:
+		return
+	ticks_run += 1
+	if ticks_run == 2:
+		NavGrid.for_level(get_parent())
+
 func _physics_process(delta: float) -> void:
+	warm_navigation()
 	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:
 		interact_requested = false
 		return

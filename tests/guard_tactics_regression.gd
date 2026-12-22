@@ -205,6 +205,12 @@ func check_torch(arena: Node3D, agent: CharacterBody3D) -> void:
 	check(not bool(bearer.call("sees_player")), "a crouched man seven metres off is not seen in the dark")
 	bearer.torch.lit = true
 	check(bool(bearer.call("sees_player")) and bool(bearer.call("torch_on_agent")), "the torch beam finds him")
+	bearer.body.torch_out = true
+	for i in range(40):
+		bearer.body.animate_pose(1.0 / 60.0, 0.0, false, false)
+	bearer.torch.follow(bearer.body.torch_hand())
+	var lens: Vector3 = bearer.torch.global_position - bearer.global_position
+	check(bearer.torch.global_position.distance_to(bearer.body.torch_hand()) < 0.2 and lens.y > 0.9 and lens.y < 1.3, "the torch is in his hand, not on his shoulder (%.2f m up)" % lens.y)
 	bearer.facing = Vector3.RIGHT
 	check(not bool(bearer.call("torch_on_agent")), "a beam pointed elsewhere finds nothing")
 	bearer.torch.advance(1.0, false, false, agent.global_position)

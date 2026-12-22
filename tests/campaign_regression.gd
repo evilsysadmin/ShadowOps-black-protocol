@@ -89,6 +89,38 @@ func check_authored_agent() -> void:
 
 # Drives the radio net with stand-ins, so each reaction is checked on its own.
 # The gait is only convincing if the foot on the ground stays where it landed.
+# H is acted out: the gun stays in the hand until it reaches the shoulder holster.
+func check_holster_gesture(script: Script) -> void:
+	const STEP := 1.0 / 60.0
+	var rig: Node3D = script.new()
+	add_child(rig)
+	rig.call("build", Color.GRAY, Color.BLACK)
+	var step := func(frames: int) -> void:
+		for i in range(frames):
+			rig.call("animate_pose", STEP, 0.0, false, false)
+	var prop: Node3D = rig.get("held_prop")
+	var torso: Node3D = rig.get("torso")
+	var from_holster := func() -> float:
+		return prop.global_position.distance_to(torso.to_global(script.HOLSTER_AT))
+	rig.set("drawn", true)
+	step.call(90)
+	var held: float = from_holster.call()
+	check(prop.visible and held > 0.4, "a drawn gun rests away from the holster")
+	rig.set("drawn", false)
+	step.call(12)
+	check(prop.visible, "the gun is still in the hand on the way to the holster")
+	step.call(10)
+	var nearest: float = from_holster.call()
+	check(nearest < 0.15, "the hand reaches under the left arm (%.2f m short)" % nearest)
+	step.call(60)
+	check(not prop.visible and from_holster.call() > 0.4, "the hand comes back empty")
+	rig.set("drawn", true)
+	step.call(10)
+	check(not prop.visible, "drawing starts with an empty hand")
+	step.call(60)
+	check(prop.visible, "and ends with the gun out")
+	rig.free()
+
 func check_planted_gait(script: Script) -> void:
 	const STEP := 1.0 / 60.0
 	for speed in [1.45, 2.3, 3.6, 5.6]:
@@ -542,6 +574,7 @@ func run_regression() -> void:
 		var extended: Vector2 = ik_script.solve_leg_angles(4.0, 3.0)
 		check(is_finite(extended.x) and is_finite(extended.y) and extended.y <= 0.0, "unreachable target clamps without invalid angles")
 		check_planted_gait(ik_script)
+		check_holster_gesture(ik_script)
 		visual.call("animate_pose", 0.0, 0.0, false, false, false)
 		visual.call("animate_pose", 0.2, 3.6, false, false, false)
 		check(float(visual.get("stride")) > 0.0, "walk stride builds")

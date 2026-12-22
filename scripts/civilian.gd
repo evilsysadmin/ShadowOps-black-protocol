@@ -122,6 +122,10 @@ func _ready() -> void:
 	speech.modulate = Color(0.86, 0.92, 0.91)
 	add_child(speech)
 
+# How often a bystander looks about them for trouble.
+const LOOK_EVERY := 0.2
+var look_clock := 0.0
+
 func _physics_process(delta: float) -> void:
 	if health <= 0:
 		# The fall runs on its own clock: without it the body stays as it stood.
@@ -137,7 +141,9 @@ func _physics_process(delta: float) -> void:
 			if not knows_agent:
 				danger = player.global_position
 			panic()
-	if mood == Mood.CALM:
+	look_clock -= delta
+	if mood == Mood.CALM and look_clock <= 0.0:
+		look_clock = LOOK_EVERY
 		witness()
 		spot_body()
 	if mood != Mood.CALM:

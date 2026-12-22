@@ -229,7 +229,7 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 		"torch":
 			Inventory.session["torches"] = int(Inventory.session.get("torches", 0)) + 1
 			item["taken"] = true
-			return "+1 torch"
+			return "+1 torch (L to switch it on)"
 		"key":
 			Inventory.add_key(str(item["key"]))
 			item["taken"] = true

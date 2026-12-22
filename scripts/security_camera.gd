@@ -124,7 +124,7 @@ func _physics_process(delta: float) -> void:
 		return
 	sweep_time += delta
 	aim_at_sweep()
-	var murk := Darkness.NOTICE if Darkness.covers(get_parent(), player.global_position) else 1.0
+	var murk := Darkness.NOTICE if Darkness.hides(get_parent(), player) else 1.0
 	advance(delta * murk if exposure < 1.0 else delta, sees_player() and not passes_as_public(), bool(player.get("crouched")))
 
 func aim_at_sweep() -> void:
@@ -157,7 +157,7 @@ func sees_player() -> bool:
 	var origin := cone.global_position
 	var target := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
 	var offset := target - origin
-	if offset.length() > Darkness.reach(RANGE, Darkness.covers(get_parent(), player.global_position)) or (-global_transform.basis.z).angle_to(offset) > HALF_ANGLE:
+	if offset.length() > Darkness.reach(RANGE, Darkness.hides(get_parent(), player)) or (-global_transform.basis.z).angle_to(offset) > HALF_ANGLE:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, target)
 	query.exclude = [get_rid()]

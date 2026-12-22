@@ -25,6 +25,7 @@ const KIND_TINT := {
 	"gear": Color(0.55, 0.64, 0.42),
 	"lure": Color(0.95, 0.72, 0.40),
 	"dressing": Color(0.90, 0.40, 0.36),
+	"torch": Color(0.96, 0.90, 0.62),
 }
 
 var placed: Array = []
@@ -90,6 +91,8 @@ static func icon_kind(item: Dictionary) -> String:
 			return "lure"
 		"dressing":
 			return "dressing"
+		"torch":
+			return "torch"
 	return "unknown"
 
 static func tint_of(item: Dictionary) -> Color:

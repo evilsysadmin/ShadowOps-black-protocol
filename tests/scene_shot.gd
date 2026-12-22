@@ -1,7 +1,7 @@
 extends Node
 # Engine screenshots of a level from where the player would stand, for judging
 # visuals. Driven by scripts/scene-shot.sh; never part of the smoke run.
-#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)
+#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)   SHOT_TORCH=1
 
 func _ready() -> void:
 	call_deferred("run")
@@ -18,6 +18,12 @@ func run() -> void:
 		var agent := scene.get_node("Agent") as Node3D
 		agent.global_position = Vector3(at[0], at[1], at[2])
 		agent.rotation.y = deg_to_rad(float(fields[2]))
+		# SHOT_TORCH=1: with a guard's torch switched on.
+		if OS.get_environment("SHOT_TORCH") == "1":
+			preload("res://scripts/inventory.gd").ensure()
+			preload("res://scripts/inventory.gd").session["torches"] = 1
+			agent.set("controls_enabled", true)
+			agent.call("toggle_torch")
 		agent.set("controls_enabled", false)
 		if OS.get_environment("SHOT_OPEN") == "1":
 			var doors := scene.find_child("Doors", true, false)

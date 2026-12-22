@@ -369,6 +369,8 @@ func build_actions() -> void:
 		actions.append({"type": "gear", "uid": int(g["uid"]), "key": "g:%d" % int(g["uid"])})
 	for id in c.call("grades_held"):
 		actions.append({"type": "ammo", "grade": id, "key": "a:%s:0" % id})
+	if Inventory.torches() > 0:
+		actions.append({"type": "torch", "key": "t:0"})
 	while actions.size() > MAX_ROWS:
 		actions.pop_back()
 
@@ -422,6 +424,8 @@ func show_detail(item: Dictionary) -> void:
 			spec = ItemCard.loot_spec({"kind": "lure", "amount": 1, "taken": false}, held_id, held_condition)
 		"dressing":
 			spec = ItemCard.loot_spec({"kind": "health", "amount": 1, "taken": false}, held_id, held_condition)
+		"torch":
+			spec = ItemCard.loot_spec({"kind": "torch", "taken": false}, held_id, held_condition)
 	spec["width"] = WIDTH - 24.0
 	spec["compact"] = true
 	detail.add_child(ItemCard.build(spec))
@@ -501,6 +505,8 @@ func do_action(action: Dictionary) -> bool:
 			return int(combat().call("load_rounds", str(action["grade"]), 1)) > 0
 		"unload":
 			return int(combat().call("unload_magazine")) > 0
+		"torch":
+			return bool(agent.call("toggle_torch"))
 	return false
 
 # One row's action, by its position (0-based).
@@ -520,6 +526,8 @@ func action_for_item(item: Dictionary) -> Dictionary:
 			return {"type": "gear", "uid": int(item["uid"])}
 		"box":
 			return {"type": "ammo", "grade": str(item["id"])}
+		"torch":
+			return {"type": "torch"}
 	return {}
 
 # Right click: use the thing. A weapon in hand goes back to the issued one.
@@ -546,7 +554,7 @@ func can_leave(item: Dictionary) -> bool:
 			return not (int(item["uid"]) == int(Inventory.session["equipped"]) and float(combat().get("reload_remaining")) > 0.0)
 		"gear":
 			return not Inventory.gear_entry(int(item["uid"])).is_empty()
-		"box", "lure", "dressing":
+		"box", "lure", "dressing", "torch":
 			return true
 	return false
 
@@ -584,6 +592,11 @@ func drop_item(item: Dictionary) -> bool:
 				return false
 			Inventory.session["dressings"] = int(Inventory.session["dressings"]) - 1
 			entry = {"kind": "health", "amount": 1}
+		"torch":
+			if Inventory.torches() <= 0:
+				return false
+			Inventory.session["torches"] = Inventory.torches() - 1
+			entry = {"kind": "torch"}
 	var facing := float(agent.rotation.y) + PI
 	var thing: Dictionary = mission().get("drops").call("leave", entry, agent.global_position, facing)
 	c.call("notice", "Dropped: %s" % str(mission().get("drops").call("label_for", thing["item"])))

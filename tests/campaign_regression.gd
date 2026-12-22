@@ -2608,6 +2608,8 @@ func check_police(scene: Node3D, agent: CharacterBody3D) -> void:
 
 # Shoot down the police and SWAT is sent; shoot down SWAT and the army is.
 func check_escalation(police: Node) -> void:
+	var navigator: RefCounted = preload("res://scripts/nav_grid.gd").for_level(police.level())
+	check(police.level().has_meta("nav_grid") and police.get("mission").ticks_run >= 2, "the navigation grid is built as the level opens")
 	for kind in [["police", "swat"], ["swat", "soldier"]]:
 		var rule: Dictionary = police.ESCALATION[kind[0]]
 		var mine: Array = police.officers.filter(func(officer): return officer.kind == kind[0])
@@ -2621,6 +2623,10 @@ func check_escalation(police: Node) -> void:
 		police.call("advance_on_site", float(rule["delay"]) + 1.0)
 		var wave: Array = police.officers.filter(func(officer): return officer.kind == kind[1])
 		check(police.tier == kind[1] and police.inbound == "" and wave.size() == int(police.WAVES[kind[1]]["each"]) * int(police.WAVES[kind[1]]["vehicles"]), "and %s arrives" % kind[1])
+		var home: Vector2i = navigator.free_cell(police.player.global_position)
+		check(wave.all(func(officer):
+			var cell: Vector2i = navigator.free_cell(officer.global_position)
+			return cell != navigator.NONE and police.leads_away(navigator, cell) and not (navigator.grid.get_id_path(cell, home).is_empty())), "and none of the %s is boxed in" % kind[1])
 		check(wave.all(func(officer): return officer.armored and officer.health > 3 and officer.ever_alerted), "%s comes armoured and looking" % kind[1])
 
 func check_alarm() -> void:

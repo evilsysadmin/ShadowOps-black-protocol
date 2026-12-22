@@ -37,8 +37,11 @@ static func find(guard: Node3D, threat: Vector3, reach: float, closer_than := IN
 	var navigator: RefCounted = NavGrid.for_level(level)
 	var space := guard.get_world_3d().direct_space_state
 	var excluded: Array[RID] = []
-	for body in level.find_children("*", "CharacterBody3D", true, false):
-		excluded.append((body as CharacterBody3D).get_rid())
+	# Every character stands directly under the level. Walking the whole tree for
+	# them cost more than the search itself, once for each guard taking cover.
+	for body in level.get_children():
+		if body is CharacterBody3D:
+			excluded.append((body as CharacterBody3D).get_rid())
 	var here := guard.global_position
 	var taken := taken_spots(guard)
 	var bearing := Vector2(here.x - threat.x, here.z - threat.z).normalized()

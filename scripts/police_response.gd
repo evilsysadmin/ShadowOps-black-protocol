@@ -19,6 +19,9 @@ const MESS_LIMIT := 3.0
 const DELAY := 35.0
 const PHONE_DELAY := 60.0
 const CARS := 2
+# How near to him a vehicle may pull up, and how near if he would watch it appear.
+const CLOSEST_PARKING := 9.0
+const IN_VIEW_PARKING := 18.0
 const OFFICERS_PER_CAR := 2
 # What each kind of response arrives in, and how many it brings.
 const WAVES := {
@@ -197,11 +200,7 @@ func escalate(delta: float) -> void:
 		send_wave(inbound)
 
 func deploy(navigator, near: Vector3, kind: String, label: String) -> CharacterBody3D:
-	var cell: Vector2i = navigator.free_cell(near)
-	var at: Vector3 = near
-	if cell != NavGrid.NONE:
-		var point: Vector2 = navigator.grid.get_point_position(cell)
-		at = Vector3(point.x, 0.0, point.y)
+	var at := standing_room(navigator, near)
 	var officer := LevelMap.guard({"name": label, "kind": kind, "rank": "" if kind == "police" else "veteran", "at": [at.x, 0.05, at.z], "patrol": [[at.x, at.z], [at.x, at.z + 1.0]]})
 	officer.set_meta("reinforcement", true)
 	level().add_child(officer)
@@ -212,6 +211,33 @@ func deploy(navigator, near: Vector3, kind: String, label: String) -> CharacterB
 	officer.call("investigate_alarm", player.global_position)
 	officer.call("speak", "startle")
 	return officer
+
+# A spot by "near" that leads somewhere: not the gap between a truck and a wall.
+func standing_room(navigator, near: Vector3) -> Vector3:
+	var home: Vector2i = navigator.free_cell(player.global_position)
+	for reach: float in [0.0, 1.5, 3.0, 4.5]:
+		for step in (1 if reach == 0.0 else 8):
+			var angle := TAU * float(step) / 8.0
+			var cell: Vector2i = navigator.free_cell(near + Vector3(cos(angle), 0.0, sin(angle)) * reach)
+			if cell == NavGrid.NONE or (home != NavGrid.NONE and not navigator.joined(home, cell)) or not leads_away(navigator, cell):
+				continue
+			var point: Vector2 = navigator.grid.get_point_position(cell)
+			return Vector3(point.x, 0.0, point.y)
+	return near
+
+# Flood a little way out: a pocket runs out of floor before it has gone far.
+# (The grid is not relabelled when a car parks, so the labels cannot say.)
+static func leads_away(navigator, start: Vector2i, enough := 320) -> bool:
+	var seen := {start: true}
+	var open: Array[Vector2i] = [start]
+	while not open.is_empty() and seen.size() < enough:
+		var at: Vector2i = open.pop_back()
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := at + step
+			if not seen.has(next) and navigator.grid.is_in_boundsv(next) and not navigator.grid.is_point_solid(next):
+				seen[next] = true
+				open.append(next)
+	return seen.size() >= enough
 
 func advance_on_site(delta: float) -> void:
 	if siren_left > 0.0:
@@ -250,34 +276,48 @@ func parking_spots(navigator, wanted: int) -> Array[Dictionary]:
 	var way_in: Vector3 = mission.get("exit_point")
 	way_in.y = 0.0
 	var home: Vector2i = navigator.free_cell(player.global_position)
-	for ring in range(2, 24):
-		for step in 24:
-			if found.size() >= wanted:
-				return found
-			var angle := TAU * float(step) / 24.0
-			var at := way_in + Vector3(sin(angle), 0, cos(angle)) * float(ring) * 1.5
-			if Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length() < 7.0:
-				continue
-			if found.any(func(other): return other["at"].distance_to(at) < 6.0) or cars.any(func(other): return other.global_position.distance_to(at) < 6.0):
-				continue
-			var cell: Vector2i = navigator.free_cell(at)
-			if cell == NavGrid.NONE or (home != NavGrid.NONE and not navigator.joined(home, cell)):
-				continue
-			if not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.6, 0), at + Vector3(0, 9.0, 0))).is_empty():
-				continue
-			if space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.6, 0), at + Vector3(0, -0.6, 0))).is_empty():
-				continue
-			for yaw in [0.0, PI * 0.5]:
-				var half := car_half(yaw)
-				var room := PhysicsShapeQueryParameters3D.new()
-				var shape := BoxShape3D.new()
-				shape.size = Vector3(half.x * 2.0 + 0.4, 1.4, half.y * 2.0 + 0.4)
-				room.shape = shape
-				room.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.0, 0))
-				if space.intersect_shape(room, 1).is_empty():
-					found.append({"at": at, "yaw": yaw})
-					break
+	# Nobody should pop into existence in front of him: first out of his sight or
+	# well away, and only if the site has no such room, anywhere not on top of him.
+	for careful in [true, false]:
+		for ring in range(2, 24):
+			for step in 24:
+				if found.size() >= wanted:
+					return found
+				var angle := TAU * float(step) / 24.0
+				var at := way_in + Vector3(sin(angle), 0, cos(angle)) * float(ring) * 1.5
+				var apart := Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length()
+				if apart < CLOSEST_PARKING or (careful and apart < IN_VIEW_PARKING and in_view(space, at)):
+					continue
+				if found.any(func(other): return other["at"].distance_to(at) < 6.0) or cars.any(func(other): return other.global_position.distance_to(at) < 6.0):
+					continue
+				var cell: Vector2i = navigator.free_cell(at)
+				if cell == NavGrid.NONE or (home != NavGrid.NONE and not navigator.joined(home, cell)):
+					continue
+				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.6, 0), at + Vector3(0, 9.0, 0))).is_empty():
+					continue
+				if space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.6, 0), at + Vector3(0, -0.6, 0))).is_empty():
+					continue
+				for yaw in [0.0, PI * 0.5]:
+					var half := car_half(yaw)
+					var room := PhysicsShapeQueryParameters3D.new()
+					var shape := BoxShape3D.new()
+					shape.size = Vector3(half.x * 2.0 + 0.4, 1.4, half.y * 2.0 + 0.4)
+					room.shape = shape
+					room.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.0, 0))
+					if space.intersect_shape(room, 1).is_empty():
+						found.append({"at": at, "yaw": yaw})
+						break
 	return found
+
+# Whether he could see the vehicle, or whoever steps out beside it.
+func in_view(space: PhysicsDirectSpaceState3D, at: Vector3) -> bool:
+	for offset: Vector3 in [Vector3.ZERO, Vector3(2.0, 0, 0), Vector3(-2.0, 0, 0), Vector3(0, 0, 2.0), Vector3(0, 0, -2.0)]:
+		var query := PhysicsRayQueryParameters3D.create(player.global_position + Vector3(0, 1.5, 0), at + offset + Vector3(0, 1.5, 0))
+		query.exclude = [player.get_rid()]
+		query.collision_mask = 1
+		if space.intersect_ray(query).is_empty():
+			return true
+	return false
 
 func build_materials() -> void:
 	red = glow_paint(Color(1.0, 0.08, 0.05))

@@ -3715,6 +3715,7 @@ func check_casino_scene() -> void:
 		check(space.intersect_shape(query, 1).is_empty(), "%s stands in the open, not inside furniture" % person.name)
 	check(casino.find_child("MarqueeLamp", true, false) != null, "the neon marquee has its lamp")
 	check(casino.marquee_lights.size() == 1, "the casino flicker drives the marquee lamp")
+	check_street_walls(casino)
 	var steady: float = casino.marquee_lights[0].light_energy
 	casino.set("flicker_tick", 4)
 	casino.call("advance_flicker", casino.FLICKER_INTERVAL)
@@ -3839,6 +3840,20 @@ func check_docks_reachable() -> void:
 		check(reached, "docks: %s can be walked to from the gate" % name)
 	docks.queue_free()
 	await get_tree().process_frame
+
+# The outdoor walls carry tube signs and lanterns that are real, shootable lamps.
+func check_street_walls(casino: Node) -> void:
+	var signs := casino.find_children("*", "Label3D", true, false).filter(func(sign): return sign.has_node("Wash"))
+	check(signs.size() == 6, "six neon signs glow on the casino walls")
+	var lanterns := casino.find_children("*", "Node3D", true, false).filter(func(node): return node.has_meta("wall_face"))
+	check(lanterns.size() > 0, "the outdoor walls have lanterns")
+	var entries: Array = casino.get_meta("lamps", [])
+	for lantern in lanterns:
+		check(not lantern is Light3D and lantern.has_node("Wash") and not lantern.has_node("Shaft"), "a wall lantern is painted light: no lamp in the budget, no cone through the wall")
+		check(entries.any(func(entry): return entry["light"] == lantern), "a wall lantern can be shot out")
+	var shot: Array = entries.filter(func(entry): return entry["light"] == lanterns[0])
+	preload("res://scripts/breakable_lamps.gd").smash(casino, shot[0], lanterns[0].global_position)
+	check(not lanterns[0].is_visible_in_tree(), "a shot lantern goes dark")
 
 func check_casino_cameras(casino: Node) -> void:
 	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))

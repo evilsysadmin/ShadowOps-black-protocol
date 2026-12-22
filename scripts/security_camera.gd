@@ -31,7 +31,7 @@ var mission: Node
 # spotlight behind it.
 var cast_light := true
 var cone: Node3D
-var beam_material: StandardMaterial3D
+var beam_material: ShaderMaterial
 var status: Label3D
 
 func _ready() -> void:
@@ -73,6 +73,29 @@ func _ready() -> void:
 	aim_at_sweep()
 	refresh()
 
+# Soft towards the silhouette and seen down the axis, so it does not read as a
+# glass dome; never nothing, because this volume is the warning.
+const BEAM := """
+shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 tint : source_color;
+uniform float strength = 0.045;
+varying vec3 local;
+varying vec3 to_eye;
+void vertex() {
+	local = VERTEX;
+	to_eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz - VERTEX;
+}
+void fragment() {
+	float facing = pow(abs(dot(normalize(local.xz + vec2(1e-5)), normalize(to_eye.xz + vec2(1e-5)))), 2.0);
+	float sideways = 1.0 - 0.8 * smoothstep(0.70, 0.97, abs(normalize(to_eye).y));
+	ALBEDO = tint * strength * mix(0.2, 1.7, facing) * sideways;
+	ALPHA = 1.0;
+}
+"""
+
+static var beam_shader: Shader
+
 # Faint visible volume: a light alone is unreadable on a dark floor.
 func build_beam() -> void:
 	var length := RANGE * 0.85
@@ -87,12 +110,11 @@ func build_beam() -> void:
 	beam.rotation.x = PI * 0.5
 	beam.position.z = -length * 0.5
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	beam_material = StandardMaterial3D.new()
-	beam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	beam_material.disable_fog = true
-	beam_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if beam_shader == null:
+		beam_shader = Shader.new()
+		beam_shader.code = BEAM
+	beam_material = ShaderMaterial.new()
+	beam_material.shader = beam_shader
 	beam.material_override = beam_material
 	cone.add_child(beam)
 	beam.position.z += 0.30
@@ -163,5 +185,5 @@ func refresh() -> void:
 	status.modulate = tint
 	if cone is Light3D:
 		(cone as Light3D).light_color = tint
-	beam_material.albedo_color = Color(tint.r, tint.g, tint.b, 0.045)
+	beam_material.set_shader_parameter("tint", tint)
 	cone.visible = health > 0

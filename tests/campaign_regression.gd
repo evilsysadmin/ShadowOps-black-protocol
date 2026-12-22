@@ -2512,6 +2512,34 @@ func check_side_objectives() -> void:
 		await check_level_jobs(level, listed.size())
 
 # Only a gun pointed at somebody frightens them.
+func check_bodies_and_torches(scene: Node3D) -> void:
+	var mission: Node = scene.get_node("Mission")
+	var guards: Array = mission.call("security_roster")
+	var carrier: CharacterBody3D = guards[0]
+	var drops: Node = mission.get("drops")
+	var before: int = drops.get("things").size()
+	carrier.get("torch").set("lit", true)
+	carrier.call("fall", Vector3.RIGHT)
+	var things: Array = drops.get("things")
+	check(things.size() == before + 1 and things.back()["item"]["kind"] == "torch", "a lit torch is left on the floor")
+	check(things.back()["node"].find_children("*", "SpotLight3D", true, false).size() == 1, "and it stays on")
+	check(drops.call("lit_near", things.back()["at"]), "it lights what lies beside it")
+	var agent := scene.get_node("Agent") as CharacterBody3D
+	var held := int(preload("res://scripts/inventory.gd").session.get("torches", 0))
+	drops.call("pick_up", before, agent)
+	check(int(preload("res://scripts/inventory.gd").session.get("torches", 0)) == held + 1 and not drops.call("lit_near", things.back()["at"]), "taking it pockets the torch and puts the light out")
+	# A second man walking past a body already reported does not carry on as before.
+	var passer: CharacterBody3D = guards[1]
+	carrier.set("found", true)
+	passer.set("ever_alerted", false)
+	passer.global_position = carrier.global_position + Vector3(3, 0, 0)
+	passer.set("facing", Vector3.LEFT)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if passer.call("can_see_body", carrier.global_position):
+		passer.call("spot_body")
+		check(passer.get("ever_alerted"), "a known body still ends the quiet shift")
+
 func check_gunpoint(scene: Node3D, agent: CharacterBody3D) -> void:
 	var person: Node3D = get_tree().get_nodes_in_group("civilians").filter(func(p): return scene.is_ancestor_of(p))[0]
 	var home := agent.global_position
@@ -2534,6 +2562,8 @@ func check_gunpoint(scene: Node3D, agent: CharacterBody3D) -> void:
 	# Somebody who only heard about it takes the agent for one more stranger.
 	var other: Node3D = get_tree().get_nodes_in_group("civilians").filter(func(p): return scene.is_ancestor_of(p))[1]
 	other.global_position = home + Vector3(1.5, 0, 0)
+	other.set("mood", 0)
+	other.set("knows_agent", false)
 	other.call("hear_alarm", home + Vector3(30, 0, 0))
 	check(other.call("threat_spot").is_equal_approx(home + Vector3(30, 0, 0)), "they run from where the trouble was")
 	for i in 6:
@@ -2563,6 +2593,7 @@ func check_alarm() -> void:
 			check(not space.intersect_ray(behind).is_empty() and space.intersect_ray(ahead).is_empty(), "%s: %s hangs on a wall, facing out" % [level, panel.name])
 		if level == "casino":
 			await check_gunpoint(scene, agent)
+			await check_bodies_and_torches(scene)
 			check(not alarm.ringing and not alarm.siren.playing, "quiet until somebody calls it in")
 			mission.call("call_backup", mission.call("security_roster")[0], agent.global_position)
 			check(alarm.ringing and alarm.banner.visible and alarm.times_rung == 1, "a radio call sets the klaxon off")

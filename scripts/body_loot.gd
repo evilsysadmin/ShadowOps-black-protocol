@@ -222,6 +222,10 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 			Inventory.session["dressings"] = int(Inventory.session["dressings"]) + 1
 			item["taken"] = true
 			return "+1 field dressing"
+		"torch":
+			Inventory.session["torches"] = int(Inventory.session.get("torches", 0)) + 1
+			item["taken"] = true
+			return "+1 torch"
 		"key":
 			Inventory.add_key(str(item["key"]))
 			item["taken"] = true

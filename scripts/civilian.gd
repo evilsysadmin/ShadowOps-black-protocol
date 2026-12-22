@@ -11,6 +11,8 @@ const AIM_RANGE := 6.0
 const AIM_CONE := 0.3
 # How far off they can make out an armed man.
 const SEE_RANGE := 18.0
+const BODY_SIGHT := 11.0
+const BODY_CLOSE := 3.5
 const HEARING_RANGE := 14.0
 const NOTICE_RANGE := 3.2
 # A briefly raised weapon can be lowered before anyone reacts.
@@ -248,6 +250,9 @@ func witness() -> void:
 		var query := PhysicsRayQueryParameters3D.create(origin, target)
 		query.exclude = [get_rid(), (member as CollisionObject3D).get_rid()]
 		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			# Seen by a civilian only: the staff still have to find out.
+			if not bool(member.get("found")):
+				member.set_meta("civilian_find", true)
 			member.set("found", true)
 			danger = (member as Node3D).global_position
 			panic()
@@ -387,21 +392,38 @@ func fall(incoming_world: Vector3) -> void:
 	body.begin_collapse(Vector2(local_travel.x, local_travel.z), int(absf(global_position.x * 73.0 + global_position.z * 131.0)) + get_index())
 
 # Anyone lying on the floor nearby is reason enough to scream.
+# The nearest body in view.
 func spot_body() -> void:
 	var origin := global_position + Vector3(0, EYE_HEIGHT, 0)
+	var ahead := -body.global_transform.basis.z
+	var seen: Node3D = null
+	var best := BODY_SIGHT
 	for member in SceneGroups.under(get_parent(), ["field_security", "civilian_down"]):
-		if int(member.get("health")) > 0 or bool(member.get("found")):
+		if int(member.get("health")) > 0:
 			continue
 		var target := (member as Node3D).global_position + Vector3(0, 0.25, 0)
-		if origin.distance_to(target) > AIM_RANGE:
+		var away := origin.distance_to(target)
+		if away > best:
+			continue
+		# Beyond a few paces they have to be looking that way.
+		if away > BODY_CLOSE and Vector2(ahead.x, ahead.z).dot(Vector2(target.x - origin.x, target.z - origin.z).normalized()) < -0.1:
 			continue
 		var query := PhysicsRayQueryParameters3D.create(origin, target)
 		query.exclude = [get_rid()]
 		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
-			member.set("found", true)
-			danger = (member as Node3D).global_position
-			panic()
-			return
+			seen = member
+			best = away
+	if seen == null:
+		return
+	var known := bool(seen.get("found")) and not seen.has_meta("civilian_find")
+	if not known:
+		seen.set_meta("civilian_find", true)
+	seen.set("found", true)
+	danger = seen.global_position
+	panic()
+	# Somebody on duty has it already: just get away from it.
+	if known:
+		mood = Mood.ALARMED
 
 func sees_agent(reach: float) -> bool:
 	var origin := global_position + Vector3(0, EYE_HEIGHT, 0)

@@ -1157,6 +1157,21 @@
 			],
 			"seconds": 3.0,
 			"effect": "wipe_footage"
+		},
+		{
+			"label": "Pull the floor fuses",
+			"action": "Pull the fuses",
+			"at": [
+				4.0,
+				1.35,
+				-7.74
+			],
+			"seconds": 2.0,
+			"effect": "blackout",
+			"face": [
+				0,
+				1
+			]
 		}
 	],
 	"place": [

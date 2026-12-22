@@ -1108,6 +1108,21 @@
 			],
 			"seconds": 3.0,
 			"effect": "wipe_footage"
+		},
+		{
+			"label": "Trip the office breakers",
+			"action": "Pull the fuses",
+			"at": [
+				-46.76,
+				1.35,
+				-18.0
+			],
+			"seconds": 2.0,
+			"effect": "blackout",
+			"face": [
+				1,
+				0
+			]
 		}
 	],
 	"interiors": [

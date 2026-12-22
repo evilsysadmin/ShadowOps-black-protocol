@@ -6,6 +6,11 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 
 const REACH := 1.9
 const STILL := 0.6
+# A tripped fuse box: lamps this close go dead for this long, and the nearest
+# idle guard comes to see about it.
+const BLACKOUT_RADIUS := 16.0
+const BLACKOUT_SECONDS := 45.0
+const FUSE_CALL := 35.0
 
 var jobs: Array[Dictionary] = []
 var active := -1
@@ -19,6 +24,9 @@ func setup(entries: Array, hud: CanvasLayer) -> void:
 	for entry in entries:
 		var at := Vector3(entry["at"][0], entry["at"][1], entry["at"][2])
 		jobs.append({"label": entry["label"], "action": entry["action"], "at": at, "seconds": float(entry["seconds"]), "done": false, "effect": str(entry.get("effect", "")), "glint": build_glint(at)})
+		if str(entry.get("effect", "")) == "blackout":
+			var face: Array = entry.get("face", [0, 1])
+			build_cabinet(at, Vector3(face[0], 0, face[1]))
 	checklist = Label.new()
 	FieldHud.dress(checklist, 14, FieldHud.TEXT, true)
 	hud.add_child(checklist)
@@ -101,12 +109,15 @@ func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 	active = -1
 	progress = 0.0
 	player.call("play_cue", "objective")
-	apply_effect(job["effect"], player)
+	apply_effect(job["effect"], player, job["at"])
 	refresh()
 	return ""
 
 # A few jobs change the level when they are done.
-func apply_effect(effect: String, player: Node) -> void:
+func apply_effect(effect: String, player: Node, at := Vector3.ZERO) -> void:
+	if effect == "blackout":
+		blackout(at)
+		return
 	if effect == "wipe_footage":
 		if get_parent().has_method("wipe_footage"):
 			get_parent().call("wipe_footage")
@@ -120,6 +131,65 @@ func apply_effect(effect: String, player: Node) -> void:
 	var mission := get_parent()
 	if mission.has_method("show_radio"):
 		mission.call("show_radio", "AGENT / Feed cut. The cameras are dark.")
+
+# The grey box on the wall that says where the fuses are.
+func build_cabinet(at: Vector3, face: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "FuseBox"
+	add_child(root)
+	root.position = at - face * 0.07 + Vector3(0, -0.08, 0)
+	root.rotation.y = atan2(face.x, face.z)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.27, 0.30, 0.30)
+	paint.roughness = 0.6
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.09, 0.10, 0.10)
+	var warning := StandardMaterial3D.new()
+	warning.albedo_color = Color(0.86, 0.66, 0.10)
+	for piece in [[Vector3(0.52, 0.66, 0.14), Vector3.ZERO, paint], [Vector3(0.44, 0.56, 0.02), Vector3(0, 0, 0.075), dark],
+			[Vector3(0.40, 0.52, 0.02), Vector3(0, 0, 0.088), paint], [Vector3(0.14, 0.10, 0.01), Vector3(0, 0.12, 0.101), warning],
+			[Vector3(0.04, 0.12, 0.03), Vector3(0.14, -0.10, 0.11), dark], [Vector3(0.05, 1.0, 0.05), Vector3(-0.16, 0.82, -0.03), dark]]:
+		var mesh := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = piece[0]
+		mesh.mesh = box
+		mesh.position = piece[1]
+		mesh.material_override = piece[2]
+		root.add_child(mesh)
+
+# Kills the lamps around a fuse box for a while. Guards' torches come on by
+# themselves once the lamps are gone, and one man walks over to look.
+func blackout(at: Vector3) -> void:
+	var mission := get_parent()
+	var level := mission.get_parent()
+	var dead: Array[Node3D] = []
+	var candidates := level.find_children("*", "OmniLight3D", true, false)
+	candidates.append_array(get_tree().get_nodes_in_group("lamp_pools").filter(func(pool): return level.is_ancestor_of(pool)))
+	for node in candidates:
+		var lamp := node as Node3D
+		if lamp.visible and Vector2(lamp.global_position.x - at.x, lamp.global_position.z - at.z).length() <= BLACKOUT_RADIUS:
+			lamp.visible = false
+			dead.append(lamp)
+	var power := Timer.new()
+	power.one_shot = true
+	add_child(power)
+	power.timeout.connect(func():
+		for lamp in dead:
+			if is_instance_valid(lamp):
+				lamp.visible = true
+		power.queue_free())
+	power.start(BLACKOUT_SECONDS)
+	var nearest: Node3D = null
+	for member in get_tree().get_nodes_in_group("field_security"):
+		var guard := member as Node3D
+		if level.is_ancestor_of(guard) and int(guard.get("health")) > 0 and guard.global_position.distance_to(at) <= FUSE_CALL:
+			if nearest == null or guard.global_position.distance_to(at) < nearest.global_position.distance_to(at):
+				if int(guard.get("state")) <= 1:
+					nearest = guard
+	if nearest != null:
+		nearest.call("request_distraction", Vector3(at.x, 0.0, at.z))
+	if mission.has_method("show_radio"):
+		mission.call("show_radio", "AGENT / Lights out. Somebody will come to check the box.")
 
 func refresh() -> void:
 	var lines: Array[String] = []

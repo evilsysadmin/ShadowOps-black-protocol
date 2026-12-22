@@ -2450,6 +2450,9 @@ func check_level_jobs(level: String, expected: int) -> void:
 		side.call("advance", 0.1, agent, true)
 		side.call("advance", float(job["seconds"]) + 0.1, agent, false)
 		check(job["done"] and side.call("reachable", agent) == -1, "standing still finishes: " + str(job["label"]))
+		if job["effect"] == "blackout":
+			var dead := scene.find_children("*", "OmniLight3D", true, false).filter(func(lamp): return not lamp.visible)
+			check(not dead.is_empty(), level + ": pulling the fuses puts lamps out")
 	check(side.call("done_count") == expected, level + ": every optional job can be completed")
 	scene.queue_free()
 	await get_tree().process_frame

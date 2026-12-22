@@ -481,6 +481,7 @@ func light_pool(at: Vector3, reach: float, energy: float, tint: Color, parent: N
 	spot.material_override = pool_materials[key]
 	spot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	spot.position = Vector3(at.x, POOL_FLOOR, at.z)
+	spot.add_to_group("lamp_pools")
 	parent.add_child(spot)
 
 func material(key: String, glow := false) -> StandardMaterial3D:

@@ -3,6 +3,7 @@ extends StaticBody3D
 # Separate from field security, so guard reports and rewards are unchanged.
 
 const Footage = preload("res://scripts/footage.gd")
+const Darkness = preload("res://scripts/darkness.gd")
 
 const RANGE := 9.0
 const HALF_ANGLE := 0.45
@@ -100,7 +101,8 @@ func _physics_process(delta: float) -> void:
 		return
 	sweep_time += delta
 	aim_at_sweep()
-	advance(delta, sees_player() and not passes_as_public(), bool(player.get("crouched")))
+	var murk := Darkness.NOTICE if Darkness.covers(get_parent(), player.global_position) else 1.0
+	advance(delta * murk if exposure < 1.0 else delta, sees_player() and not passes_as_public(), bool(player.get("crouched")))
 
 func aim_at_sweep() -> void:
 	rotation = Vector3(-PITCH, base_yaw + sin(sweep_time * SWEEP_SPEED) * SWEEP, 0.0)
@@ -132,7 +134,7 @@ func sees_player() -> bool:
 	var origin := cone.global_position
 	var target := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
 	var offset := target - origin
-	if offset.length() > RANGE or (-global_transform.basis.z).angle_to(offset) > HALF_ANGLE:
+	if offset.length() > Darkness.reach(RANGE, Darkness.covers(get_parent(), player.global_position)) or (-global_transform.basis.z).angle_to(offset) > HALF_ANGLE:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, target)
 	query.exclude = [get_rid()]

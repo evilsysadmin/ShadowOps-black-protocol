@@ -192,6 +192,22 @@ func check_duels(arena: Node3D, agent: CharacterBody3D) -> void:
 	# The bench fires hundreds of tracers in no time; let their timers run out here.
 	await get_tree().create_timer(2.0).timeout
 
+# Out of the lamplight he is seen from closer and made out more slowly; a torch
+# or a lit lamp takes that away.
+func check_darkness(arena: Node3D, agent: CharacterBody3D) -> void:
+	var Darkness: Script = load("res://scripts/darkness.gd")
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 5.0
+	lamp.position = Vector3(400, 3, 400)
+	arena.add_child(lamp)
+	arena.remove_meta("light_sources")
+	check(Darkness.covers(arena, Vector3.ZERO) and not Darkness.covers(arena, Vector3(402, 0, 400)), "away from every lamp is shadow, under one is not")
+	lamp.visible = false
+	check(Darkness.covers(arena, Vector3(402, 0, 400)), "a lamp that is out leaves the spot dark")
+	check(is_equal_approx(Darkness.reach(5.5, true), 3.3) and is_equal_approx(Darkness.reach(5.5, false), 5.5) and is_equal_approx(Darkness.reach(2.0, true), 2.0), "darkness shortens sight, but not at arm's length")
+	lamp.free()
+	arena.remove_meta("light_sources")
+
 # A torch finds a crouched man further off than the naked eye, and only in its beam.
 func check_torch(arena: Node3D, agent: CharacterBody3D) -> void:
 	var home := agent.global_position
@@ -259,6 +275,7 @@ func check_arena() -> void:
 	await get_tree().physics_frame
 	var agent: CharacterBody3D = arena.get_node("Agent")
 	var mission: Node = arena.get_node("Mission")
+	check_darkness(arena, agent)
 	await check_torch(arena, agent)
 	check_zones()
 	await check_blending(arena, agent)

@@ -2582,6 +2582,14 @@ func check_stealth_tools() -> void:
 	finder.call("spot_body")
 	check(not bool(victim.get("found")), "bodies behind a guard go unnoticed")
 	finder.set("facing", Vector3.RIGHT)
+	# That corner is dark: four metres off, the body is just a shape until a lamp is on it.
+	finder.call("spot_body")
+	check(not bool(victim.get("found")), "a body in the dark goes unnoticed from across the room")
+	var over_body := OmniLight3D.new()
+	over_body.omni_range = 6.0
+	finder.get_parent().add_child(over_body)
+	over_body.global_position = victim.global_position + Vector3(0, 2.8, 0)
+	finder.get_parent().remove_meta("light_sources")
 	finder.call("spot_body")
 	check(bool(victim.get("found")) and int(finder.get("state")) == guard_script.GuardState.SEARCH, "a guard goes to a body in view")
 	check(not (mission.call("security_summary") as Dictionary)["alerted"], "finding a body is not yet a report")
@@ -2599,6 +2607,8 @@ func check_stealth_tools() -> void:
 	check(not witness.get("ever_alerted"), "the report takes a moment")
 	witness.call("advance_body_report", 1.0)
 	check(witness.get("ever_alerted") and others[1].get("ever_alerted"), "a reported body alerts the others")
+	over_body.free()
+	finder.get_parent().remove_meta("light_sources")
 
 	# A civilian who sees a body panics.
 	var clerk := hotel.get_node("Cook") as Node3D

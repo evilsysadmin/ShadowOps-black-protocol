@@ -157,6 +157,8 @@ func _ready() -> void:
 	boom.spring_length = CAMERA_WALK_DISTANCE
 	boom.margin = 0.15
 	boom.add_excluded_object(get_rid())
+	# Closed doors are solid to the camera too, or it sits in the leaf and sees only that.
+	boom.collision_mask |= 128
 	var camera_shape := SphereShape3D.new()
 	camera_shape.radius = 0.13
 	boom.shape = camera_shape

@@ -912,6 +912,9 @@ func run_regression() -> void:
 	check_docks_campaign()
 	await check_docks_scene()
 	await check_docks_reachable()
+	check_villa_campaign()
+	await check_villa_scene()
+	await check_villa_reachable()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
@@ -1505,7 +1508,7 @@ func check_footage() -> void:
 	check(Tape.pending() == 3, "the footage is saved")
 	check(Tape.clear() and Tape.pending() == 0 and not Tape.due(), "dealing with whoever came clears it")
 	# Every job has a recorder rack to wipe, once.
-	for level in ["hotel", "archive", "relay", "casino", "docks"]:
+	for level in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
 		var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level))
 		var racks: Array = map["side_objectives"].filter(func(job): return job.get("effect", "") == "wipe_footage")
 		check(racks.size() == 1, "%s has one recorder rack to wipe" % level)
@@ -1525,6 +1528,7 @@ func check_guard_grade() -> void:
 		rising = rising and grade > last
 		last = grade
 	check(rising and Ops.guard_grade(Ops.HOTEL) == 0.0 and Ops.guard_grade(Ops.DOCKS) == 1.0, "each job's guards are better trained than the last")
+	check(Ops.guard_grade(Ops.VILLA) == 1.0, "a financier's house hires nothing but professionals")
 	check(Fire.hit_chance(3.0, false, false, 0.0, false, 0.7) < Fire.hit_chance(3.0, false, false, 0.0), "cheap guards miss more")
 	var cheap_rounds := 0
 	var pro_rounds := 0
@@ -1551,11 +1555,11 @@ func check_pay_scale() -> void:
 	var messy := {"seconds": 90, "damage": 40, "shots": 6, "hits": 3, "alerted": true, "guard_down": true}
 	Ops.flat_pay = false
 	var probe := campaign_script.new()
-	var order: Array = [Ops.HOTEL, Ops.ARCHIVE, Ops.RELAY, Ops.CASINO, Ops.DOCKS]
+	var order: Array = [Ops.HOTEL, Ops.ARCHIVE, Ops.RELAY, Ops.CASINO, Ops.DOCKS, Ops.VILLA]
 	var pays: Array = []
 	for op in order:
 		pays.append(probe.reward_for_completion(true, clean, Ops.pay_scale(op)))
-	check(pays == [90, 108, 144, 180, 216], "a clean job pays more than the last: the freelancer's name grows")
+	check(pays == [90, 108, 144, 180, 216, 252], "a clean job pays more than the last: the freelancer's name grows")
 	check(probe.reward_for_completion(true, messy, Ops.pay_scale(Ops.HOTEL)) == 50 and probe.reward_for_completion(true, messy, Ops.pay_scale(Ops.DOCKS)) == 120, "a messy early job pays next to nothing")
 	check(Ops.expenses_for(Ops.HOTEL) == 20 and Ops.expenses_for(Ops.DOCKS) == 45, "rent and expenses are a fixed slice of each job")
 	for op in order:
@@ -1613,6 +1617,14 @@ func check_contract_branches() -> void:
 	reloaded.field_reports.clear()
 	reloaded.load_campaign()
 	check(reloaded.operation_completed("pier_nine") and reloaded.field_report("pier_nine") == clean and not reloaded.save_blocked, "the Pier Nine record survives reload")
+	# Salt Villa opens after the pier, pays once and survives a reload.
+	check(reloaded.available_operations().has("salt_villa") and reloaded.select_operation("salt_villa"), "Pier Nine unlocks Salt Villa")
+	check(not official.available_operations().has("salt_villa") and not official.record_villa(clean), "Salt Villa stays locked until the pier is done")
+	check(reloaded.record_villa(clean) and reloaded.earned_credits() == 1110, "Salt Villa completion is rewarded once")
+	check(reloaded.record_villa(clean) and reloaded.earned_credits() == 1110, "Salt Villa replay cannot farm")
+	reloaded.field_reports.clear()
+	reloaded.load_campaign()
+	check(reloaded.operation_completed("salt_villa") and reloaded.field_report("salt_villa") == clean and not reloaded.save_blocked, "the Salt Villa record survives reload")
 	var rook := preload("res://scripts/campaign.gd").new()
 	check(rook.record_intel("retain", clean) and rook.accept_rook_contract(), "new Rook terms accepted")
 	check(rook.record_archive(clean), "Rook archive completion")
@@ -2507,7 +2519,7 @@ func check_side_objectives() -> void:
 	check(not bare.checklist.visible, "no jobs, no empty checklist")
 	bare.queue_free()
 	layer.queue_free()
-	for level in ["hotel", "archive", "relay", "casino", "docks", "return_favour"]:
+	for level in ["hotel", "archive", "relay", "casino", "docks", "villa", "return_favour"]:
 		var listed: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level)).get("side_objectives", []) if level != "return_favour" else []
 		await check_level_jobs(level, listed.size())
 
@@ -2630,7 +2642,7 @@ func check_escalation(police: Node) -> void:
 		check(wave.all(func(officer): return officer.armored and officer.health > 3 and officer.ever_alerted), "%s comes armoured and looking" % kind[1])
 
 func check_alarm() -> void:
-	for level in ["hotel", "archive", "relay", "casino", "docks"]:
+	for level in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
 		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
 		add_child(scene)
 		var mission: Node = scene.get_node("Mission")
@@ -2869,12 +2881,12 @@ func check_body_drag(hotel: Node) -> void:
 	drag.release()
 	check(not drag.active(), "dropping the body lets go")
 	check(mission.get("drag") != null and not bool(agent.get("dragging")), "the mission owns the drag and the agent walks free by default")
-	for level_name in ["hotel", "archive", "relay", "casino", "docks"]:
+	for level_name in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
 		var level_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
 		check(level_json.get("stashes", []).size() >= 2, level_name + " has cupboards for bodies")
 	check(mission.get("stash_entries").size() >= 2, "the hotel mission knows its cupboards")
 	# Every cupboard sits inside the level, where a person can stand in front of it.
-	for level_name in ["hotel", "archive", "relay", "casino", "docks"]:
+	for level_name in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
 		var level_scene: Node = load("res://scenes/%s.tscn" % level_name).instantiate()
 		add_child(level_scene)
 		await get_tree().physics_frame
@@ -2882,7 +2894,7 @@ func check_body_drag(hotel: Node) -> void:
 		var level_plan: CanvasLayer = level_agent.get("tactical_map")
 		level_plan.call("gather_footprints")
 		var sweeps: Array = level_plan.call("cctv_sweeps")
-		check(sweeps.size() == {"relay": 6, "casino": 6, "docks": 6, "hotel": 5, "archive": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
+		check(sweeps.size() == {"relay": 6, "casino": 6, "docks": 6, "villa": 6, "hotel": 5, "archive": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
 		for sweep in sweeps:
 			check(float(sweep["low"]) < float(sweep["high"]) and float(sweep["reach"]) > 5.0, "a camera sweep spans a real arc")
 		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):
@@ -4006,6 +4018,108 @@ func check_docks_reachable() -> void:
 				reached = reached or seen.has(cell + Vector2i(dx, dz))
 		check(reached, "docks: %s can be walked to from the gate" % name)
 	docks.queue_free()
+	await get_tree().process_frame
+
+# Salt Villa: entered by the road, left by the sea.
+func check_villa_campaign() -> void:
+	var Ops = preload("res://scripts/operation_catalog.gd")
+	check(not Ops.available_operations(true, true, true, true, false).has("salt_villa") and Ops.available_operations(true, true, true, true, true).has("salt_villa"), "Salt Villa opens only after the pier")
+	check(Ops.scene_for("salt_villa") == "res://scenes/villa.tscn" and Ops.map_for("salt_villa") == "res://data/maps/villa.json" and Ops.title_for("salt_villa") == "SALT VILLA", "Salt Villa has its scene, map and title")
+	check(Ops.item_name("salt_villa") == "LEDGER DRIVE" and Ops.recover_prompt("salt_villa").contains("ledger drive"), "the job is about the ledger drive")
+	check(preload("res://scripts/mission.gd").intro_context("salt_villa", false, "", "", false).begins_with("SALT VILLA"), "the Salt Villa intro names the house")
+
+func check_villa_scene() -> void:
+	var villa: Node = preload("res://scenes/villa.tscn").instantiate()
+	add_child(villa)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check_light_budget(villa, "villa")
+	var agent := villa.get_node_or_null("Agent") as CharacterBody3D
+	var mission := villa.get_node_or_null("Mission")
+	check(agent != null and mission != null and mission.get("operation_id") == "salt_villa", "Salt Villa has an agent and its own mission")
+	check(villa.SPAWN.z > 45.0 and (mission.get("exit_point") as Vector3).z < -55.0, "the agent walks in from the road and leaves from the jetty")
+	var heavy := 0
+	var posted := 0
+	for member in get_tree().get_nodes_in_group("field_security"):
+		if villa.is_ancestor_of(member):
+			posted += 1
+			heavy += 1 if member.get("kind") == "heavy" else 0
+			check(float(member.get("pause_time")) > villa.OPENING_GRACE - 0.5, "villa guards hold their posts at the start: " + str(member.name))
+	check(posted >= 16 and heavy >= 2, "the estate is staffed for its size")
+	var doors: Node = mission.get("doors")
+	for lock in [["Varga's study", "study"], ["Security room", "security"]]:
+		var door: Dictionary = doors.call("door_named", lock[0])
+		check(not door.is_empty() and bool(door["locked"]) and door["key"] == lock[1], lock[0] + " is locked")
+		var holders := get_tree().get_nodes_in_group("field_security").filter(func(node): return villa.is_ancestor_of(node) and node.get("kind") == "heavy" and preload("res://scripts/body_loot.gd").items(node, 3).any(func(item): return item["kind"] == "key" and item["key"] == lock[1]))
+		check(holders.size() == 1, "one heavy carries the key to the " + lock[1])
+	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return villa.is_ancestor_of(node))
+	check(cameras.size() == 6 and cameras.all(func(node): return not node.get("cast_light")), "six cameras watch the estate without adding lamps")
+	# The police come up the road, not out of the sea.
+	var police: Node = mission.get("police")
+	var spots: Array = police.call("parking_spots", preload("res://scripts/nav_grid.gd").for_level(villa), 2)
+	check(spots.size() == 2 and spots.all(func(spot): return spot["at"].z > 30.0), "police cars arrive on the road side")
+	# A closed door stops the camera as well as the agent.
+	check(int(agent.get("boom").collision_mask) & 128 != 0, "the camera does not pass through closed doors")
+	villa.queue_free()
+	await get_tree().process_frame
+
+# The same flood-fill from the coast road: everything the job asks for can be walked to.
+func check_villa_reachable() -> void:
+	var villa: Node = preload("res://scenes/villa.tscn").instantiate()
+	add_child(villa)
+	await get_tree().physics_frame
+	var space := (villa as Node3D).get_world_3d().direct_space_state
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.32
+	shape.height = 1.7
+	var people: Array[RID] = []
+	for body in villa.find_children("*", "CharacterBody3D", true, false):
+		people.append((body as CharacterBody3D).get_rid())
+	var step := 0.5
+	var origin := Vector2(-57.0, -66.0)
+	var columns := int(114.0 / step)
+	var rows := int(128.0 / step)
+	var free := {}
+	for cx in columns:
+		for cz in rows:
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.collision_mask = 1  # doors are not walls: they open
+			query.shape = shape
+			query.exclude = people
+			query.transform = Transform3D(Basis(), Vector3(origin.x + cx * step, 0.95, origin.y + cz * step))
+			free[Vector2i(cx, cz)] = space.intersect_shape(query, 1).is_empty()
+	var cell_of := func(x: float, z: float) -> Vector2i:
+		return Vector2i(roundi((x - origin.x) / step), roundi((z - origin.y) / step))
+	var start: Vector2i = cell_of.call(villa.SPAWN.x, villa.SPAWN.z)
+	var seen := {start: true}
+	var queue := [start]
+	while not queue.is_empty():
+		var here: Vector2i = queue.pop_back()
+		for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var next: Vector2i = here + offset
+			if free.get(next, false) and not seen.has(next):
+				seen[next] = true
+				queue.append(next)
+	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/villa.json"))
+	var targets := {"the ledger drive": [villa.LEDGER_POINT.x, villa.LEDGER_POINT.z + 0.6, 3], "the boat": [villa.EXIT_POINT.x, villa.EXIT_POINT.z]}
+	for entry in map["supplies"]:
+		targets["supply " + str(entry)] = [entry[0], entry[2]]
+	for entry in map["stashes"]:
+		targets["cupboard " + str(entry)] = [entry[0], entry[2]]
+	for job in map["side_objectives"]:
+		targets["job " + str(job["label"])] = [job["at"][0], job["at"][2], 5]
+	for sentry in map["guards"]:
+		for point in sentry["patrol"]:
+			targets["%s post %s" % [sentry["name"], str(point)]] = point
+	for name in targets:
+		var reached := false
+		var cell: Vector2i = cell_of.call(float(targets[name][0]), float(targets[name][1]))
+		var slack: int = targets[name][2] if targets[name].size() > 2 else 2
+		for dx in range(-slack, slack + 1):
+			for dz in range(-slack, slack + 1):
+				reached = reached or seen.has(cell + Vector2i(dx, dz))
+		check(reached, "villa: %s can be walked to from the road" % name)
+	villa.queue_free()
 	await get_tree().process_frame
 
 # The outdoor walls carry tube signs and lanterns that are real, shootable lamps.

@@ -76,7 +76,7 @@ func load_campaign() -> void:
 		save_blocked = true
 		return
 	for operation in reports:
-		if (operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay" and operation != "counting_room" and operation != "pier_nine") or (operation == MISSION_ID and saved == "") or (operation in ["silent_archive", "night_relay", "counting_room", "pier_nine"] and not archive) or (operation == "counting_room" and not reports.has("night_relay")) or (operation == "pier_nine" and not reports.has("counting_room")) or not valid_field_report(reports[operation]):
+		if (operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay" and operation != "counting_room" and operation != "pier_nine" and operation != "salt_villa") or (operation == MISSION_ID and saved == "") or (operation in ["silent_archive", "night_relay", "counting_room", "pier_nine", "salt_villa"] and not archive) or (operation == "counting_room" and not reports.has("night_relay")) or (operation == "pier_nine" and not reports.has("counting_room")) or (operation == "salt_villa" and not reports.has("pier_nine")) or not valid_field_report(reports[operation]):
 			save_blocked = true
 			return
 	var agreement: Variant = config.get_value("contacts", "handler_agreement", "")
@@ -376,7 +376,7 @@ const Operations = preload("res://scripts/operation_catalog.gd")
 var selected_operation := Operations.HOTEL
 
 func available_operations() -> Array[String]:
-	return Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY), field_reports.has(Operations.CASINO))
+	return Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY), field_reports.has(Operations.CASINO), field_reports.has(Operations.DOCKS))
 
 func select_operation(operation: String) -> bool:
 	if not available_operations().has(operation):
@@ -397,6 +397,8 @@ func operation_completed(operation: String) -> bool:
 			return field_reports.has(Operations.CASINO)
 		Operations.DOCKS:
 			return field_reports.has(Operations.DOCKS)
+		Operations.VILLA:
+			return field_reports.has(Operations.VILLA)
 	return false
 
 func operation_reward(operation: String) -> int:
@@ -420,13 +422,13 @@ func reward_for_completion(completed: bool, report: Dictionary, scale := 1.0) ->
 # What rent and expenses took from the jobs completed so far.
 func living_costs() -> int:
 	var total := 0
-	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS]:
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA]:
 		if operation_completed(operation):
 			total += Operations.expenses_for(operation)
 	return total
 
 func earned_credits() -> int:
-	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
+	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + operation_reward(Operations.VILLA) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
 
 # Everything bought or paid for so far.
 func total_spent() -> int:
@@ -780,6 +782,15 @@ func record_docks(report: Dictionary) -> bool:
 	if operation_completed(Operations.DOCKS):
 		return true
 	var reports := reports_with(Operations.DOCKS, report)
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
+
+# Salt Villa follows the pier: the manifest is what named the buyer.
+func record_villa(report: Dictionary) -> bool:
+	if save_blocked or not operation_completed(Operations.DOCKS) or not valid_field_report(report):
+		return false
+	if operation_completed(Operations.VILLA):
+		return true
+	var reports := reports_with(Operations.VILLA, report)
 	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
 
 func record_relay(report: Dictionary, entry_route := "") -> bool:

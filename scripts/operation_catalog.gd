@@ -5,23 +5,24 @@ const ARCHIVE := "silent_archive"
 const RELAY := "night_relay"
 const CASINO := "counting_room"
 const DOCKS := "pier_nine"
+const VILLA := "salt_villa"
 # The reprisal: not part of the campaign ladder. It arrives when enough footage of the agent is out there.
 const NIGHT_VISIT := "night_visit"
 
 # A freelancer with no name is paid like one. The early commissions are cheap
 # work for clients who do not know him; the money comes with the reputation the
 # earlier jobs built, so each job pays more than the last.
-const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2}
+const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2, VILLA: 1.4}
 
 # Rent and expenses come out of each completed job's pay, once per operation
 # (a replay never costs or pays twice). A fixed slice, never more than two fifths
 # of the poorest pay for that job: the squeeze is felt but it is not a simulator.
-const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45}
+const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45, VILLA: 50}
 
 # How professional the other side is, 0 to 1. The first client's building is watched
 # by a rent-a-cop outfit: poor aim, thin rounds, kit held together with tape. Each
 # later target pays for better. Tests that count the flat rate see full grade.
-const GUARD_GRADE := {HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0}
+const GUARD_GRADE := {HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0, VILLA: 1.0}
 
 static func guard_grade(operation: String) -> float:
 	return 1.0 if flat_pay else float(GUARD_GRADE.get(operation, 1.0))
@@ -48,7 +49,7 @@ static var flat_pay := false
 static func pay_scale(operation: String) -> float:
 	return 1.0 if flat_pay else float(PAY_SCALE.get(operation, 1.0))
 
-static func available_operations(first_complete: bool, second_complete := false, third_complete := false, fourth_complete := false) -> Array[String]:
+static func available_operations(first_complete: bool, second_complete := false, third_complete := false, fourth_complete := false, fifth_complete := false) -> Array[String]:
 	var result: Array[String] = [HOTEL]
 	if first_complete:
 		result.append(ARCHIVE)
@@ -58,11 +59,15 @@ static func available_operations(first_complete: bool, second_complete := false,
 				result.append(CASINO)
 				if fourth_complete:
 					result.append(DOCKS)
+					if fifth_complete:
+						result.append(VILLA)
 	return result
 
 static func title_for(operation: String) -> String:
 	if operation == NIGHT_VISIT:
 		return "THE NIGHT VISIT"
+	if operation == VILLA:
+		return "SALT VILLA"
 	if operation == DOCKS:
 		return "PIER NINE"
 	if operation == CASINO:
@@ -74,6 +79,8 @@ static func title_for(operation: String) -> String:
 static func description_for(operation: String, intel_choice: String, relay_route := "independent") -> String:
 	if operation == NIGHT_VISIT:
 		return "Your face was on the tapes. Somebody has gone through the footage, found where you sleep and sent a crew to tidy up. They are already in the flat. Grab your go-bag from the kitchen corner and get out by the fire escape, or put the crew down. People who do this for a living carry better kit than any guard you have met."
+	if operation == VILLA:
+		return "The manifest names a buyer: Anselm Varga, who keeps his ledger on a drive in the study of his house above the sea. Tonight he has guests. Walk up the coast road to the party, take the drive and leave by the boathouse at the far end of the estate. The head of security carries the study key."
 	if operation == DOCKS:
 		return "The Corvo family moves more than slot money. Their trawler is loading at Pier Nine tonight, and the harbour master's office, deep in the admin block, holds the cargo manifest. The yard is wide, with patrols, cameras and cranes: slip through the gate, take the manifest and leave the way you came. The foreman has the office key."
 	if operation == CASINO:
@@ -115,9 +122,13 @@ static func item_name(operation: String) -> String:
 			return "BOOKS"
 		DOCKS:
 			return "MANIFEST"
+		VILLA:
+			return "LEDGER DRIVE"
 	return "INTEL"
 
 static func recover_prompt(operation: String) -> String:
+	if operation == VILLA:
+		return "[E] Take the ledger drive"
 	if operation == DOCKS:
 		return "[E] Take the manifest"
 	return "[E] Take the books" if operation == CASINO else "[E] Recover " + item_name(operation).to_lower()
@@ -134,6 +145,8 @@ static func recover_objective(operation: String) -> String:
 			return "OPERATION: THE COUNTING ROOM | Take the books from the safe"
 		DOCKS:
 			return "OPERATION: PIER NINE | Take the manifest from the harbour master's office"
+		VILLA:
+			return "OPERATION: SALT VILLA | Take the ledger drive from Varga's study"
 	return "OPERATION: UNEXPECTED GUEST | Recover the intel from the manager's office"
 
 static func secured_objective(operation: String) -> String:
@@ -148,6 +161,8 @@ static func secured_objective(operation: String) -> String:
 			return "BOOKS SECURED | Back out through the service door"
 		DOCKS:
 			return "MANIFEST SECURED | Back to the gate"
+		VILLA:
+			return "DRIVE SECURED | Reach the boat on the jetty"
 	return "INTEL SECURED | Return to the starting area"
 
 static func complete_objective(operation: String) -> String:
@@ -162,6 +177,8 @@ static func complete_objective(operation: String) -> String:
 			return "OPERATION COMPLETE | The books are yours"
 		DOCKS:
 			return "OPERATION COMPLETE | The manifest is yours"
+		VILLA:
+			return "OPERATION COMPLETE | Gone by sea with Varga's ledger"
 	return "OPERATION COMPLETE | Intel recovered and agent extracted"
 
 static func scene_for(operation: String) -> String:
@@ -178,6 +195,8 @@ static func scene_for(operation: String) -> String:
 			return "res://scenes/casino.tscn"
 		DOCKS:
 			return "res://scenes/docks.tscn"
+		VILLA:
+			return "res://scenes/villa.tscn"
 	return ""
 
 # The map file each operation is built from.
@@ -193,4 +212,6 @@ static func map_for(operation: String) -> String:
 			return "res://data/maps/casino.json"
 		DOCKS:
 			return "res://data/maps/docks.json"
+		VILLA:
+			return "res://data/maps/villa.json"
 	return "res://data/maps/hotel.json"

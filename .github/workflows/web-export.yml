@@ -1,0 +1,71 @@
+name: Black Protocol · Web export feasibility
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/web-export.yml'
+      - 'export_presets.cfg'
+      - 'project.godot'
+      - 'scripts/**'
+      - 'scenes/**'
+      - 'data/**'
+      - 'assets/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/web-export.yml'
+      - 'export_presets.cfg'
+      - 'project.godot'
+      - 'scripts/**'
+      - 'scenes/**'
+      - 'data/**'
+      - 'assets/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GODOT_RELEASE: '4.7.2-stable'
+      GODOT_EDITOR_SHA256: 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4'
+      GODOT_TEMPLATES_SHA256: 'f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install verified editor and single-thread Web templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          editor="Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          templates="Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_RELEASE"
+          curl -fL --retry 3 --max-time 240 "$base/$editor" -o "$editor"
+          echo "$GODOT_EDITOR_SHA256  $editor" | sha256sum -c -
+          unzip -q "$editor"
+          install -m 0755 "Godot_v${GODOT_RELEASE}_linux.x86_64" "$RUNNER_TEMP/godot"
+          curl -fL --retry 3 --max-time 420 "$base/$templates" -o "$templates"
+          echo "$GODOT_TEMPLATES_SHA256  $templates" | sha256sum -c -
+          dest="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$dest"
+          unzip -q "$templates" templates/web_nothreads_debug.zip templates/web_nothreads_release.zip
+          install -m 0644 templates/web_nothreads_debug.zip templates/web_nothreads_release.zip "$dest/"
+      - name: Import and export a non-published candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/black-protocol-web"
+          mkdir -p "$out"
+          "$RUNNER_TEMP/godot" --headless --editor --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          "$RUNNER_TEMP/godot" --headless --export-release Web "$out/index.html" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          if grep -Ei 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/import.log" "$RUNNER_TEMP/export.log"; then
+            exit 1
+          fi
+          for name in index.html index.js index.wasm index.pck; do
+            test -s "$out/$name"
+          done
+          echo "Web export produced the four required files. Browser gameplay and protected hosting are not yet verified." >> "$GITHUB_STEP_SUMMARY"
+      # Intentionally no artifact upload: the source repository is public.
+      # No deploy, Pages, R2, secrets, or cloud write permissions.

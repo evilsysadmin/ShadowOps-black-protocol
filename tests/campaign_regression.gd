@@ -3288,7 +3288,7 @@ func check_civilians(hotel: Node) -> void:
 	var boxed: Vector3 = runner_script.steer(Vector3(0, 0, 3), 1.0, func(_b: Vector3) -> bool: return true)
 	check(boxed == Vector3.ZERO, "a cornered civilian stays put")
 	check(runner_script.SCREAMS.size() >= 4 and runner_script.RUN_SPEED > 3.0, "civilians shout and run at a real pace")
-	check(preload("res://scripts/sound_synth.gd").stream("scream0").get_length() > 0.5 and preload("res://scripts/sound_synth.gd").stream("scream1").data.size() > 1000, "the scream cue exists for both voices")
+	check(preload("res://scripts/sound_synth.gd").stream("scream0").get_length() > 0.4 and preload("res://scripts/sound_synth.gd").stream("scream1").data.size() > 1000, "the scream cue exists for both voices")
 	# Guard fire is telegraphed and can miss.
 	var fire := preload("res://scripts/guard_fire.gd")
 	var guard_script := preload("res://scripts/guard.gd")

@@ -197,28 +197,48 @@ static func build(key: String) -> PackedFloat32Array:
 		return scream(key, rng)
 	return blank(0.01)
 
-# A frightened shout: a voiced source whose pitch jumps up and tails off, shaped by
-# two vowel-like bands and roughened with breath. Two voices, one lower than the other.
+# A frightened cry: a buzzing source at a human pitch, jittered and breathy,
+# pushed through the three resonances of an open "ah". The pitch jumps at the
+# start and then holds; a long slide up and down is what made it sound like a
+# beast. Two voices, a woman's and a man's.
 static func scream(key: String, rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var voice := int(key.substr(key.length() - 1))
-	var b := blank(0.85)
-	var base := 300.0 + 150.0 * float(voice)
+	var seconds := 0.62 if voice == 0 else 0.55
+	var b := blank(seconds)
+	var base := 880.0 if voice == 0 else 520.0
+	var source := blank(seconds)
 	var phase := 0.0
-	for i in range(b.size()):
+	var drift := 0.0
+	for i in range(source.size()):
 		var t := float(i) / RATE
-		var rise := minf(1.0, t / 0.16)
-		var fall := 1.0 - 0.30 * clampf((t - 0.40) / 0.45, 0.0, 1.0)
-		var hz := base * (0.9 + 0.85 * rise) * fall * (1.0 + 0.03 * sin(TAU * 6.4 * t))
-		phase += TAU * hz / RATE
-		var level := minf(1.0, t * 40.0) * exp(-pow(maxf(0.0, t - 0.50) / 0.20, 2.0))
-		var tone := 0.0
-		for h in range(1, 9):
-			var f := hz * float(h)
-			var band := exp(-pow((f - 900.0) / 420.0, 2.0)) + 0.7 * exp(-pow((f - 2300.0) / 700.0, 2.0)) + 0.2
-			tone += sin(phase * float(h)) * band / pow(float(h), 0.6)
-		tone *= 1.0 + 0.3 * sin(TAU * 62.0 * t)
-		b[i] = (tone * 0.22 + (rng.randf() * 2.0 - 1.0) * 0.12) * level
-	return finish(b, 0.8)
+		if i % 160 == 0:
+			drift = rng.randf_range(-0.025, 0.025)
+		var shape := 0.86 + 0.14 * minf(1.0, t / 0.05) - 0.10 * clampf((t - seconds * 0.65) / (seconds * 0.35), 0.0, 1.0)
+		var hz := base * shape * (1.0 + drift + 0.018 * sin(TAU * 7.0 * t))
+		phase = fposmod(phase + hz / RATE, 1.0)
+		# Vocal folds: a slow opening and a quick shut.
+		var pulse := phase / 0.7 if phase < 0.7 else (1.0 - phase) / 0.3
+		var breath := rng.randf() * 2.0 - 1.0
+		var level := minf(1.0, t / 0.018) * clampf((seconds - t) / (seconds * 0.3), 0.0, 1.0)
+		source[i] = (pulse * 2.0 - 1.0 + breath * 0.35) * level
+	var throat := [[1000.0, 160.0, 1.0], [1650.0, 220.0, 0.8], [3100.0, 320.0, 0.45]]
+	for part in throat:
+		var centre: float = float(part[0]) * (1.0 if voice == 0 else 0.86)
+		resonate(b, source, centre, part[1], part[2])
+	return finish(b, 0.6)
+
+# Adds "source" heard through one resonance of this centre and width.
+static func resonate(b: PackedFloat32Array, source: PackedFloat32Array, hz: float, width: float, amp: float) -> void:
+	var r := exp(-PI * width / RATE)
+	var a1 := 2.0 * r * cos(TAU * hz / RATE)
+	var a2 := -r * r
+	var y1 := 0.0
+	var y2 := 0.0
+	for i in range(source.size()):
+		var y := source[i] * (1.0 - r) + a1 * y1 + a2 * y2
+		y2 = y1
+		y1 = y
+		b[i] += y * amp
 
 static func blank(seconds: float) -> PackedFloat32Array:
 	var b := PackedFloat32Array()

@@ -583,8 +583,11 @@ def guard(name, patrol, **extra):
     return entry
 
 
-def person(name, x, z, yaw, uniform, look, greeting):
-    return {"name": name, "at": [x, 0, z], "yaw_degrees": yaw, "uniform": uniform, "look": look, "greeting": greeting}
+def person(name, x, z, yaw, uniform, look, greeting, stroll=()):
+    entry = {"name": name, "at": [x, 0, z], "yaw_degrees": yaw, "uniform": uniform, "look": look, "greeting": greeting}
+    if stroll:
+        entry["stroll"] = [[x, z]] + [list(point) for point in stroll]
+    return entry
 
 
 def door(x, z, width, turn, label, key=None, leaf=(0.24, 0.16, 0.1), trim=(0.55, 0.42, 0.24)):
@@ -629,13 +632,15 @@ map_data = {
               keys=[{"id": "security", "label": "Security room"}]),
     ],
     "civilians": [
-        person("Valet", -10.5, 32.0, -90, [0.1, 0.1, 0.12], "clerk", "Keys, please. Or are you walking?"),
-        person("GuestFountain", 4.6, 24.0, 90, [0.14, 0.1, 0.22], "guest", "He built this to be seen from the sea."),
-        person("GuestGarden", -12.0, 9.8, 0, [0.3, 0.1, 0.1], "guest", "Lovely night. Have you met our host?"),
-        person("GuestBar", -28.0, -21.0, 90, [0.1, 0.18, 0.26], "guest", "The barman pours like it is his own."),
-        person("GuestPool", -32.5, -3.5, 180, [0.34, 0.3, 0.2], "handler", "Nobody swims at these things. Nobody."),
-        person("GuestSalon", -15.4, -0.2, -90, [0.2, 0.05, 0.1], "guest", "The piano is older than the house."),
-        person("GuestDining", 14.0, -3.6, 180, [0.08, 0.16, 0.12], "handler", "Dinner was at nine. It is never at nine."),
+        person("Valet", -10.5, 32.0, -90, [0.1, 0.1, 0.12], "clerk", "Keys, please. Or are you walking?", [(-19.0, 38.5), (-3.0, 36.0)]),
+        person("GuestFountain", 4.6, 24.0, 90, [0.14, 0.1, 0.22], "guest", "He built this to be seen from the sea.", [(0.0, 29.5), (-4.8, 24.0), (0.0, 19.0)]),
+        person("GuestGarden", -12.0, 9.8, 0, [0.3, 0.1, 0.1], "guest", "Lovely night. Have you met our host?", [(-3.0, 11.5), (-3.0, 18.0), (-9.0, 12.5)]),
+        person("GuestBar", -28.0, -21.0, 90, [0.1, 0.18, 0.26], "guest", "The barman pours like it is his own.", [(-30.0, -25.0), (-28.5, -9.0)]),
+        person("GuestPool", -32.5, -3.5, 180, [0.34, 0.3, 0.2], "handler", "Nobody swims at these things. Nobody.", [(-47.5, -3.5), (-47.5, -24.5), (-32.5, -24.5)]),
+        person("GuestSalon", -15.4, -0.2, -90, [0.2, 0.05, 0.1], "guest", "The piano is older than the house.", [(-18.0, -7.0), (-10.5, -4.0)]),
+        person("GuestDining", 14.0, -3.6, 180, [0.08, 0.16, 0.12], "handler", "Dinner was at nine. It is never at nine.", [(8.5, -3.0), (14.0, 3.5), (19.5, -3.0)]),
+        person("GuestDrive", 4.0, 36.0, 0, [0.12, 0.12, 0.3], "guest", "Is that the sea I can smell?", [(3.0, 13.0), (-3.0, 30.0)]),
+        person("GuestTemple", 2.0, -40.0, 0, [0.28, 0.14, 0.2], "guest", "I came out here to get away from him.", [(-6.0, -36.0), (10.0, -36.5)]),
         person("Accountant", -14.0, -19.0, 0, [0.2, 0.2, 0.24], "clerk", "I only keep the figures. Only the figures."),
         person("Cook", 14.5, -22.0, 90, [0.66, 0.66, 0.62], "clerk", "Guests stay out of my kitchen."),
         person("Boatman", 36.8, -44.5, -90, [0.12, 0.16, 0.2], "clerk", "She is fuelled and ready, if the boss says."),

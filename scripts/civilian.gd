@@ -19,6 +19,11 @@ const NOTICE_RANGE := 3.2
 const AIM_GRACE := 0.8
 const ALARM_DELAY := 1.2
 const EYE_HEIGHT := 1.5
+# A party guest's amble, and how long they stop at each place before moving on.
+const STROLL_SPEED := 1.05
+const LINGER := Vector2(4.0, 11.0)
+# Room left to anyone standing in the way.
+const PERSONAL_SPACE := 0.85
 
 enum Mood { CALM, PANIC, ALARMED }
 # Someone with a gun on them runs, shouting, away from it rather than standing with their hands up.
@@ -72,6 +77,13 @@ var flee_side := 1.0
 var escape: Array[Vector3] = []
 var plan_clock := 0.0
 var escaped := false
+# Places they drift between while nothing is wrong; empty for those who stay put.
+var stroll: Array[Vector3] = []
+var stroll_next := 0
+var stroll_path: Array[Vector3] = []
+var linger := 0.0
+var strolling := false
+var held_up := 0.0
 # Instance ids of the people seen on their feet, to notice one of them dropping.
 var standing := {}
 var scream_clock := 0.0
@@ -131,6 +143,7 @@ func _physics_process(delta: float) -> void:
 	if mood != Mood.CALM:
 		look_for_agent()
 	flee(delta)
+	wander(delta)
 	advance(delta, held_at_gunpoint())
 
 # A gun in hand, sights up and pointed their way. Empty hands, or aiming at
@@ -332,7 +345,67 @@ func flee(delta: float) -> void:
 	if scream_clock <= 0.0:
 		scream()
 
+# Between places while calm. They stop to say hello when the agent comes close,
+# and wait rather than walk through anybody.
+func wander(delta: float) -> void:
+	strolling = false
+	if mood != Mood.CALM or stroll.is_empty():
+		return
+	var to_agent := player.global_position - global_position
+	if Vector2(to_agent.x, to_agent.z).length() <= NOTICE_RANGE:
+		return
+	if linger > 0.0:
+		linger -= delta
+		return
+	if stroll_path.is_empty():
+		if Engine.get_physics_frames() == planned_frame:
+			return
+		planned_frame = Engine.get_physics_frames()
+		stroll_path = NavGrid.for_level(get_parent()).call("way", global_position, stroll[stroll_next])
+		if stroll_path.is_empty():
+			end_leg()
+			return
+	while not stroll_path.is_empty() and Vector2(stroll_path[0].x - global_position.x, stroll_path[0].z - global_position.z).length() < 0.2:
+		stroll_path.remove_at(0)
+	if stroll_path.is_empty():
+		end_leg()
+		return
+	var ahead := Vector3(stroll_path[0].x - global_position.x, 0.0, stroll_path[0].z - global_position.z)
+	var step := minf(STROLL_SPEED * delta, ahead.length())
+	var bearing := ahead.normalized()
+	for other in SceneGroups.under(get_parent(), ["field_security", "civilians"]):
+		if other == self or int(other.get("health")) <= 0:
+			continue
+		var gap: Vector3 = (other as Node3D).global_position - global_position
+		gap.y = 0.0
+		if gap.length() < PERSONAL_SPACE and gap.dot(bearing) > 0.0:
+			# Step round on their right; two walkers meeting each take their own.
+			bearing = bearing.rotated(Vector3.UP, -1.35)
+			held_up += delta
+			if held_up > 3.0 or bearing_blocked(bearing, step):
+				if held_up > 1.5:
+					stroll_path.clear()
+					end_leg()
+					linger = 1.0
+					held_up = 0.0
+				return
+			break
+	global_position += bearing * step
+	strolling = true
+	body.rotation.y = lerp_angle(body.rotation.y, atan2(-bearing.x, -bearing.z), 1.0 - exp(-TURN_RATE * delta))
+
+# Arrived, or no way there: stand a while facing the way they came, then go on.
+func end_leg() -> void:
+	held_up = 0.0
+	stroll_next = (stroll_next + 1) % stroll.size()
+	linger = randf_range(LINGER.x, LINGER.y)
+	home_yaw = body.rotation.y
+
 func pose(delta: float) -> void:
+	if strolling:
+		body.animate_pose(delta, STROLL_SPEED, false, false)
+		speech.text = ""
+		return
 	var cowering := mood != Mood.CALM
 	if fleeing:
 		# Running: the normal gait, upright, arms pumping.

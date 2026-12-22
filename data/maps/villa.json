@@ -500,7 +500,21 @@
     0.12
    ],
    "look": "clerk",
-   "greeting": "Keys, please. Or are you walking?"
+   "greeting": "Keys, please. Or are you walking?",
+   "stroll": [
+    [
+     -10.5,
+     32.0
+    ],
+    [
+     -19.0,
+     38.5
+    ],
+    [
+     -3.0,
+     36.0
+    ]
+   ]
   },
   {
    "name": "GuestFountain",
@@ -516,7 +530,25 @@
     0.22
    ],
    "look": "guest",
-   "greeting": "He built this to be seen from the sea."
+   "greeting": "He built this to be seen from the sea.",
+   "stroll": [
+    [
+     4.6,
+     24.0
+    ],
+    [
+     0.0,
+     29.5
+    ],
+    [
+     -4.8,
+     24.0
+    ],
+    [
+     0.0,
+     19.0
+    ]
+   ]
   },
   {
    "name": "GuestGarden",
@@ -532,7 +564,25 @@
     0.1
    ],
    "look": "guest",
-   "greeting": "Lovely night. Have you met our host?"
+   "greeting": "Lovely night. Have you met our host?",
+   "stroll": [
+    [
+     -12.0,
+     9.8
+    ],
+    [
+     -3.0,
+     11.5
+    ],
+    [
+     -3.0,
+     18.0
+    ],
+    [
+     -9.0,
+     12.5
+    ]
+   ]
   },
   {
    "name": "GuestBar",
@@ -548,7 +598,21 @@
     0.26
    ],
    "look": "guest",
-   "greeting": "The barman pours like it is his own."
+   "greeting": "The barman pours like it is his own.",
+   "stroll": [
+    [
+     -28.0,
+     -21.0
+    ],
+    [
+     -30.0,
+     -25.0
+    ],
+    [
+     -28.5,
+     -9.0
+    ]
+   ]
   },
   {
    "name": "GuestPool",
@@ -564,7 +628,25 @@
     0.2
    ],
    "look": "handler",
-   "greeting": "Nobody swims at these things. Nobody."
+   "greeting": "Nobody swims at these things. Nobody.",
+   "stroll": [
+    [
+     -32.5,
+     -3.5
+    ],
+    [
+     -47.5,
+     -3.5
+    ],
+    [
+     -47.5,
+     -24.5
+    ],
+    [
+     -32.5,
+     -24.5
+    ]
+   ]
   },
   {
    "name": "GuestSalon",
@@ -580,7 +662,21 @@
     0.1
    ],
    "look": "guest",
-   "greeting": "The piano is older than the house."
+   "greeting": "The piano is older than the house.",
+   "stroll": [
+    [
+     -15.4,
+     -0.2
+    ],
+    [
+     -18.0,
+     -7.0
+    ],
+    [
+     -10.5,
+     -4.0
+    ]
+   ]
   },
   {
    "name": "GuestDining",
@@ -596,7 +692,85 @@
     0.12
    ],
    "look": "handler",
-   "greeting": "Dinner was at nine. It is never at nine."
+   "greeting": "Dinner was at nine. It is never at nine.",
+   "stroll": [
+    [
+     14.0,
+     -3.6
+    ],
+    [
+     8.5,
+     -3.0
+    ],
+    [
+     14.0,
+     3.5
+    ],
+    [
+     19.5,
+     -3.0
+    ]
+   ]
+  },
+  {
+   "name": "GuestDrive",
+   "at": [
+    4.0,
+    0,
+    36.0
+   ],
+   "yaw_degrees": 0,
+   "uniform": [
+    0.12,
+    0.12,
+    0.3
+   ],
+   "look": "guest",
+   "greeting": "Is that the sea I can smell?",
+   "stroll": [
+    [
+     4.0,
+     36.0
+    ],
+    [
+     3.0,
+     13.0
+    ],
+    [
+     -3.0,
+     30.0
+    ]
+   ]
+  },
+  {
+   "name": "GuestTemple",
+   "at": [
+    2.0,
+    0,
+    -40.0
+   ],
+   "yaw_degrees": 0,
+   "uniform": [
+    0.28,
+    0.14,
+    0.2
+   ],
+   "look": "guest",
+   "greeting": "I came out here to get away from him.",
+   "stroll": [
+    [
+     2.0,
+     -40.0
+    ],
+    [
+     -6.0,
+     -36.0
+    ],
+    [
+     10.0,
+     -36.5
+    ]
+   ]
   },
   {
    "name": "Accountant",

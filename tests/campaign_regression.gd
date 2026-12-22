@@ -4060,6 +4060,21 @@ func check_villa_scene() -> void:
 	check(spots.size() == 2 and spots.all(func(spot): return spot["at"].z > 30.0), "police cars arrive on the road side")
 	# A closed door stops the camera as well as the agent.
 	check(int(agent.get("boom").collision_mask) & 128 != 0, "the camera does not pass through closed doors")
+	# The party moves: guests walk their rounds, and stop for the agent.
+	var walkers := get_tree().get_nodes_in_group("civilians").filter(func(node): return villa.is_ancestor_of(node) and not node.stroll.is_empty())
+	check(walkers.size() >= 8, "most of Varga's guests are up and about")
+	var guest := villa.get_node("GuestPool") as Node3D
+	var from := guest.global_position
+	guest.set("stroll_next", 1)
+	guest.set("linger", 0.0)
+	agent.global_position = guest.global_position + Vector3(1.0, 0.0, 0.0)
+	guest.call("wander", 0.5)
+	check(guest.global_position == from, "a guest stays to greet the agent")
+	agent.global_position = villa.SPAWN
+	await get_tree().physics_frame
+	for i in range(8):
+		guest.call("wander", 0.25)
+	check(guest.global_position.distance_to(from) > 1.5 and bool(guest.get("strolling")), "a guest walks on to the next place")
 	villa.queue_free()
 	await get_tree().process_frame
 

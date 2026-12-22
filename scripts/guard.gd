@@ -35,6 +35,8 @@ const VisualRig = preload("res://scripts/character_visual.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const Effects = preload("res://scripts/effects.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
+const GuardTorch = preload("res://scripts/guard_torch.gd")
+var torch: GuardTorch
 var body: VisualRig
 var status: Label3D
 var pause_time := 0.0
@@ -195,10 +197,13 @@ func _ready() -> void:
 	speech.outline_size = 8
 	speech.visible = false
 	add_child(speech)
+	torch = GuardTorch.new()
+	add_child(torch)
 	update_status()
 
 func _physics_process(delta: float) -> void:
 	aim_line.visible = false
+	torch.advance(delta, state == GuardState.SEARCH, health > 0, player.global_position)
 	if health <= 0:
 		velocity = Vector3.ZERO
 		body.advance_collapse(delta)
@@ -248,7 +253,8 @@ func advance_exposed(delta: float, visible: bool) -> void:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		face_player()
-		update_detection(delta, bool(player.get("crouched")))
+		# The beam finds a crouched man as fast as a standing one.
+		update_detection(delta, bool(player.get("crouched")) and not torch_on_agent())
 		if state == GuardState.ALERT:
 			if consider_cover(delta):
 				return
@@ -701,6 +707,8 @@ func sees_player() -> bool:
 	var hostile := state == GuardState.ALERT or state == GuardState.SEARCH or state == GuardState.COVER
 	# Once the shooting starts a guard looks across the whole room, as far as you can see him.
 	var sight_range := COVER_SIGHT if state == GuardState.COVER else 6.5 if hostile else (3.8 if bool(player.get("crouched")) else 5.5) * float(profile["sight"]) * on_edge()
+	if torch != null and torch.covers(offset, facing):
+		sight_range = maxf(sight_range, GuardTorch.REACH)
 	if offset.length() > sight_range:
 		return false
 	var horizontal := Vector3(offset.x, 0, offset.z)
@@ -710,6 +718,9 @@ func sees_player() -> bool:
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.get("collider") == player
+
+func torch_on_agent() -> bool:
+	return torch != null and torch.covers(player.global_position - global_position, facing)
 
 func receive_hit(amount: int) -> void:
 	receive_hit_from(amount, Vector3.ZERO)

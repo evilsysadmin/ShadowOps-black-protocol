@@ -188,12 +188,35 @@ func check_duels(arena: Node3D, agent: CharacterBody3D) -> void:
 	# The bench fires hundreds of tracers in no time; let their timers run out here.
 	await get_tree().create_timer(2.0).timeout
 
+# A torch finds a crouched man further off than the naked eye, and only in its beam.
+func check_torch(arena: Node3D, agent: CharacterBody3D) -> void:
+	var home := agent.global_position
+	var bearer := add_guard(arena, "Torchman", "regular", Vector3(10.0, 0.05, 4.0))
+	agent.global_position = Vector3(10.0, 0.05, -3.0)
+	agent.set("crouched", true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	bearer.facing = Vector3.FORWARD
+	bearer.torch.lit = false
+	check(not bool(bearer.call("sees_player")), "a crouched man seven metres off is not seen in the dark")
+	bearer.torch.lit = true
+	check(bool(bearer.call("sees_player")) and bool(bearer.call("torch_on_agent")), "the torch beam finds him")
+	bearer.facing = Vector3.RIGHT
+	check(not bool(bearer.call("torch_on_agent")), "a beam pointed elsewhere finds nothing")
+	bearer.torch.advance(1.0, false, false, agent.global_position)
+	check(not bearer.torch.lit and not bearer.torch.visible, "a fallen guard's torch goes out")
+	agent.set("crouched", false)
+	bearer.free()
+	agent.global_position = home
+	await get_tree().physics_frame
+
 func check_arena() -> void:
 	var arena := make_arena()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var agent: CharacterBody3D = arena.get_node("Agent")
 	var mission: Node = arena.get_node("Mission")
+	await check_torch(arena, agent)
 	var start := Vector3(-3.2, 0.05, -0.5)
 
 	# Cover: somewhere the agent cannot see, reachable on foot.

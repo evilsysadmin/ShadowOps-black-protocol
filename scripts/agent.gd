@@ -340,6 +340,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			combat.request_shot()
+		elif field_mode and controls_enabled and not weapon_drawn and not dragging and health > 0 and str(combat.get("weapon_id")) != Weapons.UNARMED:
+			# A click with the gun put away only takes it out.
+			toggle_holster()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sensitivity := SENSITIVITY * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
 		# Looking is applied once per physics tick so the interpolated body and
@@ -363,10 +366,7 @@ func _physics_process(delta: float) -> void:
 	distress = move_toward(distress, fear, delta * 1.5)
 	screen_grade.set_distress(distress)
 	var axes := Vector2.ZERO
-	aiming = field_mode and controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	if aiming:
-		weapon_drawn = true
-	model.drawn = weapon_drawn and not dragging
+	aiming = raise_weapon(field_mode and controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 	if controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		axes = Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
@@ -619,6 +619,14 @@ func toggle_holster() -> void:
 		return
 	weapon_drawn = not weapon_drawn
 	play_cue("reload_done", 0.5)
+
+# Nothing fires from the holster: asking for the sights draws the gun first, and
+# they only come up once it is in the hand.
+func raise_weapon(wanted: bool) -> bool:
+	if wanted:
+		weapon_drawn = true
+	model.drawn = weapon_drawn and (not dragging or wanted)
+	return wanted and (str(combat.get("weapon_id")) == Weapons.UNARMED or model.gun_ready())
 
 # Do something no passer-by would: for that long a public place is no cover.
 func act_openly(seconds := 1.5) -> void:

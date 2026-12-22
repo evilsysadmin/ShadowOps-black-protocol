@@ -274,6 +274,7 @@ func _physics_process(delta: float) -> void:
 	if reload_remaining > 0.0:
 		reload_remaining = maxf(0.0, reload_remaining - delta)
 		if reload_remaining <= 0.0:
+			var thumbed := quick_load
 			if swap_pending:
 				swap_pending = false
 				swap_magazine()
@@ -286,7 +287,8 @@ func _physics_process(delta: float) -> void:
 				reserve -= transferred
 				for i in transferred:
 					mag_grades.append(grade)
-			agent.call("play_cue", "reload_done")
+			if not thumbed:
+				agent.call("play_cue", "reload_done")
 	elif reload_requested and locked and not spare_mags.is_empty():
 		reload_total = reload_duration * 0.8 * (1.0 - Inventory.reload_cut()) * arm_slowdown(HitZones.ARM_RELOAD)
 		reload_remaining = reload_total
@@ -593,7 +595,7 @@ func load_rounds(id: String, count := 1) -> int:
 	quick_load = true
 	reload_total = 0.3 * n * (1.0 - Inventory.reload_cut())
 	reload_remaining = reload_total
-	agent.call("play_cue", "reload")
+	agent.call("play_cue", "load_rounds")
 	notice("%d × %s ON TOP" % [n, Gear.short_name(id).to_upper()])
 	update_ammo()
 	return n
@@ -614,7 +616,7 @@ func unload_magazine() -> int:
 	quick_load = true
 	reload_total = 0.4 * (1.0 - Inventory.reload_cut())
 	reload_remaining = reload_total
-	agent.call("play_cue", "reload")
+	agent.call("play_cue", "load_rounds")
 	notice("UNLOADED · %d ROUNDS" % n)
 	update_ammo()
 	return n

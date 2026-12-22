@@ -144,7 +144,7 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float) -> String:
 	if bool(door["locked"]):
 		if has_key(door):
 			if asked:
-				unlock(door, player, "reload_done")
+				unlock(door, player, "latch")
 				door["by_player"] = true
 				return ""
 			return "[E] Unlock the %s (you have the key)" % str(door["label"]).to_lower()
@@ -154,7 +154,7 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float) -> String:
 				player.call("act_openly", 0.3)
 			door["picking"] = float(door["picking"]) + delta
 			if float(door["picking"]) >= PICK_SECONDS:
-				unlock(door, player, "reload_done")
+				unlock(door, player, "latch")
 				door["by_player"] = true
 				return ""
 			return "Picking the lock… %d%%" % roundi(100.0 * float(door["picking"]) / PICK_SECONDS)

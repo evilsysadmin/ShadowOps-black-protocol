@@ -3250,6 +3250,8 @@ func check_civilians(hotel: Node) -> void:
 	# The witness runs on afterwards; the alarm carries where they stood when they raised it.
 	var alarm_spot: Vector3 = (clerk as Node3D).global_position
 	check(guard.get("ever_alerted") and guard.get("search_moving"), "guard investigates the alarm")
+	# Checked at once: later shots in this run are heard too and move the search.
+	check(Vector3(guard.get("last_seen_position")).is_equal_approx(alarm_spot), "alarm shares witness position only")
 	# Civilians can be shot: a limb hit leaves them panicking, a head shot or enough hits kills.
 	var civilian_script := preload("res://scripts/civilian.gd")
 	var shot_people: Array[Node] = []
@@ -3292,6 +3294,8 @@ func check_civilians(hotel: Node) -> void:
 	check(fire.hit_chance(6.0, false, false, 0.0) < steady and fire.hit_chance(1.0, false, false, 0.0) >= steady, "farther shots miss more")
 	check(fire.hit_chance(3.0, true, false, 0.0) < steady and fire.hit_chance(3.0, false, true, 0.0) < fire.hit_chance(3.0, true, false, 0.0) and fire.hit_chance(3.0, false, false, 5.0) < steady, "crouching, cover and running spoil the aim")
 	check(fire.hit_chance(0.5, false, false, 0.0) <= 0.95 and fire.hit_chance(9.0, true, true, 6.0) >= 0.15, "the chance is always bounded")
+	var close_in := fire.hit_chance(fire.PRECISE, false, false, 0.0)
+	check(fire.hit_chance(20.0, false, false, 0.0) < close_in and fire.hit_chance(28.0, false, false, 0.0) < fire.hit_chance(20.0, false, false, 0.0) and is_zero_approx(fire.hit_chance(fire.REACH + 1.0, false, false, 0.0)), "guards lose the long shot too")
 	check(fire.resolves_hit(0.5, 0.2) and not fire.resolves_hit(0.5, 0.7) and not fire.resolves_hit(0.5, -1.0), "draws resolve against the chance")
 	check(is_zero_approx(fire.warning_level(1.0)) and is_equal_approx(fire.warning_level(0.0), 1.0) and fire.warning_level(0.2) > 0.0 and fire.warning_level(0.2) < 1.0, "the warning builds towards the shot")
 	var shot_from: Vector3 = guard.global_position
@@ -3619,7 +3623,6 @@ func check_civilians(hotel: Node) -> void:
 	agent.set("controls_enabled", kept_controls)
 	agent.global_position = shot_at
 	guard.global_position = shot_from
-	check(Vector3(guard.get("last_seen_position")).is_equal_approx(alarm_spot), "alarm shares witness position only")
 	await get_tree().process_frame
 
 func check_camera_and_review(relay: Node) -> void:

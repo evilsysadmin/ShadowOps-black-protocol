@@ -122,6 +122,30 @@ func check_holster_gesture(script: Script) -> void:
 	check(prop.visible and bool(rig.call("gun_ready")), "and ends with the gun out, ready")
 	rig.free()
 
+# A lamp with a glowing fixture can be shot out; a bare fill light cannot.
+func check_breakable_lamps() -> void:
+	var LevelMap: Script = load("res://scripts/level_map.gd")
+	var Lamps: Script = load("res://scripts/breakable_lamps.gd")
+	var room := Node3D.new()
+	add_child(room)
+	LevelMap.new().build(room, {"place": [
+		{"lamp": {"range": 5.0, "energy": 2.0, "pool": true}, "at": [0, 2.8, 0], "color": "warm"},
+		{"box": [0.3, 0.2, 0.3], "at": [0, 3.0, 0], "color": "warm", "glow": true, "solid": false},
+		{"lamp": {"range": 5.0, "energy": 2.0}, "at": [20, 2.8, 0], "color": "warm"},
+	]}, {"palette": {"warm": [1.0, 0.8, 0.5]}}, "Art")
+	var lights := room.find_children("*", "OmniLight3D", true, false)
+	check(Lamps.aimed(room, Vector3(20, 1.6, 4), Vector3(20, 3.0, -1)).is_empty(), "a light with no fixture has nothing to break")
+	check(Lamps.aimed(room, Vector3(2, 1.6, 4), Vector3(2, 3.0, -1)).is_empty(), "a shot wide of the lamp breaks nothing")
+	var found: Dictionary = Lamps.aimed(room, Vector3(0, 1.6, 3), Vector3(0, 3.35, -0.75))
+	check(not found.is_empty(), "the crosshair finds the fixture")
+	if not found.is_empty():
+		Lamps.smash(room, found["entry"], found["point"])
+		var dark: OmniLight3D = lights[0]
+		check(not dark.visible and is_zero_approx(dark.light_energy), "the shot puts the light out")
+		check((lights[1] as OmniLight3D).visible, "and leaves the others burning")
+		check(room.find_child("BrokenLamp", true, false) != null and Lamps.aimed(room, Vector3(0, 1.6, 3), Vector3(0, 3.35, -0.75)).is_empty(), "the glass goes dark and cannot break twice")
+	room.free()
+
 func check_planted_gait(script: Script) -> void:
 	const STEP := 1.0 / 60.0
 	for speed in [1.45, 2.3, 3.6, 5.6]:
@@ -582,6 +606,7 @@ func run_regression() -> void:
 		check(is_finite(extended.x) and is_finite(extended.y) and extended.y <= 0.0, "unreachable target clamps without invalid angles")
 		check_planted_gait(ik_script)
 		check_holster_gesture(ik_script)
+		check_breakable_lamps()
 		visual.call("animate_pose", 0.0, 0.0, false, false, false)
 		visual.call("animate_pose", 0.2, 3.6, false, false, false)
 		check(float(visual.get("stride")) > 0.0, "walk stride builds")

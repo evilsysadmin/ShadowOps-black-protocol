@@ -10,6 +10,7 @@ const ArchiveLevel = preload("res://scripts/archive.gd")
 const RelayLevel = preload("res://scripts/relay.gd")
 const CasinoLevel = preload("res://scripts/casino.gd")
 const DocksLevel = preload("res://scripts/docks.gd")
+const VillaLevel = preload("res://scripts/villa.gd")
 const SiteIntel = preload("res://scripts/site_intel.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Weapons = preload("res://scripts/weapons.gd")
@@ -254,6 +255,8 @@ func update_operation(index: int) -> void:
 # Where the agent comes in, which the briefing may show: the way in is known, what waits inside is not.
 func site_entry(operation: String) -> Vector3:
 	match operation:
+		Operations.VILLA:
+			return VillaLevel.SPAWN
 		Operations.DOCKS:
 			return DocksLevel.SPAWN
 		Operations.CASINO:
@@ -292,6 +295,8 @@ func main_objective_point(operation: String) -> Vector3:
 			return CasinoLevel.BOOKS_POINT
 		Operations.DOCKS:
 			return DocksLevel.MANIFEST_POINT
+		Operations.VILLA:
+			return VillaLevel.LEDGER_POINT
 		Operations.HOTEL:
 			var map := LevelMap.read(Operations.map_for(operation))
 			return LevelMap.vec(map["intel_point"]) if map.has("intel_point") else Vector3.INF

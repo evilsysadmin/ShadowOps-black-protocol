@@ -80,6 +80,11 @@ func setup(owner_mission: Node, agent: CharacterBody3D, hud: CanvasLayer) -> voi
 func level() -> Node3D:
 	return mission.get_parent() as Node3D
 
+# The road in: the way out of most sites, but not of one that is left by sea.
+func way_in() -> Vector3:
+	var arrival: Vector3 = mission.get("arrival_point")
+	return arrival if arrival.is_finite() else mission.get("exit_point")
+
 func mess() -> float:
 	var total := 0.0
 	for person in get_tree().get_nodes_in_group("civilians"):
@@ -155,7 +160,7 @@ func send_wave(kind: String) -> void:
 		cars.append(vehicle)
 		arrived.append(vehicle)
 		navigator.call("block", spot["at"], car_half(spot["yaw"]))
-	var entry: Vector3 = arrived[0].global_position if not arrived.is_empty() else mission.get("exit_point")
+	var entry: Vector3 = arrived[0].global_position if not arrived.is_empty() else way_in()
 	for i in int(wave["vehicles"]) * int(wave["each"]):
 		var beside: Vector3 = entry + Vector3(float(i) * 0.8 - 1.6, 0, 0)
 		if not arrived.is_empty():
@@ -273,8 +278,8 @@ static func car_half(yaw: float) -> Vector2:
 func parking_spots(navigator, wanted: int) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var space := get_world_3d().direct_space_state
-	var way_in: Vector3 = mission.get("exit_point")
-	way_in.y = 0.0
+	var origin := way_in()
+	origin.y = 0.0
 	var home: Vector2i = navigator.free_cell(player.global_position)
 	# Nobody should pop into existence in front of him: first out of his sight or
 	# well away, and only if the site has no such room, anywhere not on top of him.
@@ -284,7 +289,7 @@ func parking_spots(navigator, wanted: int) -> Array[Dictionary]:
 				if found.size() >= wanted:
 					return found
 				var angle := TAU * float(step) / 24.0
-				var at := way_in + Vector3(sin(angle), 0, cos(angle)) * float(ring) * 1.5
+				var at := origin + Vector3(sin(angle), 0, cos(angle)) * float(ring) * 1.5
 				var apart := Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length()
 				if apart < CLOSEST_PARKING or (careful and apart < IN_VIEW_PARKING and in_view(space, at)):
 					continue

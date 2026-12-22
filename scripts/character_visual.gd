@@ -846,20 +846,20 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	var wave := cos(2.0 * (phase - PI * duty))
 	# A runner sinks into each landing and springs off it: more vertical travel
 	# and bent knees, where a straight-legged glide looks like walking on stilts.
-	var bob := lerpf(0.018, -0.030, airborne) * wave * gait_weight * (1.0 - stance * 0.6) * (1.0 - 0.35 * brace) * lerpf(1.0, 1.5, run_blend)
-	var drop := (0.075 - 0.01 * run_blend) * gait_weight * (1.0 - stance)
+	var bob := lerpf(0.018, -0.030, airborne) * wave * gait_weight * (1.0 - stance * 0.6) * (1.0 - 0.35 * brace) * lerpf(1.0, 1.25, run_blend)
+	var drop := (0.075 - 0.025 * run_blend) * gait_weight * (1.0 - stance)
 	hips.position.y = lerpf(HIP_HEIGHT - drop, CROUCH_HIP_HEIGHT, stance) + bob + sin(idle_phase) * idle_weight * 0.004
 	# Weight shifts over the supporting foot; stays in collider envelope.
-	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55) * (1.0 + 1.1 * run_blend)
-	var lean := (lerpf(0.035, 0.20, clampf((speed - 1.5) / 4.0, 0.0, 1.0)) + 0.15 * run_blend) * gait_weight
+	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55)
+	var lean := (lerpf(0.035, 0.20, clampf((speed - 1.5) / 4.0, 0.0, 1.0)) + 0.05 * run_blend) * gait_weight
 	torso.rotation.x = lerpf(0.0, -0.68, stance) - lean * (1.0 - aim_blend * 0.75) + sin(idle_phase) * idle_weight * 0.014
-	torso.rotation.z = cos(phase - PI * duty) * gait_weight * lerpf(0.022, 0.07, run_blend) * free_upper
+	torso.rotation.z = cos(phase - PI * duty) * gait_weight * lerpf(0.022, 0.025, run_blend) * free_upper
 	# The trunk folds into each landing and opens in the air with the hips.
-	torso.rotation.x -= 0.055 * wave * gait_weight * run_blend * free_upper * (1.0 - brace)
+	torso.rotation.x -= 0.020 * wave * gait_weight * run_blend * free_upper * (1.0 - brace)
 	# The pelvis turns against the shoulders; a rigid trunk reads as a machine.
-	hips.rotation.y = -cos(phase) * gait_weight * 0.11 * run_blend * free_upper
+	hips.rotation.y = -cos(phase) * gait_weight * 0.07 * run_blend * free_upper
 	# Shoulders counter the legs: the side opposite the leading foot comes forward.
-	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.28, run_blend) * free_upper
+	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.12, run_blend) * free_upper
 	# Stay low and slightly forward without translating into the wall.
 	torso.rotation.x -= 0.08 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace
@@ -930,27 +930,29 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		# A running foot hangs toe-down behind the body instead of staying level.
 		var hang := 0.0
 		if turn > duty:
-			hang = -0.75 * sin(PI * clampf((turn - duty) / (1.0 - duty) * 1.35, 0.0, 1.0)) * run_blend * (1.0 - stance)
+			hang = -0.45 * sin(PI * clampf((turn - duty) / (1.0 - duty) * 1.35, 0.0, 1.0)) * run_blend * (1.0 - stance)
 		ankles[i].rotation.x = clampf(-(thighs[i].rotation.x + knees[i].rotation.x) + roll + hang, -0.9, 1.25)
 		ankles[i].rotation.z = -thighs[i].rotation.z
 		# Each arm swings against its own leg.
 		var swing := -cos(phase + float(i) * PI) * gait_weight * -gait_direction.y
-		var arm_reach := lerpf(lerpf(0.30, 0.55, airborne), 1.0, run_blend) * lerpf(1.0, 0.45, stance)
+		var arm_reach := lerpf(lerpf(0.30, 0.55, airborne), 0.62, run_blend) * lerpf(1.0, 0.45, stance)
 		# A leaning torso would leave the arms trailing on the floor, or aiming
 		# into it, so a crouch brings them forward.
-		var carry := swing * arm_reach + 0.10 * run_blend + 0.55 * stance
+		var carry := swing * arm_reach - 0.12 * run_blend + 0.55 * stance
 		# A hand holding a gun low keeps it close and swings it far less.
 		var holding := drawn_blend if i == 1 else 0.0
-		carry = lerpf(carry, 0.20 + swing * 0.18 + 0.55 * stance, holding)
+		carry = lerpf(carry, lerpf(0.20 + swing * 0.18, -0.12 + swing * 0.34, run_blend) + 0.55 * stance, holding)
 		# The two-hand solve may twist the support shoulder; the firing arm turns back onto the target.
 		shoulders[i].rotation.y = (WEAVER_BLADE + blade_extra) * aim_blend if i == 1 else 0.0
 		shoulders[i].rotation.x = lerpf(carry, (1.40 if i == 1 else 0.95) + 0.45 * stance, aim_blend) + 0.12 * brake
 		var out := (-0.05 if i == 0 else 0.05) * free_upper
 		shoulders[i].rotation.z = clampf(out - side * 0.15 * free_upper, -0.13, 0.13) + (-0.30 if i == 1 else 0.66) * aim_blend
-		shoulders[i].rotation.z += (0.30 if i == 0 else -0.30) * maxf(0.0, swing) * run_blend * free_upper * (1.0 - brace)
-		var bent_elbow := lerpf(lerpf(0.12, 0.95, airborne * gait_weight), 1.40, run_blend)
-		bent_elbow = lerpf(bent_elbow, 0.45 + 0.35 * run_blend, holding)
-		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, swing) * 0.35 - maxf(0.0, -swing) * 0.55 * run_blend + 0.75 * stance, 0.15 if i == 1 else 0.90, aim_blend)
+		shoulders[i].rotation.z += (0.12 if i == 0 else -0.12) * maxf(0.0, swing) * run_blend * free_upper * (1.0 - brace)
+		var walking_elbow := lerpf(0.12, 0.95, airborne * gait_weight) + maxf(0.0, swing) * 0.35
+		var bent_elbow := lerpf(walking_elbow, 1.30 + swing * 0.10, run_blend)
+		# A gun carried on the run points ahead and down, not at the ceiling.
+		bent_elbow = lerpf(bent_elbow, lerpf(0.45, 0.85 + swing * 0.08, run_blend), holding)
+		elbows[i].rotation.x = lerpf(bent_elbow + 0.75 * stance, 0.15 if i == 1 else 0.90, aim_blend)
 		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.32 + reload_act.x
 		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * 0.38 + (reload_act.y if i == 0 else reload_act.z)
 		shoulders[i].rotation.z += (0.12 if i == 0 else -0.07) * reload_act.x
@@ -1049,9 +1051,9 @@ static func sprint_swing(s: float, duty: float, reach: float, back: float) -> Ve
 	var knots := [0.0, 0.24, 0.48, 0.74, 1.0]
 	var points := [
 		Vector2(-0.5 * reach - back, 0.0),
-		Vector2(-0.46, 0.34),
-		Vector2(-0.12, 0.47),
-		Vector2(0.36, 0.30),
+		Vector2(-0.44, 0.25),
+		Vector2(-0.12, 0.34),
+		Vector2(0.32, 0.20),
 		Vector2(0.5 * reach - back, 0.0),
 	]
 	var i := 0

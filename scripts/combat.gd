@@ -691,12 +691,12 @@ func fire() -> void:
 	var shot := PhysicsRayQueryParameters3D.create(muzzle, muzzle + (aim_point - muzzle).normalized() * length)
 	shot.exclude = [agent.get_rid()]
 	var impact := space.intersect_ray(shot)
-	feedback.text = "MISS"
+	# No caption for the outcome: the world shows it. Only clear older notices.
+	feedback.text = ""
 	# Beyond the weapon's reach (shorter when worn) the round falls short.
 	var reach := Weapons.reach(weapon_id) * Inventory.range_scale(Inventory.active_condition()) * Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade)
 	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > reach:
 		impact = {}
-		feedback.text = "OUT OF RANGE"
 	var along := (aim_point - muzzle).normalized()
 	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(loadout["flash"]))
 	if not impact.is_empty():
@@ -707,7 +707,6 @@ func fire() -> void:
 		impact_time = 0.14
 		impact_mark.show()
 		var target: Object = impact.get("collider")
-		feedback.text = "IMPACT"
 		if is_instance_valid(target) and target.has_method("receive_zone_hit"):
 			var zone: int = target.call("zone_at", position_hit)
 			# Plate over the torso blunts soft rounds; head, arms and legs are bare.
@@ -717,7 +716,6 @@ func fire() -> void:
 			target_hits += 1
 			last_zone = zone
 			agent.call("play_cue", "hit")
-			feedback.text = HitZones.label(zone) + (" · PLATE" if plated and armor_factor < 1.0 else "")
 			hit_flash = 0.30 if zone == HitZones.Zone.HEAD else 0.18
 		elif is_instance_valid(target) and target.has_method("receive_hit"):
 			if target.has_method("receive_hit_from"):
@@ -726,11 +724,9 @@ func fire() -> void:
 				target.call("receive_hit", shot_damage())
 			target_hits += 1
 			agent.call("play_cue", "hit")
-			feedback.text = "TARGET HIT"
 			hit_flash = 0.18
 	# Nothing in the way and within reach: the glass goes.
 	if not lamp.is_empty() and muzzle.distance_to(lamp["point"]) <= reach and (impact.is_empty() or muzzle.distance_to(impact.get("position")) >= muzzle.distance_to(lamp["point"]) - 0.2):
 		BreakableLamps.smash(level, lamp["entry"], lamp["point"])
 		agent.call("play_cue", "glass")
-		feedback.text = "LAMP OUT"
 	feedback_time = 0.65

@@ -2306,8 +2306,8 @@ func check_awareness() -> void:
 	check(is_equal_approx(float(reading["level"]), 0.6), "the worst guard sets the bar")
 	guards[0].set("suspicion", 0.0)
 	var noise = preload("res://scripts/noise.gd")
-	noise.emit(hotel, agent.global_position, noise.SPRINT)
-	check(hotel.get_node_or_null("NoisePulse") != null, "a sound shows its ring")
+	var heard: int = noise.emit(hotel, (guards[0] as Node3D).global_position, noise.SPRINT)
+	check(heard > 0 and hotel.get_node_or_null("NoisePulse") == null, "a sound reaches guards without drawing anything")
 	var hud_node: Control = null
 	for node in agent.find_children("*", "Control", true, false):
 		if node.get_script() == hud_script:

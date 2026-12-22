@@ -119,6 +119,10 @@ const BODY_SIGHT := 12.0
 # Unlit, it is just a shape until close.
 const BODY_SIGHT_DARK := 4.2
 var seen_bodies := {}
+# Looking over the floor for bodies a few times a second is as good as every
+# frame, and with a crowd on site and several down it is far cheaper.
+const BODY_CHECK_EVERY := 0.2
+var body_check_clock := 0.0
 # The pace of a man who knows something is wrong.
 const WARY_PACE := 1.3
 const BODY_REPORT_DELAY := 1.8
@@ -307,7 +311,9 @@ func _physics_process(delta: float) -> void:
 
 # Everything a guard does while not hiding: patrol, notice, search, shoot.
 func advance_exposed(delta: float, visible: bool) -> void:
-	if not visible and state != GuardState.ALERT:
+	body_check_clock -= delta
+	if body_check_clock <= 0.0 and not visible and state != GuardState.ALERT:
+		body_check_clock = BODY_CHECK_EVERY
 		spot_body()
 	if visible:
 		remember_sighting(player.global_position)
@@ -601,12 +607,15 @@ func drop_torch() -> void:
 func can_see_body(at: Vector3) -> bool:
 	var origin := global_position + Vector3(0, 1.65, 0)
 	var target := at + Vector3(0, 0.25, 0)
-	# A body left in the dark is found from much closer.
-	var shadowed := Darkness.covers(get_parent(), at) and not torch_lights(at)
-	if origin.distance_to(target) > (BODY_SIGHT_DARK if shadowed else BODY_SIGHT):
+	# Cheapest tests first: most bodies on a big site are nowhere near him.
+	var away := origin.distance_to(target)
+	if away > BODY_SIGHT:
 		return false
 	var horizontal := Vector3(target.x - origin.x, 0, target.z - origin.z)
 	if horizontal.length() > 0.65 and facing.dot(horizontal.normalized()) < 0.35:
+		return false
+	# A body left in the dark is found from much closer.
+	if away > BODY_SIGHT_DARK and Darkness.covers(get_parent(), at) and not torch_lights(at):
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, target)
 	query.exclude = [get_rid(), player.get_rid()]
@@ -811,6 +820,9 @@ func sees_player() -> bool:
 	var hostile := state == GuardState.ALERT or state == GuardState.SEARCH or state == GuardState.COVER
 	# Once the shooting starts a guard looks across the whole room, as far as you can see him.
 	var sight_range := COVER_SIGHT if state == GuardState.COVER else 6.5 if hostile else (3.8 if bool(player.get("crouched")) else 5.5) * float(profile["sight"]) * on_edge()
+	# Darkness only ever shortens it, so out of range needs no look at the lamps.
+	if offset.length() > maxf(sight_range, GuardTorch.REACH):
+		return false
 	sight_range = Darkness.reach(sight_range, agent_shadowed())
 	if torch != null and torch.covers(offset, facing):
 		sight_range = maxf(sight_range, GuardTorch.REACH)

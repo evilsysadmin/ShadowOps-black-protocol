@@ -2198,6 +2198,7 @@ func check_awareness() -> void:
 	check(is_equal_approx(hud_script.awareness_of(states.PATROL, 0.4, 3), 0.4) and hud_script.awareness_of(states.ALERT, 0.0, 3) == 1.0 and hud_script.awareness_of(states.SEARCH, 0.0, 3) > 0.5, "awareness follows suspicion, search and alert")
 	check(hud_script.awareness_of(states.ALERT, 1.0, 0) == 0.0 and hud_script.awareness_of(states.DOWN, 0.9, 3) == 0.0, "a downed guard watches nobody")
 	check(hud_script.caption(0.0, states.PATROL) == "UNSEEN" and hud_script.caption(0.3, states.PATROL) == "BEING NOTICED" and hud_script.caption(1.0, states.ALERT) == "SPOTTED", "exposure captions")
+	check(hud_script.caption(0.5, states.SEARCH, false) == "INVESTIGATING" and hud_script.caption(0.75, states.SEARCH) == "BEING HUNTED" and hud_script.awareness_of(states.SEARCH, 0.0, 3, false) < hud_script.awareness_of(states.SEARCH, 0.0, 3), "checking a noise is not a hunt")
 	check(absf(hud_script.bearing(Basis.IDENTITY, Vector3(0, 0, -5))) < 0.001 and is_equal_approx(hud_script.bearing(Basis.IDENTITY, Vector3(5, 0, 0)), PI / 2.0) and absf(absf(hud_script.bearing(Basis.IDENTITY, Vector3(0, 0, 5))) - PI) < 0.001, "bearing is ahead, right and behind")
 	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
 	add_child(hotel)

@@ -184,6 +184,11 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		label.outline_size = 0
 		if part.has("turn"):
 			label.rotation = vec(part["turn"])
+		# A double sided label reads mirrored from behind, so each side gets its own.
+		label.double_sided = false
+		var back := label.duplicate() as Label3D
+		back.rotation = Vector3(0.0, PI, 0.0)
+		label.add_child(back)
 		node = label
 		attach(node, position, parent)
 	else:

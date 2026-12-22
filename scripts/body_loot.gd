@@ -12,9 +12,13 @@ const Worn = preload("res://scripts/worn_gear.gd")
 const Pack = preload("res://scripts/pack.gd")
 const REACH := 1.5
 
+# Kinds that are issued the automatic and the better kit.
+static func elite(kind: String) -> bool:
+	return kind in ["heavy", "swat", "soldier"]
+
 # The sidearm a guard of this kind carries.
 static func carried_weapon(kind: String) -> String:
-	return "compact_smg" if kind == "heavy" else "service_pistol"
+	return "compact_smg" if elite(kind) else "service_pistol"
 
 # A stable pseudo-random roll in [0, 1) for this guard and purpose: it looks
 # random from guard to guard but a replayed job is identical.
@@ -27,10 +31,10 @@ static func supplies(kind: String, index: int, grade := 1.0) -> Dictionary:
 	# The security firm skimps: how many rounds a guard was issued is anyone's guess,
 	# and now and then the box is simply empty.
 	if roll(kind, index, 1) >= lerpf(0.30, 0.12, grade):
-		var low := 4 if kind == "heavy" else 2
-		var span := 7 if kind == "heavy" else 6
+		var low := 4 if elite(kind) else 2
+		var span := 7 if elite(kind) else 6
 		found["ammo"] = maxi(1, int(round(float(low + int(roll(kind, index, 2) * float(span))) * lerpf(0.7, 1.0, grade))))
-	if kind == "heavy":
+	if elite(kind):
 		found["health"] = 15
 		return found
 	match index % 3:
@@ -49,7 +53,7 @@ static func ammo_lot(kind: String, index: int, grade := 1.0) -> Dictionary:
 	# A cheap outfit has even less good ammunition lying about.
 	var draw := roll(kind, index, 7) / lerpf(0.4, 1.0, grade)
 	var amount := 4 + int(roll(kind, index, 8) * 5.0)
-	if kind == "heavy":
+	if elite(kind):
 		if draw < 0.05:
 			return {"grade": "match_rounds", "amount": 4 + int(roll(kind, index, 8) * 3.0)}
 		if draw < 0.16:
@@ -70,12 +74,12 @@ static func ammo_lot(kind: String, index: int, grade := 1.0) -> Dictionary:
 static func condition_for(kind: String, index: int, grade := 1.0) -> float:
 	var luck := roll(kind, index, 11)
 	luck *= luck
-	var base := 0.40 + 0.35 * luck if kind == "heavy" else 0.15 + 0.45 * luck
+	var base := 0.40 + 0.35 * luck if elite(kind) else 0.15 + 0.45 * luck
 	return base * lerpf(0.75, 1.0, grade)
 
 # What the guard was wearing that is worth having: [id, salt] pairs.
 static func worn_pieces(kind: String, index: int) -> Array:
-	if kind == "heavy":
+	if elite(kind):
 		return [["soft_vest", 1], ["shooting_gloves", 2]]
 	match index % 4:
 		0:

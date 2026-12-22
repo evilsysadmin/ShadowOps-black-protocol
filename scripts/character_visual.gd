@@ -304,6 +304,86 @@ func add_police() -> void:
 		word.rotation.y = face[1]
 		torso.add_child(word)
 
+# A combat helmet, big enough to swallow the cap under it.
+func add_helmet(shell: StandardMaterial3D) -> void:
+	var dome := SphereMesh.new()
+	dome.radius = 0.170
+	dome.height = 0.140
+	dome.is_hemisphere = true
+	dome.radial_segments = 18
+	dome.rings = 6
+	var crown := MeshInstance3D.new()
+	crown.mesh = dome
+	crown.material_override = shell
+	crown.position = Vector3(0, 0.112, 0.008)
+	head.add_child(crown)
+	var edge := CylinderMesh.new()
+	edge.top_radius = 0.174
+	edge.bottom_radius = 0.178
+	edge.height = 0.028
+	edge.radial_segments = 18
+	var rim := MeshInstance3D.new()
+	rim.mesh = edge
+	rim.material_override = shell
+	rim.position = Vector3(0, 0.108, 0.008)
+	head.add_child(rim)
+
+# Plates front and back with magazine pouches under the front one.
+func add_plate_carrier(cordura: StandardMaterial3D) -> void:
+	var kit := joint(torso, Vector3.ZERO)
+	kit.name = "PlateCarrier"
+	slab(kit, Vector3(0, 0.38, -0.188), Vector3(0.34, 0.28, 0.065), cordura, 0.028)
+	slab(kit, Vector3(0, 0.38, 0.188), Vector3(0.34, 0.32, 0.065), cordura, 0.028)
+	for across in [-0.105, 0.0, 0.105]:
+		cuboid(kit, Vector3(across, 0.23, -0.222), Vector3(0.085, 0.115, 0.05), cordura)
+	for side in [-1.0, 1.0]:
+		slab(kit, Vector3(side * 0.230, 0.515, 0.0), Vector3(0.11, 0.045, 0.17), cordura, 0.020)
+
+func add_swat() -> void:
+	var black := make_material(Color(0.028, 0.030, 0.036))
+	black.roughness = 0.6
+	var lens := make_material(Color(0.10, 0.20, 0.24))
+	lens.roughness = 0.08
+	lens.metallic = 0.6
+	add_helmet(black)
+	add_plate_carrier(black)
+	# Goggles pushed up onto the helmet.
+	cuboid(head, Vector3(0, 0.168, -0.158), Vector3(0.21, 0.050, 0.030), lens)
+	for face in [[-0.224, PI, 0.0022], [0.224, 0.0, 0.0034]]:
+		var word := Label3D.new()
+		word.text = "SWAT"
+		word.font_size = 40
+		word.outline_size = 0
+		word.pixel_size = face[2]
+		word.modulate = Color(0.90, 0.92, 0.95)
+		word.position = Vector3(0, 0.40, face[0])
+		word.rotation.y = face[1]
+		torso.add_child(word)
+
+func add_soldier() -> void:
+	var green := make_material(Color(0.14, 0.17, 0.09))
+	var earth := make_material(Color(0.27, 0.22, 0.13))
+	var dark := make_material(Color(0.05, 0.065, 0.035))
+	for cloth in [green, earth, dark]:
+		cloth.roughness = 0.9
+	add_helmet(green)
+	add_plate_carrier(green)
+	# Camouflage, patch by patch over the plates and the helmet.
+	for patch in [[-0.09, 0.45, earth], [0.08, 0.35, dark], [-0.03, 0.31, dark], [0.11, 0.47, earth]]:
+		cuboid(torso, Vector3(patch[0], patch[1], -0.224), Vector3(0.085, 0.052, 0.008), patch[2])
+	for patch in [[-0.08, 0.225, -0.06, earth], [0.09, 0.215, 0.05, dark], [0.0, 0.245, 0.03, dark]]:
+		cuboid(head, Vector3(patch[0], patch[1], patch[2]), Vector3(0.07, 0.014, 0.06), patch[3])
+	slab(torso, Vector3(0, 0.36, 0.265), Vector3(0.23, 0.24, 0.10), earth, 0.045)
+	# A long barrel and a shoulder stock make a rifle of the issued automatic.
+	if is_instance_valid(pistol_node):
+		var steel := make_material(Color(0.07, 0.075, 0.08))
+		steel.metallic = 0.6
+		steel.roughness = 0.4
+		# The prop's own frame: -Z forward, +Y up.
+		cuboid(pistol_node, Vector3(0, 0.028, -0.37), Vector3(0.024, 0.024, 0.17), steel)
+		cuboid(pistol_node, Vector3(0, 0.012, 0.17), Vector3(0.034, 0.055, 0.17), steel)
+		cuboid(pistol_node, Vector3(0, -0.004, 0.26), Vector3(0.040, 0.095, 0.035), steel)
+
 # Hangs the authored meshes of this look on the joints.
 func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
 	var tints := {"jacket": cloth, "trousers": pants}

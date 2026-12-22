@@ -25,11 +25,15 @@ var grade := 1.0
 const KINDS := {
 	"patrol": {"health": 3, "speed": 1.45, "damage": 15},
 	# Armoured and slow: a tough fight, answered by going round or by a takedown from behind.
-	"police": {"health": 3, "speed": 1.7, "damage": 18, "uniform": Color(0.075, 0.11, 0.24), "trousers": Color(0.045, 0.055, 0.10), "build": 1.02},
+	"police": {"health": 3, "speed": 1.7, "damage": 18, "uniform": Color(0.075, 0.11, 0.24), "trousers": Color(0.045, 0.055, 0.10), "build": 1.02, "tag": "POLICE"},
+	# What comes when the police are not enough: plates, an automatic and longer bursts.
+	"swat": {"armored": true, "health": 4, "speed": 1.8, "damage": 18, "uniform": Color(0.045, 0.048, 0.055), "trousers": Color(0.035, 0.037, 0.042), "build": 1.05, "tag": "SWAT", "weapon": "compact_smg", "burst": 2},
+	"soldier": {"armored": true, "health": 5, "speed": 1.8, "damage": 22, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "ARMY", "weapon": "compact_smg", "burst": 2},
 	"heavy": {"armored": true, "health": 5, "speed": 1.2, "damage": 24, "uniform": Color(0.38, 0.14, 0.12), "trousers": Color(0.12, 0.09, 0.09), "build": 1.07},
 }
 const OperationCatalog = preload("res://scripts/operation_catalog.gd")
 const GuardRank = preload("res://scripts/guard_rank.gd")
+const Weapons = preload("res://scripts/weapons.gd")
 const GuardVoice = preload("res://scripts/guard_voice.gd")
 const GuardCover = preload("res://scripts/guard_cover.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
@@ -192,6 +196,15 @@ func _ready() -> void:
 		dice.randomize()
 		profile = GuardRank.individual(rank, dice)
 	walk_speed *= float(profile["pace"])
+	if spec.has("burst"):
+		profile = profile.duplicate()
+		profile["burst"] = int(profile["burst"]) + int(spec["burst"])
+	if spec.has("weapon"):
+		var issued: Dictionary = Weapons.definition(spec["weapon"])
+		body.weapon_model = str(issued["model"])
+		body.weapon_muzzle = issued["muzzle"]
+		body.support_grip = Weapons.support_grip(spec["weapon"])
+		body.blade_extra = Weapons.blade(spec["weapon"])
 	var kit := kit_for(String(name), kind)
 	var gear := gear_tints_for(String(name), kind, kit[0])
 	body.vest_tint = gear[0]
@@ -199,10 +212,15 @@ func _ready() -> void:
 	body.plate_tint = gear[2]
 	body.merge_parts = true
 	body.build(kit[0], kit[1])
-	if kind == "police":
-		body.add_police()
-	else:
-		body.add_rank(rank)
+	match kind:
+		"police":
+			body.add_police()
+		"swat":
+			body.add_swat()
+		"soldier":
+			body.add_soldier()
+		_:
+			body.add_rank(rank)
 	# A little height between guards, so a patrol is not four copies.
 	body.scale = Vector3.ONE * float(kit[2])
 	aim_line = MeshInstance3D.new()
@@ -890,7 +908,7 @@ func update_status() -> void:
 		status.modulate = Color(0.55, 0.85, 0.65)
 
 func rank_prefix() -> String:
-	var tag := GuardRank.tag(rank)
+	var tag: String = KINDS.get(kind, {}).get("tag", GuardRank.tag(rank))
 	return "" if tag == "" else tag + " · "
 
 # --- Under fire -----------------------------------------------------------
@@ -1231,7 +1249,7 @@ func speak(situation: String) -> void:
 		return
 	if speech_remaining > 1.6 and situation != "hit":
 		return
-	var voice := "police" if kind == "police" else (rank if rank != "" else "regular")
+	var voice := kind if GuardVoice.LINES.has(kind) else (rank if rank != "" else "regular")
 	var text := GuardVoice.line(voice, situation, String(name).hash(), bark_turn)
 	bark_turn += 1
 	if text == "":

@@ -4,6 +4,7 @@ extends RefCounted
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const StreetGlow = preload("res://scripts/street_glow.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
 const SHAPES := ["box", "wall", "lamp", "sign", "cylinder", "leaf", "foliage", "lathe", "loft"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
@@ -142,6 +143,7 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 	build_contact_shade()
 	build_occluders()
 	BreakableLamps.register(host, lamp_list, glow_list)
+	StreetGlow.dress(host, map.get("interiors", []))
 	lamp_list = []
 	glow_list = []
 
@@ -490,6 +492,7 @@ func light_pool(at: Vector3, reach: float, energy: float, tint: Color, parent: N
 		var glow := StandardMaterial3D.new()
 		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		glow.disable_fog = true
 		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		glow.cull_mode = BaseMaterial3D.CULL_DISABLED
 		glow.albedo_texture = pool_fade

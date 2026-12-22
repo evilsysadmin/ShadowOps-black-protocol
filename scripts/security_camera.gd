@@ -91,6 +91,7 @@ func build_beam() -> void:
 	beam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	beam_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beam_material.disable_fog = true
 	beam_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	beam.material_override = beam_material
 	cone.add_child(beam)

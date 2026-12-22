@@ -71,6 +71,7 @@ static func shared_cone() -> ArrayMesh:
 	cone_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cone_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cone_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cone_material.disable_fog = true
 	cone_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	cone_material.vertex_color_use_as_albedo = true
 	var tool := SurfaceTool.new()

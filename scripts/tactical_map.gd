@@ -11,6 +11,7 @@ const SiteIntel = preload("res://scripts/site_intel.gd")
 const WALL := Color(0.24, 0.36, 0.40)
 const WALL_EDGE := Color(0.42, 0.62, 0.64)
 const FLOOR := Color(0.075, 0.115, 0.135)
+const PUBLIC := Color(0.16, 0.45, 0.30, 0.45)
 const CCTV := Color(0.95, 0.45, 0.35)
 const MAP_SIZE := Vector2(780.0, 600.0)
 const MARGIN := 18.0
@@ -143,6 +144,7 @@ func draw_map() -> void:
 		for point in outline:
 			shape.append(to_screen(point, scale, origin))
 		canvas.draw_colored_polygon(shape, FLOOR)
+	draw_public(scale, origin)
 	for outline in footprints:
 		var shape := PackedVector2Array()
 		for point in outline:
@@ -155,6 +157,20 @@ func draw_map() -> void:
 		draw_markers(mission_node, scale, origin, font)
 	draw_agent(scale, origin)
 	draw_legend(frame, font)
+
+# Where anyone may walk, washed in green, with its booths cut back out.
+func draw_public(scale: float, origin: Vector2) -> void:
+	var mission_node := mission()
+	if mission_node == null:
+		return
+	var level := mission_node.get_parent()
+	var shown := Rect2(bounds.position, bounds.size)
+	for key in ["public_zones", "private_zones"]:
+		for entry in level.get_meta(key, []):
+			var area := Rect2(entry[0], entry[1], entry[2] - entry[0], entry[3] - entry[1]).intersection(shown)
+			if area.has_area():
+				var corner := to_screen(area.position, scale, origin)
+				canvas.draw_rect(Rect2(corner, to_screen(area.end, scale, origin) - corner), PUBLIC if key == "public_zones" else FLOOR)
 
 func flat(point: Vector3) -> Vector2:
 	return Vector2(point.x, point.z)
@@ -233,4 +249,4 @@ func draw_agent(scale: float, origin: Vector2) -> void:
 
 func draw_legend(frame: Rect2, font: Font) -> void:
 	var at := frame.position + Vector2(18, frame.size.y - 14)
-	canvas.draw_string(font, at, "Arrow: you  ·  Diamond: objective  ·  Square: exit  ·  +: first aid  ·  With a tip-off: box cupboard, ring side job  ·  Red fan: camera sweep  ·  M or ESC: close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.MUTED)
+	canvas.draw_string(font, at, "Green: public  ·  Arrow: you  ·  Diamond: objective  ·  Square: exit  ·  +: first aid  ·  With a tip-off: box cupboard, ring side job  ·  Red fan: camera sweep  ·  M or ESC: close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.MUTED)

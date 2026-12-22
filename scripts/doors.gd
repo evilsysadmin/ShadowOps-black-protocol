@@ -150,6 +150,8 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float) -> String:
 			return "[E] Unlock the %s (you have the key)" % str(door["label"]).to_lower()
 		var still: bool = Vector2(player.velocity.x, player.velocity.z).length() < PICK_STILL
 		if held and still:
+			if player.has_method("act_openly"):
+				player.call("act_openly", 0.3)
 			door["picking"] = float(door["picking"]) + delta
 			if float(door["picking"]) >= PICK_SECONDS:
 				unlock(door, player, "reload_done")

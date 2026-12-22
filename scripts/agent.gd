@@ -31,6 +31,7 @@ const SUIT := Color(0.125, 0.160, 0.210)
 const TROUSERS := Color(0.100, 0.128, 0.168)
 const VisualRig = preload("res://scripts/character_visual.gd")
 const Weapons = preload("res://scripts/weapons.gd")
+const PublicZones = preload("res://scripts/public_zones.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 var pivot: Node3D
 var pending_yaw := 0.0
@@ -49,6 +50,8 @@ var field_inventory: CanvasLayer
 var tactical_map: CanvasLayer
 # Set by the mission while a body is being dragged: slow and quiet-footed work.
 var dragging := false
+# Seconds left in which something just done (a takedown, a rifled pocket) gives him away.
+var openly_remaining := 0.0
 var aiming := false
 var boom: SpringArm3D
 var body_collider: CollisionShape3D
@@ -603,6 +606,24 @@ func can_stand() -> bool:
 func mobility() -> float:
 	return HitZones.leg_mobility(leg_wounds)
 
+# Do something no passer-by would: for that long a public place is no cover.
+func act_openly(seconds := 1.5) -> void:
+	openly_remaining = maxf(openly_remaining, seconds)
+
+func conspicuous() -> bool:
+	if openly_remaining > 0.0 or aiming or crouched or cover_active or dragging or not is_on_floor():
+		return true
+	if is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0:
+		return true
+	return Vector2(velocity.x, velocity.z).length() > WALK_SPEED + 0.4
+
+func in_public_zone() -> bool:
+	return PublicZones.holds(get_parent(), global_position)
+
+# Just another face: somewhere open to anyone, doing nothing odd.
+func blends_in() -> bool:
+	return field_mode and in_public_zone() and not conspicuous()
+
 # Two bad legs cannot run at all.
 func can_sprint() -> bool:
 	return leg_wounds < HitZones.MAX_LEG_WOUNDS
@@ -745,6 +766,8 @@ func advance_flinch(delta: float) -> void:
 func play_cue(key: String, loudness := 1.0) -> void:
 	if key == "whiz":
 		flinch = FLINCH_TIME
+	if key in ["search", "takedown", "objective"]:
+		act_openly()
 	if key.begins_with("fire") and is_instance_valid(model):
 		model.trigger_shot()
 	elif key == "objective" and is_instance_valid(model):
@@ -881,6 +904,7 @@ func lure_listeners(at: Vector3) -> Array[Node3D]:
 
 # The nearest unoccupied guard within earshot of the landing spot goes to look.
 func throw_lure(at: Vector3) -> bool:
+	act_openly()
 	if not field_mode or not controls_enabled or distraction_charges <= 0:
 		return false
 	for guard in lure_listeners(at):
@@ -898,6 +922,7 @@ func throw_lure(at: Vector3) -> bool:
 
 # Running carries; walking and crouching do not.
 func advance_sprint_noise(delta: float, speed: float) -> void:
+	openly_remaining = maxf(0.0, openly_remaining - delta)
 	sprint_noise_remaining = maxf(0.0, sprint_noise_remaining - delta)
 	if not field_mode or not controls_enabled or crouched or speed <= WALK_SPEED + 0.4 or sprint_noise_remaining > 0.0:
 		return

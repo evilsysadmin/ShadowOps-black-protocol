@@ -100,7 +100,7 @@ func _physics_process(delta: float) -> void:
 		return
 	sweep_time += delta
 	aim_at_sweep()
-	advance(delta, sees_player(), bool(player.get("crouched")))
+	advance(delta, sees_player() and not passes_as_public(), bool(player.get("crouched")))
 
 func aim_at_sweep() -> void:
 	rotation = Vector3(-PITCH, base_yaw + sin(sweep_time * SWEEP_SPEED) * SWEEP, 0.0)
@@ -122,6 +122,11 @@ func advance(delta: float, visible_target: bool, crouched: bool) -> void:
 	elif exposure <= 0.0:
 		triggered = false
 	refresh()
+
+func passes_as_public() -> bool:
+	if is_instance_valid(mission) and mission.get("alert_announced") == true:
+		return false
+	return player.has_method("blends_in") and bool(player.call("blends_in"))
 
 func sees_player() -> bool:
 	var origin := cone.global_position

@@ -101,6 +101,8 @@ func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 			active = here
 		return "[E] " + str(jobs[here]["action"])
 	progress += delta
+	if player.has_method("act_openly"):
+		player.call("act_openly", 0.3)
 	var job := jobs[active]
 	if progress < job["seconds"]:
 		return "%s… %d%% — stay still" % [job["action"], int(100.0 * progress / job["seconds"])]

@@ -546,6 +546,11 @@ func _physics_process(delta: float) -> void:
 	var target := intel_point if stage == Stage.RECOVER else exit_point
 	var reachable := can_reach(target)
 	prompt.text = ""
+	# A thing on the floor that is nearer than the body gets E first.
+	if body_target != null and not drag.active():
+		var lying: int = drops.call("nearest", player.global_position)
+		if lying >= 0 and (drops.get("things")[lying]["at"] as Vector3).distance_to(player.global_position) < body_target.global_position.distance_to(player.global_position):
+			body_target = null
 	var cupboard := drag.stash_near(player.global_position, stash_entries) if drag.active() else Vector3.INF
 	if not is_instance_valid(mark) and interact_requested and pointer_captured() and (drag.active() or body_target != null):
 		if drag.active():

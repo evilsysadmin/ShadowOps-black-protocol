@@ -10,6 +10,7 @@ const Worn = preload("res://scripts/worn_gear.gd")
 const Gear = preload("res://scripts/gear.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const Effects = preload("res://scripts/effects.gd")
+const Torch = preload("res://scripts/guard_torch.gd")
 
 const REACH := 1.6
 const SCATTER := 0.9
@@ -24,6 +25,11 @@ func leave(item: Dictionary, near: Vector3, facing := 0.0) -> Dictionary:
 	spot += Vector3(randf_range(-SCATTER, SCATTER) * 0.4, 0.0, randf_range(-SCATTER, SCATTER) * 0.4)
 	item = item.duplicate()
 	item["taken"] = false
+	# Nothing ends up inside a wall.
+	if is_inside_tree():
+		var up := Vector3(0, 0.4, 0)
+		if not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(near + up, spot + up)).is_empty():
+			spot = near
 	var thing := {"item": item, "at": spot, "node": build(item, spot)}
 	things.append(thing)
 	return thing
@@ -38,6 +44,8 @@ func label_for(item: Dictionary) -> String:
 			return "%d rounds" % int(item["amount"])
 		"lure":
 			return "Noisemaker"
+		"torch":
+			return "Torch"
 	return "Field dressing"
 
 # Kilograms the thing adds to the pack.
@@ -51,6 +59,8 @@ func weight_of(item: Dictionary) -> float:
 			return float(item["amount"]) * Inventory.ROUND_WEIGHT
 		"lure":
 			return float(item["amount"]) * Inventory.LURE_WEIGHT
+		"torch":
+			return 0.0
 	return Inventory.DRESSING_WEIGHT
 
 func build(item: Dictionary, at: Vector3) -> Node3D:
@@ -61,6 +71,9 @@ func build(item: Dictionary, at: Vector3) -> Node3D:
 	add_child(root)
 	var tint := Color(0.55, 0.62, 0.68)
 	var size := Vector3(0.12, 0.05, 0.12)
+	if str(item["kind"]) == "torch":
+		lay_torch(root, float(item.get("yaw", 0.0)))
+		size = Vector3.ZERO
 	match str(item["kind"]):
 		"weapon":
 			var parts: Array = preload("res://scripts/character_visual.gd").load_weapon_parts(str(Weapons.definition(str(item["weapon"])).get("model", "")))
@@ -116,6 +129,60 @@ func build(item: Dictionary, at: Vector3) -> Node3D:
 	root.add_child(tag)
 	return root
 
+# Still burning on the floor, beam along it.
+func lay_torch(root: Node3D, yaw: float) -> void:
+	root.rotation.y = yaw
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.09, 0.095, 0.11)
+	metal.metallic = 0.6
+	metal.roughness = 0.4
+	var shell := CylinderMesh.new()
+	shell.top_radius = 0.027
+	shell.bottom_radius = 0.020
+	shell.height = 0.18
+	shell.material = metal
+	var barrel := MeshInstance3D.new()
+	barrel.mesh = shell
+	barrel.rotation.x = -PI / 2.0
+	barrel.position.y = 0.02
+	root.add_child(barrel)
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color(1.0, 0.96, 0.84)
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.028
+	bulb.height = 0.056
+	bulb.material = glow
+	var lens := MeshInstance3D.new()
+	lens.mesh = bulb
+	lens.position = Vector3(0, 0.025, -0.10)
+	root.add_child(lens)
+	var reach := Torch.REACH
+	if is_inside_tree():
+		var from := root.global_position + Vector3(0, 0.12, 0)
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - root.global_transform.basis.z * reach))
+		if not hit.is_empty():
+			reach = maxf(0.4, from.distance_to(hit["position"]))
+	var light := SpotLight3D.new()
+	light.spot_angle = rad_to_deg(Torch.HALF_ANGLE)
+	light.light_color = Color(1.0, 0.93, 0.78)
+	light.light_energy = 3.0
+	light.spot_range = reach + 1.0
+	light.spot_attenuation = 0.7
+	light.position = Vector3(0, 0.16, -0.08)
+	light.rotation.x = -0.08
+	root.add_child(light)
+	var beam := MeshInstance3D.new()
+	beam.mesh = Torch.shared_cone()
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = Vector3(0, 0.05, -0.10)
+	beam.scale = Vector3.ONE * reach
+	root.add_child(beam)
+
+# True when a torch nobody has picked up is lighting this spot.
+func lit_near(at: Vector3) -> bool:
+	return things.any(func(thing): return str(thing["item"]["kind"]) == "torch" and not bool(thing["item"]["taken"]) and Vector2(thing["at"].x - at.x, thing["at"].z - at.z).length() < 3.5)
+
 func nearest(from: Vector3) -> int:
 	var best := -1
 	var best_gap := REACH
@@ -136,6 +203,8 @@ func offer(player: Node3D, asked: bool) -> String:
 		return ""
 	var item: Dictionary = things[index]["item"]
 	if not asked:
+		if str(item["kind"]) == "torch":
+			return "[E] Take torch  ·  fences for %d" % Inventory.TORCH_PRICE
 		return "[E] Pick up %s  ·  %.1f kg" % [label_for(item), weight_of(item)]
 	var note := pick_up(index, player)
 	if not note.is_empty() and is_instance_valid(player.get("combat")):

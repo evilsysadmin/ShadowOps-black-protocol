@@ -19,6 +19,8 @@ const LURE_WEIGHT := 0.2
 const DRESSING_WEIGHT := 0.1
 const DRESSING_HEAL := 15
 const LURE_BASE := 3
+# What the fence pays for a guard's torch, on a job that is completed.
+const TORCH_PRICE := 6
 const WEAR_PER_SHOT := 0.003
 const MAX_COUNT := 99
 
@@ -531,6 +533,7 @@ static func commit(spare_rounds: int, spare_lures: int, spare_lots: Dictionary =
 	layout = clean_layout(session.get("layout", {}))
 	rounds = clampi(spare_rounds, 0, MAX_COUNT * 10)
 	lures = clampi(spare_lures, 0, MAX_COUNT)
+	sales += int(session.get("torches", 0)) * TORCH_PRICE
 	return save()
 
 # What is stored between jobs, for the safehouse locker. These work on the saved

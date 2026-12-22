@@ -105,7 +105,12 @@ var watching := false
 var found := false
 var body_report_remaining := 0.0
 var reported_body: Node3D
-const BODY_SIGHT := 7.0
+const BODY_SIGHT := 12.0
+# Unlit, it is just a shape until close.
+const BODY_SIGHT_DARK := 4.2
+var seen_bodies := {}
+# The pace of a man who knows something is wrong.
+const WARY_PACE := 1.3
 const BODY_REPORT_DELAY := 1.8
 # The man who found a body stays near it for a while after the call, looking
 # outward, before he goes back to his round.
@@ -254,7 +259,7 @@ func _physics_process(delta: float) -> void:
 	observe_patrol_progress(delta, patrol_commanded, forward_progress(commanded_motion, actual_motion))
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
-	body.animate_pose(delta, actual_speed, ducking, (state == GuardState.ALERT and visible) or weapon_up)
+	body.animate_pose(delta, actual_speed, ducking, (state == GuardState.ALERT and visible) or weapon_up or wary())
 	update_status()
 
 # Everything a guard does while not hiding: patrol, notice, search, shoot.
@@ -538,31 +543,60 @@ func fall(incoming_world: Vector3) -> void:
 	body_report_remaining = 0.0
 	var local_travel := body.global_transform.basis.inverse() * incoming_world
 	body.begin_collapse(Vector2(local_travel.x, local_travel.z), int(absf(global_position.x * 73.0 + global_position.z * 131.0)) + get_index())
+	drop_torch()
 	update_status()
+
+# A torch in his hand stays on where it lands, and can be picked up.
+func drop_torch() -> void:
+	if torch == null or not torch.lit or not is_instance_valid(mission) or mission.get("drops") == null:
+		return
+	var beside := global_position + facing.cross(Vector3.UP) * -0.7
+	(mission.get("drops") as Node3D).call("leave", {"kind": "torch", "yaw": rotation.y + randf_range(-0.7, 0.7)}, beside, rotation.y + PI)
+	torch.lit = false
+	torch.visible = false
 
 func can_see_body(at: Vector3) -> bool:
 	var origin := global_position + Vector3(0, 1.65, 0)
 	var target := at + Vector3(0, 0.25, 0)
 	# A body left in the dark is found from much closer.
-	if origin.distance_to(target) > Darkness.reach(BODY_SIGHT, Darkness.covers(get_parent(), at)):
+	var shadowed := Darkness.covers(get_parent(), at) and not torch_lights(at)
+	if origin.distance_to(target) > (BODY_SIGHT_DARK if shadowed else BODY_SIGHT):
 		return false
 	var horizontal := Vector3(target.x - origin.x, 0, target.z - origin.z)
-	if horizontal.length() > 0.65 and facing.dot(horizontal.normalized()) < 0.5:
+	if horizontal.length() > 0.65 and facing.dot(horizontal.normalized()) < 0.35:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, target)
 	query.exclude = [get_rid(), player.get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
-# Walk to a fallen colleague, then call it in unless stopped first.
+# His own beam on it, or a dropped torch lying beside it.
+func torch_lights(at: Vector3) -> bool:
+	if torch != null and torch.covers(at - global_position, facing):
+		return true
+	var drops: Node = mission.get("drops") if is_instance_valid(mission) else null
+	return drops != null and drops.call("lit_near", at)
+
+# Walk to a fallen colleague, then call it in unless stopped first. A body
+# somebody else reported still ends the quiet shift for whoever walks past it.
 func spot_body() -> void:
 	for member in SceneGroups.under(get_parent(), ["field_security", "civilian_down"]):
 		if member == self:
 			continue
-		if int(member.get("health")) > 0 or bool(member.get("found")):
+		var id: int = member.get_instance_id()
+		# A civilian's find has not reached anyone on duty yet.
+		var handled := bool(member.get("found")) and not member.has_meta("civilian_find")
+		if int(member.get("health")) > 0 or (handled and seen_bodies.has(id)):
 			continue
 		var at := (member as Node3D).global_position
 		if not can_see_body(at):
 			continue
+		seen_bodies[id] = true
+		speak("mate_down")
+		if handled:
+			ever_alerted = true
+			hear_noise(at)
+			continue
+		member.remove_meta("civilian_find")
 		member.set("found", true)
 		reported_body = member as Node3D
 		body_report_remaining = BODY_REPORT_DELAY
@@ -675,6 +709,10 @@ func hold_scene(delta: float) -> void:
 	scene_turn += delta
 	facing = facing.rotated(Vector3.UP, sin(scene_turn * 0.9) * delta * 1.6)
 
+# Nobody strolls after an alarm or a body: the gun stays up.
+func wary() -> bool:
+	return ever_alerted and health > 0 and state == GuardState.PATROL
+
 func patrol(delta: float) -> void:
 	if scene_remaining > 0.0 and scene_post != Vector3.INF:
 		hold_scene(delta)
@@ -693,15 +731,16 @@ func patrol(delta: float) -> void:
 	offset.y = 0.0
 	if offset.length() < 0.15:
 		waypoint = (waypoint + 1) % patrol_points.size()
-		pause_time = 0.8
+		pause_time = 0.2 if wary() else 0.8
 		velocity.x = 0.0
 		velocity.z = 0.0
 		return
 	var heading := steer(global_position, target) - global_position
 	heading.y = 0.0
 	facing = heading.normalized()
-	velocity.x = facing.x * walk_speed
-	velocity.z = facing.z * walk_speed
+	var pace := walk_speed * (WARY_PACE if wary() else 1.0)
+	velocity.x = facing.x * pace
+	velocity.z = facing.z * pace
 
 # Sideways sliding or backward displacement is not progress toward the waypoint.
 static func forward_progress(commanded: Vector3, actual: Vector3) -> float:

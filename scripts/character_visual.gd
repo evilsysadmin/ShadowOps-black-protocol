@@ -48,7 +48,7 @@ var torch_blend := 0.0
 var torch_prop: MeshInstance3D
 const HOLSTER_SECONDS := 0.75
 # Drawing is the hurried half of the pair: nothing fires until it is done.
-const DRAW_SECONDS := 0.5
+const DRAW_SECONDS := 0.36
 # How much of the source cycle's bounce, lean, shoulder twist and flared elbows
 # our suited agent keeps: at full strength it is a jogger in the park.
 const RUN_BOUNCE := 0.45
@@ -833,7 +833,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	if speed > 0.05 and travel.length_squared() > 0.0001:
 		gait_direction = gait_direction.lerp(travel.normalized(), blend)
 	stance = lerpf(stance, 1.0 if crouched else 0.0, blend)
-	aim_blend = lerpf(aim_blend, 1.0 if aiming and not reloading else 0.0, blend)
+	aim_blend = lerpf(aim_blend, 1.0 if aiming and not reloading else 0.0, 1.0 - exp(-19.0 * delta))
 	drawn_blend = lerpf(drawn_blend, 1.0 if drawn else 0.0, blend)
 	shot_pose = move_toward(shot_pose, 0.0, delta * 7.0)
 	impact_pose = move_toward(impact_pose, 0.0, delta * 3.8)

@@ -5,8 +5,13 @@ const WALK_SPEED := 2.3
 const RUN_SPEED := 5.6
 const ACCELERATION := 16.0
 # How quickly ground speed closes on what is asked (per second, exponential).
-const START_EASE := 8.0
-const STOP_EASE := 12.0
+const START_EASE := 14.0
+const STOP_EASE := 18.0
+# A jump asked just before landing, or just after walking off, still happens.
+const JUMP_BUFFER := 0.12
+const COYOTE_TIME := 0.1
+const PITCH_MIN := -0.65
+const PITCH_MAX := 0.55
 # A hard landing dips the camera, then it settles.
 const LANDING_DIP := 0.07
 # A standing hop clears about a metre: low crates and rails, not walls.
@@ -34,6 +39,10 @@ const Weapons = preload("res://scripts/weapons.gd")
 const PublicZones = preload("res://scripts/public_zones.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 var pivot: Node3D
+# Where the camera really hangs: it follows the mouse every drawn frame, not
+# every physics tick, while `pivot` keeps the logical height, side and pitch.
+var view: Node3D
+var jump_queued := 0.0
 var pending_yaw := 0.0
 var pending_pitch := 0.0
 var model: VisualRig
@@ -151,11 +160,16 @@ func _ready() -> void:
 	var camera_shape := SphereShape3D.new()
 	camera_shape.radius = 0.13
 	boom.shape = camera_shape
-	pivot.add_child(boom)
+	view = Node3D.new()
+	view.top_level = true
+	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(view)
+	view.add_child(boom)
 	camera = Camera3D.new()
 	camera.fov = CAMERA_WALK_FOV
 	camera.current = true
 	boom.add_child(camera)
+	place_view(global_position)
 	if field_mode:
 		event_audio = EventAudio.new()
 		add_child(event_audio)
@@ -355,8 +369,20 @@ func apply_pending_look() -> void:
 		rotate_y(pending_yaw)
 		pending_yaw = 0.0
 	if pending_pitch != 0.0:
-		pivot.rotation.x = clampf(pivot.rotation.x + pending_pitch, -0.65, 0.55)
+		pivot.rotation.x = clampf(pivot.rotation.x + pending_pitch, PITCH_MIN, PITCH_MAX)
 		pending_pitch = 0.0
+
+# Looking must not wait for the next tick: mouse movement not yet given to the
+# body is added here, so the picture turns on the very next frame.
+func place_view(origin: Vector3) -> void:
+	if not is_instance_valid(view) or not view.is_inside_tree():
+		return
+	var yaw := Basis(Vector3.UP, pending_yaw) * global_transform.basis.orthonormalized()
+	var pitch := clampf(pivot.rotation.x + pending_pitch, PITCH_MIN, PITCH_MAX)
+	view.global_transform = Transform3D(yaw * Basis(Vector3.RIGHT, pitch), origin + yaw * pivot.position)
+
+func _process(_delta: float) -> void:
+	place_view(get_global_transform_interpolated().origin)
 
 func _physics_process(delta: float) -> void:
 	apply_pending_look()
@@ -409,9 +435,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	var jump_held := controls_enabled and captured and Input.is_physical_key_pressed(KEY_SPACE)
-	if jump_held and not jump_was_held and is_on_floor() and not jump_blocked():
+	jump_queued = JUMP_BUFFER if jump_held and not jump_was_held else maxf(0.0, jump_queued - delta)
+	var footing := is_on_floor() or (air_time <= COYOTE_TIME and velocity.y <= 0.0)
+	if jump_queued > 0.0 and footing and not jump_blocked():
 		velocity.y = JUMP_SPEED * lerpf(0.75, 1.0, mobility())
 		air_time = 0.0
+		jump_queued = 0.0
 	jump_was_held = jump_held
 	move_and_slide()
 	if is_on_floor() and air_time > 0.0:
@@ -424,20 +453,20 @@ func _physics_process(delta: float) -> void:
 	if cover_active and not cover_contact():
 		leave_cover()
 	if aiming:
-		model.rotation.y = lerp_angle(model.rotation.y, 0.0, 1.0 - exp(-14.0 * delta))
+		model.rotation.y = lerp_angle(model.rotation.y, 0.0, 1.0 - exp(-22.0 * delta))
 	elif cover_active:
 		var local_wall := transform.basis.inverse() * cover_normal
 		model.rotation.y = lerp_angle(model.rotation.y, cover_visual_yaw(local_wall, shoulder), 1.0 - exp(-10.0 * delta))
 	elif direction.length_squared() > 0.01:
 		var local_direction := transform.basis.inverse() * direction
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(-local_direction.x, -local_direction.z), 1.0 - exp(-12.0 * delta))
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(-local_direction.x, -local_direction.z), 1.0 - exp(-18.0 * delta))
 	var actual_motion := get_real_velocity()
 	var planar_motion := Vector3(actual_motion.x, 0.0, actual_motion.z)
 	var actual_speed := planar_motion.length()
 	advance_sprint_noise(delta, actual_speed)
 	update_camera_shoulder(delta)
 	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, actual_speed, sprint_speed, crouched, cover_active)
-	var camera_blend := 1.0 - exp(-10.0 * delta)
+	var camera_blend := 1.0 - exp(-15.0 * delta)
 	boom.spring_length = lerpf(boom.spring_length, framing.x, camera_blend)
 	camera.fov = lerpf(camera.fov, framing.y, camera_blend)
 	advance_flinch(delta)
@@ -447,6 +476,7 @@ func _physics_process(delta: float) -> void:
 	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
 	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
 	advance_footsteps(actual_speed)
+	place_view(global_position)
 
 # Ground speed eases towards the wanted velocity as one vector, so a change of
 # direction swings round instead of cutting each axis on its own. Starting is a
@@ -498,7 +528,7 @@ func update_camera_shoulder(delta: float) -> void:
 	# The spring arm handles rear clearance; independently check the lateral pivot.
 	# Aim outside cover opens the shoulder; inside cover keep it near the body.
 	var target := camera_shoulder_offset(shoulder, aiming, crouched, cover_active)
-	var desired := lerpf(pivot.position.x, target, 1.0 - exp(-10.0 * delta))
+	var desired := lerpf(pivot.position.x, target, 1.0 - exp(-15.0 * delta))
 	var origin := global_position + Vector3(0, pivot.position.y, 0)
 	var offset := global_transform.basis.x * desired
 	if offset.length_squared() > 0.0001:

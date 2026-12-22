@@ -17,6 +17,9 @@ var weapon_label: Label
 var shown_drawn := false
 var damage_carry := 0.0
 var pending := false
+# A click a moment early (cooling down, sights still coming up) is not lost.
+const SHOT_BUFFER := 0.22
+var pending_time := 0.0
 # Recoil still to settle, and its own dice so a miss never changes when a gun jams.
 var bloom := 0.0
 var spread_rng := RandomNumberGenerator.new()
@@ -172,6 +175,7 @@ func holding_fire(aiming: bool) -> bool:
 
 func request_shot() -> void:
 	pending = true
+	pending_time = SHOT_BUFFER
 
 func request_reload() -> void:
 	reload_requested = true
@@ -299,6 +303,7 @@ func _physics_process(delta: float) -> void:
 		reload_remaining = reload_total
 		agent.call("play_cue", "reload")
 	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
+		pending = false
 		if rounds > 0:
 			# The round on top of the magazine decides how this shot behaves.
 			var round_grade := next_grade()
@@ -329,7 +334,9 @@ func _physics_process(delta: float) -> void:
 			feedback.text = empty_message()
 			agent.call("play_cue", "dry")
 			feedback_time = 0.65
-	pending = false
+	pending_time -= delta
+	if pending_time <= 0.0:
+		pending = false
 	reload_requested = false
 	update_ammo()
 

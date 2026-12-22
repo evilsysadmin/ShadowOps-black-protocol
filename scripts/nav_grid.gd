@@ -63,6 +63,22 @@ func build(level: Node3D) -> void:
 				grid.set_point_solid(Vector2i(x, y))
 	label_pieces()
 
+# Something solid turned up after the grid was made (a parked car).
+func block(centre: Vector3, half: Vector2) -> void:
+	var margin := 0.35
+	var spacing := grid.cell_size.x
+	var x := centre.x - half.x - margin
+	while x <= centre.x + half.x + margin:
+		var z := centre.z - half.y - margin
+		while z <= centre.z + half.y + margin:
+			var cell := Vector2i(floori((x - grid.offset.x) / spacing), floori((z - grid.offset.y) / spacing))
+			if grid.region.has_point(cell):
+				grid.set_point_solid(cell)
+			z += spacing * 0.5
+		x += spacing * 0.5
+	# The labels are left as they were: relabelling stalls the frame, and a car
+	# parked in the open does not wall anything off.
+
 # Flood fill once, so an unreachable spot is known without searching for it.
 func label_pieces() -> void:
 	var width := grid.region.size.x

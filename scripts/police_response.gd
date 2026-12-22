@@ -1,0 +1,344 @@
+extends Node3D
+# Make enough of a mess where somebody knows about it and the police are called.
+# The security terminal can cut the call while it is still being made; once the
+# cars pull up, officers come looking for the agent and do not stop.
+
+const FieldHud = preload("res://scripts/field_hud_style.gd")
+const SoundSynth = preload("res://scripts/sound_synth.gd")
+const LevelMap = preload("res://scripts/level_map.gd")
+const NavGrid = preload("res://scripts/nav_grid.gd")
+const SceneGroups = preload("res://scripts/scene_groups.gd")
+
+enum Call { NONE, DIALLING, ON_SITE }
+
+# How bad things must get: a dead civilian is enough on its own, guards and
+# gunfire add up.
+const MESS_LIMIT := 3.0
+# The alarm company is quick; with its line cut somebody has to find a phone.
+const DELAY := 35.0
+const PHONE_DELAY := 60.0
+const CARS := 2
+const OFFICERS_PER_CAR := 2
+# How often the officers are told roughly where he is, and how rough that is.
+const HUNT_EVERY := 6.0
+const HUNT_ERROR := 6.0
+const SIREN_SECONDS := 9.0
+const FLASH_HZ := 2.2
+
+var mission: Node
+var player: CharacterBody3D
+var state: Call = Call.NONE
+var countdown := 0.0
+# The mess already answered for: a cut call is only made again if it gets worse.
+var forgiven := 0.0
+var check_clock := 0.0
+var hunt_clock := 0.0
+var clock := 0.0
+var officers: Array[CharacterBody3D] = []
+var cars: Array[Node3D] = []
+var banner: Label
+var siren: AudioStreamPlayer3D
+var siren_left := 0.0
+var red: StandardMaterial3D
+var blue: StandardMaterial3D
+var red_glow: StandardMaterial3D
+var blue_glow: StandardMaterial3D
+
+func setup(owner_mission: Node, agent: CharacterBody3D, hud: CanvasLayer) -> void:
+	mission = owner_mission
+	player = agent
+	banner = Label.new()
+	FieldHud.dress(banner, 18, Color(0.62, 0.76, 1.0), true)
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.add_child(banner)
+	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	banner.offset_left = -260
+	banner.offset_right = 260
+	banner.offset_top = 234
+	banner.offset_bottom = 262
+	banner.hide()
+
+func level() -> Node3D:
+	return mission.get_parent() as Node3D
+
+func mess() -> float:
+	var total := 0.0
+	for person in get_tree().get_nodes_in_group("civilians"):
+		if level().is_ancestor_of(person) and int(person.get("health")) <= 0:
+			total += MESS_LIMIT
+	for member in mission.call("security_roster"):
+		if int(member.get("health")) <= 0 and not member.has_meta("reinforcement"):
+			total += 1.0
+	var combat: Node = player.get("combat")
+	if is_instance_valid(combat):
+		total += float(combat.get("shots_fired")) * 0.25
+	return total
+
+func _physics_process(delta: float) -> void:
+	if mission == null or not is_instance_valid(player):
+		return
+	if not bool(player.get("controls_enabled")):
+		if siren != null:
+			siren.stop()
+		return
+	clock += delta
+	match state:
+		Call.NONE:
+			check_clock -= delta
+			if check_clock <= 0.0:
+				check_clock = 0.5
+				var now := mess()
+				if mission.get("alert_announced") == true and now >= MESS_LIMIT and now > forgiven:
+					dial()
+		Call.DIALLING:
+			countdown = maxf(0.0, countdown - delta)
+			banner.text = "POLICE CALLED  ·  %d:%02d" % [int(ceil(countdown)) / 60, int(ceil(countdown)) % 60]
+			if countdown <= 0.0:
+				arrive()
+		Call.ON_SITE:
+			advance_on_site(delta)
+
+func dial() -> void:
+	var alarm: Node = mission.get("alarm")
+	var automatic: bool = is_instance_valid(alarm) and alarm.call("armed")
+	state = Call.DIALLING
+	countdown = DELAY if automatic else PHONE_DELAY
+	banner.show()
+	mission.call("show_radio", "DISPATCH / Site is calling the police." + (" The security terminal can cut the line." if automatic else ""))
+
+# The line goes dead before the call gets through.
+func cancel() -> bool:
+	if state != Call.DIALLING:
+		return false
+	state = Call.NONE
+	forgiven = mess()
+	banner.hide()
+	return true
+
+func arrive() -> void:
+	state = Call.ON_SITE
+	banner.text = "POLICE ON SITE"
+	hunt_clock = 0.0
+	build_materials()
+	var navigator = NavGrid.for_level(level())
+	var spots := parking_spots(navigator)
+	for spot in spots:
+		cars.append(build_car(spot["at"], spot["yaw"]))
+		navigator.call("block", spot["at"], car_half(spot["yaw"]))
+	var entry: Vector3 = cars[0].global_position if not cars.is_empty() else mission.get("exit_point")
+	for i in CARS * OFFICERS_PER_CAR:
+		var beside: Vector3 = entry
+		if not cars.is_empty():
+			var car := cars[(i / OFFICERS_PER_CAR) % cars.size()]
+			beside = car.global_position + car.global_transform.basis.x * (1.7 if i % 2 == 0 else -1.7)
+		else:
+			beside += Vector3(float(i) * 0.8 - 1.2, 0, 0)
+		officers.append(deploy(navigator, beside, "police", "Officer%d" % i))
+	siren = AudioStreamPlayer3D.new()
+	var loop := SoundSynth.stream("police_siren").duplicate() as AudioStreamWAV
+	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	loop.loop_end = loop.data.size() / 2
+	siren.stream = loop
+	siren.unit_size = 18.0
+	siren.volume_db = -9.0
+	add_child(siren)
+	siren.global_position = entry + Vector3(0, 1.6, 0)
+	siren.play()
+	siren_left = SIREN_SECONDS
+	mission.call("show_radio", "AGENT / Police. They are not here to talk.")
+	mission.call("record_security_alert")
+
+func deploy(navigator, near: Vector3, kind: String, label: String) -> CharacterBody3D:
+	var cell: Vector2i = navigator.free_cell(near)
+	var at: Vector3 = near
+	if cell != NavGrid.NONE:
+		var point: Vector2 = navigator.grid.get_point_position(cell)
+		at = Vector3(point.x, 0.0, point.y)
+	var officer := LevelMap.guard({"name": label, "kind": kind, "at": [at.x, 0.05, at.z], "patrol": [[at.x, at.z], [at.x, at.z + 1.0]]})
+	officer.set_meta("reinforcement", true)
+	level().add_child(officer)
+	officer.set("ever_alerted", true)
+	officer.call("investigate_alarm", player.global_position)
+	officer.call("speak", "startle")
+	return officer
+
+func advance_on_site(delta: float) -> void:
+	if siren_left > 0.0:
+		siren_left -= delta
+		if siren_left <= 0.0:
+			siren.stop()
+	var beat := sin(clock * TAU * FLASH_HZ)
+	red.emission_energy_multiplier = 3.5 if beat > 0.0 else 0.2
+	blue.emission_energy_multiplier = 3.5 if beat <= 0.0 else 0.2
+	red_glow.albedo_color.a = 0.45 if beat > 0.0 else 0.0
+	blue_glow.albedo_color.a = 0.45 if beat <= 0.0 else 0.0
+	hunt_clock -= delta
+	if hunt_clock > 0.0:
+		return
+	hunt_clock = HUNT_EVERY
+	for officer in officers:
+		if not is_instance_valid(officer) or int(officer.get("health")) <= 0:
+			continue
+		# Word of where he was last seen: their beat moves with it.
+		var near := player.global_position + Vector3(randf_range(-HUNT_ERROR, HUNT_ERROR), 0, randf_range(-HUNT_ERROR, HUNT_ERROR))
+		var other := player.global_position + Vector3(randf_range(-HUNT_ERROR, HUNT_ERROR), 0, randf_range(-HUNT_ERROR, HUNT_ERROR))
+		var beat_points: Array[Vector3] = [Vector3(near.x, 0, near.z), Vector3(other.x, 0, other.z)]
+		officer.set("patrol_points", beat_points)
+		officer.set("waypoint", 0)
+		officer.set("scene_remaining", 0.0)
+
+static func car_half(yaw: float) -> Vector2:
+	var along := absf(cos(yaw))
+	return Vector2(2.3, 1.05).lerp(Vector2(1.05, 2.3), along)
+
+# Open-sky ground with room for a car, as near the way in as there is.
+func parking_spots(navigator) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var space := get_world_3d().direct_space_state
+	var way_in: Vector3 = mission.get("exit_point")
+	way_in.y = 0.0
+	var home: Vector2i = navigator.free_cell(player.global_position)
+	for ring in range(2, 24):
+		for step in 24:
+			if found.size() >= CARS:
+				return found
+			var angle := TAU * float(step) / 24.0
+			var at := way_in + Vector3(sin(angle), 0, cos(angle)) * float(ring) * 1.5
+			if Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length() < 7.0:
+				continue
+			if found.any(func(other): return other["at"].distance_to(at) < 6.0):
+				continue
+			var cell: Vector2i = navigator.free_cell(at)
+			if cell == NavGrid.NONE or (home != NavGrid.NONE and not navigator.joined(home, cell)):
+				continue
+			if not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.6, 0), at + Vector3(0, 9.0, 0))).is_empty():
+				continue
+			if space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.6, 0), at + Vector3(0, -0.6, 0))).is_empty():
+				continue
+			for yaw in [0.0, PI * 0.5]:
+				var half := car_half(yaw)
+				var room := PhysicsShapeQueryParameters3D.new()
+				var shape := BoxShape3D.new()
+				shape.size = Vector3(half.x * 2.0 + 0.4, 1.4, half.y * 2.0 + 0.4)
+				room.shape = shape
+				room.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.0, 0))
+				if space.intersect_shape(room, 1).is_empty():
+					found.append({"at": at, "yaw": yaw})
+					break
+	return found
+
+func build_materials() -> void:
+	red = glow_paint(Color(1.0, 0.08, 0.05))
+	blue = glow_paint(Color(0.10, 0.30, 1.0))
+	red_glow = pool_paint(Color(1.0, 0.12, 0.08))
+	blue_glow = pool_paint(Color(0.12, 0.32, 1.0))
+
+func paint(colour: Color, rough := 0.35, metal := 0.2) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = colour
+	material.roughness = rough
+	material.metallic = metal
+	return material
+
+func glow_paint(colour: Color) -> StandardMaterial3D:
+	var material := paint(colour)
+	material.emission_enabled = true
+	material.emission = colour
+	return material
+
+# The wash of the light bar on the ground, painted rather than lit.
+func pool_paint(colour: Color) -> StandardMaterial3D:
+	var fall := Gradient.new()
+	fall.set_color(0, Color(colour, 1.0))
+	fall.set_color(1, Color(colour, 0.0))
+	var disc := GradientTexture2D.new()
+	disc.gradient = fall
+	disc.fill = GradientTexture2D.FILL_RADIAL
+	disc.fill_from = Vector2(0.5, 0.5)
+	disc.fill_to = Vector2(1.0, 0.5)
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = disc
+	material.albedo_color = Color(1, 1, 1, 0.0)
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.disable_fog = true
+	return material
+
+func part(parent: Node3D, mesh: Mesh, at: Vector3, material: Material) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	piece.position = at
+	piece.material_override = material
+	parent.add_child(piece)
+	return piece
+
+func slab(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
+	var shape := BoxMesh.new()
+	shape.size = size
+	return part(parent, shape, at, material)
+
+# A patrol car: black and white, a light bar, long axis along its own Z.
+func build_car(at: Vector3, yaw: float) -> Node3D:
+	var car := Node3D.new()
+	car.name = "PoliceCar%d" % cars.size()
+	add_child(car)
+	car.global_position = at
+	car.rotation.y = yaw
+	var black := paint(Color(0.035, 0.04, 0.055), 0.22, 0.5)
+	var white := paint(Color(0.82, 0.84, 0.86), 0.25, 0.2)
+	var glass := paint(Color(0.06, 0.09, 0.12), 0.08, 0.7)
+	var rubber := paint(Color(0.02, 0.02, 0.022), 0.9, 0.0)
+	var chrome := paint(Color(0.55, 0.57, 0.6), 0.25, 0.9)
+	slab(car, Vector3(1.90, 0.46, 4.40), Vector3(0, 0.55, 0), black)
+	slab(car, Vector3(1.93, 0.40, 1.80), Vector3(0, 0.60, 0.05), white)
+	slab(car, Vector3(1.78, 0.14, 1.25), Vector3(0, 0.83, -1.45), black)
+	slab(car, Vector3(1.72, 0.50, 2.10), Vector3(0, 1.03, 0.20), glass)
+	slab(car, Vector3(1.66, 0.09, 1.50), Vector3(0, 1.31, 0.28), white)
+	for side in [-1.0, 1.0]:
+		for end in [-1.45, 1.45]:
+			var tyre := CylinderMesh.new()
+			tyre.top_radius = 0.36
+			tyre.bottom_radius = 0.36
+			tyre.height = 0.26
+			part(car, tyre, Vector3(side * 0.90, 0.36, end), rubber).rotation.z = PI * 0.5
+			var hub := CylinderMesh.new()
+			hub.top_radius = 0.17
+			hub.bottom_radius = 0.17
+			hub.height = 0.28
+			part(car, hub, Vector3(side * 0.905, 0.36, end), chrome).rotation.z = PI * 0.5
+		var word := Label3D.new()
+		word.text = "POLICE"
+		word.font_size = 72
+		word.outline_size = 0
+		word.pixel_size = 0.0034
+		word.modulate = Color(0.04, 0.07, 0.22)
+		word.position = Vector3(side * 0.972, 0.62, 0.05)
+		word.rotation.y = side * PI * 0.5
+		car.add_child(word)
+	var lamp := glow_paint(Color(1.0, 0.94, 0.80))
+	lamp.emission_energy_multiplier = 2.0
+	var tail := glow_paint(Color(0.9, 0.05, 0.03))
+	for side in [-0.66, 0.66]:
+		slab(car, Vector3(0.34, 0.12, 0.04), Vector3(side, 0.62, -2.21), lamp)
+		slab(car, Vector3(0.34, 0.10, 0.04), Vector3(side, 0.66, 2.21), tail)
+	slab(car, Vector3(1.20, 0.05, 0.30), Vector3(0, 1.38, 0.20), black)
+	slab(car, Vector3(0.52, 0.13, 0.26), Vector3(-0.34, 1.46, 0.20), red)
+	slab(car, Vector3(0.52, 0.13, 0.26), Vector3(0.34, 1.46, 0.20), blue)
+	for wash in [[-1.6, red_glow], [1.6, blue_glow]]:
+		var quad := QuadMesh.new()
+		quad.size = Vector2(6.5, 6.5)
+		var pool := part(car, quad, Vector3(wash[0], 0.04, 0), wash[1])
+		pool.rotation.x = -PI * 0.5
+		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Solid: it stops bullets and can be hidden behind.
+	var bulk := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.92, 1.35, 4.42)
+	collider.shape = shape
+	collider.position.y = 0.72
+	bulk.add_child(collider)
+	car.add_child(bulk)
+	return car

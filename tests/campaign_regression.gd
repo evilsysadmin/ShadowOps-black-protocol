@@ -2572,6 +2572,39 @@ func check_gunpoint(scene: Node3D, agent: CharacterBody3D) -> void:
 	other.set("knows_agent", true)
 	check(other.call("threat_spot").is_equal_approx(agent.global_position), "once they have seen him it is him they flee")
 
+# Enough of a mess brings the police; the terminal can still cut the call.
+func check_police(scene: Node3D, agent: CharacterBody3D) -> void:
+	var mission: Node = scene.get_node("Mission")
+	var police: Node = mission.get("police")
+	agent.set("controls_enabled", true)
+	check(police.state == police.Call.NONE, "nobody calls the police over a quiet site")
+	var before: Dictionary = mission.call("security_summary")
+	var dead: Array = mission.call("security_roster").filter(func(member): return member.health <= 0 and not member.has_meta("reinforcement"))
+	for member in mission.call("security_roster"):
+		if dead.size() >= 3:
+			break
+		if member.health > 0:
+			member.call("fall", Vector3.RIGHT)
+			dead.append(member)
+	mission.call("record_security_alert")
+	police.set("check_clock", 0.0)
+	police.call("_physics_process", 0.1)
+	check(police.state == police.Call.DIALLING and police.banner.visible, "three guards down and somebody dials")
+	check(police.call("cancel") and police.state == police.Call.NONE, "the line can be cut while dialling")
+	police.set("check_clock", 0.0)
+	police.call("_physics_process", 0.1)
+	check(police.state == police.Call.NONE, "and the same mess is not reported twice")
+	police.call("dial")
+	police.call("_physics_process", police.PHONE_DELAY + 1.0)
+	check(police.state == police.Call.ON_SITE and police.officers.size() == police.CARS * police.OFFICERS_PER_CAR, "left alone, officers arrive")
+	check(not police.cars.is_empty(), "in cars parked in the open")
+	check(police.officers.all(func(officer): return officer.kind == "police" and officer.ever_alerted and officer.health > 0), "armed and already looking")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var after: Dictionary = mission.call("security_summary")
+	check(after["count"] == before["count"], "and they do not count as the site's own guards")
+	police.call("advance_on_site", 0.1)
+
 func check_alarm() -> void:
 	for level in ["hotel", "archive", "relay", "casino", "docks"]:
 		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
@@ -2605,6 +2638,7 @@ func check_alarm() -> void:
 			check(alarm.ringing and alarm.times_rung == 2, "and can go off again")
 			mission.get("side").call("apply_effect", "alarm_off", agent)
 			check(alarm.disabled and not alarm.ringing and not alarm.call("trigger"), "the terminal kills it for good")
+			await check_police(scene, agent)
 		scene.queue_free()
 		await get_tree().process_frame
 

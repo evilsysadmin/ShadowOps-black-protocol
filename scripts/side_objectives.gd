@@ -125,8 +125,10 @@ func apply_effect(effect: String, player: Node, at := Vector3.ZERO) -> void:
 		var klaxon: Node = owner_mission.get("alarm")
 		if is_instance_valid(klaxon):
 			klaxon.call("disable")
+		var police: Node = owner_mission.get("police")
+		var cut: bool = is_instance_valid(police) and police.call("cancel")
 		if owner_mission.has_method("show_radio"):
-			owner_mission.call("show_radio", "AGENT / Alarm system is dead. They can shout all they like.")
+			owner_mission.call("show_radio", "AGENT / Line cut. That call never got out." if cut else "AGENT / Alarm system is dead. They can shout all they like.")
 		return
 	if effect == "wipe_footage":
 		if get_parent().has_method("wipe_footage"):

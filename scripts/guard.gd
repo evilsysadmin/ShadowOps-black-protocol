@@ -25,6 +25,7 @@ var grade := 1.0
 const KINDS := {
 	"patrol": {"health": 3, "speed": 1.45, "damage": 15},
 	# Armoured and slow: a tough fight, answered by going round or by a takedown from behind.
+	"police": {"health": 3, "speed": 1.7, "damage": 18, "uniform": Color(0.075, 0.11, 0.24), "trousers": Color(0.045, 0.055, 0.10), "build": 1.02},
 	"heavy": {"armored": true, "health": 5, "speed": 1.2, "damage": 24, "uniform": Color(0.38, 0.14, 0.12), "trousers": Color(0.12, 0.09, 0.09), "build": 1.07},
 }
 const OperationCatalog = preload("res://scripts/operation_catalog.gd")
@@ -179,7 +180,10 @@ func _ready() -> void:
 	body.plate_tint = gear[2]
 	body.merge_parts = true
 	body.build(kit[0], kit[1])
-	body.add_rank(rank)
+	if kind == "police":
+		body.add_police()
+	else:
+		body.add_rank(rank)
 	# A little height between guards, so a patrol is not four copies.
 	body.scale = Vector3.ONE * float(kit[2])
 	aim_line = MeshInstance3D.new()
@@ -1190,7 +1194,8 @@ func speak(situation: String) -> void:
 		return
 	if speech_remaining > 1.6 and situation != "hit":
 		return
-	var text := GuardVoice.line(rank if rank != "" else "regular", situation, String(name).hash(), bark_turn)
+	var voice := "police" if kind == "police" else (rank if rank != "" else "regular")
+	var text := GuardVoice.line(voice, situation, String(name).hash(), bark_turn)
 	bark_turn += 1
 	if text == "":
 		return

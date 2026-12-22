@@ -9,6 +9,7 @@ const IncidentLog = preload("res://scripts/incident_log.gd")
 const FieldOverlay = preload("res://scripts/field_overlay.gd")
 const SideObjectives = preload("res://scripts/side_objectives.gd")
 const Alarm = preload("res://scripts/alarm.gd")
+const PoliceResponse = preload("res://scripts/police_response.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const Doors = preload("res://scripts/doors.gd")
@@ -17,6 +18,7 @@ const Footage = preload("res://scripts/footage.gd")
 var side_entries: Array = []
 var alarm_entries: Array = []
 var alarm: Node3D
+var police: Node3D
 # Cameras that have a clear clip of the agent this job (by camera name).
 var footage: Array[String] = []
 var side: Node3D
@@ -117,6 +119,10 @@ func _ready() -> void:
 	add_child(alarm)
 	var consoles := side_entries.filter(func(job): return job.get("effect", "") == "alarm_off")
 	alarm.call("setup", alarm_entries, consoles[0] if not consoles.is_empty() else {}, hud)
+	police = PoliceResponse.new()
+	police.name = "Police"
+	add_child(police)
+	police.call("setup", self, player, hud)
 	if preload("res://scripts/site_intel.gd").has(operation_id):
 		place_tip_beacons()
 	drops = preload("res://scripts/floor_drops.gd").new()
@@ -909,11 +915,16 @@ func security_summary() -> Dictionary:
 	var roster := security_roster()
 	var alerted := false
 	var down := 0
+	var on_site := 0
 	for member in roster:
+		# Officers called in are not part of the job's security.
+		if member.has_meta("reinforcement"):
+			continue
+		on_site += 1
 		alerted = alerted or bool(member.get("ever_alerted"))
 		if int(member.get("health")) <= 0:
 			down += 1
-	return {"count": roster.size(), "alerted": alerted, "down": down}
+	return {"count": on_site, "alerted": alerted, "down": down}
 
 func measure_field_report() -> Dictionary:
 	var combat: Node = player.get("combat")

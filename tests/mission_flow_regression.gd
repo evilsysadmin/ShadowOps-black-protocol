@@ -124,6 +124,7 @@ func _ready() -> void:
 	await settle(3)
 	check(mission.get("loot_body") == fallen and (mission.get("loot_panel") as Control).visible, "G opens the search panel over the body")
 	check(int(combat.get("reserve")) == reserve_before, "opening the panel takes nothing yet")
+	check(float(agent.get("openly_remaining")) > 0.0, "going through a body is seen for what it is")
 	# Selective: one item by its number, here the spare magazine (slot 2).
 	var panel: Control = mission.get("loot_panel")
 	var rows_before := int(panel.get("item_count"))

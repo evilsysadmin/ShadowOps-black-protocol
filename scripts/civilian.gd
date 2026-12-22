@@ -41,6 +41,9 @@ var found := false
 var fleeing := false
 var flee_side := 1.0
 var scream_clock := 0.0
+# Shared by every civilian: when the last cry started, in milliseconds.
+static var last_cry := -1000000
+const CRY_GAP := 750
 var player: CharacterBody3D
 var mission: Node
 var body: VisualRig
@@ -121,7 +124,8 @@ func scream() -> void:
 	if audio != null and is_instance_valid(audio):
 		var reach := global_position.distance_to(player.global_position)
 		var loudness := clampf(1.15 - reach / 40.0, 0.0, 1.0)
-		if loudness > 0.05:
+		if loudness > 0.05 and Time.get_ticks_msec() - last_cry >= CRY_GAP:
+			last_cry = Time.get_ticks_msec()
 			audio.call("cue", "scream%d" % (absi(String(name).hash()) % 2), loudness, 0.08)
 
 # The bearing to run on, or ZERO when every way is blocked. `blocked` takes a unit

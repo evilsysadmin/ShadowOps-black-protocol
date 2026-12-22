@@ -791,7 +791,7 @@ func advance_flinch(delta: float) -> void:
 func play_cue(key: String, loudness := 1.0) -> void:
 	if key == "whiz":
 		flinch = FLINCH_TIME
-	if key in ["search", "takedown", "objective"]:
+	if key in ["takedown", "objective"]:
 		act_openly()
 	if key.begins_with("fire") and is_instance_valid(model):
 		model.trigger_shot()

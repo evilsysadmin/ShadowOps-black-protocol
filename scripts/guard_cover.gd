@@ -5,10 +5,22 @@ extends RefCounted
 const NavGrid = preload("res://scripts/nav_grid.gd")
 
 const ANGLES := 16
-const RINGS: Array[float] = [1.5, 3.0, 4.5, 6.0, 7.0]
+const RINGS: Array[float] = [1.5, 3.0, 4.5, 6.0, 7.0, 8.5, 10.0]
+# The shooter's eyes: a little high when judging cover, as they really are when
+# picking where to shoot from.
 const EYE := 1.55
-const KNEEL := 0.7
-const PEEK_STEP := 1.1
+const AIM_EYE := 1.45
+# Past the first spot with a line, so stopping a hair short still has the shot.
+const PEEK_MARGIN := 0.18
+# A guard's eyes standing, and how tall he is ducked: what cover has to hide.
+const STANDING_EYE := 1.65
+const DUCK_HEIGHT := 1.3
+# Sideways offset and height of each point of a ducked man that must be hidden.
+const DUCKED_POINTS: Array[Vector2] = [Vector2(0.0, 1.22), Vector2(0.0, 0.6), Vector2(-0.3, 1.0), Vector2(0.3, 1.0)]
+# How far to step out for a shot, smallest first: show no more than it takes.
+const PEEK_STEPS: Array[float] = [0.3, 0.45, 0.6, 0.75, 0.9, 1.1, 1.35]
+# A way round that is this much longer than the straight distance is not cover.
+const DETOUR := 1.8
 # Cover that also holds if the shooter shifts this far sideways is worth a detour.
 const SHIFT := 2.5
 const TAKEN_GAP := 1.4
@@ -35,7 +47,7 @@ static func find(guard: Node3D, threat: Vector3, reach: float, closer_than := IN
 		for step in ANGLES:
 			var angle := TAU * float(step) / float(ANGLES)
 			var point := here + Vector3(cos(angle), 0.0, sin(angle)) * ring
-			if not walkable(navigator, here, point):
+			if not open_floor(navigator, point):
 				continue
 			var from_threat := point.distance_to(threat)
 			if from_threat < 2.0:
@@ -48,12 +60,21 @@ static func find(guard: Node3D, threat: Vector3, reach: float, closer_than := IN
 				var side := Vector2(point.x - threat.x, point.z - threat.z).normalized()
 				if absf(bearing.cross(side)) < FLANK_ANGLE:
 					continue
+			# Nothing from here on can beat what he already has.
+			if ring - 8.5 >= best_score:
+				continue
 			if is_taken(taken, point):
 				continue
 			if not hidden_from(space, excluded, threat, point):
 				continue
+			var length := travel(navigator, here, point, ring)
+			if length == INF:
+				continue
 			var peek := peek_point(navigator, space, excluded, threat, point)
-			var score := ring - (3.0 if peek.is_finite() else 0.0)
+			var score := length
+			if peek.is_finite():
+				# Rising where he is beats stepping out to shoot.
+				score -= 7.0 if peek == point else 6.0
 			# Real cover keeps hiding him when the shooter moves a few steps.
 			if shifted_cover(space, excluded, threat, point):
 				score -= 1.5
@@ -87,31 +108,54 @@ static func shifted_cover(space: PhysicsDirectSpaceState3D, excluded: Array[RID]
 	var across := Vector3(point.z - threat.z, 0.0, threat.x - point.x).normalized() * SHIFT
 	return hidden_from(space, excluded, threat + across, point) and hidden_from(space, excluded, threat - across, point)
 
-static func walkable(navigator: RefCounted, from: Vector3, point: Vector3) -> bool:
+static func open_floor(navigator: RefCounted, point: Vector3) -> bool:
 	var cell := Vector2i(roundi(point.x / NavGrid.CELL), roundi(point.z / NavGrid.CELL))
 	var grid: AStarGrid2D = navigator.get("grid")
-	if not grid.is_in_boundsv(cell) or grid.is_point_solid(cell):
-		return false
-	return bool(navigator.call("clear_line", from, point))
+	return grid.is_in_boundsv(cell) and not grid.is_point_solid(cell)
 
-# Neither a standing nor a kneeling guard there can be seen from the threat.
+static func walkable(navigator: RefCounted, from: Vector3, point: Vector3) -> bool:
+	return open_floor(navigator, point) and bool(navigator.call("clear_line", from, point))
+
+# How far he has to walk to get there, round corners if need be; INF if too far.
+static func travel(navigator: RefCounted, from: Vector3, point: Vector3, straight: float) -> float:
+	if bool(navigator.call("clear_line", from, point)):
+		return straight
+	var corners: Array[Vector3] = navigator.call("way", from, point)
+	if corners.is_empty() or corners.back().distance_to(point) > 0.5:
+		return INF
+	var length := 0.0
+	var last := from
+	for corner in corners:
+		length += last.distance_to(corner)
+		last = corner
+	return length if length <= straight * DETOUR + 1.0 else INF
+
+static func blocked(space: PhysicsDirectSpaceState3D, excluded: Array[RID], from: Vector3, to: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.exclude = excluded
+	query.collision_mask = 1
+	return not space.intersect_ray(query).is_empty()
+
+# Nothing of a ducked guard there can be seen from the threat.
 static func hidden_from(space: PhysicsDirectSpaceState3D, excluded: Array[RID], threat: Vector3, point: Vector3) -> bool:
 	var eye := threat + Vector3(0, EYE, 0)
-	for height: float in [1.2, KNEEL]:
-		var query := PhysicsRayQueryParameters3D.create(eye, point + Vector3(0, height, 0))
-		query.exclude = excluded
-		query.collision_mask = 1
-		if space.intersect_ray(query).is_empty():
+	var across := Vector3(point.z - threat.z, 0.0, threat.x - point.x).normalized()
+	for probe in DUCKED_POINTS:
+		if not blocked(space, excluded, eye, point + across * probe.x + Vector3(0, probe.y, 0)):
 			return false
 	return true
 
-# A spot a step from the cover with a clear shot at the threat.
+# Where to shoot from, showing as little as possible: straight up over low
+# cover, else the smallest step sideways that gives him a line. INF if neither.
 static func peek_point(navigator: RefCounted, space: PhysicsDirectSpaceState3D, excluded: Array[RID], threat: Vector3, point: Vector3) -> Vector3:
-	for step in 8:
-		var angle := TAU * float(step) / 8.0
-		var candidate := point + Vector3(cos(angle), 0.0, sin(angle)) * PEEK_STEP
-		if not walkable(navigator, point, candidate):
-			continue
-		if not hidden_from(space, excluded, threat, candidate):
-			return candidate
+	var eye := threat + Vector3(0, AIM_EYE, 0)
+	if not blocked(space, excluded, point + Vector3(0, STANDING_EYE, 0), eye):
+		return point
+	var across := Vector3(point.z - threat.z, 0.0, threat.x - point.x).normalized()
+	for step in PEEK_STEPS:
+		for side: float in [1.0, -1.0]:
+			var candidate := point + across * side * step
+			if walkable(navigator, point, candidate) and not blocked(space, excluded, candidate + Vector3(0, STANDING_EYE, 0), eye):
+				var further := candidate + across * side * PEEK_MARGIN
+				return further if walkable(navigator, candidate, further) else candidate
 	return Vector3.INF

@@ -146,6 +146,18 @@ func check_breakable_lamps() -> void:
 		check(room.find_child("BrokenLamp", true, false) != null and Lamps.aimed(room, Vector3(0, 1.6, 3), Vector3(0, 3.35, -0.75)).is_empty(), "the glass goes dark and cannot break twice")
 	room.free()
 
+# Range matters: true up close and still, a lottery for the head far off.
+func check_ballistics() -> void:
+	var Guns: Script = load("res://scripts/weapons.gd")
+	for id in Guns.ORDER:
+		check(is_zero_approx(Guns.spread_radius(id, Guns.precise(id), 1.0, 0.0, false, 0.0)), "%s shoots true inside its range, standing still" % id)
+		var mid: float = Guns.spread_radius(id, (Guns.precise(id) + Guns.reach(id)) * 0.5, 1.0, 0.0, false, 0.0)
+		var far: float = Guns.spread_radius(id, Guns.reach(id), 1.0, 0.0, false, 0.0)
+		check(mid > 0.1 and far > mid and is_equal_approx(far, Guns.SPREAD_AT_REACH), "%s strays more the further it shoots" % id)
+	var still: float = Guns.spread_radius("service_pistol", 20.0, 1.0, 0.0, false, 0.0)
+	check(Guns.spread_radius("service_pistol", 20.0, 1.0, 2.0, false, 0.0) > still and Guns.spread_radius("service_pistol", 20.0, 1.0, 0.0, false, 0.02) > still, "walking and recoil open the group")
+	check(Guns.spread_radius("service_pistol", 20.0, 0.6, 0.0, false, 0.0) > still, "a worn gun loses its true range too")
+
 func check_planted_gait(script: Script) -> void:
 	const STEP := 1.0 / 60.0
 	for speed in [1.45, 2.3, 3.6, 5.6]:
@@ -607,6 +619,7 @@ func run_regression() -> void:
 		check_planted_gait(ik_script)
 		check_holster_gesture(ik_script)
 		check_breakable_lamps()
+		check_ballistics()
 		visual.call("animate_pose", 0.0, 0.0, false, false, false)
 		visual.call("animate_pose", 0.2, 3.6, false, false, false)
 		check(float(visual.get("stride")) > 0.0, "walk stride builds")

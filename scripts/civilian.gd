@@ -5,6 +5,7 @@ const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 const VisualRig = preload("res://scripts/character_visual.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
+const NavGrid = preload("res://scripts/nav_grid.gd")
 const AIM_RANGE := 6.0
 const HEARING_RANGE := 14.0
 const NOTICE_RANGE := 3.2
@@ -16,10 +17,23 @@ const EYE_HEIGHT := 1.5
 enum Mood { CALM, PANIC, ALARMED }
 # Someone with a gun on them runs, shouting, away from it rather than standing with their hands up.
 const RUN_SPEED := 4.4
-const FLEE_LEASH := 24.0
+# How far off someone being killed in plain view is still unmistakable.
+const WITNESS_RANGE := 24.0
+# How far they try to get from the danger, nearest choice last.
+const ESCAPE_DISTANCES := [26.0, 18.0, 11.0]
+const ESCAPE_BEARINGS := [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]
+# Under this the agent is on them again and they pick another way out.
+const TOO_CLOSE := 6.0
+const REPLAN_EVERY := 2.0
+# No way out: looking again costs a whole-map search, so not straight away.
+const CORNERED_WAIT := 7.0
+# One search per physics frame, or a whole room planning at once stutters.
+static var planned_frame := -1
 const TURN_RATE := 9.0
 const SCREAM_EVERY := Vector2(1.5, 2.6)
-const SCREAMS := ["AAAH!", "Help!", "He's got a gun!", "Don't shoot!", "Call security!", "Somebody help!"]
+const SCREAMS := ["AAAH!", "Help!", "NOOO!", "He's got a gun!", "Run! RUN!", "Oh my God!", "Call security!", "Call the police!", "Somebody help!"]
+# With the gun right on them.
+const PLEAS := ["DON'T DO THIS!", "PLEASE! STOP!", "NOOO!", "Please, no...", "Don't shoot!", "I didn't see anything!", "I have kids!", "Take what you want!"]
 # Bearings tried in turn: straight away from the threat, then fanning out either side.
 const STEER_ANGLES := [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
 
@@ -40,6 +54,12 @@ var armored := false
 var found := false
 var fleeing := false
 var flee_side := 1.0
+# Corner points still to run through; empty once there, or when there is no way.
+var escape: Array[Vector3] = []
+var plan_clock := 0.0
+var escaped := false
+# Instance ids of the people seen on their feet, to notice one of them dropping.
+var standing := {}
 var scream_clock := 0.0
 # Shared by every civilian: when the last cry started, in milliseconds.
 static var last_cry := -1000000
@@ -89,6 +109,7 @@ func _physics_process(delta: float) -> void:
 		if global_position.distance_to(player.global_position) <= HEARING_RANGE:
 			panic()
 	if mood == Mood.CALM:
+		witness()
 		spot_body()
 	flee(delta)
 	advance(delta, bool(player.get("aiming")) and sees_agent(AIM_RANGE))
@@ -114,12 +135,17 @@ func panic() -> void:
 	alarm_remaining = ALARM_DELAY
 	speech.modulate = Color(1.0, 0.64, 0.24)
 	flee_side = 1.0 if String(name).hash() % 2 == 0 else -1.0
+	plan_clock = float(absi(String(name).hash()) % 40) / 100.0
 	scream()
 
 # A shout above their head and, if the agent is close enough to hear it, the sound.
-func scream() -> void:
+func scream(aloud := true) -> void:
 	scream_clock = randf_range(SCREAM_EVERY.x, SCREAM_EVERY.y)
-	speech.text = SCREAMS[randi() % SCREAMS.size()] if mood != Mood.ALARMED or randf() < 0.5 else "SECURITY!"
+	var close := is_instance_valid(player) and global_position.distance_to(player.global_position) < TOO_CLOSE
+	var lines: Array = PLEAS if close else SCREAMS
+	speech.text = lines[randi() % lines.size()] if close or mood != Mood.ALARMED or randf() < 0.6 else "SECURITY!"
+	if not aloud:
+		return
 	var audio: Variant = player.get("event_audio") if is_instance_valid(player) else null
 	if audio != null and is_instance_valid(audio):
 		var reach := global_position.distance_to(player.global_position)
@@ -151,17 +177,93 @@ func bearing_blocked(bearing: Vector3, step: float) -> bool:
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
+# Somebody going down in plain view is enough, however far the sound carries.
+func witness() -> void:
+	var origin := global_position + Vector3(0, EYE_HEIGHT, 0)
+	for member in SceneGroups.under(get_parent(), ["field_security", "civilians"]):
+		if member == self:
+			continue
+		var id := member.get_instance_id()
+		var alive := int(member.get("health")) > 0
+		var was: bool = standing.get(id, false)
+		standing[id] = alive
+		if alive or not was:
+			continue
+		var target := (member as Node3D).global_position + Vector3(0, 1.3, 0)
+		if origin.distance_to(target) > WITNESS_RANGE:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(origin, target)
+		query.exclude = [get_rid(), (member as CollisionObject3D).get_rid()]
+		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			member.set("found", true)
+			panic()
+			return
+
+# The furthest place from the danger that can actually be walked to.
+func plan_escape(threat: Vector3) -> Array[Vector3]:
+	var navigator := NavGrid.for_level(get_parent())
+	var away := global_position - threat
+	away.y = 0.0
+	away = away.normalized() if away.length() > 0.1 else Vector3.BACK
+	var tried := 0
+	var now := Vector2(global_position.x - threat.x, global_position.z - threat.z).length()
+	for distance in ESCAPE_DISTANCES:
+		for angle in ESCAPE_BEARINGS:
+			var target: Vector3 = global_position + away.rotated(Vector3.UP, float(angle) * flee_side) * float(distance)
+			# Not a way out if it ends no further from the danger.
+			if Vector2(target.x - threat.x, target.z - threat.z).length() < now + 4.0:
+				continue
+			var cell: Vector2i = navigator.call("free_cell", target)
+			if cell == NavGrid.NONE:
+				continue
+			var path: Array[Vector3] = navigator.call("way", global_position, target)
+			tried += 1
+			if not path.is_empty() and not passes_by(path, threat, now):
+				return path
+			if tried >= 4:
+				return []
+	return []
+
+# Whether a way out would take them back past the danger.
+func passes_by(path: Array[Vector3], threat: Vector3, now: float) -> bool:
+	var from := global_position
+	var limit := minf(now, TOO_CLOSE) - 0.5
+	for point in path:
+		var closest := Geometry2D.get_closest_point_to_segment(Vector2(threat.x, threat.z), Vector2(from.x, from.z), Vector2(point.x, point.z))
+		if closest.distance_to(Vector2(threat.x, threat.z)) < limit:
+			return true
+		from = point
+	return false
+
 func flee(delta: float) -> void:
 	fleeing = false
 	if mood == Mood.CALM:
 		return
-	var away := global_position - player.global_position
-	away.y = 0.0
-	if away.length() > FLEE_LEASH:
-		return
+	var threat := player.global_position
+	var gap := Vector2(global_position.x - threat.x, global_position.z - threat.z).length()
+	plan_clock -= delta
+	if escape.is_empty() and plan_clock <= 0.0 and (not escaped or gap < TOO_CLOSE) and Engine.get_physics_frames() != planned_frame:
+		planned_frame = Engine.get_physics_frames()
+		escape = plan_escape(threat)
+		plan_clock = REPLAN_EVERY if not escape.is_empty() else CORNERED_WAIT
+	while not escape.is_empty() and Vector2(escape[0].x - global_position.x, escape[0].z - global_position.z).length() < 0.2:
+		escape.remove_at(0)
+		escaped = escape.is_empty()
 	var step := RUN_SPEED * delta
-	var bearing := steer(away, flee_side, func(b: Vector3) -> bool: return bearing_blocked(b, step))
+	var bearing := Vector3.ZERO
+	if not escape.is_empty():
+		bearing = Vector3(escape[0].x - global_position.x, 0.0, escape[0].z - global_position.z)
+		step = minf(step, bearing.length())
+		bearing = bearing.normalized()
+	elif gap < TOO_CLOSE:
+		# No way out on the floor plan: back off as far as the room allows.
+		bearing = steer(global_position - threat, flee_side, func(b: Vector3) -> bool: return bearing_blocked(b, RUN_SPEED * delta))
 	if bearing == Vector3.ZERO:
+		# Cornered or out of the way: they beg while the agent is near, but the
+		# crying out loud is for those still running.
+		scream_clock -= delta
+		if scream_clock <= 0.0 and gap < TOO_CLOSE * 1.5:
+			scream(false)
 		return
 	global_position += bearing * step
 	fleeing = true

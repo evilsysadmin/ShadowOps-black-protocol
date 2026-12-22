@@ -102,6 +102,11 @@ func someone_near(door: Dictionary, radius: float, living_only: bool) -> bool:
 			continue
 		if gap(door, (member as Node3D).global_position) <= radius:
 			return true
+	# Someone running for it pushes through any door that is not locked.
+	if living_only and not bool(door["locked"]):
+		for person in get_tree().get_nodes_in_group("civilians"):
+			if person.get("fleeing") == true and gap(door, (person as Node3D).global_position) <= radius:
+				return true
 	return false
 
 func _physics_process(delta: float) -> void:

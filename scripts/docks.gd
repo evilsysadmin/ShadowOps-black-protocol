@@ -26,18 +26,20 @@ func _ready() -> void:
 	world.environment.fog_sky_affect = 0.1
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = Color(0.46, 0.56, 0.74)
-	world.environment.ambient_light_energy = 0.55
+	world.environment.ambient_light_energy = 0.80
 	# A little harbour haze: it softens the far end of the quay and costs nothing.
 	world.environment.fog_enabled = true
 	world.environment.fog_light_color = Color(0.10, 0.14, 0.20)
 	world.environment.fog_density = 0.010
 	SurfaceKit.grade(world.environment)
+	# The harbour is mostly dark surfaces: open the exposure so guards and bodies read.
+	world.environment.tonemap_exposure = 1.6
 	add_child(world)
 	# A cold moon from over the water. A sun-type light is not part of the lamp budget.
 	var moon := DirectionalLight3D.new()
 	moon.name = "Moon"
 	moon.light_color = Color(0.55, 0.68, 0.95)
-	moon.light_energy = 0.32
+	moon.light_energy = 0.55
 	moon.shadow_enabled = false
 	moon.rotation_degrees = Vector3(-52, 20, 0)
 	add_child(moon)

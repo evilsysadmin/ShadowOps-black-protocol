@@ -9,9 +9,10 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 var agent: CharacterBody3D
 var pulse := 0.0
 
-# Awareness of one guard, 0 (patrolling) to 1 (alert). A searching guard stays
-# high: they are hunting you even though suspicion has drained.
-static func awareness_of(state: int, suspicion: float, health: int) -> float:
+# Awareness of one guard, 0 (patrolling) to 1 (alert). A guard searching after an
+# alert stays high: they are hunting you even though suspicion has drained. One
+# who is only checking a noise or a fuse box ranks below that.
+static func awareness_of(state: int, suspicion: float, health: int, hunting := true) -> float:
 	if health <= 0 or state == Guard.GuardState.DOWN:
 		return 0.0
 	if state == Guard.GuardState.ALERT:
@@ -19,14 +20,16 @@ static func awareness_of(state: int, suspicion: float, health: int) -> float:
 	if state == Guard.GuardState.COVER:
 		return 0.9
 	if state == Guard.GuardState.SEARCH:
-		return 0.75
+		return 0.75 if hunting else maxf(0.5, clampf(suspicion, 0.0, 1.0))
 	return clampf(suspicion, 0.0, 1.0)
 
-static func caption(level: float, state: int) -> String:
+static func caption(level: float, state: int, hunting := true) -> String:
 	if state == Guard.GuardState.ALERT:
 		return "SPOTTED"
-	if state == Guard.GuardState.SEARCH or state == Guard.GuardState.COVER:
+	if state == Guard.GuardState.COVER or (state == Guard.GuardState.SEARCH and hunting):
 		return "BEING HUNTED"
+	if state == Guard.GuardState.SEARCH:
+		return "INVESTIGATING"
 	if level > 0.0:
 		return "BEING NOTICED"
 	return "UNSEEN"
@@ -48,13 +51,16 @@ static func bearing(camera_basis: Basis, offset: Vector3) -> float:
 static func worst(guards: Array) -> Dictionary:
 	var level := 0.0
 	var state := int(Guard.GuardState.PATROL)
+	var hunting := false
 	for guard in guards:
 		var guard_state := int(guard.get("state"))
-		var value := awareness_of(guard_state, float(guard.get("suspicion")), int(guard.get("health")))
+		var after_alert: bool = guard.get("search_from_alert") == true
+		var value := awareness_of(guard_state, float(guard.get("suspicion")), int(guard.get("health")), after_alert)
 		if value > level:
 			level = value
 			state = guard_state
-	return {"level": level, "state": state}
+			hunting = after_alert
+	return {"level": level, "state": state, "hunting": hunting}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -84,7 +90,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var width := 220.0
 	var base := Vector2((size.x - width) * 0.5, size.y - 58.0)
-	draw_string(font, base + Vector2(0, 12), "EXPOSURE  " + caption(level, state), HORIZONTAL_ALIGNMENT_CENTER, width, 13, tint)
+	draw_string(font, base + Vector2(0, 12), "EXPOSURE  " + caption(level, state, bool(reading["hunting"])), HORIZONTAL_ALIGNMENT_CENTER, width, 13, tint)
 	var track := Rect2(base + Vector2(0, 18), Vector2(width, 6))
 	draw_rect(track, Color(0.035, 0.060, 0.075, 0.9))
 	draw_rect(Rect2(track.position, Vector2(track.size.x * level, track.size.y)), tint)
@@ -96,7 +102,7 @@ func _draw() -> void:
 	var radius := Vector2(size.x * 0.22, size.y * 0.34)
 	for guard in guards:
 		var guard_state := int(guard.get("state"))
-		var value := awareness_of(guard_state, float(guard.get("suspicion")), int(guard.get("health")))
+		var value := awareness_of(guard_state, float(guard.get("suspicion")), int(guard.get("health")), guard.get("search_from_alert") == true)
 		if value <= 0.0:
 			continue
 		var head := (guard as Node3D).global_position + Vector3(0, 1.7, 0)

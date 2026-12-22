@@ -158,7 +158,15 @@ func _ready() -> void:
 	walk_speed = float(spec["speed"])
 	damage = int(spec["damage"])
 	rank = GuardRank.rank_for(String(name), grade, kind, rank, OperationCatalog.flat_pay)
-	profile = GuardRank.profile(rank)
+	# His own figures within that rank, rolled afresh for each job. Tests under
+	# flat pay keep the rank's figures so their fights play out the same.
+	if OperationCatalog.flat_pay:
+		profile = GuardRank.profile(rank)
+	else:
+		var dice := RandomNumberGenerator.new()
+		dice.randomize()
+		profile = GuardRank.individual(rank, dice)
+	walk_speed *= float(profile["pace"])
 	var kit := kit_for(String(name), kind)
 	var gear := gear_tints_for(String(name), kind, kit[0])
 	body.vest_tint = gear[0]
@@ -371,7 +379,7 @@ func fire_at_player(draw := -1.0) -> bool:
 	player.call("play_cue", "guard_fire")
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
-	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade) * float(profile["aim"]))
+	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade) * float(profile["aim"]), float(profile["precise"]))
 	var roll := draw if draw >= 0.0 else (forced_draw if forced_draw >= 0.0 else rng.randf())
 	if GuardFire.resolves_hit(chance, roll):
 		shots_hit += 1

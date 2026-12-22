@@ -13,7 +13,7 @@ const REACH := 30.0
 const AT_REACH := 0.25
 
 # skill: 1 for a trained crew, down to ~0.7 for a rent-a-cop (see OperationCatalog.GUARD_GRADE).
-static func hit_chance(distance: float, crouched: bool, in_cover: bool, speed: float, arm_wounded := false, skill := 1.0) -> float:
+static func hit_chance(distance: float, crouched: bool, in_cover: bool, speed: float, arm_wounded := false, skill := 1.0, precise := PRECISE) -> float:
 	var chance := lerpf(0.92, 0.55, clampf((distance - NEAR) / (FAR - NEAR), 0.0, 1.0))
 	if crouched:
 		chance -= 0.12
@@ -23,12 +23,12 @@ static func hit_chance(distance: float, crouched: bool, in_cover: bool, speed: f
 		chance -= 0.10
 	if arm_wounded:
 		chance -= 0.18
-	return clampf(chance * skill, 0.15 * skill, 0.95) * range_factor(distance)
+	return clampf(chance * skill, 0.15 * skill, 0.95) * range_factor(distance, precise)
 
-static func range_factor(distance: float) -> float:
+static func range_factor(distance: float, precise := PRECISE) -> float:
 	if distance > REACH:
 		return 0.0
-	return lerpf(1.0, AT_REACH, clampf((distance - PRECISE) / (REACH - PRECISE), 0.0, 1.0))
+	return lerpf(1.0, AT_REACH, clampf((distance - precise) / (REACH - precise), 0.0, 1.0))
 
 # The roll is a draw in [0, 1) supplied by the caller.
 static func resolves_hit(chance: float, draw: float) -> bool:

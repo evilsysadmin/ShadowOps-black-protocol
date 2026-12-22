@@ -76,6 +76,7 @@ func check_ranks() -> void:
 	check(Rank.rank_for("Anyone", 0.5, "heavy") == "sergeant" and Rank.rank_for("CleanerLead", 0.0, "patrol") == "sergeant", "heavies and leads run the others")
 	check(Rank.rank_for("Anyone", 1.0, "heavy", "rookie") == "rookie", "a map can name a rank by hand")
 	check(Rank.rank_for("Sentry3", 1.0, "patrol", "", true) == "regular", "flat pay keeps everyone ordinary")
+	check_individuals(Rank)
 	var rookie := Rank.profile("rookie")
 	var regular := Rank.profile("regular")
 	var veteran := Rank.profile("veteran")
@@ -458,3 +459,25 @@ func check_arena() -> void:
 	sharp.free()
 	arena.queue_free()
 	await get_tree().process_frame
+
+# No two guards of a rank are the same, and the ranks still mean something.
+func check_individuals(Rank: Script) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 11
+	var one: Dictionary = Rank.individual("rookie", dice)
+	var other: Dictionary = Rank.individual("rookie", dice)
+	check(one["aim"] != other["aim"] and one["react"] != other["react"] and one["peeks"] == other["peeks"], "two rookies differ in their figures, not in their habits")
+	check(Rank.profile("rookie")["aim"] == 0.85, "rolling a man leaves the rank's table alone")
+	var bounded := true
+	var best_rookie := 0.0
+	var worst_veteran := 9.0
+	for i in 200:
+		var rookie: Dictionary = Rank.individual("rookie", dice)
+		var veteran: Dictionary = Rank.individual("veteran", dice)
+		best_rookie = maxf(best_rookie, float(rookie["aim"]))
+		worst_veteran = minf(worst_veteran, float(veteran["aim"]))
+		for stat in Rank.SPREAD:
+			var base := float(Rank.profile("rookie")[stat])
+			bounded = bounded and absf(float(rookie[stat]) - base) <= base * float(Rank.SPREAD[stat]) + 0.0001
+	check(bounded and best_rookie < worst_veteran, "the spread stays bounded and no rookie out-shoots a veteran")
+

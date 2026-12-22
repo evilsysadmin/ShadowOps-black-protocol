@@ -134,6 +134,8 @@ func check_breakable_lamps() -> void:
 		{"lamp": {"range": 5.0, "energy": 2.0}, "at": [20, 2.8, 0], "color": "warm"},
 	]}, {"palette": {"warm": [1.0, 0.8, 0.5]}}, "Art")
 	var lights := room.find_children("*", "OmniLight3D", true, false)
+	var halo := lights[0].get_node_or_null("Halo") as Node3D
+	check(halo != null and halo.is_visible_in_tree() and lights[1].get_node_or_null("Halo") == null, "a lamp in the open with a bulb gets its glow")
 	check(Lamps.aimed(room, Vector3(20, 1.6, 4), Vector3(20, 3.0, -1)).is_empty(), "a light with no fixture has nothing to break")
 	check(Lamps.aimed(room, Vector3(2, 1.6, 4), Vector3(2, 3.0, -1)).is_empty(), "a shot wide of the lamp breaks nothing")
 	var found: Dictionary = Lamps.aimed(room, Vector3(0, 1.6, 3), Vector3(0, 3.35, -0.75))
@@ -142,6 +144,7 @@ func check_breakable_lamps() -> void:
 		Lamps.smash(room, found["entry"], found["point"])
 		var dark: OmniLight3D = lights[0]
 		check(not dark.visible and is_zero_approx(dark.light_energy), "the shot puts the light out")
+		check(halo != null and not halo.is_visible_in_tree(), "its glow goes out with it")
 		check((lights[1] as OmniLight3D).visible, "and leaves the others burning")
 		check(room.find_child("BrokenLamp", true, false) != null and Lamps.aimed(room, Vector3(0, 1.6, 3), Vector3(0, 3.35, -0.75)).is_empty(), "the glass goes dark and cannot break twice")
 	room.free()

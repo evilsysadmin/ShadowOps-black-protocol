@@ -183,6 +183,7 @@ func _ready() -> void:
 	var line_material := StandardMaterial3D.new()
 	line_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	line_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	line_material.disable_fog = true
 	line_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	line_material.albedo_color = Color(1.0, 0.18, 0.12, 0.0)
 	line_mesh.material = line_material

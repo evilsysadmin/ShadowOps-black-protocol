@@ -41,6 +41,7 @@ static func burst(level: Node, at: Vector3, tint: Color, amount: int, speed: flo
 	material.vertex_color_use_as_albedo = true
 	if glow:
 		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		material.disable_fog = true
 	material.albedo_color = tint
 	mesh.material = material
 	particles.mesh = mesh
@@ -97,6 +98,7 @@ static func tracer(level: Node, from: Vector3, to: Vector3, tint := Color(1.0, 0
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.disable_fog = true
 	material.albedo_color = tint
 	mesh.material = material
 	streak.mesh = mesh

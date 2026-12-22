@@ -2568,7 +2568,7 @@ func check_gunpoint(scene: Node3D, agent: CharacterBody3D) -> void:
 	check(other.call("threat_spot").is_equal_approx(home + Vector3(30, 0, 0)), "they run from where the trouble was")
 	for i in 6:
 		other.call("scream", false)
-		check(not other.PLEAS.has(other.speech.text) and other.speech.text != "He's got a gun!", "and do not beg a man they never saw do anything")
+		check(other.BLIND_SCREAMS.has(other.speech.text), "and do not beg a man they never saw do anything")
 	other.set("knows_agent", true)
 	check(other.call("threat_spot").is_equal_approx(agent.global_position), "once they have seen him it is him they flee")
 

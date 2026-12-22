@@ -13,6 +13,7 @@ var agent: CharacterBody3D
 var reticle: Label
 var feedback: Label
 var weapon_label: Label
+var shown_drawn := false
 var damage_carry := 0.0
 var pending := false
 var cooldown := 0.0
@@ -175,7 +176,8 @@ func weapon_text() -> String:
 		return "BARE HANDS · search someone for a weapon"
 	var text := Weapons.display_name(weapon_id).to_upper()
 	text += " · " + Inventory.condition_name(Inventory.active_condition()).to_upper()
-	return "%s · %s" % [text, Gear.tag(loadout)]
+	var out: bool = is_instance_valid(agent) and agent.get("weapon_drawn") == true
+	return "%s · %s · %s" % [text, Gear.tag(loadout), "DRAWN" if out else "HOLSTERED"]
 
 # Draw a different weapon from what is carried.
 func swap_weapon(id: String) -> void:
@@ -246,6 +248,9 @@ func _physics_process(delta: float) -> void:
 		feedback.text = ""
 	var active := bool(agent.get("controls_enabled"))
 	var aiming: bool = agent.get("aiming")
+	if is_instance_valid(weapon_label) and shown_drawn != (agent.get("weapon_drawn") == true):
+		shown_drawn = not shown_drawn
+		weapon_label.text = weapon_text()
 	reticle.visible = aiming and active
 	if not active:
 		pending = false

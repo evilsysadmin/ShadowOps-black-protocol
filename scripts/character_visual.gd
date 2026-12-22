@@ -34,6 +34,9 @@ var previous_world_travel := Vector2.ZERO
 var gait_direction := Vector2(0.0, -1.0)
 var stance := 0.0
 var aim_blend := 0.0
+# Set while the weapon is out without being aimed: it rides low in the firing hand.
+var drawn := false
+var drawn_blend := 0.0
 var shot_pose := 0.0
 var reload_pose := 0.0
 var reload_visual_progress := 0.0
@@ -810,6 +813,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		gait_direction = gait_direction.lerp(travel.normalized(), blend)
 	stance = lerpf(stance, 1.0 if crouched else 0.0, blend)
 	aim_blend = lerpf(aim_blend, 1.0 if aiming and not reloading else 0.0, blend)
+	drawn_blend = lerpf(drawn_blend, 1.0 if drawn else 0.0, blend)
 	shot_pose = move_toward(shot_pose, 0.0, delta * 7.0)
 	impact_pose = move_toward(impact_pose, 0.0, delta * 3.8)
 	apply_hit_flash()
@@ -818,9 +822,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	reload_visual_progress = clampf(reload_progress, 0.0, 1.0) if reloading else 0.0
 	var reload_act := reload_acting(reload_visual_progress) * reload_pose
 	held_prop.rotation.z = reload_act.w
-	held_prop.visible = aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
+	held_prop.visible = drawn or aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
 	if pistol_node != null:
-		pistol_node.scale = GUN_BULK * lerpf(1.0, AIM_GUN_SCALE, maxf(aim_blend, reload_pose))
+		pistol_node.scale = GUN_BULK * lerpf(1.0, AIM_GUN_SCALE, maxf(maxf(aim_blend, reload_pose), drawn_blend * 0.6))
 	# One phase turn is two steps. Cadence follows actual travel, so a planted
 	# foot moves backwards exactly as fast as the body moves forwards.
 	var cadence := gait_cadence(speed)
@@ -935,6 +939,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		# A leaning torso would leave the arms trailing on the floor, or aiming
 		# into it, so a crouch brings them forward.
 		var carry := swing * arm_reach + 0.10 * run_blend + 0.55 * stance
+		# A hand holding a gun low keeps it close and swings it far less.
+		var holding := drawn_blend if i == 1 else 0.0
+		carry = lerpf(carry, 0.20 + swing * 0.18 + 0.55 * stance, holding)
 		# The two-hand solve may twist the support shoulder; the firing arm turns back onto the target.
 		shoulders[i].rotation.y = (WEAVER_BLADE + blade_extra) * aim_blend if i == 1 else 0.0
 		shoulders[i].rotation.x = lerpf(carry, (1.40 if i == 1 else 0.95) + 0.45 * stance, aim_blend) + 0.12 * brake
@@ -942,6 +949,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		shoulders[i].rotation.z = clampf(out - side * 0.15 * free_upper, -0.13, 0.13) + (-0.30 if i == 1 else 0.66) * aim_blend
 		shoulders[i].rotation.z += (0.30 if i == 0 else -0.30) * maxf(0.0, swing) * run_blend * free_upper * (1.0 - brace)
 		var bent_elbow := lerpf(lerpf(0.12, 0.95, airborne * gait_weight), 1.40, run_blend)
+		bent_elbow = lerpf(bent_elbow, 0.45 + 0.35 * run_blend, holding)
 		elbows[i].rotation.x = lerpf(bent_elbow + maxf(0.0, swing) * 0.35 - maxf(0.0, -swing) * 0.55 * run_blend + 0.75 * stance, 0.15 if i == 1 else 0.90, aim_blend)
 		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.32 + reload_act.x
 		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * 0.38 + (reload_act.y if i == 0 else reload_act.z)

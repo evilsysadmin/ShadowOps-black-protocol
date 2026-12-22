@@ -52,6 +52,8 @@ var tactical_map: CanvasLayer
 var dragging := false
 # Seconds left in which something just done (a takedown, a rifled pocket) gives him away.
 var openly_remaining := 0.0
+# H puts the weapon away or brings it out; raising the sights always brings it out.
+var weapon_drawn := false
 var aiming := false
 var boom: SpringArm3D
 var body_collider: CollisionShape3D
@@ -175,7 +177,7 @@ func _ready() -> void:
 	controls_label = controls
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · Space jump · C cover · Q shoulder · E interact / takedown / drag body\nG search body · I inventory · X weapon · Z put on gear · B dressing · O optional list · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nH show controls · F3 performance · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
+	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · Space jump · C cover · Q shoulder · E interact / takedown / drag body\nG search body · I inventory · H holster / draw · X weapon · Z put on gear · B dressing · O optional list · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nF1 show controls · F3 performance · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
 	FieldHud.dress(controls, 13, FieldHud.MUTED)
 	hud.add_child(controls)
 	hud.add_child(label)
@@ -321,6 +323,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_Q:
 			shoulder *= -1.0
 		elif field_mode and event.physical_keycode == KEY_H:
+			toggle_holster()
+		elif field_mode and event.physical_keycode == KEY_F1:
 			controls_remaining = 0.0 if controls_remaining > 0.0 else CONTROLS_SECONDS
 		elif field_mode and event.physical_keycode == KEY_X and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			cycle_weapon()
@@ -360,6 +364,9 @@ func _physics_process(delta: float) -> void:
 	screen_grade.set_distress(distress)
 	var axes := Vector2.ZERO
 	aiming = field_mode and controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if aiming:
+		weapon_drawn = true
+	model.drawn = weapon_drawn and not dragging
 	if controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		axes = Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
@@ -606,12 +613,22 @@ func can_stand() -> bool:
 func mobility() -> float:
 	return HitZones.leg_mobility(leg_wounds)
 
+# Not while the sights are up, and only with a hand free.
+func toggle_holster() -> void:
+	if not controls_enabled or aiming or dragging or health <= 0:
+		return
+	weapon_drawn = not weapon_drawn
+	play_cue("reload_done", 0.5)
+
 # Do something no passer-by would: for that long a public place is no cover.
 func act_openly(seconds := 1.5) -> void:
 	openly_remaining = maxf(openly_remaining, seconds)
 
+func gun_showing() -> bool:
+	return weapon_drawn and not dragging and is_instance_valid(combat) and str(combat.get("weapon_id")) != Weapons.UNARMED
+
 func conspicuous() -> bool:
-	if openly_remaining > 0.0 or aiming or crouched or cover_active or dragging or not is_on_floor():
+	if openly_remaining > 0.0 or gun_showing() or aiming or crouched or cover_active or dragging or not is_on_floor():
 		return true
 	if is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0:
 		return true

@@ -17,6 +17,11 @@ var weapon_label: Label
 var shown_drawn := false
 var damage_carry := 0.0
 var pending := false
+# Recoil still to settle, and its own dice so a miss never changes when a gun jams.
+var bloom := 0.0
+var spread_rng := RandomNumberGenerator.new()
+var spread_ring: Control
+var ring_radius := 0.0
 var cooldown := 0.0
 var feedback_time := 0.0
 # Handling comes from the sidearm in hand (weapons.gd).
@@ -92,6 +97,11 @@ func _ready() -> void:
 	reticle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(reticle)
+	spread_ring = Control.new()
+	spread_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spread_ring.draw.connect(func(): spread_ring.draw_arc(Vector2.ZERO, ring_radius, 0.0, TAU, 40, Color(1.0, 1.0, 1.0, 0.55), 1.5, true))
+	hud.add_child(spread_ring)
+	spread_ring.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	reticle.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	reticle.offset_left = -15
 	reticle.offset_right = 15
@@ -244,6 +254,7 @@ func _physics_process(delta: float) -> void:
 	reticle.text = "×" if hit_flash > 0.0 else "+"
 	reticle.modulate = Color(1.0, 0.70, 0.32) if hit_flash > 0.0 else Color.WHITE
 	cooldown = maxf(0.0, cooldown - delta)
+	bloom = move_toward(bloom, 0.0, delta * Weapons.SETTLE)
 	feedback_time = maxf(0.0, feedback_time - delta)
 	if feedback_time <= 0.0:
 		feedback.text = ""
@@ -253,6 +264,7 @@ func _physics_process(delta: float) -> void:
 		shown_drawn = not shown_drawn
 		weapon_label.text = weapon_text()
 	reticle.visible = aiming and active
+	update_spread_ring(aiming and active)
 	if not active:
 		pending = false
 		reload_requested = false
@@ -307,6 +319,7 @@ func _physics_process(delta: float) -> void:
 				shot_grade = round_grade
 				fire()
 				shot_grade = ""
+				bloom = minf(Weapons.MAX_BLOOM, bloom + Weapons.kick(weapon_id))
 				var noise := shot_noise(round_grade)
 				Earshot.emit(agent.get_parent(), agent.global_position, noise, noise >= 9.0)
 				cooldown = float(weapon["cooldown"]) * arm_slowdown(HitZones.ARM_COOLDOWN)
@@ -622,6 +635,31 @@ func shot_damage(armor_factor := 1.0) -> int:
 	damage_carry -= float(whole)
 	return whole
 
+# Wear and ammunition shorten the gun's true range with its reach.
+func range_factor() -> float:
+	return Inventory.range_scale(Inventory.active_condition()) * Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade)
+
+func spread_at(distance: float) -> float:
+	var motion: Vector3 = agent.get("velocity")
+	return Weapons.spread_radius(weapon_id, distance, range_factor(), Vector2(motion.x, motion.z).length(), bool(agent.get("crouched")), bloom, bool(agent.get("arm_wounded")))
+
+# A ring round the crosshair showing where the next round may land.
+func update_spread_ring(sighting: bool) -> void:
+	ring_radius = 0.0
+	if sighting:
+		var camera: Camera3D = agent.get("camera")
+		var view := camera.get_viewport().get_visible_rect().size
+		var origin := camera.project_ray_origin(view * 0.5)
+		var query := PhysicsRayQueryParameters3D.create(origin, origin + camera.project_ray_normal(view * 0.5) * 40.0)
+		query.exclude = [agent.get_rid()]
+		var hit := agent.get_world_3d().direct_space_state.intersect_ray(query)
+		var distance := agent.global_position.distance_to(hit.get("position", origin + camera.project_ray_normal(view * 0.5) * 40.0))
+		var stray := spread_at(distance)
+		if stray > 0.03:
+			ring_radius = stray / (maxf(distance, 1.0) * tan(deg_to_rad(camera.fov) * 0.5)) * view.y * 0.5
+	spread_ring.visible = ring_radius > 3.0
+	spread_ring.queue_redraw()
+
 func fire() -> void:
 	var camera: Camera3D = agent.get("camera")
 	var center := camera.get_viewport().get_visible_rect().size * 0.5
@@ -638,8 +676,19 @@ func fire() -> void:
 	if not lamp.is_empty():
 		aim_point = lamp["point"]
 	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
+	# The round strays from the sights with range, movement and recoil.
+	var stray := spread_at(muzzle.distance_to(aim_point))
+	var length := muzzle.distance_to(aim_point) + 0.05
+	if stray > 0.001:
+		var forward := (aim_point - muzzle).normalized()
+		var side := forward.cross(Vector3.UP).normalized()
+		var turn := spread_rng.randf() * TAU
+		aim_point += (side * cos(turn) + side.cross(forward) * sin(turn)) * stray * sqrt(spread_rng.randf())
+		# A wide round carries on to whatever is behind.
+		length = 40.0
+		lamp = BreakableLamps.aimed(level, muzzle, muzzle + (aim_point - muzzle).normalized() * (muzzle.distance_to(aim_point) + 0.2))
 	# Resolve from the character as well, so the camera cannot fire through cover.
-	var shot := PhysicsRayQueryParameters3D.create(muzzle, aim_point + (aim_point - muzzle).normalized() * 0.05)
+	var shot := PhysicsRayQueryParameters3D.create(muzzle, muzzle + (aim_point - muzzle).normalized() * length)
 	shot.exclude = [agent.get_rid()]
 	var impact := space.intersect_ray(shot)
 	feedback.text = "MISS"

@@ -2604,6 +2604,24 @@ func check_police(scene: Node3D, agent: CharacterBody3D) -> void:
 	var after: Dictionary = mission.call("security_summary")
 	check(after["count"] == before["count"], "and they do not count as the site's own guards")
 	police.call("advance_on_site", 0.1)
+	check_escalation(police)
+
+# Shoot down the police and SWAT is sent; shoot down SWAT and the army is.
+func check_escalation(police: Node) -> void:
+	for kind in [["police", "swat"], ["swat", "soldier"]]:
+		var rule: Dictionary = police.ESCALATION[kind[0]]
+		var mine: Array = police.officers.filter(func(officer): return officer.kind == kind[0])
+		for i in int(rule["losses"]) - 1:
+			mine[i].call("fall", Vector3.RIGHT)
+		police.call("advance_on_site", 0.1)
+		check(police.inbound == "", "one short of enough and no more %s trouble" % kind[0])
+		mine[int(rule["losses"]) - 1].call("fall", Vector3.RIGHT)
+		police.call("advance_on_site", 0.1)
+		check(police.inbound == kind[1], "enough %s down and %s is called" % kind)
+		police.call("advance_on_site", float(rule["delay"]) + 1.0)
+		var wave: Array = police.officers.filter(func(officer): return officer.kind == kind[1])
+		check(police.tier == kind[1] and police.inbound == "" and wave.size() == int(police.WAVES[kind[1]]["each"]) * int(police.WAVES[kind[1]]["vehicles"]), "and %s arrives" % kind[1])
+		check(wave.all(func(officer): return officer.armored and officer.health > 3 and officer.ever_alerted), "%s comes armoured and looking" % kind[1])
 
 func check_alarm() -> void:
 	for level in ["hotel", "archive", "relay", "casino", "docks"]:

@@ -21,6 +21,9 @@ const DUCKED_POINTS: Array[Vector2] = [Vector2(0.0, 1.22), Vector2(0.0, 0.6), Ve
 const PEEK_STEPS: Array[float] = [0.3, 0.45, 0.6, 0.75, 0.9, 1.1, 1.35]
 # A way round that is this much longer than the straight distance is not cover.
 const DETOUR := 1.8
+# Where he might turn a corner on the way: distances out, in this many directions.
+const CORNER_RINGS: Array[float] = [2.0, 4.0]
+const CORNER_ANGLES := 12
 # Cover that also holds if the shooter shifts this far sideways is worth a detour.
 const SHIFT := 2.5
 const TAKEN_GAP := 1.4
@@ -41,6 +44,7 @@ static func find(guard: Node3D, threat: Vector3, reach: float, closer_than := IN
 	var bearing := Vector2(here.x - threat.x, here.z - threat.z).normalized()
 	var best := {}
 	var best_score := INF
+	var corners: Array[Vector3] = []
 	for ring: float in RINGS:
 		if ring > reach:
 			break
@@ -67,9 +71,13 @@ static func find(guard: Node3D, threat: Vector3, reach: float, closer_than := IN
 				continue
 			if not hidden_from(space, excluded, threat, point):
 				continue
-			var length := travel(navigator, here, point, ring)
-			if length == INF:
-				continue
+			var length := ring
+			if not bool(navigator.call("clear_line", here, point)):
+				if corners.is_empty():
+					corners = corner_points(navigator, here)
+				length = detour(navigator, corners, here, point, ring)
+				if length == INF:
+					continue
 			var peek := peek_point(navigator, space, excluded, threat, point)
 			var score := length
 			if peek.is_finite():
@@ -116,19 +124,26 @@ static func open_floor(navigator: RefCounted, point: Vector3) -> bool:
 static func walkable(navigator: RefCounted, from: Vector3, point: Vector3) -> bool:
 	return open_floor(navigator, point) and bool(navigator.call("clear_line", from, point))
 
-# How far he has to walk to get there, round corners if need be; INF if too far.
-static func travel(navigator: RefCounted, from: Vector3, point: Vector3, straight: float) -> float:
-	if bool(navigator.call("clear_line", from, point)):
-		return straight
-	var corners: Array[Vector3] = navigator.call("way", from, point)
-	if corners.is_empty() or corners.back().distance_to(point) > 0.5:
-		return INF
-	var length := 0.0
-	var last := from
+# Spots he can walk straight to, to turn from. "here" keeps the list non-empty.
+static func corner_points(navigator: RefCounted, here: Vector3) -> Array[Vector3]:
+	var found: Array[Vector3] = [here]
+	for ring in CORNER_RINGS:
+		for step in CORNER_ANGLES:
+			var angle := TAU * float(step) / float(CORNER_ANGLES)
+			var point := here + Vector3(cos(angle), 0.0, sin(angle)) * ring
+			if walkable(navigator, here, point):
+				found.append(point)
+	return found
+
+# How far it is round one corner; INF if there is no short way. A route search
+# over the whole site is far too dear to run for every candidate.
+static func detour(navigator: RefCounted, corners: Array[Vector3], from: Vector3, point: Vector3, straight: float) -> float:
+	var limit := straight * DETOUR + 1.0
 	for corner in corners:
-		length += last.distance_to(corner)
-		last = corner
-	return length if length <= straight * DETOUR + 1.0 else INF
+		var length := from.distance_to(corner) + corner.distance_to(point)
+		if length <= limit and bool(navigator.call("clear_line", corner, point)):
+			return length
+	return INF
 
 static func blocked(space: PhysicsDirectSpaceState3D, excluded: Array[RID], from: Vector3, to: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(from, to)
@@ -155,7 +170,7 @@ static func peek_point(navigator: RefCounted, space: PhysicsDirectSpaceState3D, 
 	for step in PEEK_STEPS:
 		for side: float in [1.0, -1.0]:
 			var candidate := point + across * side * step
-			if walkable(navigator, point, candidate) and not blocked(space, excluded, candidate + Vector3(0, STANDING_EYE, 0), eye):
+			if not blocked(space, excluded, candidate + Vector3(0, STANDING_EYE, 0), eye) and walkable(navigator, point, candidate):
 				var further := candidate + across * side * PEEK_MARGIN
 				return further if walkable(navigator, candidate, further) else candidate
 	return Vector3.INF

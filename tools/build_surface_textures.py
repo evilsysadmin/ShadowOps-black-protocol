@@ -260,6 +260,16 @@ def cardboard(name):
     pack(0.78 + 0.1 * flute + 0.12 * fibre, 0.5 + 0.25 * flute, name)
 
 
+def turf(name):
+    r = rng(name)
+    patches = fbm(r, 3, 4)                 # trodden and lush patches, about a metre across
+    clumps = fbm(rng(name, 1), 24, 2)      # clumps of blades
+    blades = speckle(rng(name, 2), 0.7)
+    blades = (blades - blades.min()) / (blades.max() - blades.min())
+    albedo = 0.60 + 0.34 * patches + 0.22 * (clumps - 0.5) + 0.20 * (blades - 0.5)
+    pack(albedo, 0.55 * clumps + 0.45 * blades, name)
+
+
 def linen(name):
     r = rng(name)
     y, x = np.mgrid[0:SIZE, 0:SIZE]
@@ -270,7 +280,7 @@ def linen(name):
 
 RECIPES = {f.__name__: f for f in [
     wood_planks, brick, concrete, paving, asphalt, marble, carpet, felt, metal,
-    corrugated, plaster, tile, wallpaper, cardboard, linen]}
+    corrugated, plaster, tile, wallpaper, cardboard, linen, turf]}
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

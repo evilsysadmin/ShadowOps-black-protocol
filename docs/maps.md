@@ -80,6 +80,9 @@ or set `"surface": "<name>"` on a palette entry. The PNGs are built by
 A = height, normal map derived at load). Furniture and fixtures are rewritten by
 `tools/dress_props.py`; both tools are idempotent.
 
+Floor slabs using the `lawn` palette key get the turf texture and grow grass tufts
+(`scripts/ground_dressing.gd`); paths laid on top of them and interiors stay bare.
+
 ## Iterating on the look
 
 1. Edit a recipe (`tools/build_surface_textures.py` for textures, `tools/dress_props.py` for fixtures and furniture, `tools/add_wall_detail.py` / `tools/add_interior_trim.py` for walls) and rerun it. Run the wall tools and `tools/vary_cars.py` (spreads the saloon paint variants `sedan`, `sedan_b`..`e` over the placed cars) after the map builders.

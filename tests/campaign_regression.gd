@@ -4075,6 +4075,12 @@ func check_villa_scene() -> void:
 	for i in range(8):
 		guest.call("wander", 0.25)
 	check(guest.global_position.distance_to(from) > 1.5 and bool(guest.get("strolling")), "a guest walks on to the next place")
+	# The lawns grow grass; the paths and the rooms do not.
+	var Dressing := preload("res://scripts/ground_dressing.gd")
+	var tufts := get_tree().get_nodes_in_group("grass_patches").filter(func(node): return villa.is_ancestor_of(node))
+	check(tufts.size() > 20 and tufts.all(func(node): return node.visibility_range_end > 0.0), "Varga's lawns grow grass that drops out with distance")
+	var path: Array = [[Rect2(0, 0, 4, 4), 0.0, "lawn"], [Rect2(1, 1, 2, 2), 0.04, "gravel"]]
+	check(Dressing.covered(path, [], Vector2(2, 2), 0.0) and not Dressing.covered(path, [], Vector2(0.5, 0.5), 0.0) and Dressing.covered(path, [[0, 0, 1, 1]], Vector2(0.5, 0.5), 0.0), "no grass through a path or a floor")
 	villa.queue_free()
 	await get_tree().process_frame
 

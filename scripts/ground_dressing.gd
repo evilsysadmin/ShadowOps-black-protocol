@@ -10,6 +10,129 @@ const SLAB := 0.35
 const HIGHEST_TOP := 0.15
 const PUDDLE_FADE := 45.0
 const PUDDLE_FADE_LIGHT := 28.0
+# Lawns grow tufts: one multimesh per square, shrunk away with
+# distance by the shader so none of them pop.
+const GRASS := ["lawn"]
+const TUFT_SPACING := 0.52
+const TUFT_SPACING_LIGHT := 0.85
+const TUFT_PATCH := 12.0
+const TUFT_FAR := 34.0
+const TUFT_FAR_LIGHT := 22.0
+
+const BLADES := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_disabled;
+uniform vec3 root : source_color;
+uniform vec3 tip : source_color;
+uniform float far = 34.0;
+varying float shade;
+void vertex() {
+	// The tuft's own foot: the model matrix already carries the instance.
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	float near = 1.0 - smoothstep(far * 0.7, far, distance(origin.xz, CAMERA_POSITION_WORLD.xz));
+	VERTEX *= near;
+	// A light breeze off the water, moving the tips only.
+	VERTEX.x += sin(TIME * 1.4 + origin.x * 0.7 + origin.z * 0.5) * 0.03 * UV.y * near;
+	shade = UV.y;
+}
+void fragment() {
+	ALBEDO = mix(root, tip, shade);
+	ROUGHNESS = 1.0;
+	// Blades take the light the way the ground under them does, from either side.
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+}
+"""
+static var blade_shader: Shader
+static var tuft_mesh: ArrayMesh
+
+# Six leaning blades; UV.y runs from root to tip.
+static func tuft() -> ArrayMesh:
+	if tuft_mesh != null:
+		return tuft_mesh
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 6:
+		var turn := float(i) * 1.13
+		var out := Vector3(cos(turn), 0.0, sin(turn))
+		var side := Vector3(-out.z, 0.0, out.x) * 0.024
+		var foot := out * (0.02 + float(i % 3) * 0.035)
+		var top := foot + out * (0.04 + float(i % 2) * 0.04) + Vector3.UP * (0.09 + float((i * 5) % 4) * 0.028)
+		for corner in [[foot - side, 0.0], [foot + side, 0.0], [top, 1.0]]:
+			tool.set_uv(Vector2(0.0, corner[1]))
+			tool.set_normal(Vector3.UP)
+			tool.add_vertex(corner[0])
+	tuft_mesh = tool.commit()
+	return tuft_mesh
+
+static func grass(map, floors: Array, interiors: Array) -> void:
+	var spacing := TUFT_SPACING_LIGHT if GameSettings.light_graphics else TUFT_SPACING
+	var patches := {}
+	var done := {}
+	for slab in floors:
+		if not slab[2] in GRASS:
+			continue
+		var area: Rect2 = slab[0]
+		for x in range(int(ceil(area.position.x / spacing)), int(floor(area.end.x / spacing)) + 1):
+			for z in range(int(ceil(area.position.y / spacing)), int(floor(area.end.y / spacing)) + 1):
+				var cell := Vector2i(x, z)
+				if done.has(cell):
+					continue
+				var roll := absi(hash(cell))
+				var spot := Vector2(cell) * spacing + (Vector2(roll % 97, (roll / 97) % 89) / Vector2(96.0, 88.0) - Vector2(0.5, 0.5)) * spacing
+				if not area.has_point(spot) or covered(floors, interiors, spot, float(slab[1])):
+					continue
+				done[cell] = true
+				var key := [Vector2i((spot / TUFT_PATCH).floor()), str(slab[2])]
+				if not patches.has(key):
+					patches[key] = []
+				var size := 0.7 + float((roll / 8633) % 60) / 80.0
+				var basis := Basis(Vector3.UP, float(roll % 628) / 100.0).scaled(Vector3(size, size, size))
+				patches[key].append(Transform3D(basis, Vector3(spot.x, float(slab[1]), spot.y)))
+	if patches.is_empty():
+		return
+	if blade_shader == null:
+		blade_shader = Shader.new()
+		blade_shader.code = BLADES
+	var materials := {}
+	var far := TUFT_FAR_LIGHT if GameSettings.light_graphics else TUFT_FAR
+	for key in patches:
+		var color: String = key[1]
+		if not materials.has(color):
+			var made := ShaderMaterial.new()
+			made.shader = blade_shader
+			var tint: Color = map.color(color)
+			made.set_shader_parameter("root", tint * 0.9)
+			made.set_shader_parameter("tip", tint.lerp(Color(0.34, 0.50, 0.24), 0.6))
+			made.set_shader_parameter("far", far)
+			materials[color] = made
+		var places: Array = patches[key]
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = tuft()
+		many.instance_count = places.size()
+		var middle: Vector3 = (places[0] as Transform3D).origin
+		for i in places.size():
+			var at: Transform3D = places[i]
+			at.origin -= middle
+			many.set_instance_transform(i, at)
+		var patch := MultiMeshInstance3D.new()
+		patch.multimesh = many
+		patch.material_override = materials[color]
+		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		patch.position = middle
+		patch.visibility_range_end = far + TUFT_PATCH * 1.5
+		patch.add_to_group("grass_patches")
+		map.art.add_child(patch)
+
+# Under a path, a floor or a roof: nothing grows there.
+static func covered(floors: Array, interiors: Array, spot: Vector2, top: float) -> bool:
+	for box in interiors:
+		if Rect2(Vector2(box[0], box[1]), Vector2(box[2] - box[0], box[3] - box[1])).abs().has_point(spot):
+			return true
+	for slab in floors:
+		if float(slab[1]) > top + 0.005 and (slab[0] as Rect2).has_point(spot):
+			return true
+	return false
 
 const PUDDLE := """
 shader_type spatial;
@@ -78,6 +201,7 @@ static func finish(wet: float, ripples: float) -> ShaderMaterial:
 
 # floors: [Rect2, top, color]; interiors: [x0, z0, x1, z1] roofed areas.
 static func apply(map, floors: Array, interiors: Array, raining: bool) -> void:
+	grass(map, floors, interiors)
 	var water := finish(1.0, 1.0 if raining else 0.0)
 	var stain := finish(0.0, 0.0)
 	var sheet := PlaneMesh.new()

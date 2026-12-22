@@ -179,6 +179,7 @@ func _ready() -> void:
 	hitbox = collider
 	body = VisualRig.new()
 	body.look = "guard"
+	body.persona = String(name)
 	body.bareheaded = kind == "patrol" and bareheaded_for(String(name))
 	add_child(body)
 	var spec: Dictionary = KINDS.get(kind, KINDS["patrol"])

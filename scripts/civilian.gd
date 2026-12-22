@@ -96,6 +96,7 @@ func _ready() -> void:
 	add_child(collider)
 	body = VisualRig.new()
 	body.look = look
+	body.persona = String(name)
 	body.armed = false
 	add_child(body)
 	body.merge_parts = true

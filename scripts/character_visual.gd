@@ -154,6 +154,44 @@ const LOOKS := {
 		"add": ["Beard", "Zip", "FlapL", "FlapR"], "limb_add": [],
 		"skin": Color(0.56, 0.37, 0.27), "hair": Color(0.13, 0.09, 0.065), "shirt": Color(0.075, 0.080, 0.085)},
 }
+# Who the figure is, if anyone in particular: the same name always gets the same
+# face, and no two people on a site need share one. Empty keeps the look as drawn.
+var persona := ""
+const SKINS: Array[Color] = [Color(0.74, 0.55, 0.43), Color(0.66, 0.47, 0.36), Color(0.56, 0.38, 0.27),
+	Color(0.46, 0.30, 0.22), Color(0.33, 0.21, 0.15), Color(0.70, 0.50, 0.40)]
+const HAIRS: Array[Color] = [Color(0.05, 0.04, 0.035), Color(0.13, 0.085, 0.055), Color(0.24, 0.13, 0.06),
+	Color(0.42, 0.29, 0.13), Color(0.36, 0.34, 0.32), Color(0.30, 0.09, 0.04)]
+
+# A stable draw in [0, count) for one trait of one person.
+static func trait_of(who: String, part: String, count: int) -> int:
+	return absi((who + "/" + part).md5_text().substr(0, 7).hex_to_int()) % count
+
+# The look with this person's own colouring, whiskers and spectacles.
+static func persona_style(kind: String, who: String) -> Dictionary:
+	var style: Dictionary = LOOKS[kind].duplicate(true)
+	if who == "":
+		return style
+	style["skin"] = SKINS[trait_of(who, "skin", SKINS.size())]
+	var hair: Color = HAIRS[trait_of(who, "hair", HAIRS.size())]
+	# Nobody with the darkest skin here goes fair or ginger.
+	if (style["skin"] as Color).r < 0.40:
+		hair = HAIRS[trait_of(who, "hair", 2)]
+	style["hair"] = hair
+	# The clerk's bun marks a woman's figure: no whiskers there.
+	if kind != "clerk":
+		var whiskers := trait_of(who, "whiskers", 10)
+		if whiskers == 0:
+			style["add"].append("Beard")
+		elif whiskers <= 2:
+			style["moustache"] = true
+		elif whiskers <= 4:
+			style["goatee"] = true
+	if trait_of(who, "glasses", 6) == 0 and not style["add"].has("Glasses"):
+		style["add"].append("Glasses")
+	style["face_width"] = 0.95 + 0.025 * float(trait_of(who, "width", 5))
+	style["brow"] = 0.8 + 0.2 * float(trait_of(who, "brow", 4))
+	return style
+
 static var authored_meshes: Dictionary = {}
 # The jacket skirt is cloth: morph targets let it ride over the driving thigh,
 # give way to the trailing one and stream behind at a run.
@@ -179,7 +217,7 @@ const HIT_FLASH := Color(1.0, 0.80, 0.62)
 const BLINK_PERIOD := 4.7
 
 func build(uniform: Color, trousers: Color, equipment := "") -> void:
-	var style: Dictionary = LOOKS[look]
+	var style: Dictionary = persona_style(look, persona)
 	var cloth := make_material(uniform)
 	var pants := make_material(trousers)
 	SurfaceKit.cloth(cloth)
@@ -203,6 +241,7 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	torso = joint(hips, Vector3.ZERO)
 	head = joint(torso, Vector3(0, HEAD_HEIGHT, 0))
 	head.name = "Head"
+	head.scale.x = float(style.get("face_width", 1.0))
 	build_face(style)
 	for side in [-1.0, 1.0]:
 		var thigh := joint(hips, Vector3(side * 0.125, 0, 0))
@@ -702,9 +741,16 @@ func build_face(style: Dictionary) -> void:
 		ellipsoid(eye, Vector3(0, -0.0006, -0.0052), Vector3(0.0115, 0.0115, 0.0045), iris)
 		# A lid over the top of the eyeball: without it the eyes stare.
 		ellipsoid(head, Vector3(side * 0.046, 0.0300, -0.0915), Vector3(0.037, 0.0075, 0.012), lid)
-		var brow := ellipsoid(head, Vector3(side * 0.045, 0.0425, -0.0960), Vector3(0.036, 0.0060, 0.009), brow_colour)
+		var brow := ellipsoid(head, Vector3(side * 0.045, 0.0425, -0.0960), Vector3(0.036, 0.0060 * float(style.get("brow", 1.0)), 0.009), brow_colour)
 		brows.append(brow)
 		brow_rest.append(brow.position)
+	var whisker := make_material(style.get("hair", AUTHORED_HAIR))
+	if style.get("moustache", false):
+		for side in [-1.0, 1.0]:
+			var half := ellipsoid(head, Vector3(side * 0.014, -0.0485, -0.1175), Vector3(0.033, 0.0105, 0.012), whisker)
+			half.rotation.z = -side * 0.28
+	if style.get("goatee", false):
+		ellipsoid(jaw, Vector3(0, -0.049, -0.103), Vector3(0.046, 0.030, 0.022), whisker)
 
 # Pose is normalized and written from rest every frame, never accumulated.
 # Only the portrait invokes speech acting; ordinary field poses are unaffected.

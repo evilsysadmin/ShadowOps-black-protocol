@@ -35,6 +35,7 @@ palette.update({
     "olive_leaf": [0.20, 0.27, 0.16],
     "trunk": [0.16, 0.11, 0.07],
     "white_hull": {"rgb": [0.66, 0.68, 0.70], "roughness": 0.3},
+    "mirror": {"rgb": [0.20, 0.22, 0.24], "roughness": 0.04, "metallic": 0.9},
 })
 
 
@@ -85,6 +86,90 @@ tiles["column"] = [
     {"lathe": [[0.24, 0.2], [0.2, 0.34], [0.17, 3.0], [0.24, 3.2], [0.3, 3.3], [0, 3.3]], "segments": 14, "at": [0, 0, 0], "color": "stucco_trim"},
     b(0.36, 3.2, 0.36, 0, 1.6, 0, "stucco_trim", hidden=True),
 ]
+def a(w, h, d, x, y, z, color, **flags):
+    """A part that is only seen: trim, cushions, bottles."""
+    return b(w, h, d, x, y, z, color, art=True, **flags)
+
+
+def lathe(profile, x, y, z, color, segments=12, **flags):
+    return dict({"lathe": profile, "segments": segments, "at": [x, y, z], "color": color, "art": True}, **flags)
+
+
+def turned(parts, quarter):
+    """The same piece facing another way: 0 faces +x, 1 -z, 2 -x, 3 +z."""
+    out = []
+    for part in parts:
+        copy = dict(part)
+        x, y, z = part["at"]
+        for _ in range(quarter):
+            x, z = z, -x
+        copy["at"] = [x, y, z]
+        if "box" in part and quarter % 2:
+            w, h, d = part["box"]
+            copy["box"] = [d, h, w]
+        out.append(copy)
+    return out
+
+
+def facing(name, parts):
+    for quarter, side in enumerate(("px", "nz", "nx", "pz")):
+        tiles["%s_%s" % (name, side)] = turned(parts, quarter)
+
+
+# A sun lounger in teak: slats, a fat cushion, the back raised, a towel thrown
+# on it and a little table with a drink alongside. It faces +x (the head is at -x).
+facing("lounger", [
+    b(1.9, 0.34, 0.68, 0, 0.17, 0, "planks", hidden=True),
+    a(1.95, 0.07, 0.72, 0, 0.30, 0, "planks"),
+    a(0.08, 0.30, 0.07, -0.88, 0.15, -0.30, "planks"), a(0.08, 0.30, 0.07, -0.88, 0.15, 0.30, "planks"),
+    a(0.08, 0.30, 0.07, 0.86, 0.15, -0.30, "planks"), a(0.08, 0.30, 0.07, 0.86, 0.15, 0.30, "planks"),
+    a(1.9, 0.04, 0.05, 0, 0.36, -0.36, "walnut"), a(1.9, 0.04, 0.05, 0, 0.36, 0.36, "walnut"),
+    a(1.22, 0.11, 0.62, 0.31, 0.39, 0, "linen"),
+    a(0.01, 0.115, 0.625, 0.0, 0.39, 0, "piping"), a(0.01, 0.115, 0.625, 0.45, 0.39, 0, "piping"),
+    a(0.30, 0.11, 0.62, -0.42, 0.46, 0, "linen"), a(0.26, 0.11, 0.62, -0.66, 0.58, 0, "linen"),
+    a(0.22, 0.11, 0.62, -0.86, 0.72, 0, "linen"), a(0.20, 0.13, 0.42, -0.92, 0.86, 0, "piping"),
+    a(0.34, 0.03, 0.66, 0.55, 0.46, 0, "cushion"),
+    lathe([[0, 0], [0.16, 0], [0.03, 0.04], [0.025, 0.42], [0.2, 0.45], [0.2, 0.47], [0, 0.47]], -0.35, 0, 0.66, "chrome"),
+    lathe([[0, 0.47], [0.035, 0.47], [0.01, 0.53], [0.05, 0.62], [0.045, 0.63], [0, 0.63]], -0.33, 0, 0.64, "glass", 8),
+])
+# An armchair: deep seat, rolled arms, on short brass feet. It faces +x.
+facing("armchair", [
+    b(0.9, 0.8, 0.9, 0, 0.4, 0, "teal", hidden=True),
+    a(0.86, 0.24, 0.66, 0.02, 0.24, 0, "wine"), a(0.66, 0.12, 0.62, 0.08, 0.42, 0, "velvet"),
+    a(0.20, 0.72, 0.66, -0.36, 0.70, 0, "wine"), a(0.10, 0.44, 0.54, -0.22, 0.70, 0, "velvet"),
+    a(0.86, 0.34, 0.15, 0.02, 0.51, -0.40, "wine"), a(0.86, 0.34, 0.15, 0.02, 0.51, 0.40, "wine"),
+    a(0.06, 0.12, 0.06, 0.38, 0.06, -0.36, "brass"), a(0.06, 0.12, 0.06, 0.38, 0.06, 0.36, "brass"),
+    a(0.06, 0.12, 0.06, -0.36, 0.06, -0.36, "brass"), a(0.06, 0.12, 0.06, -0.36, 0.06, 0.36, "brass"),
+])
+# A sideboard with a lamp, a bowl and bottles on it. Its back is at -x.
+facing("sideboard", [
+    b(0.55, 0.9, 2.0, 0, 0.45, 0, "mahogany"),
+    a(0.62, 0.05, 2.1, 0, 0.93, 0, "walnut"),
+    a(0.02, 0.62, 0.56, 0.285, 0.46, -0.64, "walnut"), a(0.02, 0.62, 0.56, 0.285, 0.46, 0, "walnut"), a(0.02, 0.62, 0.56, 0.285, 0.46, 0.64, "walnut"),
+    a(0.03, 0.10, 0.03, 0.30, 0.48, -0.40, "brass"), a(0.03, 0.10, 0.03, 0.30, 0.48, 0.24, "brass"), a(0.03, 0.10, 0.03, 0.30, 0.48, 0.40, "brass"),
+    lathe([[0, 0.955], [0.11, 0.955], [0.025, 1.0], [0.02, 1.28], [0, 1.28]], 0, 0, -0.72, "brass"),
+    lathe([[0, 1.22], [0.17, 1.22], [0.11, 1.46], [0, 1.46]], 0, 0, -0.72, "warm", glow=True),
+    lathe([[0, 0.955], [0.08, 0.955], [0.19, 1.05], [0.17, 1.06], [0, 1.0]], 0, 0, 0.05, "gold"),
+    lathe([[0, 0.955], [0.05, 0.955], [0.05, 1.17], [0.018, 1.22], [0.018, 1.30], [0, 1.30]], 0.04, 0, 0.55, "green", 8),
+    lathe([[0, 0.955], [0.05, 0.955], [0.05, 1.14], [0.018, 1.19], [0.018, 1.26], [0, 1.26]], -0.08, 0, 0.72, "wine", 8),
+])
+tiles["globe"] = [
+    b(0.5, 1.1, 0.5, 0, 0.55, 0, "walnut", hidden=True),
+    lathe([[0, 0], [0.28, 0], [0.06, 0.08], [0.04, 0.62], [0.1, 0.66], [0, 0.66]], 0, 0, 0, "walnut"),
+    lathe([[0, 0.66], [0.17, 0.7], [0.27, 0.82], [0.3, 0.94], [0.27, 1.06], [0.17, 1.18], [0, 1.22]], 0, 0, 0, "teal", 18),
+    lathe([[0.31, 0.93], [0.33, 0.94], [0.31, 0.95], [0.31, 0.93]], 0, 0, 0, "brass", 18),
+]
+# Something on every party table: flowers, a bottle on ice and two plates.
+dressing = [
+    lathe([[0, 0.94], [0.05, 0.94], [0.075, 1.02], [0.035, 1.1], [0.05, 1.14], [0, 1.14]], -0.2, 0, 0.16, "gold", 10),
+    {"foliage": [0.26, 0.18, 0.26], "at": [-0.2, 1.22, 0.16], "color": "leaf"},
+    a(0.07, 0.05, 0.07, -0.22, 1.28, 0.14, "velvet"), a(0.06, 0.05, 0.06, -0.14, 1.26, 0.20, "linen"), a(0.06, 0.05, 0.06, -0.25, 1.25, 0.22, "velvet"),
+    lathe([[0, 0.94], [0.08, 0.94], [0.11, 1.1], [0.095, 1.1], [0, 1.0]], 0.17, 0, -0.2, "chrome", 12),
+    lathe([[0, 0.98], [0.042, 0.98], [0.042, 1.18], [0.015, 1.23], [0.015, 1.3], [0, 1.3]], 0.17, 0, -0.2, "green", 8),
+    lathe([[0, 0.94], [0.11, 0.94], [0.12, 0.955], [0, 0.948]], 0.28, 0, 0.22, "ivory", 12),
+    lathe([[0, 0.94], [0.11, 0.94], [0.12, 0.955], [0, 0.948]], -0.3, 0, -0.14, "ivory", 12),
+]
+
 # A guest table: white cloth, two glasses and a candle.
 tiles["party_table"] = [
     b(0.8, 0.9, 0.8, 0, 0.45, 0, "linen", hidden=True),
@@ -92,7 +177,7 @@ tiles["party_table"] = [
     b(0.06, 0.16, 0.06, 0.18, 1.02, 0.05, "glass", art=True),
     b(0.06, 0.16, 0.06, -0.12, 1.02, -0.18, "glass", art=True),
     b(0.04, 0.1, 0.04, -0.05, 0.99, 0.1, "candle", art=True, glow=True),
-]
+] + dressing
 # A string of festoon bulbs between two thin poles, 8 m along x.
 tiles["festoon"] = [
     b(0.07, 3.3, 0.07, -4.0, 1.65, 0, "iron"),
@@ -450,6 +535,193 @@ put("crate_stack", 20.6, -26.6)
 put("push_cart", 12, -16)
 put("pendant", 16, -20, -0.75)
 
+# ---------------------------------------------------------------- joinery
+# Skirting, panelling, a rail and a cornice along every wall face, so no room
+# is four flat sheets.
+def joinery(along, at, start, end, out, gaps=(), wood="walnut", panel="mahogany", edge="brass"):
+    """One face of a wall: along "x" or "z", standing at "at", facing "out" (+1/-1)."""
+    def piece(mid, run, depth, height, y, color, proud=0.0):
+        off = at + out * (depth / 2 + proud)
+        if along == "x":
+            box(run, height, depth, mid, y, off, color, art=True, solid=False)
+        else:
+            box(depth, height, run, off, y, mid, color, art=True, solid=False)
+
+    edges, cursor = [], start
+    for gap, width in sorted(gaps):
+        edges.append((cursor, gap - width / 2 - 0.12))
+        cursor = gap + width / 2 + 0.12
+    edges.append((cursor, end))
+    for p, q in edges:
+        if q - p < 0.3:
+            continue
+        count = max(1, math.ceil((q - p) / 5.5))
+        for i in range(count):
+            u, v = p + (q - p) * i / count, p + (q - p) * (i + 1) / count
+            mid, run = round((u + v) / 2, 3), round(v - u, 3)
+            piece(mid, run, 0.05, 0.16, 0.08, "dark")
+            piece(mid, run, 0.022, 0.86, 0.59, wood)
+            piece(mid, run, 0.05, 0.06, 1.05, edge)
+        fields = max(1, int((q - p) / 1.35))
+        for i in range(fields):
+            step = (q - p) / fields
+            piece(round(p + step * (i + 0.5), 3), round(step - 0.34, 3), 0.016, 0.52, 0.59, panel, proud=0.022)
+    count = max(1, math.ceil((end - start) / 5.5))
+    for i in range(count):
+        u, v = start + (end - start) * i / count, start + (end - start) * (i + 1) / count
+        piece(round((u + v) / 2, 3), round(v - u, 3), 0.13, 0.15, 3.32, "stucco_trim")
+
+
+HALL = {"wood": "ivory", "panel": "stucco_trim"}
+FRONT = [(-14, 2.0), (0, 2.4)]
+# Salon.
+joinery("x", 5.78, -21.8, -6.12, -1, FRONT)
+joinery("x", -11.875, -21.8, -6.12, 1, [(-14, 1.6)])
+joinery("z", -21.78, -11.87, 5.78, 1, [(-3, 2.0)])
+joinery("z", -6.125, -11.87, 5.78, -1, [(-4, 2.2)])
+# Hall.
+joinery("z", -5.875, -11.87, 5.78, 1, [(-4, 2.2)], **HALL)
+joinery("z", 5.875, -11.87, 5.78, -1, [(-2, 2.0)], **HALL)
+joinery("x", 5.78, -5.87, 5.87, -1, FRONT, **HALL)
+joinery("x", -11.875, -5.87, 5.87, 1, [(0, 2.4)], **HALL)
+# Dining room.
+joinery("x", 5.78, 6.12, 21.8, -1)
+joinery("x", -11.875, 6.12, 21.8, 1, [(16, 1.6)])
+joinery("z", 6.125, -11.87, 5.78, 1, [(-2, 2.0)])
+joinery("z", 21.78, -11.87, 5.78, -1)
+# Corridor.
+joinery("x", -12.125, -21.8, 9.87, -1, [(-14, 1.6), (0, 2.4)])
+joinery("x", -15.875, -21.8, 9.87, 1, [(-16, 1.4), (-4, 1.2), (6, 1.2)])
+# Library.
+joinery("x", -16.125, -21.8, -10.12, -1, [(-16, 1.4)])
+joinery("x", -27.78, -21.8, -10.12, 1, [(-16, 1.4)])
+joinery("z", -21.78, -27.8, -16.12, 1)
+joinery("z", -10.125, -27.8, -16.12, -1)
+# Study.
+STUDY = {"wood": "mahogany", "panel": "walnut"}
+joinery("x", -16.125, -9.87, 1.87, -1, [(-4, 1.2)], **STUDY)
+joinery("x", -27.78, -9.87, 1.87, 1, **STUDY)
+joinery("z", -9.875, -27.8, -16.12, 1, **STUDY)
+joinery("z", 1.875, -27.8, -16.12, -1, **STUDY)
+
+
+def beams(x0, x1, z0, z1, every=3.6):
+    """Timber across the ceiling."""
+    count = int((z1 - z0) // every)
+    for i in range(1, count + 1):
+        z = z0 + (z1 - z0) * i / (count + 1)
+        pieces = max(1, math.ceil((x1 - x0) / 5.5))
+        for j in range(pieces):
+            u, v = x0 + (x1 - x0) * j / pieces, x0 + (x1 - x0) * (j + 1) / pieces
+            box(round(v - u, 3), 0.14, 0.22, round((u + v) / 2, 3), 3.34, round(z, 3), "walnut", art=True, solid=False)
+
+
+beams(-21.8, -6.1, -11.9, 5.8)
+beams(6.1, 21.8, -11.9, 5.8)
+beams(-5.9, 5.9, -11.9, 5.8)
+beams(-21.8, -10.1, -27.8, -16.1, 3.0)
+beams(-9.9, 1.9, -27.8, -16.1, 3.0)
+
+
+def rug(x, z, w, d, field, border, heart=None):
+    box(w, 0.012, d, x, 0.006, z, border, art=True, solid=False)
+    box(w - 0.3, 0.014, d - 0.3, x, 0.008, z, "ivory", art=True, solid=False)
+    box(w - 0.4, 0.016, d - 0.4, x, 0.010, z, field, art=True, solid=False)
+    if heart:
+        box(w * 0.42, 0.018, d * 0.42, x, 0.012, z, heart, art=True, solid=False)
+        box(w * 0.30, 0.020, d * 0.30, x, 0.014, z, field, art=True, solid=False)
+
+
+rug(-12, 1.5, 6.0, 4.6, "velvet", "gold", "night")
+rug(-12, -7.5, 6.0, 4.2, "velvet", "gold", "night")
+rug(-17.2, -0.5, 4.4, 5.0, "night", "brass")
+rug(0, -2.2, 2.6, 15.6, "velvet", "gold")
+for x, z in ((11, -6.2), (17, -6.2), (11, 0.8), (17, 0.8)):
+    rug(x, z, 3.8, 4.6, "container_red", "brass")
+rug(-16, -20.6, 6.0, 5.0, "green", "gold", "wine")
+rug(-4, -21.4, 6.4, 5.4, "wine", "gold", "night")
+rug(-6, -14, 5.0, 1.8, "velvet", "brass")
+rug(5, -14, 4.0, 1.8, "velvet", "brass")
+rug(-16, -14, 4.0, 1.8, "velvet", "brass")
+
+
+def window_indoors(x, drapes="velvet"):
+    """A night window in the front wall with its curtains tied back."""
+    box(1.5, 1.7, 0.03, x, 2.05, 5.755, "stucco_trim", art=True, solid=False)
+    box(1.3, 1.5, 0.02, x, 2.05, 5.73, "night", art=True, solid=False)
+    box(0.05, 1.5, 0.02, x, 2.05, 5.715, "stucco_trim", art=True, solid=False)
+    box(1.3, 0.05, 0.02, x, 2.3, 5.715, "stucco_trim", art=True, solid=False)
+    for side in (-1, 1):
+        for fold in range(3):
+            box(0.13, 2.55 - fold * 0.05, 0.10 + 0.04 * (fold % 2), x + side * (0.80 + fold * 0.13), 1.75, 5.68, drapes, art=True, solid=False)
+        box(0.42, 0.08, 0.17, x + side * 0.93, 1.35, 5.66, "gold", art=True, solid=False)
+    box(2.5, 0.20, 0.20, x, 3.08, 5.66, drapes, art=True, solid=False)
+
+
+for x in (-19, -9, 9.5, 13, 16.5, 20):
+    window_indoors(x)
+for x in (-4, 4):
+    window_indoors(x, "night")
+
+
+def sconce(x, z, out_x=0.0, out_z=0.0):
+    box(0.16 if out_z else 0.04, 0.34, 0.04 if out_z else 0.16, x + out_x * 0.04, 2.05, z + out_z * 0.04, "brass", art=True, solid=False)
+    for side in (-0.12, 0.12):
+        px, pz = x + out_x * 0.14 + (side if out_z else 0), z + out_z * 0.14 + (side if out_x else 0)
+        box(0.025, 0.10, 0.025, px, 2.14, pz, "candle", art=True, solid=False)
+        box(0.05, 0.09, 0.05, px, 2.24, pz, "warm", art=True, glow=True, solid=False)
+
+
+for z in (-9.0, 1.5):
+    sconce(-6.13, z, out_x=-1)
+    sconce(-5.87, z, out_x=1)
+    sconce(5.87, z - 0.4, out_x=-1)
+    sconce(6.13, z - 0.4, out_x=1)
+for x in (-19.0, -9.0, 9.0, 19.0):
+    sconce(x, -11.87, out_z=1)
+for x in (-19.0, -8.0, 3.8, 8.6):
+    sconce(x, -12.13, out_z=-1)
+
+# The salon's fireplace, lit, with a mirror over it.
+box(0.32, 1.45, 2.3, -21.62, 0.72, 2.0, "marble")
+box(0.44, 0.12, 2.6, -21.56, 1.5, 2.0, "marble", art=True)
+box(0.04, 0.9, 1.3, -21.45, 0.55, 2.0, "dark", art=True, solid=False)
+for dz, h in ((-0.35, 0.22), (-0.1, 0.34), (0.16, 0.28), (0.38, 0.18)):
+    box(0.05, h, 0.14, -21.42, 0.12 + h / 2, 2.0 + dz, "amber", art=True, glow=True, solid=False)
+box(0.14, 0.09, 1.1, -21.40, 0.12, 2.0, "trunk", art=True, solid=False)
+box(0.06, 1.4, 1.7, -21.72, 2.4, 2.0, "gold", art=True, solid=False)
+box(0.02, 1.24, 1.54, -21.68, 2.4, 2.0, "mirror", art=True, solid=False)
+for dz in (-0.9, 0.9):
+    place.append({"lathe": [[0, 1.56], [0.08, 1.56], [0.02, 1.62], [0.02, 1.86], [0.05, 1.9], [0, 1.9]], "segments": 8, "at": [-21.52, 0, 2.0 + dz], "color": "gold", "art": True})
+    box(0.04, 0.1, 0.04, -21.52, 1.97, 2.0 + dz, "warm", art=True, glow=True, solid=False)
+put("armchair_nx", -19.4, 0.4)
+put("armchair_nx", -19.4, 3.6)
+put("armchair_px", -14.4, 1.5)
+put("armchair_px", -14.4, -7.5)
+put("sideboard_nx", -6.55, 2.2)
+put("sideboard_nx", -6.55, -9.4)
+put("tub_plant", -21.0, -11.0)
+# Hall: something to look at on the way in.
+put("sideboard_px", -5.55, 1.2)
+put("sideboard_nx", 5.55, -7.0)
+put("statue", 5.0, 2.6)
+box(0.05, 1.3, 1.9, -5.80, 2.15, -8.4, "gold", art=True, solid=False)
+box(0.02, 1.16, 1.76, -5.76, 2.15, -8.4, "mirror", art=True, solid=False)
+# Dining: the sideboard, more pictures and a second urn.
+put("sideboard_nx", 21.45, -2.5)
+put("painting_x", 21.77, -9.0, 1.9)
+put("painting", 9, -11.84, 2.0)
+put("painting", 19, -11.84, 2.0)
+put("urn", 6.7, -11.2)
+# Library and study: a globe, chairs to read in, more on the walls.
+put("globe", -18.4, -18.2)
+put("armchair_px", -19.6, -23.0)
+put("armchair_nx", -12.4, -25.6)
+put("globe", -0.4, -20.0)
+put("armchair_nz", -5.4, -19.3)
+put("armchair_nz", -2.6, -19.3)
+put("sideboard_nx", 1.5, -20.5)
+
 # Lamplight, room by room.
 for x, z, reach, energy in ((0, -2, 8.0, 1.5), (0, -9, 6.0, 0.9), (-15, -2, 9.0, 1.6), (-10, -8, 6.0, 1.0),
         (14, -7, 7.0, 1.3), (14, 1, 7.0, 1.3), (-15, -14, 6.0, 1.0), (1, -14, 6.0, 1.0),
@@ -468,8 +740,19 @@ slab(-46, -34, -22, -6, "pool", step=6, y=0.16, h=0.02, art=True)
 for z in (-18, -10):
     lamp(-40, 0.9, z, "cool", 6.5, 1.3)
 for z in (-20, -16, -12, -8):
-    put("lounger", -31.2, z)
-    put("lounger", -49.0, z)
+    put("lounger_nx", -31.2, z)
+    put("lounger_px", -49.0, z)
+# A teak deck under them, a ladder into the water and the clutter of a swim.
+for x0, x1 in ((-33.6, -29.6), (-50.6, -46.4)):
+    slab(x0, x1, -22.4, -5.6, "planks", step=6, y=0.006, h=0.012, art=True, solid=False)
+for z in (-6.9, -7.5):
+    box(0.05, 0.75, 0.05, -34.15, 0.55, z, "chrome", art=True)
+    box(0.55, 0.05, 0.05, -33.9, 0.92, z, "chrome", art=True)
+for x, z, colour in ((-37.0, -9.5, "signal"), (-43.2, -17.8, "amber"), (-39.0, -19.5, "linen")):
+    place.append({"lathe": [[0.26, 0.17], [0.34, 0.25], [0.46, 0.25], [0.54, 0.17], [0.46, 0.13], [0.34, 0.13], [0.26, 0.17]], "segments": 18, "at": [x, 0.02, z], "color": colour, "art": True})
+for x, z, colour in ((-32.4, -14.2, "cushion"), (-47.8, -9.8, "velvet"), (-32.6, -6.8, "piping")):
+    box(1.3, 0.015, 0.7, x, 0.024, z, colour, art=True, solid=False)
+    box(1.3, 0.017, 0.08, x, 0.026, z - 0.2, "linen", art=True, solid=False)
 for x, z in ((-31.2, -18), (-31.2, -10), (-49.0, -14)):
     put("parasol", x, z)
 put("drinks_bar", -25.2, -22)

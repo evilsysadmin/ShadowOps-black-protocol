@@ -1,5 +1,6 @@
 {
 	"tiles": "res://data/tiles/interior.json",
+	"windows": [{"at": [3.5, -10.0], "turn": 0, "outside": -1, "half": 0.12, "label": "Server hall window"}],
 	"doors": [
 		{
 			"at": [

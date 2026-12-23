@@ -883,6 +883,7 @@
    "phase": 1.5
   }
  ],
+ "windows": [{"at": [-0.5, -28.0], "turn": 0, "outside": -1, "half": 0.17, "label": "Study window"}],
  "doors": [
   {
    "at": [

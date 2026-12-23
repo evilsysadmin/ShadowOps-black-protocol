@@ -965,6 +965,7 @@ func run_regression() -> void:
 	await check_contract_scene()
 	await check_bodies_hidden()
 	check_score()
+	await check_windows()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
@@ -1818,6 +1819,56 @@ func check_score() -> void:
 	check(not music.playing(), "a zero music setting is silent")
 	GameSettings.music_volume = old_volume
 	music.free()
+
+# Every site has a window into its objective room: clear ground on both sides,
+# latched from the yard, open to anyone inside, and climbing it moves the agent
+# through the wall and nowhere else.
+func check_windows() -> void:
+	for site in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
+		var house: Node = load("res://scenes/%s.tscn" % site).instantiate()
+		add_child(house)
+		for i in 3:
+			await get_tree().physics_frame
+		var agent := house.get_node("Agent") as CharacterBody3D
+		var windows: Node = house.get_node("Mission/Windows")
+		var list: Array = windows.get("windows")
+		check(list.size() == 1, "%s has its window" % site)
+		var window: Dictionary = list[0]
+		var across: Vector3 = window["across"]
+		var at: Vector3 = window["at"]
+		var space := agent.get_world_3d().direct_space_state
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + across * 1.0 + Vector3(0, 1.6, 0), at - across * 1.0 + Vector3(0, 1.6, 0), 1, [agent.get_rid()]))
+		check(not wall.is_empty(), "%s: the window is on a wall" % site)
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = 0.35
+		capsule.height = 1.6
+		for side in [-1.0, 1.0]:
+			var stand: Vector3 = at + across * side * 0.9
+			var room := PhysicsShapeQueryParameters3D.new()
+			room.shape = capsule
+			room.transform = Transform3D(Basis(), stand + Vector3(0, 0.95, 0))
+			room.exclude = [agent.get_rid()]
+			check(space.intersect_shape(room, 1).is_empty(), "%s: room to stand on both sides of the window" % site)
+			check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(stand + Vector3(0, 1, 0), stand - Vector3(0, 0.5, 0), 1, [agent.get_rid()])).is_empty(), "%s: floor on both sides of the window" % site)
+		var outside: float = window["outside"]
+		agent.global_position = at + across * outside * 0.8
+		agent.velocity = Vector3.ZERO
+		check(str(windows.call("offer", agent, true, false, 0.1)).contains("latched") and not agent.call("vaulting"), "%s: latched from the yard" % site)
+		windows.call("offer", agent, false, true, 3.0)
+		check(window["forced"], "%s: holding E forces the catch" % site)
+		window["forced"] = false
+		agent.global_position = at - across * outside * 0.8
+		check(str(windows.call("offer", agent, false, false, 0.1)).contains("Climb"), "%s: it opens from the room" % site)
+		agent.set("dragging", true)
+		check(not agent.call("vault", at, 1.0), "%s: no climbing with a body in hand" % site)
+		agent.set("dragging", false)
+		windows.call("offer", agent, true, false, 0.1)
+		check(agent.call("vaulting") and window["forced"], "%s: E starts the climb" % site)
+		for i in 40:
+			agent.call("advance_vault", 0.05)
+		check(not agent.call("vaulting") and (agent.global_position - at).dot(across) * outside > 0.8 and absf(agent.global_position.y) < 0.2, "%s: the agent comes down on the far side" % site)
+		house.queue_free()
+		await get_tree().physics_frame
 
 func check_contract_branches() -> void:
 	# Standalone campaign instances use the already isolated test save.

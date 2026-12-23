@@ -62,6 +62,8 @@ A guard entry may carry `keys: [{"id", "label"}]`: they are on the body when
 searched, and last one job. Doors sit on physics layer 8, which only the agent
 collides with, so the guard navigation grid ignores them.
 
+`windows` lists climbable windows on solid walls: `at` ([x, z] on the wall's centre line), `turn` (0 for a wall along x, 90 for one along z), `outside` (1 or -1: which way along the other axis is the open air), `half` (half the wall's thickness) and `label`. Both sides need 0.9 m of clear floor.
+
 ## Growing a hand-made level
 
 `tools/compound_kit.py` adds a walled compound around a level authored by hand

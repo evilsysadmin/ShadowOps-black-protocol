@@ -756,6 +756,7 @@
 			"phase": 2.0
 		}
 	],
+	"windows": [{"at": [8.2, -14.0], "turn": 0, "outside": -1, "half": 0.12, "label": "Counting room window"}],
 	"doors": [
 		{
 			"at": [

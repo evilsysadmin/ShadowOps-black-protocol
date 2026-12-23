@@ -973,6 +973,7 @@ func run_regression() -> void:
 	check_merging_without_read_back()
 	check_fusing_by_finish()
 	check_flat_figures()
+	check_light_tick_rate()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -5281,3 +5282,14 @@ func check_flat_figures() -> void:
 		man.free()
 	GameSettings.light_graphics = was_light
 	check(counts[1] < counts[0] - 4, "light graphics draws a guard in fewer pieces")
+
+func check_light_tick_rate() -> void:
+	var was_light: bool = GameSettings.light_graphics
+	GameSettings.light_graphics = true
+	GameSettings.apply_graphics()
+	check(Engine.physics_ticks_per_second == 30, "light graphics runs the logic at half the rate")
+	GameSettings.light_graphics = false
+	GameSettings.apply_graphics()
+	check(Engine.physics_ticks_per_second == 60, "full graphics keeps sixty ticks")
+	GameSettings.light_graphics = was_light
+	GameSettings.apply_graphics()

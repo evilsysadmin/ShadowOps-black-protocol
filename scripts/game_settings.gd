@@ -9,6 +9,10 @@ var music_volume := 0.6
 # resolution (the HUD stays sharp), no edge smoothing, no bloom.
 var light_graphics := false
 const LIGHT_SCALE := 0.75
+# The game's logic costs a browser more than a frame at sixty ticks, and a slow
+# frame then owes several of them. Interpolation keeps motion smooth at thirty.
+const LIGHT_TICKS := 30
+const FULL_TICKS := 60
 
 func _ready() -> void:
 	var config := ConfigFile.new()
@@ -98,6 +102,7 @@ func apply_graphics() -> void:
 	var thrifty: bool = light_graphics or (touch != null and touch.get("active") == true)
 	get_tree().root.msaa_3d = Viewport.MSAA_DISABLED if thrifty else Viewport.MSAA_2X
 	get_tree().root.scaling_3d_scale = LIGHT_SCALE if thrifty else 1.0
+	Engine.physics_ticks_per_second = LIGHT_TICKS if thrifty else FULL_TICKS
 	for node in get_tree().root.find_children("*", "WorldEnvironment", true, false):
 		var world := node as WorldEnvironment
 		if world.environment != null:

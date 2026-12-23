@@ -231,7 +231,8 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		light.light_color = color(part["color"])
 		light.light_energy = part["lamp"]["energy"]
 		light.omni_range = part["lamp"]["range"]
-		light.shadow_enabled = shadows
+		# A shadowed lamp draws everything it lights a second time.
+		light.shadow_enabled = shadows and not GameSettings.light_graphics
 		# A lamp far behind the camera lights nothing anyone sees; let it go dark.
 		light.distance_fade_enabled = true
 		light.distance_fade_begin = LAMP_FADE_BEGIN

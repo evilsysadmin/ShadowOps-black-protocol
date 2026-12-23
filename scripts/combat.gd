@@ -92,6 +92,7 @@ func _ready() -> void:
 	reserve += int(Inventory.session.get("rounds", 0))
 	load_prepared_magazine()
 	var hud := CanvasLayer.new()
+	hud.name = "CombatHud"
 	hud.layer = 3
 	add_child(hud)
 	reticle = Label.new()

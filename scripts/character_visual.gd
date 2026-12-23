@@ -844,9 +844,13 @@ func begin_collapse(local_travel := Vector2.ZERO, pose_seed := 0) -> void:
 		collapse_rest.append(limb.rotation)
 	roll_final_pose(pose_seed)
 	held_prop.hide()
-	if physical_falls and look == "guard" and is_inside_tree() and get_parent() != null and get_parent() is Node3D:
+	if physical_falls and look in ["guard", "agent"] and is_inside_tree() and get_parent() != null and get_parent() is Node3D:
 		var shove := global_transform.basis * Vector3(local_travel.x, 0.0, local_travel.y).normalized() * 0.4 if local_travel.length() > 0.01 else Vector3.ZERO
 		ragdoll = Ragdoll.drop(self, get_parent(), shove + Vector3(0, 0.25, 0))
+		# A guard's own spot follows his body, to be searched; the agent's camera
+		# must not jump when his comes to rest.
+		if look == "agent":
+			ragdoll.set_meta("keep_host", true)
 
 # A stable, seeded resting pose: twisted torso, head lolled, arms flung out
 # unevenly, one knee drawn up. The same guard always lies the same way.

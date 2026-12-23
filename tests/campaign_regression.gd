@@ -3022,6 +3022,18 @@ func check_hit_zones(level: Node, mission: Node, agent: Node, plain: CharacterBo
 	# A round to the head ends the job outright, armour or not.
 	agent.call("receive_damage", 1, Vector3(0, 0, 1), Z.HEAD)
 	check(int(agent.get("health")) == 0 and int(mission.get("stage")) == 3, "a headshot on the agent fails the job")
+	var rig: Node3D = agent.get("model")
+	check(bool(agent.get("fallen")) and bool(rig.get("collapsing")), "a dead agent goes down")
+	check(not (agent.get("field_hud") as CanvasLayer).visible and not (mission.get("overlay") as CanvasItem).visible, "no gauges or markers over the body")
+	# Back on his feet for the checks that follow.
+	agent.set("fallen", false)
+	agent.set("collision_layer", 1)
+	rig.set("collapsing", false)
+	rig.rotation = Vector3.ZERO
+	rig.position = Vector3.ZERO
+	(agent.get("field_hud") as CanvasLayer).show()
+	(combat.get_node("CombatHud") as CanvasLayer).show()
+	(mission.get("overlay") as CanvasItem).show()
 	agent.set("health", kept_health)
 	agent.call("clear_wounds")
 	agent.set("controls_enabled", kept_controls)

@@ -965,6 +965,7 @@ func run_regression() -> void:
 	await check_feast_scene()
 	await check_feast_fireworks()
 	await check_feast_procession()
+	await check_feast_crowd()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -4934,6 +4935,51 @@ func check_feast_procession() -> void:
 	for i in 30:
 		march.step(0.1)
 	check(saint.position == halted, "with his bearers fled the saint goes no further")
+	town.queue_free()
+	await get_tree().process_frame
+
+func check_feast_crowd() -> void:
+	var Crowd := preload("res://scripts/crowd.gd")
+	var town: Node = preload("res://scenes/old_town.tscn").instantiate()
+	add_child(town)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for member in get_tree().get_nodes_in_group("field_security"):
+		if town.is_ancestor_of(member):
+			member.set_physics_process(false)
+	var agent := town.get_node("Agent") as CharacterBody3D
+	var sentry := town.get_node("GuardSquareWest") as CharacterBody3D
+	agent.set("crouched", false)
+	agent.set("weapon_drawn", false)
+	agent.global_position = Vector3(-15.0, 0.05, 7.5)
+	sentry.global_position = Vector3(-15.0, 0.05, 15.5)
+	sentry.set("facing", Vector3(0.0, 0.0, -1.0))
+	sentry.set("state", 2)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	# Settle on the cobbles: nobody blends in from mid-air.
+	for i in 12:
+		agent.velocity = Vector3(0.0, -3.0, 0.0)
+		agent.move_and_slide()
+		await get_tree().physics_frame
+	agent.velocity = Vector3.ZERO
+	check(agent.is_on_floor(), "the agent stands on the square")
+	check(Crowd.around(town, agent.global_position) >= Crowd.NEEDED, "there is a knot of people to stand in")
+	check(not agent.call("conspicuous") and Crowd.hides(town, agent), "a quiet man in it is one more of them")
+	check(not sentry.call("sees_player"), "a guard hunting him looks straight past")
+	agent.set("weapon_drawn", true)
+	check(sentry.call("sees_player"), "but a drawn gun gives him away")
+	agent.set("weapon_drawn", false)
+	sentry.global_position = Vector3(-15.0, 0.05, 10.5)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(sentry.call("sees_player"), "and up close he is picked out")
+	var band := town.get_node("Band")
+	check(band.playing and town.get_node("Dancer1").get("dancing"), "the band plays and pairs dance")
+	town.get_node("Pianist").call("hear_alarm", agent.global_position)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(not band.playing and not town.get_node("Dancer1").get("dancing"), "a frightened pianist stops the music")
 	town.queue_free()
 	await get_tree().process_frame
 

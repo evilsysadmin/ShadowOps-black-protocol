@@ -890,7 +890,33 @@ def marchers():
     return found
 
 
+# ------------------------------------------------------------------ crowd
+def circle(prefix, x, z, count, radius, look="guest", lines=()):
+    """A knot of people facing each other: somewhere to lose yourself."""
+    colours = ([0.34, 0.10, 0.12], [0.10, 0.20, 0.30], [0.40, 0.30, 0.14], [0.16, 0.26, 0.18], [0.30, 0.28, 0.34])
+    found = []
+    for i in range(count):
+        angle = math.tau * i / count + 0.4
+        px, pz = round(x + radius * math.sin(angle), 2), round(z + radius * math.cos(angle), 2)
+        yaw = round(math.degrees(math.atan2(px - x, pz - z)))
+        found.append(person("%s%d" % (prefix, i + 1), px, pz, yaw, colours[(i + len(prefix)) % len(colours)],
+                            "clerk" if i % 3 == 1 else look, lines[i % len(lines)] if lines else "Happy feast."))
+    return found
+
+
+DANCERS = ["Dancer%d" % (i + 1) for i in range(4)]
+
+
+def crowd():
+    return (circle("Dancer", 3.6, -13.4, 4, 1.2, lines=("Dance with us!",))
+            + circle("Gossip", -1.0, 9.4, 4, 1.1, lines=("The notary bought a new safe.", "Ruvo never comes out.", "They say midnight is unlucky."))
+            + circle("Toast", -15.0, 7.5, 4, 1.1, lines=("To the saint!", "And to the harvest.", "Another jug!"))
+            + circle("Arrival", 3.5, 22.5, 4, 1.1, lines=("We came up from the coast.", "Is that the band?")))
+
+
 map_data = {
+    "dancers": DANCERS,
+    "band": [9.0, 1.2, -12.6],
     "procession": {"tile": "saint_float", "route": [list(p) for p in ROUTE], "people": [list(m) for m in MARCHERS],
                    "escort": ["GuardPorch", "GuardSquareWest"]},
     "tiles": "res://data/tiles/old_town.json",
@@ -949,7 +975,7 @@ map_data = {
         person("Cook", -23.0, -46.0, 90, [0.66, 0.66, 0.62], "clerk", "Sixty covers and no help. Out."),
         person("Clerk", 23.0, -26.0, -90, [0.20, 0.22, 0.26], "clerk", "The notary signs at midnight. Not before."),
         person("Driver", 45.0, -55.0, -90, [0.12, 0.12, 0.14], "clerk", "Engine's cold. Say when."),
-    ] + marchers(),
+    ] + marchers() + crowd(),
     "cameras": [
         {"name": "CCTV-GATE", "at": [5.55, 3.2, 44.0], "yaw": 0.7, "phase": 0.0},
         {"name": "CCTV-PORCH", "at": [-9.0, 3.6, -21.5], "yaw": 3.1416, "phase": 2.0},

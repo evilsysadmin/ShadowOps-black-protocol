@@ -86,6 +86,9 @@ var linger := 0.0
 var strolling := false
 # Walking in the procession (see procession.gd): the pace, or -1 when not in it.
 var march := -1.0
+# Turning and hopping to the band (see feast_band.gd).
+var dancing := false
+var dance_clock := 0.0
 var held_up := 0.0
 # Instance ids of the people seen on their feet, to notice one of them dropping.
 var standing := {}
@@ -414,6 +417,17 @@ func pose(delta: float) -> void:
 		return
 	# Stay upright: a crouched clerk would vanish behind the desk.
 	body.animate_pose(delta, 0.0, false, false)
+	body.position.y = 0.0
+	if not cowering and dancing:
+		dance_clock += delta
+		var step := dance_clock * TAU / 0.81
+		body.position.y = absf(sin(step)) * 0.07
+		body.rotation.y = home_yaw + sin(step * 0.25) * 0.9
+		for i in range(body.shoulders.size()):
+			body.shoulders[i].rotation.x = 0.9 + 0.3 * sin(step + PI * i)
+			body.elbows[i].rotation.x = 1.0
+		speech.text = ""
+		return
 	if cowering:
 		# Hands up; animate_pose rewrites joints from rest every frame.
 		for i in range(body.shoulders.size()):

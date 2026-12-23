@@ -109,6 +109,17 @@ func spawn_people(map: Dictionary) -> void:
 	procession.set("plan", map.get("procession", {}))
 	procession.set("library", LevelMap.read(map.get("tiles", "")))
 	add_child(procession)
+	set_meta("crowd_cover", true)
+	for name_ in map.get("dancers", []):
+		var dancer := get_node_or_null(str(name_))
+		if dancer != null:
+			dancer.set_meta("dancer", true)
+	var band := Node3D.new()
+	band.name = "Band"
+	band.set_script(preload("res://scripts/feast_band.gd"))
+	var stage: Array = map.get("band", [9.0, 1.2, -12.6])
+	band.position = LevelMap.vec(stage)
+	add_child(band)
 	var rockets := Node3D.new()
 	rockets.name = "Fireworks"
 	rockets.set_script(preload("res://scripts/fireworks.gd"))

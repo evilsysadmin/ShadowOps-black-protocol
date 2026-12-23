@@ -2,6 +2,7 @@ extends RefCounted
 # Builds a level's static scenery from data: a map file places reusable tiles
 # from a tile library. Format: docs/maps.md.
 
+const Typography = preload("res://scripts/typography.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const WaterShader = preload("res://scripts/water.gdshader")
@@ -243,6 +244,7 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		var label := Label3D.new()
 		label.text = part["sign"]
 		label.font_size = int(part["size"])
+		label.font = Typography.HEADING
 		label.pixel_size = 0.006
 		label.modulate = SIGN_COLOR
 		label.outline_size = 0
@@ -281,6 +283,7 @@ func neon(part: Dictionary) -> Label3D:
 	var label := Label3D.new()
 	label.text = part["neon"]
 	label.font_size = int(part["size"])
+	label.font = Typography.HEADING
 	label.pixel_size = 0.006
 	label.modulate = tint.lightened(0.45)
 	label.outline_size = maxi(8, int(part["size"]) / 7)

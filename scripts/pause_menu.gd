@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Typography = preload("res://scripts/typography.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const BINDINGS := [["WASD", "Move"], ["Shift", "Sprint (loud)"], ["Ctrl / V", "Sneak"], ["C", "Cover"], ["Q", "Swap shoulder"], ["E", "Use / takedown / drag"], ["Hold F", "Aim lure"], ["RMB", "Aim"], ["LMB", "Fire (loud)"], ["R", "Reload"], ["M", "Tactical map"], ["H", "Show controls"]]
 
@@ -43,6 +44,7 @@ func _ready() -> void:
 	var heading := Label.new()
 	heading.text = "OPERATION PAUSED"
 	heading.add_theme_font_size_override("font_size", 32)
+	Typography.title(heading, 32)
 	heading.add_theme_color_override("font_color", FieldHud.TEXT)
 	panel.add_child(heading)
 	var details := Label.new()

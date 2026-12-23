@@ -2,6 +2,7 @@ extends Control
 
 # The bed. Sit down with the laptop and a pencil and decide what the place gets next.
 
+const Typography = preload("res://scripts/typography.gd")
 const Hideout = preload("res://scripts/hideout.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const SAFEHOUSE := "res://scenes/safehouse.tscn"
@@ -86,6 +87,7 @@ func line(parent: Container, message: String, font_size: int, tint: Color) -> La
 	label.text = message
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", font_size)
+	Typography.title(label, font_size)
 	label.add_theme_color_override("font_color", tint)
 	parent.add_child(label)
 	return label

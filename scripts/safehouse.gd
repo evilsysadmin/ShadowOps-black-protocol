@@ -1,5 +1,6 @@
 extends Node3D
 
+const Typography = preload("res://scripts/typography.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 
@@ -122,6 +123,7 @@ func wall_sign(text: String, x: float, y: float, fixed: bool) -> void:
 	label.text = text
 	label.position = Vector3(x, y, -4.868)
 	label.font_size = 30
+	label.font = Typography.HEADING
 	label.pixel_size = 0.0045
 	label.outline_size = 0
 	label.double_sided = false

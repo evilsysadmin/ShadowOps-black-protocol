@@ -4,6 +4,7 @@ extends Node3D
 # are in the notary's safe at the back of the Palazzo Ruvo. The way out is a car
 # in the lane behind it. You walk in one end and leave by the other.
 
+const Typography = preload("res://scripts/typography.gd")
 const Agent = preload("res://scripts/agent.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Mission = preload("res://scripts/mission.gd")
@@ -97,6 +98,7 @@ func spawn_people(map: Dictionary) -> void:
 	car.text = "YOUR CAR"
 	car.position = Vector3(47.5, 2.4, -57.0)
 	car.font_size = 56
+	car.font = Typography.HEADING
 	car.pixel_size = 0.006
 	car.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(car)

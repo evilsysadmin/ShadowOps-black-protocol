@@ -2,6 +2,7 @@ extends Node3D
 # The Gilded Lily: walls, floors, tables and guards come from data/maps/casino.json;
 # this script adds the night, the neon and the mission around them.
 
+const Typography = preload("res://scripts/typography.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const RoamingRain = preload("res://scripts/roaming_rain.gd")
@@ -91,6 +92,7 @@ func _ready() -> void:
 	entrance.position = SPAWN + Vector3(0, 2.1, -3.0)
 	entrance.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	entrance.font_size = 36
+	entrance.font = Typography.HEADING
 	entrance.pixel_size = 0.004
 	entrance.visibility_range_begin = 4.5
 	add_child(entrance)

@@ -1,4 +1,5 @@
 extends Node3D
+const Typography = preload("res://scripts/typography.gd")
 const CarDressing = preload("res://scripts/car_dressing.gd")
 # Make enough of a mess where somebody knows about it and the police are called.
 # The security terminal can cut the call while it is still being made; once the
@@ -534,6 +535,7 @@ func lettering(car: Node3D, text: String, out: float, up: float, along: float, c
 		var word := Label3D.new()
 		word.text = text
 		word.font_size = 72
+		word.font = Typography.HEADING
 		word.outline_size = 0
 		word.pixel_size = 0.0034
 		word.modulate = colour

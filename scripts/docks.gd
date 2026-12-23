@@ -2,6 +2,7 @@ extends Node3D
 # Pier Nine: a 145 x 95 m harbour (gate and forecourt, admin block, a container yard, two warehouses, quay with cranes, piers and a fuel depot) comes
 # from data/maps/docks.json; this script adds the night, the rain and the mission.
 
+const Typography = preload("res://scripts/typography.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const RoamingRain = preload("res://scripts/roaming_rain.gd")
@@ -88,6 +89,7 @@ func _ready() -> void:
 	gate.position = SPAWN + Vector3(0, 2.4, 1.2)
 	gate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	gate.font_size = 36
+	gate.font = Typography.HEADING
 	gate.pixel_size = 0.004
 	gate.visibility_range_begin = 4.5
 	add_child(gate)

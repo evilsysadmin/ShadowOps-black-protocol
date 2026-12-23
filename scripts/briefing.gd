@@ -1,5 +1,6 @@
 extends Control
 
+const Typography = preload("res://scripts/typography.gd")
 const HOTEL_SCENE := "res://scenes/hotel.tscn"
 const ARCHIVE_SCENE := "res://scenes/archive.tscn"
 const Operations = preload("res://scripts/operation_catalog.gd")
@@ -465,6 +466,7 @@ func add_line(parent: BoxContainer, message: String, font_size: int, tint: Color
 	label.text = message
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", font_size)
+	Typography.title(label, font_size)
 	label.add_theme_color_override("font_color", tint)
 	parent.add_child(label)
 	return label

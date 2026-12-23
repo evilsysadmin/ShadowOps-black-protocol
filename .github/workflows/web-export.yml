@@ -72,6 +72,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
+      - name: Stamp the exact source SHA and test release notice
+        run: |
+          node --test tools/web_smoke/release-notice.test.mjs
+          node tools/web_smoke/stamp-version.mjs "$BLACK_PROTOCOL_WEB_OUT/index.html" "$GITHUB_SHA"
       - name: Boot the export in Chromium
         shell: bash
         run: |

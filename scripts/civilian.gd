@@ -84,6 +84,8 @@ var stroll_next := 0
 var stroll_path: Array[Vector3] = []
 var linger := 0.0
 var strolling := false
+# Walking in the procession (see procession.gd): the pace, or -1 when not in it.
+var march := -1.0
 var held_up := 0.0
 # Instance ids of the people seen on their feet, to notice one of them dropping.
 var standing := {}
@@ -345,6 +347,9 @@ func flee(delta: float) -> void:
 # and wait rather than walk through anybody.
 func wander(delta: float) -> void:
 	strolling = false
+	if mood == Mood.CALM and march >= 0.0:
+		strolling = march > 0.0
+		return
 	if mood != Mood.CALM or stroll.is_empty():
 		return
 	var to_agent := player.global_position - global_position

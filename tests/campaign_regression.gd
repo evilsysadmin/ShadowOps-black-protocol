@@ -964,6 +964,7 @@ func run_regression() -> void:
 	await check_villa_reachable()
 	await check_feast_scene()
 	await check_feast_fireworks()
+	await check_feast_procession()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -4893,6 +4894,44 @@ func check_feast_fireworks() -> void:
 	check(int(bystander.get("heard_shots")) == int(combat.get("shots_fired")) and int(bystander.get("mood")) == 0, "a bystander takes the shot for a rocket")
 	rockets.phase = rockets.Phase.QUIET
 	check(Earshot.emit(town, shot, Earshot.GUNSHOT, true) > 0, "in the quiet the same shot is heard")
+	town.queue_free()
+	await get_tree().process_frame
+
+func check_feast_procession() -> void:
+	var town: Node = preload("res://scenes/old_town.tscn").instantiate()
+	add_child(town)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var march := town.get_node("Procession")
+	var porch := town.get_node("GuardPorch")
+	var post: Array = (porch.get("patrol_points") as Array).duplicate()
+	var saint := march.get_node("Saint") as Node3D
+	var rest := saint.position
+	check(march.walkers.size() == 9 and march.escorts.size() == 2, "the saint has his people and two guards to follow him")
+	march.step(march.FIRST + 0.1)
+	check(march.phase == march.Phase.WALKING, "at midnight the saint sets out")
+	for i in 300:
+		march.step(0.1)
+	check(saint.position.distance_to(rest) > 15.0, "he goes round the square")
+	var bearer := town.get_node("BearerA") as Node3D
+	check(bearer.global_position.distance_to(saint.position) < 3.0, "his bearers stay under him")
+	var goal: Vector3 = (porch.get("patrol_points") as Array)[0]
+	check(goal.distance_to(saint.position) < 12.0, "the door guard is called away to walk behind")
+	for i in ceili(march.total / march.PACE * 10.0):
+		march.step(0.1)
+		if march.phase == march.Phase.RESTING:
+			break
+	check(march.phase == march.Phase.RESTING and saint.position.distance_to(rest) < 0.01, "and comes home")
+	check(porch.get("patrol_points") == post, "where the guard goes back to his door")
+	march.step(march.EVERY + 0.1)
+	for i in 50:
+		march.step(0.1)
+	for name_ in ["BearerA", "BearerB"]:
+		town.get_node(name_).call("hear_alarm", saint.position)
+	var halted := saint.position
+	for i in 30:
+		march.step(0.1)
+	check(saint.position == halted, "with his bearers fled the saint goes no further")
 	town.queue_free()
 	await get_tree().process_frame
 

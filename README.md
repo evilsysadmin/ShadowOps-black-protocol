@@ -165,6 +165,10 @@ Local-first POC. Small PRs and local playtests. No automated CI, deployments, Sh
 
 - Field HUD: the key list fades after ten seconds (H brings it back; it also appears in the pause menu). An on-screen marker shows the objective or exit with its distance, pinned to the border when out of view. Guards show "?" while suspicious or searching and "!" when alerted, with an arc around the crosshair pointing at whoever currently sees the agent. Searching guards are not marked through walls. The security line appears only after a full alert.
 
+## Phones
+
+In a phone or tablet browser the game draws its own controls (`scripts/touch_controls.gd`): a stick on the left (push past the rim to run), drag elsewhere to look, FIRE, AIM, RELOAD, SNEAK, JUMP and COVER on the right, MORE for the rest, and BAG, MAP and pause along the top. Whatever the prompt offers becomes a button. A gun that is put away comes out on the first FIRE. Try it on a desktop with `-- --touch`; `SHOT_TOUCH=1 scripts/scene-shot.sh` draws it at phone shape. Not yet tried on a real phone.
+
 ## Web export
 
 `.github/workflows/web-export.yml` exports the Web build with pinned Godot 4.7.2 single-thread templates and boots it in Chromium (`tools/web_smoke/boot.mjs`): the engine must start without errors and draw a non-blank frame, and the screenshot is kept as `black-protocol-web-boot`. This is a boot check, not a gameplay test.

@@ -216,6 +216,7 @@ func _ready() -> void:
 	controls.name = "ControlsHint"
 	controls.position = Vector2(24, 88 if field_mode else 42)
 	controls.text = "F1  help"
+	controls.visible = not TouchControls.active
 	FieldHud.dress(controls, 12, FieldHud.MUTED)
 	hud.add_child(controls)
 	help_panel = HelpPanel.new()
@@ -316,7 +317,8 @@ func _ready() -> void:
 		tactical_map = CanvasLayer.new()
 		tactical_map.set_script(preload("res://scripts/tactical_map.gd"))
 		add_child(tactical_map)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not TouchControls.active:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 # Whose clothes he is in; empty in his own.
 var disguise: Dictionary = {}
@@ -402,11 +404,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if field_mode and event.physical_keycode == KEY_R and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if field_mode and event.physical_keycode == KEY_R and TouchControls.engaged():
 			combat.request_reload()
-		elif field_mode and event.physical_keycode == KEY_C and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		elif field_mode and event.physical_keycode == KEY_C and TouchControls.engaged():
 			cover_requested = true
-		elif field_mode and event.physical_keycode == KEY_V and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		elif field_mode and event.physical_keycode == KEY_V and TouchControls.engaged():
 			sneak_latched = not sneak_latched
 		elif event.physical_keycode == KEY_Q:
 			# He picks what he sees, borrowed or not.
@@ -418,24 +420,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_torch()
 		elif event.physical_keycode == KEY_F1:
 			toggle_help()
-		elif field_mode and event.physical_keycode == KEY_X and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		elif field_mode and event.physical_keycode == KEY_X and TouchControls.engaged():
 			cycle_weapon()
-		elif field_mode and event.physical_keycode == KEY_B and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		elif field_mode and event.physical_keycode == KEY_B and TouchControls.engaged():
 			use_dressing()
-		elif field_mode and event.physical_keycode == KEY_Z and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		elif field_mode and event.physical_keycode == KEY_Z and TouchControls.engaged():
 			cycle_gear()
 	elif event is InputEventKey and not event.pressed and field_mode and event.physical_keycode == KEY_F:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if TouchControls.engaged():
 			distraction_requested = true
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if not TouchControls.engaged():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			combat.request_shot()
 		elif field_mode and controls_enabled and not weapon_drawn and not dragging and health > 0 and str(combat.get("weapon_id")) != Weapons.UNARMED:
 			# A click with the gun put away only takes it out.
 			toggle_holster()
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseMotion and TouchControls.engaged():
 		var sensitivity := SENSITIVITY * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
 		# Through glass the same hand movement covers far less ground.
 		if aiming and camera.fov < CAMERA_AIM_FOV:
@@ -523,24 +525,26 @@ func _physics_process(delta: float) -> void:
 		advance_vault(delta)
 		return
 	var axes := Vector2.ZERO
-	aiming = raise_weapon(field_mode and controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
-	if controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	aiming = raise_weapon(field_mode and controls_enabled and TouchControls.engaged() and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+	if controls_enabled and TouchControls.engaged():
 		axes = Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 		).limit_length()
+		if TouchControls.active:
+			axes = (axes + TouchControls.move).limit_length()
 	refresh_weight(delta)
 	advance_distraction_feedback(delta)
 	advance_cover_feedback(delta)
 	advance_lure_marker(delta)
 	if distraction_requested:
 		distraction_requested = false
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if TouchControls.engaged():
 			use_distraction()
 	update_cover()
 	if sneak_latched and Input.is_physical_key_pressed(KEY_SHIFT):
 		sneak_latched = false
-	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var captured := TouchControls.engaged()
 	update_stance(controls_enabled and (cover_active and not aiming or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
 	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not crouched and can_sprint()
 	if field_mode and is_instance_valid(stance_label):
@@ -596,7 +600,7 @@ func _physics_process(delta: float) -> void:
 	var actual_speed := planar_motion.length()
 	advance_sprint_noise(delta, actual_speed)
 	update_camera_shoulder(delta)
-	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, actual_speed, sprint_speed, crouched, cover_active)
+	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and TouchControls.engaged(), actual_speed, sprint_speed, crouched, cover_active)
 	var camera_blend := 1.0 - exp(-15.0 * delta)
 	# A scoped weapon narrows the view far past the ordinary sights.
 	if aiming:
@@ -751,7 +755,7 @@ func update_cover() -> void:
 		if not cover_contact():
 			leave_cover()
 		else:
-			cover_label.text = "IN COVER | C exit · RMB aim"
+			cover_label.text = "IN COVER" if TouchControls.active else "IN COVER | C exit · RMB aim"
 	elif cover_feedback_remaining <= 0.0:
 		cover_label.text = ""
 
@@ -1176,7 +1180,7 @@ func advance_lure_marker(delta: float) -> void:
 	if not is_instance_valid(lure_marker):
 		return
 	lure_marker_remaining = maxf(0.0, lure_marker_remaining - delta)
-	var previewing := controls_enabled and distraction_charges > 0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_physical_key_pressed(KEY_F)
+	var previewing := controls_enabled and distraction_charges > 0 and TouchControls.engaged() and Input.is_physical_key_pressed(KEY_F)
 	if previewing:
 		var spot := aimed_floor_point()
 		lure_marker.global_position = spot + Vector3(0, 0.05, 0)

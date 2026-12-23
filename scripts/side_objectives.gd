@@ -232,7 +232,7 @@ func refresh() -> void:
 	if not expanded and hidden_jobs > 0:
 		lines.append("+ %d more" % hidden_jobs)
 	var header := "OPTIONAL  %d/%d" % [done_count(), jobs.size()]
-	header += "  ·  O %s" % ("hides the list" if expanded else "shows all") if folded or jobs.size() > COMPACT_LINES else ""
+	header += "  ·  O %s" % ("hides the list" if expanded else "shows all") if (folded or jobs.size() > COMPACT_LINES) and not TouchControls.active else ""
 	checklist.text = "\n".join([header] + lines)
 	# As tall as what it says: an empty panel is clutter too.
 	checklist.offset_bottom = checklist.offset_top

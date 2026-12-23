@@ -74,7 +74,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not bool(agent.get("field_mode")) or not bool(agent.get("controls_enabled")):
 		return
-	if not shown and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not shown and not TouchControls.engaged():
 		return
 	# After the job I belongs to the incident review (mission.gd).
 	var m := mission()
@@ -407,6 +407,8 @@ func show_detail(item: Dictionary) -> void:
 	if item.is_empty():
 		var hint := Label.new()
 		hint.text = "Drag to move  ·  R turns what you hold\nDrop on IN HAND / a slot to use it  ·  right-click uses\nAmmo: right-click swaps the grade  ·  Shift+right-click adds 1 round on top  ·  Shift+right-click IN HAND unloads\nNumber keys: " + ", ".join(numbered_hint())
+		if TouchControls.active:
+			hint.text = "Drag to move  ·  tap a thing, then USE or DROP\nDrop on IN HAND or a slot to use it  ·  TURN while dragging"
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.custom_minimum_size = Vector2(WIDTH - 24.0, 0)
 		FieldHud.dress(hint, 12, FieldHud.MUTED)

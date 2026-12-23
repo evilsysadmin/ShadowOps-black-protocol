@@ -162,6 +162,11 @@ func _ready() -> void:
 	weapon_label.offset_bottom = -78
 	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	FieldHud.dress(weapon_label, 13, FieldHud.MUTED)
+	# The thumbs have the bottom right corner on a phone: the count goes above them.
+	if TouchControls.active:
+		for widget in [ammo_label, pip_row, weapon_label]:
+			widget.offset_top -= 400.0
+			widget.offset_bottom -= 400.0
 	update_ammo()
 	impact_mark = MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -205,7 +210,7 @@ func heavy_held() -> bool:
 
 # Automatic weapons keep firing while the button is held and the weapon is raised.
 func holding_fire(aiming: bool) -> bool:
-	return aiming and bool(weapon.get("auto", false)) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	return aiming and bool(weapon.get("auto", false)) and TouchControls.engaged() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 func request_shot() -> void:
 	pending = true

@@ -351,7 +351,9 @@ func check_arena() -> void:
 	var before: int = agent.hits
 	drive(spray, 6.0, func() -> bool: return int(spray.get("blind_shots")) >= 2)
 	check(int(spray.get("blind_shots")) >= 1, "a veteran in cover fires blind at where the agent was (%d)" % int(spray.get("blind_shots")))
-	check(agent.hits == before, "blind fire never hits")
+	# Each man rolls his own figures, so he may also get a real look at the
+	# agent and aim a shot: every hit must be one of those, none a blind one.
+	check(agent.hits - before == int(spray.get("shots_hit")), "blind fire never hits")
 	spray.free()
 	var calm := add_guard(arena, "Calm", "regular", start)
 	calm.call("enter_alert", true)

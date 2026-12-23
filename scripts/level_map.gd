@@ -3,6 +3,7 @@ extends RefCounted
 # from a tile library. Format: docs/maps.md.
 
 const Typography = preload("res://scripts/typography.gd")
+const MeshData = preload("res://scripts/mesh_data.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const WaterShader = preload("res://scripts/water.gdshader")
@@ -542,12 +543,10 @@ func fuse() -> void:
 		var members: Array = groups[key]
 		if members.size() < 2:
 			continue
-		var tool := SurfaceTool.new()
-		for mesh: MeshInstance3D in members:
-			var root := mesh.get_parent() as Node3D
-			tool.append_from(mesh.mesh, 0, root.transform * mesh.transform)
+		var parts: Array = members.map(func(mesh: MeshInstance3D) -> Array:
+			return [mesh.mesh, (mesh.get_parent() as Node3D).transform * mesh.transform])
 		var fused := MeshInstance3D.new()
-		fused.mesh = tool.commit()
+		fused.mesh = MeshData.from_arrays(MeshData.merged(parts))
 		fused.material_override = key[1]
 		fused.cast_shadow = key[2]
 		(key[0] as Node3D).add_child(fused)

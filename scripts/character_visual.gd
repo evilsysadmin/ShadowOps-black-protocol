@@ -4,6 +4,7 @@ const RunCycle := preload("res://scripts/run_cycle.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const Baked = preload("res://scripts/baked.gd")
+const MeshData = preload("res://scripts/mesh_data.gd")
 # Articulated visual rig, independent of the character collider. Bodies are
 # authored meshes; joints and animation are code.
 var hips: Node3D
@@ -689,10 +690,8 @@ func merge_authored(host: Node3D) -> void:
 		for mesh: MeshInstance3D in members:
 			signature += "%d@%s;" % [mesh.mesh.get_instance_id(), mesh.transform]
 		if not merged_cache.has(signature):
-			var tool := SurfaceTool.new()
-			for mesh: MeshInstance3D in members:
-				tool.append_from(mesh.mesh, 0, mesh.transform)
-			merged_cache[signature] = with_lods(tool.commit())
+			var parts: Array = members.map(func(mesh: MeshInstance3D) -> Array: return [mesh.mesh, mesh.transform])
+			merged_cache[signature] = with_lods(MeshData.from_arrays(MeshData.merged(parts)))
 		var merged := MeshInstance3D.new()
 		merged.name = "AuthoredMerged%d" % host.get_child_count()
 		merged.set_meta("parts", members.map(func(m): return str(m.name).trim_prefix("Authored")))
@@ -854,7 +853,7 @@ static func with_lods(source: Resource, part := "") -> ArrayMesh:
 		var plain := source as Mesh
 		for surface in plain.get_surface_count():
 			var levels: Dictionary = known[surface][1] if surface < known.size() else {}
-			importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, plain.surface_get_arrays(surface), [], levels, plain.surface_get_material(surface), "part%d" % surface)
+			importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, MeshData.of(plain, surface), [], levels, plain.surface_get_material(surface), "part%d" % surface)
 	else:
 		for index in imported.get_blend_shape_count():
 			importer.add_blend_shape(imported.get_blend_shape_name(index))
@@ -873,7 +872,10 @@ static func with_lods(source: Resource, part := "") -> ArrayMesh:
 		return with_lods(source)
 	if Baked.recording and not part.is_empty():
 		Baked.record(part, importer)
-	return importer.get_mesh()
+	var made := importer.get_mesh()
+	for surface in importer.get_surface_count():
+		MeshData.keep(made, surface, importer.get_surface_arrays(surface))
+	return made
 
 static var merged_cache: Dictionary = {}
 
@@ -929,7 +931,7 @@ static func cloth_mesh(part: String, source: ArrayMesh) -> ArrayMesh:
 		cloth.add_blend_shape(shape_name)
 	cloth.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
 	for surface in source.get_surface_count():
-		var arrays := source.surface_get_arrays(surface)
+		var arrays := MeshData.of(source, surface)
 		var shapes: Array[Array] = []
 		for index in HEM_SHAPES.size():
 			var moved: PackedVector3Array = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
@@ -942,6 +944,7 @@ static func cloth_mesh(part: String, source: ArrayMesh) -> ArrayMesh:
 			shape[Mesh.ARRAY_TANGENT] = arrays[Mesh.ARRAY_TANGENT]
 			shapes.append(shape)
 		cloth.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes)
+		MeshData.keep(cloth, surface, arrays)
 		cloth.surface_set_material(surface, source.surface_get_material(surface))
 	hem_cache[part] = cloth
 	return cloth

@@ -3,6 +3,7 @@ extends RefCounted
 # catch light on their edges.
 
 const BEVEL := 0.022
+const MeshData = preload("res://scripts/mesh_data.gd")
 static func beveled_box(size: Vector3, bevel := BEVEL) -> ArrayMesh:
 	var h := size * 0.5
 	var b := minf(bevel, minf(h.x, minf(h.y, h.z)) * 0.45)
@@ -51,7 +52,7 @@ static func beveled_box(size: Vector3, bevel := BEVEL) -> ArrayMesh:
 		for y in [-1, 1]:
 			for z in [-1, 1]:
 				add_triangle(tool, points[[x, y, z, 0]], points[[x, y, z, 1]], points[[x, y, z, 2]])
-	return tool.commit()
+	return MeshData.commit(tool)
 
 static func add_quad(tool: SurfaceTool, corners: Array) -> void:
 	add_triangle(tool, corners[0], corners[1], corners[2])
@@ -116,7 +117,7 @@ static func loft(sections: Array, corner_segments := 3) -> ArrayMesh:
 		for i in range(count):
 			loft_triangle(tool, ring[i], ring[(i + 1) % count], centre, outward, true)
 	tool.generate_normals()
-	return tool.commit()
+	return MeshData.commit(tool)
 
 # Godot front faces wind clockwise seen from outside, so the geometric normal
 # (counter-clockwise rule) must point inward; "outward" is a point beyond the face.
@@ -159,7 +160,7 @@ static func foliage(size: Vector3, form := "box") -> ArrayMesh:
 		for corner in [at - along * long, at + side * long * 0.55, at + along * long, at - along * long, at + along * long, at - side * long * 0.55]:
 			tool.set_normal(outward)
 			tool.add_vertex(corner)
-	return tool.commit()
+	return MeshData.commit(tool)
 
 # A turned shape: "profile" is [[radius, height], ...] from bottom to top, swept
 # round the vertical axis. Smooth where the profile bends gently, hard where it
@@ -229,7 +230,7 @@ static func grid_mesh(points: Array[Vector3], across: int) -> ArrayMesh:
 			for index in [a, b, c, b, d, c]:
 				tool.add_index(index)
 	tool.generate_normals()
-	return tool.commit()
+	return MeshData.commit(tool)
 
 static func lathe(profile: Array, segments := 14) -> ArrayMesh:
 	var tool := SurfaceTool.new()
@@ -274,4 +275,4 @@ static func lathe(profile: Array, segments := 14) -> ArrayMesh:
 				for vertex in order:
 					tool.set_normal(vertex[1])
 					tool.add_vertex(vertex[0])
-	return tool.commit()
+	return MeshData.commit(tool)

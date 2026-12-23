@@ -6,7 +6,9 @@ extends RefCounted
 # from a hash of the spot, so a level looks the same every visit.
 
 # Wall colours that only ever face the weather.
-const OUTDOOR := ["brick", "facade", "corrugated", "corrugated_blue", "plaster", "stone"]
+const OUTDOOR := ["brick", "facade", "corrugated", "corrugated_blue", "plaster", "stone", "stucco"]
+# A private estate grows things on its walls where a street pastes posters.
+const ESTATE := ["stucco", "stone"]
 const BAY := 5.0
 const FACE_PROBE := 0.8
 const LANTERN_HEIGHT := 2.65
@@ -103,7 +105,10 @@ static func dress(map, run: Dictionary, along: Vector3, face: Vector3, length: f
 		elif roll < 36:
 			drainpipe(map, run, along, face, centre, half, height)
 		elif roll < 54:
-			posters(map, run, along, face, centre, half, roll)
+			if map.palette.has("stucco") and str(run["color"]) in ESTATE:
+				ivy(map, run, along, face, centre, half, height, roll)
+			else:
+				posters(map, run, along, face, centre, half, roll)
 		elif roll < 68:
 			vent(map, run, along, face, centre, half)
 		elif roll < 80:
@@ -139,6 +144,19 @@ static func posters(map, run: Dictionary, along: Vector3, face: Vector3, centre:
 		piece(map, run, along, centre + shift, lift + 0.2, face * (half + 0.017), Vector3(0.42, 0.14, 0.006), "dark" if tone in ["paper", "ivory", "cardboard"] else "ivory")
 		for line in 3:
 			piece(map, run, along, centre + shift, lift - 0.05 - float(line) * 0.09, face * (half + 0.017), Vector3(0.4 - float(line) * 0.07, 0.025, 0.006), "gunmetal")
+
+# A climber that has had a few summers: thick at the foot, straggling upward.
+static func ivy(map, run: Dictionary, along: Vector3, face: Vector3, centre: float, half: float, height: float, roll: int) -> void:
+	var tones := ["green", "lawn", "green"]
+	var reach := minf(height - 0.2, 2.9)
+	for i in 190:
+		var seed := absi(hash(Vector2i(roll * 131 + i, roundi(centre * 7.0))))
+		var up := pow(float(seed % 1000) / 1000.0, 1.6)
+		var across := (float((seed / 1000) % 1000) / 1000.0 - 0.5) * 2.6 * (1.0 - up * 0.65)
+		var size := 0.12 + float((seed / 7) % 5) * 0.022
+		piece(map, run, along, centre + across, 0.12 + up * reach, face * (half + 0.02 + float(seed % 4) * 0.012), Vector3(size, size * 0.55, 0.014), tones[seed % tones.size()])
+		var leaf := map.art.get_child(map.art.get_child_count() - 1) as Node3D
+		leaf.rotate(face.normalized(), float(seed % 157) * 0.02 - 1.57)
 
 static func vent(map, run: Dictionary, along: Vector3, face: Vector3, centre: float, half: float) -> void:
 	piece(map, run, along, centre, 2.3, face * (half + 0.14), Vector3(0.82, 0.52, 0.28), "steel")

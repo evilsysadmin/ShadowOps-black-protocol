@@ -14,6 +14,7 @@ const WATERS := {
 var water_cache := {}
 const StreetGlow = preload("res://scripts/street_glow.gd")
 const GroundDressing = preload("res://scripts/ground_dressing.gd")
+const ContainerDressing = preload("res://scripts/container_dressing.gd")
 const WallDressing = preload("res://scripts/wall_dressing.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
 const SHAPES := ["box", "wall", "lamp", "sign", "neon", "cylinder", "leaf", "foliage", "lathe", "loft"]
@@ -181,6 +182,8 @@ func place(entry: Dictionary) -> void:
 			if entry.has("tile"):
 				for part in tiles.get(entry["tile"], []):
 					spawn(part, origin + vec(part["at"]), side, entry.get("shadows", false))
+				if str(entry["tile"]).begins_with("container_"):
+					ContainerDressing.apply(self, str(entry["tile"]), origin, side)
 			else:
 				spawn(entry, origin, side, entry.get("shadows", false))
 

@@ -2332,6 +2332,10 @@ func check_awareness() -> void:
 	var hud_script = preload("res://scripts/awareness_hud.gd")
 	var states = preload("res://scripts/guard.gd").GuardState
 	check(is_equal_approx(hud_script.awareness_of(states.PATROL, 0.4, 3), 0.4) and hud_script.awareness_of(states.ALERT, 0.0, 3) == 1.0 and hud_script.awareness_of(states.SEARCH, 0.0, 3) > 0.5, "awareness follows suspicion, search and alert")
+	var ring := []
+	for i in range(8):
+		ring.append({"value": 1.0 if i >= 5 else 0.4, "distance": 20.0 - i, "id": i})
+	check(hud_script.most_serious(ring).map(func(r): return r["id"]) == [7, 6, 5], "only the three most serious threats get an arrow")
 	check(hud_script.awareness_of(states.ALERT, 1.0, 0) == 0.0 and hud_script.awareness_of(states.DOWN, 0.9, 3) == 0.0, "a downed guard watches nobody")
 	check(hud_script.caption(0.0, states.PATROL) == "UNSEEN" and hud_script.caption(0.3, states.PATROL) == "BEING NOTICED" and hud_script.caption(1.0, states.ALERT) == "SPOTTED", "exposure captions")
 	check(hud_script.caption(0.5, states.SEARCH, false) == "INVESTIGATING" and hud_script.caption(0.75, states.SEARCH) == "BEING HUNTED" and hud_script.awareness_of(states.SEARCH, 0.0, 3, false) < hud_script.awareness_of(states.SEARCH, 0.0, 3), "checking a noise is not a hunt")
@@ -2541,6 +2545,14 @@ func check_side_objectives() -> void:
 	bare.call("setup", [], layer)
 	check(not bare.checklist.visible, "no jobs, no empty checklist")
 	bare.queue_free()
+	var busy: Node3D = preload("res://scripts/side_objectives.gd").new()
+	add_child(busy)
+	busy.call("setup", [{"label": "First", "action": "Do", "at": [0, 0, 0], "seconds": 1}, {"label": "Second", "action": "Do", "at": [1, 0, 0], "seconds": 1}], layer)
+	busy.call("set_fighting", true)
+	check(busy.checklist.text == "OPTIONAL  0/2  ·  O shows all", "the optional list folds to its count in a fight")
+	busy.call("set_fighting", false)
+	check(busy.checklist.text.contains("Second"), "and opens again afterwards")
+	busy.queue_free()
 	layer.queue_free()
 	for level in ["hotel", "archive", "relay", "casino", "docks", "villa", "return_favour"]:
 		var listed: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level)).get("side_objectives", []) if level != "return_favour" else []

@@ -37,14 +37,15 @@ func setup(entries: Array, console: Dictionary, hud: CanvasLayer) -> void:
 	siren.volume_db = -13.0
 	add_child(siren)
 	banner = Label.new()
-	FieldHud.dress(banner, 22, Color(1.0, 0.36, 0.28), true)
+	FieldHud.dress(banner, 15, Color(1.0, 0.36, 0.28), true)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud.add_child(banner)
 	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	banner.offset_left = -260
-	banner.offset_right = 260
-	banner.offset_top = 200
-	banner.offset_bottom = 232
+	# A small notice along the top edge; the middle of the screen is for the fight.
+	banner.offset_left = -230
+	banner.offset_right = 230
+	banner.offset_top = 8
+	banner.offset_bottom = 34
 	banner.hide()
 
 static func vector(at: Array) -> Vector3:

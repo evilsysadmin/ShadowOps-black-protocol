@@ -15,6 +15,7 @@ const FirstAid = preload("res://scripts/first_aid.gd")
 const Doors = preload("res://scripts/doors.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 const Footage = preload("res://scripts/footage.gd")
+const AwarenessHud = preload("res://scripts/awareness_hud.gd")
 var side_entries: Array = []
 var alarm_entries: Array = []
 var alarm: Node3D
@@ -142,7 +143,8 @@ func _ready() -> void:
 	doors.call("setup", door_entries)
 	objective = Label.new()
 	objective.position = Vector2(24, 20)
-	objective.size.x = 640
+	# Narrow enough to leave the top centre to the alarm and police notices.
+	objective.size.x = 370
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	FieldHud.dress(objective, 16, FieldHud.ACCENT, true)
 	hud.add_child(objective)
@@ -608,6 +610,10 @@ func _physics_process(delta: float) -> void:
 		prompt.text = loot_notice
 	elif loot_target != null and not reachable and body_target == null:
 		prompt.text = "[G] Search body"
+	var fighting := under_fire()
+	if fighting and not bool(side.get("fighting")):
+		player.set("controls_remaining", 0.0)
+	side.call("set_fighting", fighting)
 	var asked := interact_requested and pointer_captured()
 	if not is_instance_valid(mark) and not reachable:
 		var offer: String = side.call("advance", delta, player, asked)
@@ -821,6 +827,12 @@ func stage_failure() -> void:
 	fade.tween_property(failure_veil, "modulate:a", 1.0, 0.8)
 	fade.tween_property(decision_label, "modulate:a", 1.0, 0.5).set_delay(FAILURE_PAUSE)
 
+# Somebody is shooting at the agent or hunting them after an alert.
+func under_fire() -> bool:
+	var reading: Dictionary = AwarenessHud.worst(security_roster())
+	var state := int(reading["state"])
+	return state == AwarenessHud.Guard.GuardState.ALERT or state == AwarenessHud.Guard.GuardState.COVER or (state == AwarenessHud.Guard.GuardState.SEARCH and bool(reading["hunting"]))
+
 # The guard the agent could drop from where they stand, if any.
 func takedown_target() -> Node3D:
 	var origin := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
@@ -1024,7 +1036,7 @@ func stack_side_checklist() -> void:
 	var height := report_label.get_combined_minimum_size().y
 	report_label.offset_bottom = report_label.offset_top + height
 	checklist.offset_top = report_label.offset_bottom + 8.0
-	checklist.offset_bottom = checklist.offset_top + 90.0
+	checklist.offset_bottom = checklist.offset_top
 
 func show_radio(message: String) -> void:
 	radio_label.text = message

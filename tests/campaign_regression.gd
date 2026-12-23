@@ -910,6 +910,7 @@ func run_regression() -> void:
 		check(preload("res://scripts/perf_overlay.gd").report().contains("draw calls"), "F3 performance report reads the engine counters")
 		check(not GameSettings.light_graphics and get_tree().root.msaa_3d == Viewport.MSAA_2X, "graphics start at full quality")
 		check(GameSettings.save_light_graphics(true) and GameSettings.light_graphics and get_tree().root.msaa_3d == Viewport.MSAA_DISABLED, "light graphics switch off edge smoothing at once")
+		check(is_equal_approx(get_tree().root.scaling_3d_scale, GameSettings.LIGHT_SCALE), "light graphics draw the 3D view smaller")
 		var live_world := WorldEnvironment.new()
 		live_world.environment = Environment.new()
 		live_world.environment.glow_enabled = true
@@ -919,6 +920,7 @@ func run_regression() -> void:
 		settings.load("user://settings.cfg")
 		check(settings.get_value("video", "light_graphics", false) == true and is_equal_approx(float(settings.get_value("audio", "effects_volume", -1)), GameSettings.effects_volume), "the choice persists beside the audio settings")
 		check(GameSettings.save_light_graphics(false) and get_tree().root.msaa_3d == Viewport.MSAA_2X and live_world.environment.glow_enabled, "full graphics come back")
+		check(is_equal_approx(get_tree().root.scaling_3d_scale, 1.0), "full graphics draw at full size")
 		live_world.queue_free()
 	safehouse.queue_free()
 	await get_tree().process_frame

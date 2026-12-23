@@ -19,7 +19,7 @@ func _ready() -> void:
 	actions.add_child(status)
 	var light := CheckButton.new()
 	light.name = "LightGraphics"
-	light.text = "Light graphics (no bloom or edge smoothing)"
+	light.text = "Light graphics (faster: softer picture, no bloom)"
 	light.button_pressed = GameSettings.light_graphics
 	light.toggled.connect(func(on: bool) -> void:
 		status.text = "Saved" if GameSettings.save_light_graphics(on) else "Save failed"

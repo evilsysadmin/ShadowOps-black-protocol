@@ -64,6 +64,14 @@ func run_transition(scene_path: String, on_failure: Callable) -> void:
 			var now := get_tree().current_scene
 			if now != before and is_instance_valid(now) and now.is_node_ready():
 				break
+		# A level leaves work for its first physics ticks (the guards' map of the
+		# place takes a second or two in a browser). Run them under the curtain,
+		# not as a freeze in the first moment of play.
+		get_tree().paused = false
+		for tick in range(3):
+			await get_tree().physics_frame
+		await get_tree().process_frame
+		get_tree().paused = true
 		# Destination _ready has completed; keep it covered for a frame.
 		await get_tree().process_frame
 		await get_tree().process_frame

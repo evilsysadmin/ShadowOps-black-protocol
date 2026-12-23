@@ -1,11 +1,12 @@
 # Fonts
 
-Latin subsets as published by Fontsource (https://fontsource.org), all under the
+Latin subsets as published by Fontsource (https://fontsource.org), saved as Godot
+font resources (so a fresh checkout can load them before importing), all under the
 SIL Open Font License 1.1, whose text follows.
 
-- `barlow.woff2`: Barlow Semi Condensed Medium, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). Interface and speech.
-- `oswald.woff2`: Oswald SemiBold, Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont). Headings and signs.
-- `courier.woff2`: Courier Prime, Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime). Radio.
+- `barlow.res`: Barlow Semi Condensed Medium, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). Interface and speech.
+- `oswald.res`: Oswald SemiBold, Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont). Headings and signs.
+- `courier.res`: Courier Prime, Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime). Radio.
 
 ```
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

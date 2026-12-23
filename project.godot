@@ -23,7 +23,7 @@ common/max_physics_steps_per_frame=4
 
 [gui]
 
-theme/custom_font="res://assets/fonts/barlow.woff2"
+theme/custom_font="res://assets/fonts/barlow.res"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

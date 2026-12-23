@@ -3,8 +3,8 @@ extends RefCounted
 # Three typefaces (assets/fonts). The interface and speech bubbles use the
 # project default (Barlow, set in project.godot); headings and painted signs use
 # Oswald; whatever comes over the radio is typed.
-const HEADING = preload("res://assets/fonts/oswald.woff2")
-const TYPED = preload("res://assets/fonts/courier.woff2")
+const HEADING = preload("res://assets/fonts/oswald.res")
+const TYPED = preload("res://assets/fonts/courier.res")
 
 # Text this large in a menu is a title.
 const TITLE_SIZE := 24

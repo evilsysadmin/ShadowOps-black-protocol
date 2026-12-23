@@ -498,6 +498,7 @@ func strip_uniform() -> void:
 	for root in roots:
 		if CorpseBake.unbake(root):
 			baked.append(root)
+		unmerge(root)
 		meshes.append_array(root.find_children("*", "MeshInstance3D", true, false))
 		words.append_array(root.find_children("*", "Label3D", true, false))
 	var paint := {"vest": make_material(Color(0.66, 0.65, 0.60)), "shorts": make_material(Color(0.19, 0.23, 0.33)),
@@ -669,6 +670,48 @@ static func has_part(root: Node, part: String) -> bool:
 			return true
 	return false
 
+# On light graphics the cloth weave and the different finishes are dropped and
+# each piece's colour is painted on its vertices, so everything on one joint is
+# one draw. Camouflage keeps its own pattern.
+static var flat_material: StandardMaterial3D
+
+static func flat_finish() -> StandardMaterial3D:
+	if flat_material == null:
+		flat_material = StandardMaterial3D.new()
+		flat_material.vertex_color_use_as_albedo = true
+		flat_material.vertex_color_is_srgb = true
+		flat_material.roughness = 0.75
+	return flat_material
+
+static func flattens(material: Material) -> bool:
+	var plain := material as StandardMaterial3D
+	if plain == null or plain == flat_material or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or plain.emission_enabled 			or plain.metallic > 0.3 or plain.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		return false
+	return not (SurfaceKit.cache.has("camouflage") and plain.albedo_texture == SurfaceKit.cache["camouflage"][0])
+
+# The colour a piece looks from a few steps off, weave included.
+static func paint_of(mesh: MeshInstance3D) -> Color:
+	var material := mesh.get_active_material(0) as StandardMaterial3D
+	var tint := material.albedo_color
+	if material.albedo_texture != null:
+		tint = Color(tint.r * 0.92, tint.g * 0.92, tint.b * 0.92)
+	return tint
+
+static func unmerge(root: Node3D) -> void:
+	for merged: MeshInstance3D in root.find_children("AuthoredMerged*", "MeshInstance3D", true, false):
+		var host := merged.get_parent()
+		for piece: Array in merged.get_meta("pieces_of", []):
+			var mesh := MeshInstance3D.new()
+			mesh.name = piece[0]
+			mesh.mesh = piece[1]
+			mesh.transform = piece[2]
+			mesh.material_override = piece[3]
+			mesh.cast_shadow = piece[4]
+			mesh.visibility_range_end = piece[5]
+			host.add_child(mesh)
+		host.remove_child(merged)
+		merged.queue_free()
+
 # A figure is some forty authored pieces; the ones that ride the same joint, take
 # the same material and fade at the same range are one draw call. Only the draw
 # changes: the joints still move them.
@@ -678,7 +721,12 @@ func merge_authored(host: Node3D) -> void:
 		var mesh := child as MeshInstance3D
 		if mesh == null or not str(mesh.name).begins_with("Authored") or str(mesh.name).begins_with("AuthoredMerged") or mesh.mesh == null or mesh.get_active_material(0) == null:
 			continue
-		var key := [mesh.get_active_material(0), mesh.cast_shadow, mesh.visibility_range_end]
+		var look_of: Material = mesh.get_active_material(0)
+		var key := [look_of, mesh.cast_shadow, mesh.visibility_range_end]
+		if GameSettings.light_graphics and flattens(look_of):
+			# Small details ride along with their joint: fewer draws beats
+			# hiding them a few metres sooner.
+			key = [flat_finish(), 0, 0.0]
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(mesh)
@@ -686,19 +734,29 @@ func merge_authored(host: Node3D) -> void:
 		var members: Array = groups[key]
 		if members.size() < 2:
 			continue
+		var painted: bool = key[0] == flat_material
 		var signature := ""
 		for mesh: MeshInstance3D in members:
-			signature += "%d@%s;" % [mesh.mesh.get_instance_id(), mesh.transform]
+			signature += "%d@%s%s;" % [mesh.mesh.get_instance_id(), mesh.transform, paint_of(mesh) if painted else Color.BLACK]
 		if not merged_cache.has(signature):
-			var parts: Array = members.map(func(mesh: MeshInstance3D) -> Array: return [mesh.mesh, mesh.transform])
+			var parts: Array = members.map(func(mesh: MeshInstance3D) -> Array:
+				return [mesh.mesh, mesh.transform, paint_of(mesh)] if painted else [mesh.mesh, mesh.transform])
 			merged_cache[signature] = with_lods(MeshData.from_arrays(MeshData.merged(parts)))
 		var merged := MeshInstance3D.new()
 		merged.name = "AuthoredMerged%d" % host.get_child_count()
 		merged.set_meta("parts", members.map(func(m): return str(m.name).trim_prefix("Authored")))
+		# Enough to put the pieces back if the body is ever undressed.
+		merged.set_meta("pieces_of", members.map(func(m: MeshInstance3D) -> Array:
+			return [m.name, m.mesh, m.transform, m.material_override, m.cast_shadow, m.visibility_range_end]))
 		merged.mesh = merged_cache[signature]
 		merged.material_override = key[0]
 		merged.cast_shadow = key[1]
 		merged.visibility_range_end = key[2]
+		if painted:
+			var casts: bool = members.any(func(m: MeshInstance3D) -> bool: return m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+			merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var always: bool = members.any(func(m: MeshInstance3D) -> bool: return m.visibility_range_end <= 0.0)
+			merged.visibility_range_end = 0.0 if always else members.map(func(m: MeshInstance3D) -> float: return m.visibility_range_end).max()
 		host.add_child(merged)
 		for mesh: MeshInstance3D in members:
 			host.remove_child(mesh)

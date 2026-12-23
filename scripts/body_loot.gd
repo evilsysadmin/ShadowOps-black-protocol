@@ -14,7 +14,11 @@ const REACH := 1.5
 
 # Kinds that are issued the automatic and the better kit.
 static func elite(kind: String) -> bool:
-	return kind in ["heavy", "swat", "soldier"]
+	return kind in ["heavy", "swat"] or military(kind)
+
+# Army issue: looked after, and worth the trouble it takes to get at it.
+static func military(kind: String) -> bool:
+	return kind in ["soldier", "gunner", "sniper", "rocketeer", "juggernaut"]
 
 # The sidearm a guard of this kind carries.
 static func carried_weapon(kind: String) -> String:
@@ -71,6 +75,8 @@ static func ammo_lot(kind: String, index: int, grade := 1.0) -> Dictionary:
 # three quarters. Mostly low, with the odd lucky find (the roll is squared).
 static func condition_for(kind: String, index: int, grade := 1.0) -> float:
 	var luck := roll(kind, index, 11)
+	if military(kind):
+		return 0.82 + 0.18 * luck
 	luck *= luck
 	var base := 0.40 + 0.35 * luck if elite(kind) else 0.15 + 0.45 * luck
 	return base * lerpf(0.75, 1.0, grade)

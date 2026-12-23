@@ -20,6 +20,10 @@ var stashed := false
 var kind := "patrol"
 var walk_speed := SPEED
 var damage := ATTACK_DAMAGE
+# Head hits the helmet still stops.
+var helmet := 0
+# A special weapon, if the kind carries one (heavy_arms.gd).
+var arms: Node3D
 # 0 = the cheapest outfit, 1 = a professional crew. Set by the mission from the job.
 var grade := 1.0
 const KINDS := {
@@ -28,11 +32,18 @@ const KINDS := {
 	"police": {"health": 3, "speed": 1.7, "damage": 18, "uniform": Color(0.075, 0.11, 0.24), "trousers": Color(0.045, 0.055, 0.10), "build": 1.02, "tag": "POLICE"},
 	# What comes when the police are not enough: plates, an automatic and longer bursts.
 	"swat": {"armored": true, "health": 4, "speed": 1.8, "damage": 18, "uniform": Color(0.045, 0.048, 0.055), "trousers": Color(0.035, 0.037, 0.042), "build": 1.05, "tag": "SWAT", "weapon": "compact_smg", "burst": 2},
-	"soldier": {"armored": true, "health": 5, "speed": 1.8, "damage": 22, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "ARMY", "weapon": "compact_smg", "burst": 2},
+	"soldier": {"armored": true, "health": 5, "speed": 1.8, "damage": 22, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "ARMY", "weapon": "compact_smg", "burst": 2, "arms": "grenade"},
+	# The army's heavier hands (see heavy_arms.gd).
+	"gunner": {"armored": true, "health": 6, "speed": 1.3, "damage": 12, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.10, "tag": "MG", "weapon": "compact_smg", "arms": "volley", "rounds": 7},
+	"sniper": {"health": 3, "speed": 1.5, "damage": 14, "uniform": Color(0.22, 0.20, 0.13), "trousers": Color(0.14, 0.13, 0.09), "build": 0.98, "tag": "SNIPER", "weapon": "compact_smg", "arms": "snipe"},
+	"rocketeer": {"armored": true, "health": 4, "speed": 1.5, "damage": 16, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "RPG", "weapon": "compact_smg", "arms": "rocket"},
+	# Plate head to foot and a helmet that takes the first round to the head.
+	"juggernaut": {"armored": true, "health": 10, "speed": 1.15, "damage": 22, "uniform": Color(0.07, 0.085, 0.07), "trousers": Color(0.05, 0.06, 0.05), "build": 1.14, "tag": "ASSAULT", "weapon": "compact_smg", "burst": 2, "arms": "grenade", "helmet": 1},
 	"heavy": {"armored": true, "health": 5, "speed": 1.2, "damage": 24, "uniform": Color(0.38, 0.14, 0.12), "trousers": Color(0.12, 0.09, 0.09), "build": 1.07},
 }
 const OperationCatalog = preload("res://scripts/operation_catalog.gd")
 const GuardRank = preload("res://scripts/guard_rank.gd")
+const HeavyArms = preload("res://scripts/heavy_arms.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const GuardVoice = preload("res://scripts/guard_voice.gd")
 const GuardCover = preload("res://scripts/guard_cover.gd")
@@ -190,6 +201,7 @@ func _ready() -> void:
 	var spec: Dictionary = KINDS.get(kind, KINDS["patrol"])
 	health = int(spec["health"])
 	armored = bool(spec.get("armored", false))
+	helmet = int(spec.get("helmet", 0))
 	walk_speed = float(spec["speed"])
 	damage = int(spec["damage"])
 	rank = GuardRank.rank_for(String(name), grade, kind, rank, OperationCatalog.flat_pay)
@@ -225,6 +237,14 @@ func _ready() -> void:
 			body.add_swat()
 		"soldier":
 			body.add_soldier()
+		"gunner":
+			body.add_gunner()
+		"sniper":
+			body.add_sniper()
+		"rocketeer":
+			body.add_rocketeer()
+		"juggernaut":
+			body.add_juggernaut()
 		_:
 			body.add_rank(rank)
 	# A little height between guards, so a patrol is not four copies.
@@ -260,6 +280,10 @@ func _ready() -> void:
 	speech.outline_size = 8
 	speech.visible = false
 	add_child(speech)
+	if spec.has("arms"):
+		arms = HeavyArms.new()
+		add_child(arms)
+		arms.setup(self, str(spec["arms"]), int(spec.get("rounds", 1)))
 	torch = GuardTorch.new()
 	add_child(torch)
 	update_status()
@@ -271,6 +295,8 @@ func _physics_process(delta: float) -> void:
 		torch.follow(body.torch_hand())
 	torch.advance(delta, state == GuardState.SEARCH, health > 0, player.global_position)
 	if health <= 0:
+		if arms != null:
+			arms.stand_down()
 		velocity = Vector3.ZERO
 		body.advance_collapse(delta)
 		status.position.y = lerpf(2.05, 0.65, body.collapse_elapsed / body.COLLAPSE_DURATION)
@@ -285,7 +311,14 @@ func _physics_process(delta: float) -> void:
 	var visible := sees_player() and not passes_as_public()
 	watching = visible
 	advance_body_report(delta)
-	if state == GuardState.COVER:
+	# Lining up a heavy weapon roots him to the spot.
+	var lining_up: bool = arms != null and arms.advance(delta)
+	if lining_up:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		weapon_up = true
+		face_player()
+	elif state == GuardState.COVER:
 		advance_cover(delta, visible)
 	else:
 		advance_exposed(delta, visible)
@@ -308,7 +341,7 @@ func _physics_process(delta: float) -> void:
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
 	set_ducked(ducking)
-	body.animate_pose(delta, actual_speed, ducking, (state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary())
+	body.animate_pose(delta, actual_speed, ducking, (state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up)
 	update_status()
 
 # Everything a guard does while not hiding: patrol, notice, search, shoot.
@@ -437,6 +470,11 @@ func fire_at_player(draw := -1.0) -> bool:
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
 	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade) * float(profile["aim"]), float(profile["precise"]))
+	var spraying: bool = arms != null and arms.weapon == "volley"
+	if arms != null:
+		arms.on_shot()
+		if spraying:
+			chance *= HeavyArms.VOLLEY_AIM
 	var roll := draw if draw >= 0.0 else (forced_draw if forced_draw >= 0.0 else rng.randf())
 	if GuardFire.resolves_hit(chance, roll):
 		shots_hit += 1
@@ -444,6 +482,9 @@ func fire_at_player(draw := -1.0) -> bool:
 		# Where it lands: spread evenly over the hit band, so a forced low draw is a body shot.
 		var zone_draw := clampf(1.0 - roll / maxf(chance, 0.01), 0.0, 0.9999)
 		var zone := HitZones.zone_for_shot(zone_draw, bool(player.get("crouched")), bool(player.get("cover_active")))
+		# A sprayed round is never the aimed one that ends it.
+		if spraying and zone == HitZones.Zone.HEAD:
+			zone = HitZones.Zone.TORSO
 		last_zone = zone
 		player.call("receive_damage", maxi(1, int(round(float(damage) * lerpf(0.8, 1.0, grade)))), player.global_position - global_position, zone)
 		return true
@@ -883,6 +924,12 @@ func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
 	# A head shot kills whatever the round is worth: soft or worn ammunition that
 	# rounds to no damage elsewhere on the body still ends it here.
 	if zone == HitZones.Zone.HEAD:
+		if helmet > 0:
+			helmet -= 1
+			Effects.sparks(get_parent(), global_position + Vector3(0, 1.75, 0), -incoming_world.normalized())
+			shout("HELMET HELD!")
+			receive_hit_from(1, incoming_world)
+			return
 		fall(incoming_world)
 		return
 	if amount <= 0:
@@ -1282,7 +1329,7 @@ func speak(situation: String) -> void:
 		return
 	if speech_remaining > 1.6 and situation != "hit":
 		return
-	var voice := kind if GuardVoice.LINES.has(kind) else (rank if rank != "" else "regular")
+	var voice := "soldier" if kind in ["gunner", "sniper", "rocketeer", "juggernaut"] else (kind if GuardVoice.LINES.has(kind) else (rank if rank != "" else "regular"))
 	var text := GuardVoice.line(voice, situation, String(name).hash(), bark_turn)
 	bark_turn += 1
 	if text == "":
@@ -1290,6 +1337,14 @@ func speak(situation: String) -> void:
 	speech.text = text
 	speech.visible = true
 	speech_remaining = 2.8
+
+# A line of his own, over whatever he was saying.
+func shout(text: String) -> void:
+	if not is_instance_valid(speech) or health <= 0:
+		return
+	speech.text = text
+	speech.visible = true
+	speech_remaining = 2.0
 
 func advance_speech(delta: float) -> void:
 	if speech_remaining <= 0.0:

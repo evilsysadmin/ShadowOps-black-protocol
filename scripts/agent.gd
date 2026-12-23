@@ -308,7 +308,7 @@ func build_model() -> void:
 	model.support_grip = Weapons.support_grip(Inventory.active_weapon())
 	model.blade_extra = Weapons.blade(Inventory.active_weapon())
 	var carried: Dictionary = Weapons.definition(Inventory.active_weapon())
-	var fitted: Dictionary = preload("res://scripts/gear.gd").effective(Inventory.active_weapon(), Campaign.gear_fitted)
+	var fitted: Dictionary = preload("res://scripts/gear.gd").effective(Inventory.active_weapon(), [] if Weapons.heavy(Inventory.active_weapon()) else Campaign.gear_fitted)
 	model.fit_suppressor = bool(fitted["suppressor"])
 	model.fit_extension = str(carried["ext_model"]) if bool(fitted["extended"]) else ""
 	model.weapon_muzzle = carried["muzzle"]
@@ -379,6 +379,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_holster()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sensitivity := SENSITIVITY * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
+		# Through glass the same hand movement covers far less ground.
+		if aiming and camera.fov < CAMERA_AIM_FOV:
+			sensitivity *= camera.fov / CAMERA_AIM_FOV
 		# Looking is applied once per physics tick so the interpolated body and
 		# camera turn in even steps instead of whatever the event timing gives.
 		pending_yaw -= event.relative.x * sensitivity
@@ -535,6 +538,9 @@ func _physics_process(delta: float) -> void:
 	update_camera_shoulder(delta)
 	var framing := camera_framing(aiming, sprint and controls_enabled and not cover_active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, actual_speed, sprint_speed, crouched, cover_active)
 	var camera_blend := 1.0 - exp(-15.0 * delta)
+	# A scoped weapon narrows the view far past the ordinary sights.
+	if aiming:
+		framing.y = float(Weapons.definition(Inventory.active_weapon()).get("scope_fov", framing.y))
 	boom.spring_length = lerpf(boom.spring_length, framing.x, camera_blend)
 	camera.fov = lerpf(camera.fov, framing.y, camera_blend)
 	advance_flinch(delta)
@@ -928,7 +934,7 @@ func cycle_weapon() -> void:
 func equip_visual(id: String) -> void:
 	combat.call("swap_weapon", id)
 	var carried: Dictionary = Weapons.definition(id)
-	var fitted: Dictionary = preload("res://scripts/gear.gd").effective(id, Campaign.gear_fitted)
+	var fitted: Dictionary = preload("res://scripts/gear.gd").effective(id, [] if Weapons.heavy(id) else Campaign.gear_fitted)
 	model.change_weapon(str(carried["model"]), Weapons.support_grip(id), Weapons.blade(id), carried["muzzle"],
 		str(carried["ext_model"]) if bool(fitted["extended"]) else "", bool(fitted["suppressor"]))
 	play_cue("reload_done")

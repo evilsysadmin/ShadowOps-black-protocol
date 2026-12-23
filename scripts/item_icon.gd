@@ -28,7 +28,7 @@ static func make(icon_kind: String, icon_tint: Color, stack := 1) -> Control:
 # Which silhouette a weapon id gets.
 static func kind_for_weapon(id: String) -> String:
 	match id:
-		"compact_smg":
+		"compact_smg", "field_mg", "marksman_rifle", "rocket_launcher":
 			return "smg"
 		"suppressed_pistol":
 			return "pistol_can"

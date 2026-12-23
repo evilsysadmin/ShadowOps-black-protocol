@@ -1,5 +1,6 @@
 extends Node
 
+const Ordnance = preload("res://scripts/ordnance.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Earshot = preload("res://scripts/noise.gd")
 const Effects = preload("res://scripts/effects.gd")
@@ -71,6 +72,7 @@ var swap_pending := false
 var quick_load := false
 var fired_by_grade: Dictionary = {}
 var jammed_by_grade: Dictionary = {}
+var scope: Control
 var target_hits := 0
 var last_zone := HitZones.Zone.TORSO
 
@@ -78,7 +80,9 @@ func _ready() -> void:
 	agent = get_parent() as CharacterBody3D
 	weapon_id = Inventory.active_weapon()
 	weapon = Weapons.definition(weapon_id)
-	loadout = Gear.effective(weapon_id, Campaign.gear_fitted)
+	# The magazine and its spares belong to the sidearm; an army weapon has its own rounds.
+	var sidearm := Inventory.sidearm_id() if Weapons.heavy(weapon_id) else weapon_id
+	loadout = Gear.effective(sidearm, Campaign.gear_fitted)
 	default_grade = str(loadout["ammo"])
 	grade = default_grade
 	Inventory.ensure()
@@ -91,6 +95,8 @@ func _ready() -> void:
 		reserve += 8
 	reserve += int(Inventory.session.get("rounds", 0))
 	load_prepared_magazine()
+	if Weapons.heavy(weapon_id):
+		loadout = Gear.effective(weapon_id, [])
 	var hud := CanvasLayer.new()
 	hud.name = "CombatHud"
 	hud.layer = 3
@@ -169,6 +175,33 @@ func _ready() -> void:
 	add_child(impact_mark)
 	impact_mark.top_level = true
 	impact_mark.hide()
+	scope = Control.new()
+	scope.name = "Scope"
+	scope.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scope.draw.connect(draw_scope)
+	hud.add_child(scope)
+	hud.move_child(scope, 0)
+	scope.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scope.hide()
+
+# Looking through glass: black all round, and fine lines that stop short of the middle.
+func draw_scope() -> void:
+	var center := scope.size * 0.5
+	var radius := scope.size.y * 0.42
+	var width := scope.size.length()
+	scope.draw_arc(center, radius + width * 0.5, 0.0, TAU, 128, Color(0.0, 0.0, 0.0, 0.94), width)
+	scope.draw_arc(center, radius, 0.0, TAU, 128, Color(0.05, 0.07, 0.08, 1.0), 6.0, true)
+	var ink := Color(0.02, 0.02, 0.02, 0.9)
+	for way in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		scope.draw_line(center + way * 26.0, center + way * radius * 0.45, ink, 1.0)
+		scope.draw_line(center + way * radius * 0.45, center + way * radius, ink, 4.0)
+
+# Rounds left in the army weapon in hand.
+func heavy_rounds() -> int:
+	return int(Inventory.entry(int(Inventory.session["equipped"])).get("rounds", 0))
+
+func heavy_held() -> bool:
+	return Weapons.heavy(weapon_id)
 
 # Automatic weapons keep firing while the button is held and the weapon is raised.
 func holding_fire(aiming: bool) -> bool:
@@ -193,13 +226,23 @@ func weapon_text() -> String:
 	var text := Weapons.display_name(weapon_id).to_upper()
 	text += " · " + Inventory.condition_name(Inventory.active_condition()).to_upper()
 	var out: bool = is_instance_valid(agent) and agent.get("weapon_drawn") == true
-	return "%s · %s · %s" % [text, Gear.tag(loadout), "DRAWN" if out else "HOLSTERED"]
+	var kit := "ARMY" if heavy_held() else str(Gear.tag(loadout))
+	return "%s · %s · %s" % [text, kit, "DRAWN" if out else "HOLSTERED"]
 
 # Draw a different weapon from what is carried.
 func swap_weapon(id: String) -> void:
 	weapon_id = id
 	weapon = Weapons.definition(id)
 	refit()
+	if heavy_held():
+		reload_remaining = 0.0
+		swap_pending = false
+		quick_load = false
+		cooldown = 0.4
+		if is_instance_valid(weapon_label):
+			weapon_label.text = weapon_text()
+		update_ammo()
+		return
 	# A smaller magazine gives its extra rounds back to the spare pool: none vanish.
 	dump_spares()
 	sync_mag()
@@ -233,6 +276,12 @@ func update_pips() -> void:
 		pip_row.add_child(pip)
 
 func update_ammo() -> void:
+	if is_instance_valid(pip_row):
+		pip_row.visible = not heavy_held()
+	if heavy_held():
+		ammo_label.text = "AMMO  %02d / %02d  ·  NO RELOAD" % [heavy_rounds(), Weapons.full_load(weapon_id)]
+		ammo_label.modulate = FieldHud.CRITICAL if heavy_rounds() <= 0 else FieldHud.TEXT
+		return
 	update_pips()
 	if weapon_id == Weapons.UNARMED:
 		ammo_label.text = "NO WEAPON"
@@ -269,6 +318,9 @@ func _physics_process(delta: float) -> void:
 		shown_drawn = not shown_drawn
 		weapon_label.text = weapon_text()
 	reticle.visible = aiming and active
+	scope.visible = aiming and active and weapon.has("scope_fov")
+	if scope.visible:
+		scope.queue_redraw()
 	update_spread_ring(aiming and active)
 	if not active:
 		pending = false
@@ -294,6 +346,8 @@ func _physics_process(delta: float) -> void:
 					mag_grades.append(grade)
 			if not thumbed:
 				agent.call("play_cue", "reload_done")
+	elif reload_requested and heavy_held():
+		notice("NO RELOAD FOR ARMY ISSUE")
 	elif reload_requested and locked and not spare_mags.is_empty():
 		reload_total = reload_duration * 0.8 * (1.0 - Inventory.reload_cut()) * arm_slowdown(HitZones.ARM_RELOAD)
 		reload_remaining = reload_total
@@ -305,7 +359,9 @@ func _physics_process(delta: float) -> void:
 		agent.call("play_cue", "reload")
 	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
 		pending = false
-		if rounds > 0:
+		if heavy_held():
+			fire_heavy()
+		elif rounds > 0:
 			# The round on top of the magazine decides how this shot behaves.
 			var round_grade := next_grade()
 			mag_grades.pop_back()
@@ -341,8 +397,55 @@ func _physics_process(delta: float) -> void:
 	reload_requested = false
 	update_ammo()
 
+# One trigger pull of an army weapon: its own rounds, no grades and no fittings.
+func fire_heavy() -> void:
+	var held := Inventory.entry(int(Inventory.session["equipped"]))
+	if int(held.get("rounds", 0)) <= 0:
+		notice("EMPTY — ARMY ISSUE, NO SPARE ROUNDS")
+		agent.call("play_cue", "dry")
+		cooldown = 0.4
+		return
+	held["rounds"] = int(held["rounds"]) - 1
+	var draw := forced_draw if forced_draw >= 0.0 else rng.randf()
+	if Gear.jams(Inventory.jam_penalty(Inventory.active_condition()), draw):
+		jams += 1
+		agent.call("play_cue", "dry")
+		feedback.text = "JAM — CLEARING"
+		feedback_time = Gear.JAM_RECOVERY
+		cooldown = Gear.JAM_RECOVERY
+		return
+	shots_fired += 1
+	Inventory.wear()
+	agent.call("play_cue", "fire_" + weapon_id)
+	if weapon.has("blast"):
+		launch()
+	else:
+		fire()
+	bloom = minf(Weapons.MAX_BLOOM, bloom + Weapons.kick(weapon_id))
+	Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]), true)
+	cooldown = float(weapon["cooldown"]) * arm_slowdown(HitZones.ARM_COOLDOWN)
+
+# A rocket leaves the shoulder for whatever is under the crosshair.
+func launch() -> void:
+	var camera: Camera3D = agent.get("camera")
+	var center := camera.get_viewport().get_visible_rect().size * 0.5
+	var origin := camera.project_ray_origin(center)
+	var endpoint := origin + camera.project_ray_normal(center) * Weapons.reach(weapon_id)
+	var query := PhysicsRayQueryParameters3D.create(origin, endpoint)
+	query.exclude = [agent.get_rid()]
+	var hit := agent.get_world_3d().direct_space_state.intersect_ray(query)
+	var target: Vector3 = hit.get("position", endpoint)
+	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
+	var along := (target - muzzle).normalized()
+	feedback.text = ""
+	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.9, along, float(loadout["flash"]))
+	Ordnance.send(agent.get_parent() as Node3D, Ordnance.Kind.ROCKET, muzzle, target + along * 0.05, float(weapon["blast"]), int(weapon["damage"]), agent, agent)
+
 # The weapon as fitted, with the grade now loaded instead of the issued one.
 func refit() -> void:
+	if heavy_held():
+		loadout = Gear.effective(weapon_id, [])
+		return
 	var fitted: Array = Campaign.gear_fitted.filter(func(id): return not Gear.is_ammo(str(id)))
 	fitted.append(grade)
 	loadout = Gear.effective(weapon_id, fitted)
@@ -411,7 +514,7 @@ func remove_rounds(id: String, amount: int) -> int:
 
 # Unload, put the rounds back with their grade, and load another. It takes a moment.
 func load_grade(id: String) -> bool:
-	if id == grade or reload_remaining > 0.0 or int(shelved.get(id, 0)) <= 0:
+	if id == grade or heavy_held() or reload_remaining > 0.0 or int(shelved.get(id, 0)) <= 0:
 		return false
 	shelve_magazine()
 	shelved[grade] = int(shelved.get(grade, 0)) + reserve
@@ -586,7 +689,7 @@ func empty_message() -> String:
 
 # Press rounds of one grade onto the top of the magazine; the last one in fires first.
 func load_rounds(id: String, count := 1) -> int:
-	if reload_remaining > 0.0 or weapon_id == Weapons.UNARMED or not Gear.is_ammo(id):
+	if reload_remaining > 0.0 or weapon_id == Weapons.UNARMED or heavy_held() or not Gear.is_ammo(id):
 		return 0
 	var n := mini(mini(count, magazine_size - rounds), loose_of(id))
 	if n <= 0:
@@ -610,7 +713,7 @@ func load_rounds(id: String, count := 1) -> int:
 
 # Empty the magazine back into the pack, each round in its own grade.
 func unload_magazine() -> int:
-	if reload_remaining > 0.0 or rounds <= 0:
+	if reload_remaining > 0.0 or rounds <= 0 or heavy_held():
 		return 0
 	sync_mag()
 	var n := rounds
@@ -640,14 +743,16 @@ func notice(text: String) -> void:
 # Damage for this shot. A worn weapon does less; the fraction builds up, so a
 # ruined pistol still drops a guard, only after more hits.
 func shot_damage(armor_factor := 1.0) -> int:
-	damage_carry += float(weapon["damage"]) * Inventory.damage_scale(Inventory.active_condition()) * Gear.damage_scale(shot_grade if not shot_grade.is_empty() else grade) * armor_factor
+	var load_scale: float = 1.0 if heavy_held() else Gear.damage_scale(shot_grade if not shot_grade.is_empty() else grade)
+	damage_carry += float(weapon["damage"]) * Inventory.damage_scale(Inventory.active_condition()) * load_scale * armor_factor
 	var whole := floori(damage_carry + 0.0001)
 	damage_carry -= float(whole)
 	return whole
 
 # Wear and ammunition shorten the gun's true range with its reach.
 func range_factor() -> float:
-	return Inventory.range_scale(Inventory.active_condition()) * Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade)
+	var load_scale: float = 1.0 if heavy_held() else Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade)
+	return Inventory.range_scale(Inventory.active_condition()) * load_scale
 
 func spread_at(distance: float) -> float:
 	var motion: Vector3 = agent.get("velocity")
@@ -674,7 +779,8 @@ func fire() -> void:
 	var camera: Camera3D = agent.get("camera")
 	var center := camera.get_viewport().get_visible_rect().size * 0.5
 	var origin := camera.project_ray_origin(center)
-	var endpoint := origin + camera.project_ray_normal(center) * 40.0
+	var far := maxf(40.0, Weapons.reach(weapon_id))
+	var endpoint := origin + camera.project_ray_normal(center) * far
 	var query := PhysicsRayQueryParameters3D.create(origin, endpoint)
 	query.exclude = [agent.get_rid()]
 	var space := agent.get_world_3d().direct_space_state
@@ -695,7 +801,7 @@ func fire() -> void:
 		var turn := spread_rng.randf() * TAU
 		aim_point += (side * cos(turn) + side.cross(forward) * sin(turn)) * stray * sqrt(spread_rng.randf())
 		# A wide round carries on to whatever is behind.
-		length = 40.0
+		length = far
 		lamp = BreakableLamps.aimed(level, muzzle, muzzle + (aim_point - muzzle).normalized() * (muzzle.distance_to(aim_point) + 0.2))
 	# Resolve from the character as well, so the camera cannot fire through cover.
 	var shot := PhysicsRayQueryParameters3D.create(muzzle, muzzle + (aim_point - muzzle).normalized() * length)
@@ -704,7 +810,7 @@ func fire() -> void:
 	# No caption for the outcome: the world shows it. Only clear older notices.
 	feedback.text = ""
 	# Beyond the weapon's reach (shorter when worn) the round falls short.
-	var reach := Weapons.reach(weapon_id) * Inventory.range_scale(Inventory.active_condition()) * Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade)
+	var reach := Weapons.reach(weapon_id) * range_factor()
 	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > reach:
 		impact = {}
 	var along := (aim_point - muzzle).normalized()
@@ -721,7 +827,7 @@ func fire() -> void:
 			var zone: int = target.call("zone_at", position_hit)
 			# Plate over the torso blunts soft rounds; head, arms and legs are bare.
 			var plated: bool = target.get("armored") == true and zone == HitZones.Zone.TORSO
-			var armor_factor: float = Gear.armor_scale(shot_grade if not shot_grade.is_empty() else grade) if plated else 1.0
+			var armor_factor: float = Gear.armor_scale(shot_grade if not shot_grade.is_empty() else grade) if plated and not heavy_held() else 1.0
 			target.call("receive_zone_hit", shot_damage(armor_factor), zone, position_hit - muzzle)
 			target_hits += 1
 			last_zone = zone

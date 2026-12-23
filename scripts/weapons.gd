@@ -28,6 +28,26 @@ const CATALOG := {
 		"support": Vector3(-0.024, -0.095, 0.036), "blade": 0.20,
 		"muzzle": Vector3(0.0, 0.2950, 0.0280), "ext_model": "res://assets/weapons/ext_smg.glb",
 		"note": "Vesko compact machine pistol with a foregrip. Hold fire to spray; very loud."},
+	# Army issue. Never sold: taken off whoever brought it, with what is left in it.
+	# They carry their own rounds ("magazine" is a full load) and are not reloaded.
+	"field_mg": {
+		"range": 40.0, "precise": 14.0, "kick": 0.005, "weight": 5.4, "name": "Dravik MG-6", "cost": 420, "magazine": 100, "damage": 2, "cooldown": 0.09, "reload": 0.0,
+		"noise": 30.0, "flash": 1.8, "auto": true, "heavy": true, "model": "res://assets/weapons/mg_field.glb",
+		"support": Vector3(-0.030, -0.200, 0.030), "blade": 0.34,
+		"muzzle": Vector3(0.0, 0.5750, 0.0360), "ext_model": "",
+		"note": "Dravik belt-fed squad gun. Hold fire and nothing stays standing; everyone for streets around hears it."},
+	"marksman_rifle": {
+		"range": 90.0, "precise": 70.0, "kick": 0.02, "weight": 4.2, "name": "Halde LR-1", "cost": 480, "magazine": 10, "damage": 8, "cooldown": 1.35, "reload": 0.0,
+		"noise": 32.0, "flash": 1.5, "heavy": true, "scope_fov": 22.0, "pierces": true, "model": "res://assets/weapons/rifle_marksman.glb",
+		"support": Vector3(-0.030, -0.190, 0.020), "blade": 0.34,
+		"muzzle": Vector3(0.0, 0.6500, 0.0360), "ext_model": "",
+		"note": "Halde long rifle with glass on top. One round, one man, plate or no plate. Aim to look through the scope."},
+	"rocket_launcher": {
+		"range": 60.0, "precise": 30.0, "kick": 0.02, "weight": 5.6, "name": "Brask RL-70", "cost": 520, "magazine": 2, "damage": 90, "cooldown": 2.2, "reload": 0.0,
+		"noise": 34.0, "flash": 2.2, "heavy": true, "blast": 4.5, "model": "res://assets/weapons/launcher_rocket.glb",
+		"support": Vector3(-0.030, -0.170, -0.010), "blade": 0.30,
+		"muzzle": Vector3(0.0, 0.5550, 0.0650), "ext_model": "",
+		"note": "Brask shoulder launcher. Whatever it hits, and whoever stands near it, you included."},
 }
 
 # Where the support hand closes on a weapon, in the held prop's frame.
@@ -46,6 +66,14 @@ static func restricted(id: String) -> bool:
 
 static func automatic(id: String) -> bool:
 	return bool(definition(id).get("auto", false))
+
+# Army issue with its own rounds (see "magazine"), outside the sidearm's ammunition.
+static func heavy(id: String) -> bool:
+	return bool(definition(id).get("heavy", false))
+
+# Rounds a heavy weapon holds when full; 0 for everything else.
+static func full_load(id: String) -> int:
+	return int(definition(id)["magazine"]) if heavy(id) else 0
 
 static func known(id: String) -> bool:
 	return CATALOG.has(id)
@@ -116,6 +144,9 @@ static func stats_line(id: String) -> String:
 	if id == UNARMED:
 		return "Nothing to shoot with"
 	var weapon := definition(id)
+	if heavy(id):
+		var what := "explodes, %d m across" % roundi(float(weapon["blast"]) * 2.0) if weapon.has("blast") else ("through plate" if weapon.get("pierces", false) else "full auto")
+		return "%d rounds, no reload · %s · true to %d m of %d · heard %d m" % [int(weapon["magazine"]), what, int(precise(id)), int(reach(id)), int(weapon["noise"])]
 	var hits := int(ceil(3.0 / float(weapon["damage"])))
 	var rate := "full auto" if automatic(id) else "%.2fs between shots" % float(weapon["cooldown"])
 	return "%d rounds · %d hits to drop a guard · %s · true to %d m of %d · heard %d m" % [int(weapon["magazine"]), hits, rate, int(precise(id)), int(reach(id)), int(weapon["noise"])]

@@ -184,7 +184,10 @@ static func weapon_chips(id: String, condition: float) -> Array:
 	var def := Weapons.definition(id)
 	var out: Array = []
 	out.append(["%d rounds" % int(def["magazine"]), NEUTRAL])
-	out.append(["%d hits" % int(ceil(3.0 / float(def["damage"]))), NEUTRAL])
+	if def.has("blast"):
+		out.append(["explosive", BAD])
+	else:
+		out.append(["%d hits" % int(ceil(3.0 / float(def["damage"]))), NEUTRAL])
 	out.append(["AUTO" if Weapons.automatic(id) else "%.2fs" % float(def["cooldown"]), NEUTRAL])
 	out.append(["heard %d m" % int(def["noise"] * 1.0), BAD if float(def["noise"]) >= 20.0 else (GOOD if float(def["noise"]) <= 8.0 else NEUTRAL)])
 	out.append(["%.1f kg" % float(def["weight"]), NEUTRAL])
@@ -227,6 +230,8 @@ static func loot_spec(item: Dictionary, held_id: String, held_condition: float) 
 				"sub": "%s  ·  hits %d%%  ·  range %d%%" % [Inventory.condition_name(cond), roundi(Inventory.damage_scale(cond) * 100.0), roundi(Inventory.range_scale(cond) * 100.0)],
 				"bar": cond, "bar_tint": condition_tint(cond)}
 			var chips := weapon_chips(id, cond)
+			if Weapons.heavy(id) and item.has("rounds"):
+				chips[0] = ["%d rounds left" % int(item["rounds"]), GOOD if int(item["rounds"]) > 0 else BAD]
 			chips.push_front(versus(id, cond, held_id, held_condition))
 			spec["chips"] = chips
 		"ammo":

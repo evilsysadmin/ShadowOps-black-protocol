@@ -5,6 +5,7 @@ extends Node3D
 
 const Blast = preload("res://scripts/blast.gd")
 const Effects = preload("res://scripts/effects.gd")
+const Earshot = preload("res://scripts/noise.gd")
 
 enum Kind { GRENADE, ROCKET }
 
@@ -12,6 +13,7 @@ const FLIGHT := 0.95
 const ARC := 2.4
 const FUSE := 1.5
 const ROCKET_SPEED := 17.0
+const BLAST_NOISE := 34.0
 
 var kind: Kind = Kind.GRENADE
 var player: CharacterBody3D
@@ -133,5 +135,8 @@ func _physics_process(delta: float) -> void:
 
 func explode(at: Vector3) -> void:
 	set_physics_process(false)
-	Blast.detonate(get_parent() as Node3D, at, radius, damage, player)
+	var by_player := is_instance_valid(shooter) and shooter == player
+	Blast.detonate(get_parent() as Node3D, at, radius, damage, player, by_player)
+	if by_player:
+		Earshot.emit(get_parent() as Node3D, at, BLAST_NOISE, true)
 	queue_free()

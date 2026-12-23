@@ -124,6 +124,8 @@ const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
 const DEFAULT_WEAPON_MODEL := "res://assets/weapons/pistol.glb"
 # Where the pistol's grip sits in the held prop, so the fist closes on it.
 const PISTOL_HOLD := Vector3(0.0, 0.045, -0.020)
+const LONG_ARM_MODELS := ["mg_field.glb", "rifle_marksman.glb", "launcher_rocket.glb"]
+const LONG_ARM_BULK := Vector3(1.25, 1.1, 1.1)
 const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb"]
 const SUIT_PARTS := ["Chest", "Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0",
 	"Button1", "Seam", "Vent", "Pelvis", "Neck", "ShirtCollar", "JacketCollar", "Head", "Ears", "Hair"]
@@ -414,7 +416,7 @@ func add_soldier() -> void:
 		cuboid(head, Vector3(patch[0], patch[1], patch[2]), Vector3(0.07, 0.014, 0.06), patch[3])
 	slab(torso, Vector3(0, 0.36, 0.265), Vector3(0.23, 0.24, 0.10), earth, 0.045)
 	# A long barrel and a shoulder stock make a rifle of the issued automatic.
-	if is_instance_valid(pistol_node):
+	if is_instance_valid(pistol_node) and not long_arm():
 		var steel := make_material(Color(0.07, 0.075, 0.08))
 		steel.metallic = 0.6
 		steel.roughness = 0.4
@@ -429,9 +431,6 @@ func add_gunner() -> void:
 	var steel := gun_steel()
 	var brass := make_material(Color(0.42, 0.32, 0.12))
 	brass.metallic = 0.7
-	if is_instance_valid(pistol_node):
-		cuboid(pistol_node, Vector3(0, 0.028, -0.56), Vector3(0.046, 0.046, 0.24), steel)
-		cuboid(pistol_node, Vector3(0, -0.085, -0.02), Vector3(0.11, 0.13, 0.13), steel)
 	for i in 7:
 		cuboid(torso, Vector3(-0.15 + float(i) * 0.048, 0.20 + float(i) * 0.052, -0.236), Vector3(0.030, 0.075, 0.022), brass)
 
@@ -441,22 +440,17 @@ func add_sniper() -> void:
 	var steel := gun_steel()
 	var scrim := make_material(Color(0.24, 0.22, 0.12))
 	scrim.roughness = 1.0
-	if is_instance_valid(pistol_node):
-		cuboid(pistol_node, Vector3(0, 0.028, -0.62), Vector3(0.022, 0.022, 0.36), steel)
-		cuboid(pistol_node, Vector3(0, 0.092, -0.05), Vector3(0.044, 0.044, 0.22), steel)
-		cuboid(pistol_node, Vector3(0, 0.062, -0.05), Vector3(0.016, 0.030, 0.09), steel)
 	slab(head, Vector3(0, 0.205, 0.035), Vector3(0.30, 0.09, 0.30), scrim, 0.04)
 	slab(torso, Vector3(0, 0.52, 0.13), Vector3(0.56, 0.11, 0.34), scrim, 0.05)
 
-# A launcher tube slung over the right shoulder, warhead forward.
+# Spare rockets in a rack on his back; the launcher itself is in his hands.
 func add_rocketeer() -> void:
 	add_soldier()
 	var olive := make_material(Color(0.19, 0.23, 0.11))
-	var dark := gun_steel()
 	var warhead := make_material(Color(0.30, 0.22, 0.10))
-	slab(torso, Vector3(0.25, 0.64, 0.02), Vector3(0.13, 0.13, 0.98), olive, 0.06)
-	slab(torso, Vector3(0.25, 0.64, -0.54), Vector3(0.17, 0.17, 0.16), warhead, 0.07)
-	cuboid(torso, Vector3(0.25, 0.64, 0.54), Vector3(0.18, 0.18, 0.07), dark)
+	for x in [-0.09, 0.09]:
+		slab(torso, Vector3(x, 0.44, 0.34), Vector3(0.09, 0.56, 0.09), olive, 0.04)
+		slab(torso, Vector3(x, 0.76, 0.34), Vector3(0.13, 0.14, 0.13), warhead, 0.055)
 
 # Plate from neck to shin and a face shield.
 func add_juggernaut() -> void:
@@ -600,7 +594,7 @@ func build_pistol(host: Node3D) -> void:
 	pistol.name = "Pistol"
 	pistol.rotation.x = -PI / 2.0
 	pistol.position = PISTOL_HOLD
-	pistol.scale = GUN_BULK
+	pistol.scale = gun_bulk()
 	pistol_node = pistol
 	host.add_child(pistol)
 	add_weapon_parts(pistol, parts)
@@ -617,6 +611,13 @@ func build_pistol(host: Node3D) -> void:
 		can.position = Vector3(weapon_muzzle.x, weapon_muzzle.z, -weapon_muzzle.y)
 		pistol.add_child(can)
 		add_weapon_parts(can, load_weapon_parts(SUPPRESSOR_MODEL))
+
+# Army weapons are authored at their real size; handguns are bulked up to read at all.
+func long_arm() -> bool:
+	return weapon_model.get_file() in LONG_ARM_MODELS
+
+func gun_bulk() -> Vector3:
+	return LONG_ARM_BULK if long_arm() else GUN_BULK
 
 # Put a different weapon in the hand: rebuilds the held prop and the grips.
 func change_weapon(model_path: String, grip: Vector3, blade: float, muzzle: Vector3, extension: String, suppressor: bool) -> void:
@@ -1075,7 +1076,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	advance_holster(delta, aiming or reloading or collapsing)
 	held_prop.visible = gun_in_hand() or aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
 	if pistol_node != null:
-		pistol_node.scale = GUN_BULK * lerpf(1.0, AIM_GUN_SCALE, maxf(maxf(aim_blend, reload_pose), drawn_blend * 0.6))
+		pistol_node.scale = gun_bulk() * (1.0 if long_arm() else lerpf(1.0, AIM_GUN_SCALE, maxf(maxf(aim_blend, reload_pose), drawn_blend * 0.6)))
 	# One phase turn is two steps. Cadence follows actual travel, so a planted
 	# foot moves backwards exactly as fast as the body moves forwards.
 	var cadence := gait_cadence(speed)

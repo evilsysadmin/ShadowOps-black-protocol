@@ -49,6 +49,8 @@ const LINES := {
 		"hurt": ["Medic! Medic!", "I'm out of it!"],
 	},
 	"rookie": {
+		"door": ["Did somebody leave that open?"],
+		"door_locked": ["That was locked! Wasn't that locked?"],
 		"lamp": ["Uh, the light just went out...", "Why is it dark over there?"],
 		"lamp_partner": ["Do I have to come?", "Don't go without me!"],
 		"halt": ["H-hey! Who's there?!", "Stop! I can see you!"],
@@ -64,6 +66,8 @@ const LINES := {
 		"hurt": ["It hurts! Somebody help me!", "I'm bleeding, I'm bleeding!"],
 	},
 	"regular": {
+		"door": ["Who left that open?"],
+		"door_locked": ["Hang on. That door was locked."],
 		"lamp": ["Hey, the light's out.", "Who turned that off?"],
 		"lamp_partner": ["Coming with you.", "Let's have a look."],
 		"halt": ["Hey! Halt!", "Who's that? Stop!"],
@@ -79,6 +83,8 @@ const LINES := {
 		"hurt": ["I'm hurt. Staying down. Need help!", "Hit. I'm not going out there."],
 	},
 	"veteran": {
+		"door": ["Door's open. Shouldn't be."],
+		"door_locked": ["That was locked. Somebody's been here."],
 		"lamp": ["Light's out. Not by itself.", "Dark over there. Checking."],
 		"lamp_partner": ["Watching your side.", "Go. I've got you."],
 		"halt": ["Halt. Now.", "I see you. Don't move."],
@@ -94,6 +100,8 @@ const LINES := {
 		"hurt": ["Hit. Holding here. Send someone.", "Wounded. Staying put."],
 	},
 	"sergeant": {
+		"door": ["Who keeps leaving doors open?"],
+		"door_locked": ["That door stays locked. Checking it."],
 		"lamp": ["Lamp's out. You, with me.", "Somebody wants it dark. Move."],
 		"lamp_partner": ["On me, torches up.", "Moving with you."],
 		"halt": ["HALT! Show yourself!", "You there! Stand still!"],

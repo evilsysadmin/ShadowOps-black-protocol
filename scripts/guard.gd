@@ -906,6 +906,8 @@ func patrol(delta: float) -> void:
 	if scene_remaining > 0.0 and scene_post != Vector3.INF:
 		hold_scene(delta)
 		return
+	if off_duty(delta):
+		return
 	if pause_time > 0.0:
 		pause_time -= delta
 		velocity.x = 0.0
@@ -930,6 +932,65 @@ func patrol(delta: float) -> void:
 	var pace := walk_speed * (WARY_PACE if wary() else 1.0)
 	velocity.x = facing.x * pace
 	velocity.z = facing.z * pace
+
+# --- Off duty (see guard_routines.gd) -------------------------------------
+
+var easy_time := 0.0
+var easy_face := Vector3.INF
+var errand := Vector3.INF
+
+# Nothing on his mind and nothing to report.
+func at_ease() -> bool:
+	return health > 0 and state == GuardState.PATROL and not watching and suspicion <= 0.0 and shots_heard == 0 and body_report_remaining <= 0.0 and scene_remaining <= 0.0
+
+# Only the site's own men idle about, and not once the alarm has gone.
+func idle_for_routine() -> bool:
+	return kind in ["patrol", "heavy"] and at_ease() and not wary() and on_edge() <= 1.0
+
+func stand_easy(seconds: float, face: Vector3) -> void:
+	easy_time = seconds
+	easy_face = face
+	errand = Vector3.INF
+
+func go_on_errand(to: Vector3) -> void:
+	errand = to
+	easy_time = 0.0
+
+func light_up() -> void:
+	if body != null:
+		body.smoking = true
+
+func end_routine() -> void:
+	easy_time = 0.0
+	errand = Vector3.INF
+	if body != null:
+		body.put_out()
+
+# Standing about or going somewhere off the round. Returns whether it took the step.
+func off_duty(delta: float) -> bool:
+	if suspicion > 0.0 or wary():
+		return false
+	if easy_time > 0.0:
+		easy_time -= delta
+		velocity.x = 0.0
+		velocity.z = 0.0
+		var to := easy_face - global_position
+		to.y = 0.0
+		if easy_face.is_finite() and to.length() > 0.1:
+			facing = to.normalized()
+		return true
+	if errand == Vector3.INF:
+		return false
+	velocity.x = 0.0
+	velocity.z = 0.0
+	if Vector2(errand.x - global_position.x, errand.z - global_position.z).length() > 0.3:
+		var heading := steer(global_position, errand) - global_position
+		heading.y = 0.0
+		if heading.length() > 0.05:
+			facing = heading.normalized()
+			velocity.x = facing.x * walk_speed
+			velocity.z = facing.z * walk_speed
+	return true
 
 # Sideways sliding or backward displacement is not progress toward the waypoint.
 static func forward_progress(commanded: Vector3, actual: Vector3) -> float:
@@ -1476,6 +1537,10 @@ func shout(text: String) -> void:
 	speech.text = text
 	speech.visible = true
 	speech_remaining = 2.0
+
+func say(text: String, seconds: float) -> void:
+	shout(text)
+	speech_remaining = seconds
 
 func advance_speech(delta: float) -> void:
 	if speech_remaining <= 0.0:

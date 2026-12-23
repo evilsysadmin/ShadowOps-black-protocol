@@ -17,6 +17,8 @@ static var cone_material: ShaderMaterial
 var beam: MeshInstance3D
 var light: SpotLight3D
 var lit := false
+# Shot out of his hand: it never comes back on.
+var broken := false
 var length := REACH
 # How far ahead it lets its bearer make things out: to the first wall.
 var throw := REACH
@@ -110,7 +112,7 @@ static func shared_cone() -> ArrayMesh:
 
 # Called every physics tick by the guard carrying it.
 func advance(delta: float, searching: bool, alive: bool, viewer: Vector3) -> void:
-	if not alive:
+	if not alive or broken:
 		lit = false
 		visible = false
 		return

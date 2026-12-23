@@ -117,7 +117,6 @@ var support_grip := SUPPORT_GRIP
 var blade_extra := 0.0
 # Joint height that leaves a visible neck under the authored head.
 const HEAD_HEIGHT := 0.79
-const MOUTH_HEIGHT := 0.0048
 const AUTHORED_SKIN := Color(0.58, 0.39, 0.29)
 const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
 const DEFAULT_WEAPON_MODEL := "res://assets/weapons/pistol.glb"
@@ -131,34 +130,40 @@ const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/char
 # rank, which only shows on the patrol's chest.
 var role := "patrol"
 var rank := ""
-# Guards have their own body (see tools/human_body.py), narrower in the shoulder.
-const FIGHTER_SHOULDER := Vector3(0.215, 0.53, 0.0)
-const FIGHTER_ELBOW := Vector3(0.020, -0.29, 0.0)
-const FIGHTER_HIP := 0.11
+# Joints of the two bodies (see tools/human_body.py): guards and civilians are
+# cut from the same man's and woman's mesh and hang from the same places.
+const SHOULDER := Vector3(0.215, 0.53, 0.0)
+const SHOULDER_WOMAN := Vector3(0.185, 0.52, 0.0)
+const ELBOW := Vector3(0.020, -0.29, 0.0)
+const HIP_HALF := 0.11
+const HIP_HALF_WOMAN := 0.103
 const FACES := 4
+# Heads nobody else is issued: the agent's, the handler's and the supplier's.
+const OWN_FACES := {"agent": "4", "handler": "5", "rook": "6"}
+const WOMEN := ["clerk"]
 # The skins that suit each of the four heads.
 const FACE_SKINS := [[0, 1, 5], [3, 4, 3], [5, 1, 0], [0, 2, 1]]
 # Who wears a helmet, and which of them fight in camouflage.
 const HELMETED := ["swat", "soldier", "gunner", "sniper", "rocketeer", "juggernaut"]
 const CAMOUFLAGED := ["soldier", "gunner", "sniper", "rocketeer", "juggernaut"]
 const SUIT_PARTS := ["Chest", "Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0",
-	"Button1", "Seam", "Vent", "Pelvis", "Neck", "ShirtCollar", "JacketCollar", "Head", "Ears", "Hair"]
-const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "Hem", "Shoe", "Sole"]
+	"Button1", "Seam", "Vent", "Pelvis", "ShirtCollar", "JacketCollar"]
+const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "Shoe", "Sole"]
 # Pieces too small to read at range or to matter in a shadow: they stop casting
 # one and drop out beyond DETAIL_RANGE metres, which trims the draw calls of
 # every figure that is not close to the camera.
 const DETAIL_PARTS := ["GloveCuffL", "GloveCuffR", "ChinStrap", "GoggleStrap", "KneeStrapL", "KneeStrapR",
 	"Lace0L", "Lace0R", "Lace1L", "Lace1R", "Lace2L", "Lace2R", "Sclera0", "Sclera1", "Sclera2", "Sclera3",
 	"Iris0", "Iris1", "Iris2", "Iris3", "TacCapBadge", "CargoFlapL", "CargoFlapR", "Button0", "Button1", "Seam", "Vent", "PocketL", "PocketR", "ShirtCollar",
-	"CuffL", "CuffR", "Ears", "SoleL", "SoleR", "Tie", "Zip", "FlapL", "FlapR", "NameBadge", "Badge",
-	"Glasses"]
+	"CuffL", "CuffR", "SoleL", "SoleR", "Tie", "Zip", "FlapL", "FlapR", "NameBadge", "Badge",
+	"Glasses", "Sclera", "Iris"]
 const DETAIL_RANGE := 15.0
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
 	"agent": {"drop": [], "add": [], "limb_add": []},
 	# A guard's clothes are chosen by kit_list(); only his colouring comes from here.
 	"guard": {"drop": [], "add": [], "limb_add": [], "skin": Color(0.46, 0.30, 0.22)},
-	"clerk": {"drop": ["Hair"], "add": ["Bun", "NameBadge"], "limb_add": [],
+	"clerk": {"drop": [], "add": ["Bun", "NameBadge"], "limb_add": [],
 		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
 	"guest": {"drop": ["Tie", "PocketL", "PocketR", "ShirtCollar", "JacketCollar"], "add": ["CoatSkirt", "Scarf", "ScarfEnd"], "limb_add": [],
 		"skin": Color(0.64, 0.46, 0.36), "hair": Color(0.36, 0.34, 0.31)},
@@ -203,8 +208,6 @@ static func persona_style(kind: String, who: String) -> Dictionary:
 			style["goatee"] = true
 	if trait_of(who, "glasses", 6) == 0 and not style["add"].has("Glasses"):
 		style["add"].append("Glasses")
-	style["face_width"] = 0.95 + 0.025 * float(trait_of(who, "width", 5))
-	style["brow"] = 0.8 + 0.2 * float(trait_of(who, "brow", 4))
 	return style
 
 static var authored_meshes: Dictionary = {}
@@ -216,11 +219,8 @@ const HEM_SHAPES := ["kick_l", "kick_r", "trail_l", "trail_r", "tail"]
 static var hem_cache: Dictionary = {}
 var hem_pieces: Array[MeshInstance3D] = []
 static var weapon_parts: Dictionary = {}
-var mouth: MeshInstance3D
-var jaw: Node3D
-var eyes: Array[Node3D] = []
-var brows: Array[MeshInstance3D] = []
-var brow_rest: Array[Vector3] = []
+# The pieces of a portrait's face that can blink, talk and frown (morph targets).
+var face_pieces: Array[MeshInstance3D] = []
 var facial_clock := 0.0
 # Cloth that lights up for an instant when a round lands (guards only).
 var flash_fabrics: Array[StandardMaterial3D] = []
@@ -230,10 +230,21 @@ var cap_tint := Color(-1, 0, 0)
 var plate_tint := Color(-1, 0, 0)
 const HIT_FLASH := Color(1.0, 0.80, 0.62)
 const BLINK_PERIOD := 4.7
+# How far the mouth opens for the loudest syllable.
+const SPEECH_OPEN := 0.55
 
 func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	var fighting := look == "guard"
+	var woman := look in WOMEN
 	var style: Dictionary = persona_style(look, persona)
+	if not fighting:
+		style["head"] = head_tag(look, persona)
+		# A face from one of three peoples keeps a skin that suits it.
+		if persona != "" and str(style["head"]) != OWN_FACES.get(look, ""):
+			var people := int(str(style["head"]).right(1))
+			style["skin"] = SKINS[FACE_SKINS[people][trait_of(persona, "skin", 3)]]
+			if (style["skin"] as Color).r < 0.40:
+				style["hair"] = HAIRS[trait_of(persona, "hair", 2)]
 	if fighting:
 		style["face"] = trait_of(persona, "face", FACES)
 		style["skin"] = SKINS[FACE_SKINS[style["face"]][trait_of(persona, "skin", 3)]]
@@ -266,18 +277,16 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	torso = joint(hips, Vector3.ZERO)
 	head = joint(torso, Vector3(0, HEAD_HEIGHT, 0))
 	head.name = "Head"
-	head.scale.x = 1.0 if fighting else float(style.get("face_width", 1.0))
-	build_face(style)
 	for side in [-1.0, 1.0]:
-		var thigh := joint(hips, Vector3(side * (FIGHTER_HIP if fighting else 0.125), 0, 0))
+		var thigh := joint(hips, Vector3(side * (HIP_HALF_WOMAN if woman else HIP_HALF), 0, 0))
 		thighs.append(thigh)
 		var knee := joint(thigh, Vector3(0, -UPPER_LEG, 0))
 		knees.append(knee)
 		ankles.append(joint(knee, Vector3(0, -LOWER_LEG, 0)))
 		var mirror := Vector3(side, 1, 1)
-		var shoulder := joint(torso, (FIGHTER_SHOULDER if fighting else Vector3(0.258, 0.49, 0)) * mirror)
+		var shoulder := joint(torso, (SHOULDER_WOMAN if woman else SHOULDER) * mirror)
 		shoulders.append(shoulder)
-		elbows.append(joint(shoulder, (FIGHTER_ELBOW if fighting else Vector3(0.035, -0.29, 0)) * mirror))
+		elbows.append(joint(shoulder, ELBOW * mirror))
 	if fighting:
 		dress_fighter(style, cloth, pants)
 	else:
@@ -296,17 +305,17 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 			plate.roughness = 0.62
 			plate.metallic = 0.12
 			slab(outfit, Vector3(0, 0.41, -0.172), Vector3(0.26, 0.29, 0.070), plate, 0.034)
-			slab(outfit, Vector3(0, 0.39, 0.172), Vector3(0.27, 0.31, 0.070), plate, 0.034)
+			slab(outfit, Vector3(0, 0.39, 0.115), Vector3(0.27, 0.31, 0.070), plate, 0.034)
 			for side in [-1.0, 1.0]:
-				cuboid(outfit, Vector3(side * 0.16, 0.55, 0), Vector3(0.065, 0.055, 0.34), trim)
+				cuboid(outfit, Vector3(side * 0.13, 0.578, -0.025), Vector3(0.065, 0.040, 0.25), trim)
 		"utility_rig":
 			for side in [-1.0, 1.0]:
 				cuboid(outfit, Vector3(side * 0.17, 0.19, 0.05), Vector3(0.14, 0.15, 0.15), leather)
-			cuboid(outfit, Vector3(0, 0.28, 0.22), Vector3(0.27, 0.27, 0.16), leather)
+			cuboid(outfit, Vector3(0, 0.28, 0.17), Vector3(0.27, 0.27, 0.16), leather)
 		"quiet_kit":
 			for side in [-1.0, 1.0]:
-				cuboid(outfit, Vector3(side * 0.19, 0.24, 0.04), Vector3(0.075, 0.14, 0.19), trim)
-			cuboid(outfit, Vector3(0, 0.50, 0.18), Vector3(0.18, 0.10, 0.07), leather)
+				cuboid(outfit, Vector3(side * 0.175, 0.24, 0.0), Vector3(0.075, 0.14, 0.19), trim)
+			cuboid(outfit, Vector3(0, 0.46, 0.125), Vector3(0.18, 0.10, 0.07), leather)
 
 # Rank shows on the uniform, so a crew can be read at a glance: veterans wear a
 # chest rig and brass shoulder boards, a sergeant a second bar and a red cap band.
@@ -508,9 +517,11 @@ func gun_steel() -> StandardMaterial3D:
 # Hangs the authored meshes of this look on the joints.
 func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
 	var tints := {"jacket": cloth, "trousers": pants}
-	for surface in ["skin", "hair", "shirt"]:
-		if style.has(surface):
-			tints[surface] = make_material(style[surface])
+	tints["skin"] = make_material(style.get("skin", AUTHORED_SKIN))
+	(tints["skin"] as StandardMaterial3D).roughness = 0.62
+	tints["hair"] = make_material(style.get("hair", AUTHORED_HAIR))
+	if style.has("shirt"):
+		tints["shirt"] = make_material(style["shirt"])
 	if style.get("plain_cuffs", false):
 		tints["shirt"] = cloth
 	if vest_tint.r >= 0.0:
@@ -521,17 +532,41 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 		tints["metal"] = make_material(plate_tint)
 	for part in SUIT_PARTS:
 		if not part in style["drop"]:
-			attach_part(part, head if part in ["Head", "Ears", "Hair"] else torso, tints)
+			attach_part(fitted(part), torso, tints, part)
+	# The head with its own eyes and hair, and whatever whiskers this one wears.
+	var on_head: Array = ["Head", "Sclera", "Iris", "Hair"]
+	if "Beard" in style["add"]:
+		on_head.append("Beard")
+	if style.get("moustache", false):
+		on_head.append("Moustache")
+	if style.get("goatee", false):
+		on_head.append("Goatee")
+	for part: String in on_head:
+		attach_part(part + str(style["head"]), head, tints, part)
 	for part in style["add"]:
-		attach_part(part, head if part in ["Bun", "Glasses", "Beard"] else torso, tints)
+		if part != "Beard":
+			attach_part(part, head if part in ["Bun", "Glasses"] else torso, tints)
 	for i in range(2):
 		var tag := "L" if i == 0 else "R"
 		var joints := {"UpperArm": shoulders[i], "Forearm": elbows[i], "Cuff": elbows[i], "Hand": elbows[i],
-			"Thigh": thighs[i], "Shin": knees[i], "Hem": knees[i], "Shoe": ankles[i], "Sole": ankles[i]}
+			"Thigh": thighs[i], "Shin": knees[i], "Shoe": ankles[i], "Sole": ankles[i]}
 		for part in LIMB_PARTS + style["limb_add"]:
 			if not part in style["drop"]:
-				attach_part(part + tag, joints[part], tints)
+				attach_part(fitted(part, tag), joints[part], tints, part + tag)
 	merge_all()
+
+# Which head a figure wears: the three with a face of their own, or one of the crowd's.
+static func head_tag(kind: String, who: String) -> String:
+	if OWN_FACES.has(kind) and (kind != "handler" or who == ""):
+		return OWN_FACES[kind]
+	if kind in WOMEN:
+		return "F%d" % (0 if who == "" else trait_of(who, "face", 3))
+	return "C%d" % (0 if who == "" else trait_of(who, "face", FACES))
+
+# A woman's own cut of a piece where there is one (an F before the side).
+func fitted(part: String, side := "") -> String:
+	var hers := part + "F" + side
+	return hers if look in WOMEN and load_authored_meshes().has(hers) else part + side
 
 func merge_all() -> void:
 	var hosts: Array[Node3D] = [torso, head]
@@ -576,7 +611,7 @@ func merge_authored(host: Node3D) -> void:
 			continue
 		var signature := ""
 		for mesh: MeshInstance3D in members:
-			signature += "%s@%s;" % [mesh.name, mesh.transform]
+			signature += "%d@%s;" % [mesh.mesh.get_instance_id(), mesh.transform]
 		if not merged_cache.has(signature):
 			var tool := SurfaceTool.new()
 			for mesh: MeshInstance3D in members:
@@ -594,13 +629,13 @@ func merge_authored(host: Node3D) -> void:
 			host.remove_child(mesh)
 			mesh.free()
 
-func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
+func attach_part(part: String, host: Node3D, tints: Dictionary, as_name := "") -> void:
 	var meshes := load_authored_meshes()
 	if not meshes.has(part):
 		push_warning("Missing character part: " + part)
 		return
 	var mesh := MeshInstance3D.new()
-	mesh.name = "Authored" + part
+	mesh.name = "Authored" + (part if as_name == "" else as_name)
 	mesh.mesh = meshes[part]
 	# Deployment colours still come from the rig's caller.
 	var surface: String = mesh.mesh.surface_get_material(0).resource_name
@@ -609,10 +644,12 @@ func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	if not merge_parts and look != "guard" and host == torso and mesh.mesh.get_aabb().position.y < HEM_TOP:
 		mesh.mesh = cloth_mesh(part, mesh.mesh)
 		hem_pieces.append(mesh)
-	if part in DETAIL_PARTS:
+	if part in DETAIL_PARTS or as_name in DETAIL_PARTS:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.visibility_range_end = DETAIL_RANGE
 	host.add_child(mesh)
+	if not merge_parts and (mesh.mesh as ArrayMesh).get_blend_shape_count() > 0 and host == head:
+		face_pieces.append(mesh)
 
 # The pistol is authored with Y up and -Z forward; the held prop's own frame
 # runs forward along -Y with up along -Z (the forearm's axes while aiming).
@@ -721,10 +758,25 @@ static func load_weapon_parts(path: String) -> Array:
 # The same mesh with simpler versions for when it is far or small on screen. The
 # engine picks one per frame, so a figure across the yard costs a fraction of one
 # beside the camera (a head alone is 4,200 triangles) and looks the same.
-static func with_lods(source: Mesh) -> ArrayMesh:
+# `source` is a Mesh or, straight from a glTF, an ImporterMesh, which keeps the
+# morph targets of a face where the CPU can read them even with nothing drawing.
+static func with_lods(source: Resource) -> ArrayMesh:
 	var importer := ImporterMesh.new()
-	for surface in source.get_surface_count():
-		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, source.surface_get_arrays(surface), [], {}, source.surface_get_material(surface), "part%d" % surface)
+	var imported := source as ImporterMesh
+	if imported == null:
+		var plain := source as Mesh
+		for surface in plain.get_surface_count():
+			importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, plain.surface_get_arrays(surface), [], {}, plain.surface_get_material(surface), "part%d" % surface)
+	else:
+		for index in imported.get_blend_shape_count():
+			importer.add_blend_shape(imported.get_blend_shape_name(index))
+		if imported.get_blend_shape_count() > 0:
+			importer.set_blend_shape_mode(imported.get_blend_shape_mode())
+		for surface in imported.get_surface_count():
+			var morphs: Array = []
+			for index in imported.get_blend_shape_count():
+				morphs.append(imported.get_surface_blend_shape_arrays(surface, index))
+			importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, imported.get_surface_arrays(surface), morphs, {}, imported.get_surface_material(surface), "part%d" % surface)
 	importer.generate_lods(25.0, 60.0, [])
 	return importer.get_mesh()
 
@@ -740,12 +792,16 @@ static func load_authored_meshes() -> Dictionary:
 			push_error("Cannot read " + path)
 			continue
 		var source := document.generate_scene(state)
+		# Faces that move are taken from the parsed file, not the built scene: a
+		# headless engine cannot read morph targets back from a mesh it never drew.
+		var moving := {}
+		for node: GLTFNode in state.nodes:
+			if node.mesh >= 0 and (state.meshes[node.mesh] as GLTFMesh).mesh.get_blend_shape_count() > 0:
+				moving[node.resource_name] = (state.meshes[node.mesh] as GLTFMesh).mesh
 		for part in source.find_children("*", "", true, false):
-			var found: Mesh = null
-			if part is MeshInstance3D:
-				found = part.mesh
-			elif part is ImporterMeshInstance3D:
-				found = part.mesh.get_mesh()
+			var found: Resource = null
+			if part is MeshInstance3D or part is ImporterMeshInstance3D:
+				found = moving.get(str(part.name), part.mesh)
 			if found != null:
 				authored_meshes[str(part.name)] = with_lods(found)
 		source.free()
@@ -807,47 +863,6 @@ func sway_hem(gait_weight: float) -> void:
 			for index in weights.size():
 				piece.set_blend_shape_value(index, weights[index])
 
-# The animated eyes, brows and mouth sit on the authored face.
-func build_face(style: Dictionary) -> void:
-	var skin: Color = style.get("skin", AUTHORED_SKIN)
-	var iris := make_material(Color(0.13, 0.17, 0.18))
-	var lid := make_material(Color(skin.r * 0.84, skin.g * 0.80, skin.b * 0.78))
-	var sclera := make_material(Color(0.47, 0.42, 0.39))
-	var brow_colour := make_material((style.get("hair", AUTHORED_HAIR) as Color).lerp(skin, 0.28))
-	jaw = joint(head, Vector3(0, -0.035, 0.025))
-	jaw.name = "Jaw"
-	if look == "guard":
-		mouth = MeshInstance3D.new()
-		mouth.name = "Mouth"
-		mouth.hide()
-		jaw.add_child(mouth)
-		return
-	mouth = ellipsoid(jaw, Vector3(0, -0.024, -0.119), Vector3(0.036, MOUTH_HEIGHT, 0.007),
-		make_material(Color(skin.r * 0.72, skin.g * 0.50, skin.b * 0.50)))
-	mouth.name = "Mouth"
-	mouth.scale.x = 0.040
-	ellipsoid(jaw, Vector3(0, -0.0315, -0.1165), Vector3(0.030, 0.0085, 0.008),
-		make_material(Color(skin.r * 0.90, skin.g * 0.70, skin.b * 0.70)))
-	for side in [-1.0, 1.0]:
-		var eye := joint(head, Vector3(side * 0.046, 0.023, -0.088))
-		eye.name = "EyeLeft" if side < 0.0 else "EyeRight"
-		eye.scale.x = 0.82
-		eyes.append(eye)
-		ellipsoid(eye, Vector3.ZERO, Vector3(0.035, 0.01118, 0.013), sclera)
-		ellipsoid(eye, Vector3(0, -0.0006, -0.0052), Vector3(0.0115, 0.0115, 0.0045), iris)
-		# A lid over the top of the eyeball: without it the eyes stare.
-		ellipsoid(head, Vector3(side * 0.046, 0.0300, -0.0915), Vector3(0.037, 0.0075, 0.012), lid)
-		var brow := ellipsoid(head, Vector3(side * 0.045, 0.0425, -0.0960), Vector3(0.036, 0.0060 * float(style.get("brow", 1.0)), 0.009), brow_colour)
-		brows.append(brow)
-		brow_rest.append(brow.position)
-	var whisker := make_material(style.get("hair", AUTHORED_HAIR))
-	if style.get("moustache", false):
-		for side in [-1.0, 1.0]:
-			var half := ellipsoid(head, Vector3(side * 0.014, -0.0485, -0.1175), Vector3(0.033, 0.0105, 0.012), whisker)
-			half.rotation.z = -side * 0.28
-	if style.get("goatee", false):
-		ellipsoid(jaw, Vector3(0, -0.049, -0.103), Vector3(0.046, 0.030, 0.022), whisker)
-
 # Pose is normalized and written from rest every frame, never accumulated.
 # Only the portrait invokes speech acting; ordinary field poses are unaffected.
 static func blink_amount(clock: float) -> float:
@@ -858,16 +873,17 @@ static func blink_amount(clock: float) -> float:
 
 func advance_face(delta: float, speech := 0.0, left_brow := 0.0, right_brow := 0.0) -> void:
 	facial_clock = fposmod(facial_clock + maxf(delta, 0.0), BLINK_PERIOD)
-	var openness := 1.0 - 0.94 * blink_amount(facial_clock)
-	for eye in eyes:
-		eye.scale.y = openness
-	var amount := clampf(speech, 0.0, 1.0)
-	jaw.rotation.x = amount * 0.12
-	mouth.scale.y = MOUTH_HEIGHT + 0.021 * amount
-	for i in range(brows.size()):
-		var lift := clampf(left_brow if i == 0 else right_brow, -1.0, 1.0)
-		brows[i].position = brow_rest[i] + Vector3(0, lift * 0.018, 0)
-		brows[i].rotation.z = lift * (0.16 if i == 0 else -0.16)
+	var left := clampf(left_brow, -1.0, 1.0)
+	var right := clampf(right_brow, -1.0, 1.0)
+	# Weights run past what a face would do at rest only for the lids, which must shut.
+	var wanted := {"Blink": blink_amount(facial_clock), "Open": clampf(speech, 0.0, 1.0) * SPEECH_OPEN,
+		"BrowUpL": maxf(left, 0.0), "BrowDownL": maxf(-left, 0.0),
+		"BrowUpR": maxf(right, 0.0), "BrowDownR": maxf(-right, 0.0)}
+	for piece in face_pieces:
+		for shape: String in wanted:
+			var index := piece.find_blend_shape_by_name(shape)
+			if index >= 0:
+				piece.set_blend_shape_value(index, wanted[shape])
 
 func trigger_shot() -> void:
 	shot_pose = 1.0
@@ -1513,18 +1529,6 @@ func make_material(tint: Color) -> StandardMaterial3D:
 	# sockets, under the chin); procedural pieces have none and read as white.
 	mat.vertex_color_use_as_albedo = true
 	return mat
-
-func ellipsoid(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:
-	var mesh := MeshInstance3D.new()
-	var geometry := SphereMesh.new()
-	geometry.radial_segments = 16
-	geometry.rings = 8
-	mesh.mesh = geometry
-	mesh.scale = dimensions
-	mesh.material_override = mat
-	mesh.position = at
-	parent.add_child(mesh)
-	return mesh
 
 # A plate with softly rounded edges.
 func slab(parent: Node3D, at: Vector3, dimensions: Vector3, mat: StandardMaterial3D, bevel: float) -> void:

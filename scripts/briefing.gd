@@ -12,6 +12,7 @@ const CasinoLevel = preload("res://scripts/casino.gd")
 const ContractLevel = preload("res://scripts/last_orders.gd")
 const DocksLevel = preload("res://scripts/docks.gd")
 const VillaLevel = preload("res://scripts/villa.gd")
+const FeastLevel = preload("res://scripts/old_town.gd")
 const SiteIntel = preload("res://scripts/site_intel.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Weapons = preload("res://scripts/weapons.gd")
@@ -264,6 +265,8 @@ func site_entry(operation: String) -> Vector3:
 			return CasinoLevel.SPAWN
 		Operations.VILLA:
 			return VillaLevel.SPAWN
+		Operations.FEAST:
+			return FeastLevel.SPAWN
 		Operations.DOCKS:
 			return DocksLevel.SPAWN
 		Operations.CASINO:
@@ -311,6 +314,8 @@ func main_objective_point(operation: String) -> Vector3:
 			return DocksLevel.MANIFEST_POINT
 		Operations.VILLA:
 			return VillaLevel.LEDGER_POINT
+		Operations.FEAST:
+			return FeastLevel.DEEDS_POINT
 		Operations.HOTEL:
 			var map := LevelMap.read(Operations.map_for(operation))
 			return LevelMap.vec(map["intel_point"]) if map.has("intel_point") else Vector3.INF

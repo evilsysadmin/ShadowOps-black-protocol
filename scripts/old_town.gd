@@ -1,0 +1,103 @@
+extends Node3D
+# Saint's Eve: a hill town on the night of its patron saint. The agent comes in
+# with the crowd by the south gate, the square is full of people, and the deeds
+# are in the notary's safe at the back of the Palazzo Ruvo. The way out is a car
+# in the lane behind it. You walk in one end and leave by the other.
+
+const Agent = preload("res://scripts/agent.gd")
+const LevelMap = preload("res://scripts/level_map.gd")
+const Mission = preload("res://scripts/mission.gd")
+const Operations = preload("res://scripts/operation_catalog.gd")
+const SecurityCamera = preload("res://scripts/security_camera.gd")
+const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const MAP_PATH := "res://data/maps/old_town.json"
+const SPAWN := Vector3(0.0, 0.05, 61.0)
+# The sealed deeds, in the notary's safe at the back of the palazzo.
+const DEEDS_POINT := Vector3(18.5, 1.05, -49.6)
+# The car that waits in the back lane.
+const EXIT_POINT := Vector3(45.2, 0.9, -57.0)
+# Anyone the town calls for comes up the road to the south gate.
+const ARRIVAL_POINT := Vector3(0.0, 1.2, 58.0)
+const OPENING_GRACE := 5.0
+
+var level := LevelMap.new()
+
+func _ready() -> void:
+	build_environment()
+	var map := LevelMap.read(MAP_PATH)
+	level.build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
+	spawn_people(map)
+
+func build_environment() -> void:
+	var world := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var night := ShaderMaterial.new()
+	night.shader = preload("res://scripts/night_sky.gdshader")
+	var sky := Sky.new()
+	sky.sky_material = night
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.56, 0.52, 0.66)
+	env.ambient_light_energy = 0.62
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.12, 0.09, 0.16)
+	env.fog_light_energy = 0.6
+	env.fog_density = 0.004
+	env.fog_sky_affect = 0.0
+	SurfaceKit.grade(env, "old_town")
+	env.tonemap_exposure = 1.1
+	world.environment = env
+	add_child(world)
+	var moon := DirectionalLight3D.new()
+	moon.name = "Moon"
+	moon.rotation_degrees = Vector3(-46.0, -34.0, 0.0)
+	moon.light_color = Color(0.66, 0.75, 1.0)
+	moon.light_energy = 0.55
+	add_child(moon)
+
+func spawn_people(map: Dictionary) -> void:
+	var player := CharacterBody3D.new()
+	player.name = "Agent"
+	player.set_script(Agent)
+	player.position = SPAWN
+	add_child(player)
+	var mission := Node3D.new()
+	mission.name = "Mission"
+	mission.set_script(Mission)
+	mission.operation_id = Operations.FEAST
+	mission.intel_point = DEEDS_POINT
+	mission.exit_point = EXIT_POINT
+	mission.arrival_point = ARRIVAL_POINT
+	mission.side_entries = map.get("side_objectives", [])
+	mission.alarm_entries = map.get("alarm_panels", [])
+	mission.supply_entries = map.get("supplies", [])
+	mission.door_entries = map.get("doors", [])
+	mission.stash_entries = map.get("stashes", [])
+	add_child(mission)
+	for entry in map.get("cameras", []):
+		var camera := StaticBody3D.new()
+		camera.name = str(entry.name)
+		camera.set_script(SecurityCamera)
+		camera.position = LevelMap.vec(entry.at)
+		camera.base_yaw = float(entry.yaw)
+		camera.sweep_time = float(entry.phase)
+		# The town is lit by lamps; the beam alone marks each camera.
+		camera.cast_light = false
+		add_child(camera)
+	for entry in map.get("guards", []):
+		var guard := LevelMap.guard(entry)
+		# Nobody notices anything until the player has had a look round.
+		guard.pause_time = OPENING_GRACE
+		add_child(guard)
+	for entry in map.get("civilians", []):
+		add_child(LevelMap.civilian(entry))
+	var car := Label3D.new()
+	car.text = "YOUR CAR"
+	car.position = Vector3(47.5, 2.4, -57.0)
+	car.font_size = 56
+	car.pixel_size = 0.006
+	car.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(car)
+	level.fuse_children(self)

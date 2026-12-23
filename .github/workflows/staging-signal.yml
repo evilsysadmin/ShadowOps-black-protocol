@@ -1,0 +1,17 @@
+name: Signal staging after green main export
+# Infra owns delivery; this only tells it a main export passed. Pinned to a
+# reviewed Infra commit (shadowops-infra docs/game-staging-notification.md).
+# Off until the repository variable SHADOWOPS_STAGING_AUTO_RELEASE is "enabled".
+on:
+  workflow_run:
+    workflows: ['Black Protocol · Web export feasibility']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  signal:
+    uses: evilsysadmin/shadowops-infra/.github/workflows/game-staging-signal.yml@5e9b14a13a92f535fa1ea3291805f81d38c06cc9
+    secrets:
+      infra_actions_token: ${{ secrets.SHADOWOPS_INFRA_ACTIONS_TOKEN }}

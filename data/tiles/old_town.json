@@ -388,6 +388,15 @@
    "roughness": 0.7,
    "surface": "tile"
   },
+  "ceiling": {
+   "rgb": [
+    0.5,
+    0.45,
+    0.36
+   ],
+   "roughness": 0.9,
+   "surface": "plaster"
+  },
   "papered": {
    "rgb": [
     0.52,
@@ -442,6 +451,33 @@
    0.11,
    0.07
   ],
+  "damask": {
+   "rgb": [
+    0.34,
+    0.09,
+    0.09
+   ],
+   "roughness": 0.85,
+   "surface": "wallpaper"
+  },
+  "damask_green": {
+   "rgb": [
+    0.11,
+    0.22,
+    0.17
+   ],
+   "roughness": 0.85,
+   "surface": "wallpaper"
+  },
+  "kitchen_tile": {
+   "rgb": [
+    0.55,
+    0.58,
+    0.55
+   ],
+   "roughness": 0.35,
+   "surface": "tile"
+  },
   "cobble": {
    "rgb": [
     0.25,

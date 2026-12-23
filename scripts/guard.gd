@@ -56,6 +56,11 @@ const HitZones = preload("res://scripts/hit_zones.gd")
 const GuardTorch = preload("res://scripts/guard_torch.gd")
 const Darkness = preload("res://scripts/darkness.gd")
 var torch: GuardTorch
+# How long a man stands flinching after his torch bursts in his hand.
+const STARTLED := 1.2
+# How close a round has to pass to the lens to smash it.
+const LENS_HIT := 0.14
+var startled := 0.0
 var body: VisualRig
 var status: Label3D
 var pause_time := 0.0
@@ -350,8 +355,14 @@ func _physics_process(delta: float) -> void:
 	watching = visible
 	advance_body_report(delta)
 	# Lining up a heavy weapon roots him to the spot.
-	var lining_up: bool = arms != null and arms.advance(delta)
-	if lining_up:
+	var lining_up: bool = startled <= 0.0 and arms != null and arms.advance(delta)
+	if startled > 0.0:
+		# Glass in his fingers: for a moment he neither moves, looks nor shoots.
+		startled -= delta
+		velocity.x = 0.0
+		velocity.z = 0.0
+		weapon_up = false
+	elif lining_up:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		weapon_up = true
@@ -379,7 +390,7 @@ func _physics_process(delta: float) -> void:
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
 	set_ducked(ducking)
-	body.animate_pose(delta, actual_speed, ducking, (state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up)
+	body.animate_pose(delta, actual_speed, ducking, startled <= 0.0 and ((state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up))
 	update_status()
 
 # Everything a guard does while not hiding: patrol, notice, search, shoot.
@@ -730,6 +741,36 @@ func fall(incoming_world: Vector3) -> void:
 	var local_travel := body.global_transform.basis.inverse() * incoming_world
 	body.begin_collapse(Vector2(local_travel.x, local_travel.z), int(absf(global_position.x * 73.0 + global_position.z * 131.0)) + get_index())
 	drop_torch()
+	update_status()
+
+# Where a shot along this line would take the torch out of his hand, or
+# Vector3.INF. Only from the front or the side: from behind, he is in the way.
+func torch_in_line(from: Vector3, to: Vector3) -> Vector3:
+	if health <= 0 or torch == null or not torch.lit or facing.dot((from - global_position).normalized()) < -0.2:
+		return Vector3.INF
+	var lens := torch.global_position
+	return lens if lens.distance_to(Geometry3D.get_closest_point_to_segment(lens, from, to)) <= LENS_HIT else Vector3.INF
+
+# The torch bursts in his hand. No wound, but he jumps, loses whatever he was
+# doing, and then gets down: somebody out there is shooting at him.
+func smash_torch(shooter: Vector3) -> void:
+	if health <= 0 or torch == null or torch.broken:
+		return
+	var lens := torch.global_position
+	torch.broken = true
+	torch.lit = false
+	torch.visible = false
+	body.torch_out = false
+	Effects.sparks(get_parent(), lens, facing)
+	body.trigger_startle()
+	startled = STARTLED
+	burst_left = 0
+	keying = false
+	say(["JESUS!", "WHAT THE—!", "AH! MY HAND!"][absi(String(name).hash()) % 3], 2.4)
+	if state != GuardState.COVER and not (tactics and take_cover(shooter, not watching)):
+		enter_alert(true)
+	# Last, so that going for cover or raising the alarm does not rearm him early.
+	attack_timer = maxf(attack_timer, STARTLED + GuardFire.TELEGRAPH)
 	update_status()
 
 # A torch in his hand stays on where it lands, and can be picked up.

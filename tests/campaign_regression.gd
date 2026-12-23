@@ -2898,6 +2898,33 @@ func check_side_objectives() -> void:
 		await check_level_jobs(level, listed.size())
 
 # Only a gun pointed at somebody frightens them.
+func check_held_torch(scene: Node3D) -> void:
+	var mission: Node = scene.get_node("Mission")
+	var agent := scene.get_node("Agent") as CharacterBody3D
+	var guard: CharacterBody3D = mission.call("security_roster").back()
+	var torch: Node3D = guard.get("torch")
+	torch.set("lit", true)
+	var ahead: Vector3 = guard.get("facing")
+	torch.global_position = guard.global_position + Vector3(0, 1.2, 0) + ahead * 0.45
+	var lens := torch.global_position
+	var from := lens + ahead * 3.0 + Vector3(0, 0.3, 0)
+	check(guard.call("torch_in_line", from, lens * 2.0 - from) == lens, "a shot through the lens finds the torch")
+	check(guard.call("torch_in_line", from + Vector3(0, 0.6, 0), lens * 2.0 - from + Vector3(0, 0.6, 0)) == Vector3.INF, "a shot over it does not")
+	check(guard.call("torch_in_line", lens - ahead * 3.0, lens + ahead) == Vector3.INF, "nor one from behind him, with his body in the way")
+	var whole: int = guard.get("health")
+	var camera: Camera3D = agent.get("camera")
+	var view := camera.global_transform
+	var stood := agent.global_position
+	agent.global_position = guard.global_position + ahead * 1.6
+	camera.look_at_from_position(lens + ahead * 1.2 + Vector3(0, 0.3, 0), lens)
+	agent.get("combat").call("fire")
+	camera.global_transform = view
+	agent.global_position = stood
+	check(torch.get("broken") and not torch.get("lit") and guard.get("health") == whole, "shooting the torch in his hand smashes it without wounding him")
+	check(float(guard.get("startled")) > 0.0 and float(guard.get("attack_timer")) > float(guard.get("startled")) and str(guard.get("speech").text) != "", "he jumps, shouts and cannot fire straight back")
+	torch.call("advance", 1.0, true, true, agent.global_position)
+	check(not torch.get("lit") and guard.call("torch_in_line", from, lens * 2.0 - from) == Vector3.INF, "and it never comes back on")
+
 func check_bodies_and_torches(scene: Node3D) -> void:
 	var mission: Node = scene.get_node("Mission")
 	var guards: Array = mission.call("security_roster")
@@ -3094,6 +3121,7 @@ func check_alarm() -> void:
 		if level == "casino":
 			await check_gunpoint(scene, agent)
 			await check_bodies_and_torches(scene)
+			check_held_torch(scene)
 			check(not alarm.ringing and not alarm.siren.playing, "quiet until somebody calls it in")
 			mission.call("call_backup", mission.call("security_roster")[0], agent.global_position)
 			check(alarm.ringing and alarm.banner.visible and alarm.times_rung == 1, "a radio call sets the klaxon off")

@@ -10,6 +10,7 @@ on:
       - 'data/**'
       - 'assets/**'
       - 'tools/web_smoke/**'
+      - 'tools/bake.*'
   push:
     branches: [main]
     paths:
@@ -21,6 +22,7 @@ on:
       - 'data/**'
       - 'assets/**'
       - 'tools/web_smoke/**'
+      - 'tools/bake.*'
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,8 +63,11 @@ jobs:
           out="$RUNNER_TEMP/black-protocol-web"
           mkdir -p "$out"
           "$RUNNER_TEMP/godot" --headless --editor --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          # Sounds and far-away meshes are worked out here once, not by each player.
+          "$RUNNER_TEMP/godot" --headless --path . res://tools/bake.tscn 2>&1 | tee "$RUNNER_TEMP/bake.log"
+          grep -q '^BAKED ' "$RUNNER_TEMP/bake.log"
           "$RUNNER_TEMP/godot" --headless --export-release Web "$out/index.html" 2>&1 | tee "$RUNNER_TEMP/export.log"
-          if grep -Ei 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/import.log" "$RUNNER_TEMP/export.log"; then
+          if grep -Ei 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/import.log" "$RUNNER_TEMP/bake.log" "$RUNNER_TEMP/export.log"; then
             exit 1
           fi
           for name in index.html index.js index.wasm index.pck; do

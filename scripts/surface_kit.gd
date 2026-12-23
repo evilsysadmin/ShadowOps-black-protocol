@@ -3,6 +3,7 @@ extends RefCounted
 # noise, so there are no binary assets.
 
 const TEXTURE_SIZE := 256
+const Baked = preload("res://scripts/baked.gd")
 
 static var cache := {}
 
@@ -15,9 +16,36 @@ static func noise_image(key: String, frequency: float, stretch := 1) -> Image:
 	image.resize(TEXTURE_SIZE, TEXTURE_SIZE, Image.INTERPOLATE_BILINEAR)
 	return image
 
+# Every texture set has a key. Exports carry them ready drawn (see baked.gd);
+# from source they are drawn the first time they are asked for.
+static func baked_keys() -> Array:
+	var keys: Array = ["grain", "wood", "camouflage", "weave"]
+	for surface in SURFACES:
+		keys.append("surface:" + surface)
+	return keys
+
+static func set_of(key: String) -> Array:
+	if not cache.has(key):
+		var images := Baked.images(key)
+		if images.is_empty():
+			images = draw(key)
+		cache[key] = images.map(func(image: Image) -> ImageTexture: return ImageTexture.create_from_image(image))
+	return cache[key]
+
+static func draw(key: String) -> Array:
+	if key.begins_with("surface:"):
+		return draw_surface(key.trim_prefix("surface:"))
+	match key:
+		"camouflage":
+			return draw_camouflage()
+		"weave":
+			return draw_weave()
+	return draw_grain(key)
+
 static func textures(kind: String) -> Array:
-	if cache.has(kind):
-		return cache[kind]
+	return set_of(kind)
+
+static func draw_grain(kind: String) -> Array:
 	var wood := kind == "wood"
 	var source := noise_image(kind, 0.02 if wood else 0.035, 8 if wood else 1)
 	var albedo := Image.create(TEXTURE_SIZE, TEXTURE_SIZE, false, Image.FORMAT_RGB8)
@@ -31,50 +59,51 @@ static func textures(kind: String) -> Array:
 	normal.convert(Image.FORMAT_RGBA8)
 	normal.bump_map_to_normal_map(2.2)
 	normal.generate_mipmaps(true)
-	cache[kind] = [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
-	return cache[kind]
+	return [albedo, normal]
 
 # Fine woven grain for worn cloth. Mapped in the object's own space, so it
 # travels with the sleeve or trouser leg instead of swimming past it.
 # Broken blotches of the uniform's own colour: darker, earthier and paler. Call
 # after cloth(), whose weave normals it keeps.
 static func camouflage(material: StandardMaterial3D) -> void:
-	if not cache.has("camouflage"):
-		var shapes := noise_image("camo-dark", 0.022)
-		var patches := noise_image("camo-earth", 0.028)
-		var flecks := noise_image("camo-pale", 0.045)
-		var albedo := Image.create(TEXTURE_SIZE, TEXTURE_SIZE, false, Image.FORMAT_RGB8)
-		for y in range(TEXTURE_SIZE):
-			for x in range(TEXTURE_SIZE):
-				var tone := Color(0.68, 0.68, 0.64)
-				if patches.get_pixel(x, y).r > 0.56:
-					tone = Color(0.82, 0.66, 0.46)
-				if shapes.get_pixel(x, y).r > 0.57:
-					tone = Color(0.30, 0.34, 0.26)
-				if flecks.get_pixel(x, y).r > 0.64:
-					tone = Color(1.0, 0.96, 0.76)
-				albedo.set_pixel(x, y, tone)
-		albedo.generate_mipmaps()
-		cache["camouflage"] = ImageTexture.create_from_image(albedo)
-	material.albedo_texture = cache["camouflage"]
+	material.albedo_texture = set_of("camouflage")[0]
 	material.albedo_color = Color(material.albedo_color.r * 1.45, material.albedo_color.g * 1.45, material.albedo_color.b * 1.45)
 	material.uv1_scale = Vector3.ONE * 2.2
 
+static func draw_camouflage() -> Array:
+	var shapes := noise_image("camo-dark", 0.022)
+	var patches := noise_image("camo-earth", 0.028)
+	var flecks := noise_image("camo-pale", 0.045)
+	var albedo := Image.create(TEXTURE_SIZE, TEXTURE_SIZE, false, Image.FORMAT_RGB8)
+	for y in range(TEXTURE_SIZE):
+		for x in range(TEXTURE_SIZE):
+			var tone := Color(0.68, 0.68, 0.64)
+			if patches.get_pixel(x, y).r > 0.56:
+				tone = Color(0.82, 0.66, 0.46)
+			if shapes.get_pixel(x, y).r > 0.57:
+				tone = Color(0.30, 0.34, 0.26)
+			if flecks.get_pixel(x, y).r > 0.64:
+				tone = Color(1.0, 0.96, 0.76)
+			albedo.set_pixel(x, y, tone)
+	albedo.generate_mipmaps()
+	return [albedo]
+
+static func draw_weave() -> Array:
+	var source := noise_image("weave", 0.16)
+	var albedo := Image.create(TEXTURE_SIZE, TEXTURE_SIZE, false, Image.FORMAT_RGB8)
+	for y in range(TEXTURE_SIZE):
+		for x in range(TEXTURE_SIZE):
+			var tone := lerpf(0.84, 1.0, source.get_pixel(x, y).r)
+			albedo.set_pixel(x, y, Color(tone, tone, tone))
+	albedo.generate_mipmaps()
+	var normal := noise_image("weave-bump", 0.30)
+	normal.convert(Image.FORMAT_RGBA8)
+	normal.bump_map_to_normal_map(2.4)
+	normal.generate_mipmaps(true)
+	return [albedo, normal]
+
 static func cloth(material: StandardMaterial3D) -> void:
-	if not cache.has("weave"):
-		var source := noise_image("weave", 0.16)
-		var albedo := Image.create(TEXTURE_SIZE, TEXTURE_SIZE, false, Image.FORMAT_RGB8)
-		for y in range(TEXTURE_SIZE):
-			for x in range(TEXTURE_SIZE):
-				var tone := lerpf(0.84, 1.0, source.get_pixel(x, y).r)
-				albedo.set_pixel(x, y, Color(tone, tone, tone))
-		albedo.generate_mipmaps()
-		var normal := noise_image("weave-bump", 0.30)
-		normal.convert(Image.FORMAT_RGBA8)
-		normal.bump_map_to_normal_map(2.4)
-		normal.generate_mipmaps(true)
-		cache["weave"] = [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
-	var maps: Array = cache["weave"]
+	var maps: Array = set_of("weave")
 	material.albedo_texture = maps[0]
 	material.normal_enabled = true
 	material.normal_texture = maps[1]
@@ -124,15 +153,14 @@ static func surface_images(name: String) -> Image:
 			found = Image.load_from_file(disk)
 	return found
 
-# [albedo, normal] for a hand-authored surface, built once.
+# [albedo, normal] for a hand-authored surface, or nothing without its picture.
 static func surface_maps(name: String) -> Array:
-	var key := "surface:" + name
-	if cache.has(key):
-		return cache[key]
+	return set_of("surface:" + name)
+
+static func draw_surface(name: String) -> Array:
 	var source := surface_images(name)
 	if source == null or source.is_empty():
-		cache[key] = []
-		return cache[key]
+		return []
 	source.convert(Image.FORMAT_RGBA8)
 	var bytes := source.get_data()
 	var count := bytes.size() / 4
@@ -154,8 +182,7 @@ static func surface_maps(name: String) -> Array:
 	var normal := Image.create_from_data(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8, height_bytes)
 	normal.bump_map_to_normal_map(float(SURFACES[name][1]) * 3.0)
 	normal.generate_mipmaps(true)
-	cache[key] = [ImageTexture.create_from_image(albedo), ImageTexture.create_from_image(normal)]
-	return cache[key]
+	return [albedo, normal]
 
 static func surface_for(key: String, entry: Variant = null) -> String:
 	if entry is Dictionary and (entry as Dictionary).has("surface"):

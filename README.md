@@ -173,4 +173,6 @@ In a phone or tablet browser the game draws its own controls (`scripts/touch_con
 
 `.github/workflows/web-export.yml` exports the Web build with pinned Godot 4.7.2 single-thread templates and boots it in Chromium (`tools/web_smoke/boot.mjs`): the engine must start without errors and draw a non-blank frame, and the screenshot is kept as `black-protocol-web-boot`. This is a boot check, not a gameplay test.
 
+Before exporting, `tools/bake.tscn` draws the textures, synthesizes the sounds and works out the far-away meshes into `baked/` (not committed), so players do not pay for it at load time. An export made by hand needs that step first: `godot --headless --path . res://tools/bake.tscn`. Running from source ignores `baked/`.
+
 Only a manual run on `main` (`gh workflow run web-export.yml --ref main`) uploads the playable candidate, `blackprotocol-staging-<sha>`, kept for 5 days. ShadowOps Infra can admit that exact artifact for private staging delivery; nothing here deploys it.

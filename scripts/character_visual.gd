@@ -3,6 +3,7 @@ extends Node3D
 const RunCycle := preload("res://scripts/run_cycle.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const Baked = preload("res://scripts/baked.gd")
 # Articulated visual rig, independent of the character collider. Bodies are
 # authored meshes; joints and animation are code.
 var hips: Node3D
@@ -844,13 +845,16 @@ static func load_weapon_parts(path: String) -> Array:
 # beside the camera (a head alone is 4,200 triangles) and looks the same.
 # `source` is a Mesh or, straight from a glTF, an ImporterMesh, which keeps the
 # morph targets of a face where the CPU can read them even with nothing drawing.
-static func with_lods(source: Resource) -> ArrayMesh:
+# `part` names a mesh whose levels may have been worked out at export time.
+static func with_lods(source: Resource, part := "") -> ArrayMesh:
 	var importer := ImporterMesh.new()
 	var imported := source as ImporterMesh
+	var known := Baked.detail(part)
 	if imported == null:
 		var plain := source as Mesh
 		for surface in plain.get_surface_count():
-			importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, plain.surface_get_arrays(surface), [], {}, plain.surface_get_material(surface), "part%d" % surface)
+			var levels: Dictionary = known[surface][1] if surface < known.size() else {}
+			importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, plain.surface_get_arrays(surface), [], levels, plain.surface_get_material(surface), "part%d" % surface)
 	else:
 		for index in imported.get_blend_shape_count():
 			importer.add_blend_shape(imported.get_blend_shape_name(index))
@@ -860,8 +864,15 @@ static func with_lods(source: Resource) -> ArrayMesh:
 			var morphs: Array = []
 			for index in imported.get_blend_shape_count():
 				morphs.append(imported.get_surface_blend_shape_arrays(surface, index))
-			importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, imported.get_surface_arrays(surface), morphs, {}, imported.get_surface_material(surface), "part%d" % surface)
-	importer.generate_lods(25.0, 60.0, [])
+			var levels: Dictionary = known[surface][1] if surface < known.size() else {}
+			importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, imported.get_surface_arrays(surface), morphs, levels, imported.get_surface_material(surface), "part%d" % surface)
+	if known.is_empty():
+		importer.generate_lods(25.0, 60.0, [])
+	elif not Baked.fits(known, importer):
+		push_warning("Stale baked detail for " + part)
+		return with_lods(source)
+	if Baked.recording and not part.is_empty():
+		Baked.record(part, importer)
 	return importer.get_mesh()
 
 static var merged_cache: Dictionary = {}
@@ -887,7 +898,7 @@ static func load_authored_meshes() -> Dictionary:
 			if part is MeshInstance3D or part is ImporterMeshInstance3D:
 				found = moving.get(str(part.name), part.mesh)
 			if found != null:
-				authored_meshes[str(part.name)] = with_lods(found)
+				authored_meshes[str(part.name)] = with_lods(found, str(part.name))
 		source.free()
 	return authored_meshes
 

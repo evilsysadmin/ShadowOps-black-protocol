@@ -5,12 +5,14 @@ extends RefCounted
 # weapons. Every cue is deterministic (seeded by its name) and is built once.
 
 const RATE := 32000
+const Baked = preload("res://scripts/baked.gd")
 
 static var cache: Dictionary = {}
 
 static func stream(key: String) -> AudioStreamWAV:
 	if not cache.has(key):
-		cache[key] = to_stream(build(key))
+		var ready_made := Baked.sound(key)
+		cache[key] = ready_made if ready_made != null else to_stream(build(key))
 	return cache[key]
 
 static func keys() -> Array:

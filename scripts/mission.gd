@@ -12,6 +12,7 @@ const Alarm = preload("res://scripts/alarm.gd")
 const PoliceResponse = preload("res://scripts/police_response.gd")
 const Reputation = preload("res://scripts/reputation.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
+const Score = preload("res://scripts/score.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
@@ -96,6 +97,7 @@ var loot_index := 0
 var loot_panel: PanelContainer
 var loot_notice := ""
 var loot_notice_remaining := 0.0
+var score: Score
 var failure_reason := "Agent incapacitated"
 
 func _ready() -> void:
@@ -105,6 +107,9 @@ func _ready() -> void:
 	ambience.profile = SceneAmbience.profile_for(operation_id)
 	ambience.position = Vector3(0, 2.4, -3.0)
 	add_child(ambience)
+	score = Score.new()
+	score.name = "Score"
+	add_child(score)
 	campaign_replay = not favour_assignment and Campaign.operation_completed(operation_id)
 	boot_entries = LevelMap.boots(LevelMap.read(Operations.map_for(operation_id)))
 	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.90, 0.30, 0.24) if operation_id == Operations.CONTRACT else Color(0.28, 0.85, 0.78), false)
@@ -549,6 +554,7 @@ func warm_navigation() -> void:
 
 func _physics_process(delta: float) -> void:
 	warm_navigation()
+	advance_score(delta)
 	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:
 		interact_requested = false
 		return
@@ -876,6 +882,17 @@ func under_fire() -> bool:
 	var reading: Dictionary = AwarenessHud.worst(security_roster())
 	var state := int(reading["state"])
 	return state == AwarenessHud.Guard.GuardState.ALERT or state == AwarenessHud.Guard.GuardState.COVER or (state == AwarenessHud.Guard.GuardState.SEARCH and bool(reading["hunting"]))
+
+# The music follows the most aware man on site, and the klaxon.
+func advance_score(delta: float) -> void:
+	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:
+		score.held = 0.0
+		score.advance(delta, 0.0, false, false)
+		return
+	var reading: Dictionary = AwarenessHud.worst(security_roster())
+	var state := int(reading["state"])
+	var fighting := state == AwarenessHud.Guard.GuardState.ALERT or state == AwarenessHud.Guard.GuardState.COVER or bool(alarm.get("ringing"))
+	score.advance(delta, float(reading["level"]), bool(reading["hunting"]), fighting)
 
 # The guard the agent could drop from where they stand, if any.
 func takedown_target() -> Node3D:

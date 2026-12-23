@@ -56,6 +56,7 @@ const HitZones = preload("res://scripts/hit_zones.gd")
 const GuardTorch = preload("res://scripts/guard_torch.gd")
 const BodyLoot = preload("res://scripts/body_loot.gd")
 const Darkness = preload("res://scripts/darkness.gd")
+const Crowd = preload("res://scripts/crowd.gd")
 var torch: GuardTorch
 # How long a man stands flinching after his torch bursts in his hand.
 const STARTLED := 1.2
@@ -1245,6 +1246,9 @@ func sees_player() -> bool:
 		return false
 	var horizontal := Vector3(offset.x, 0, offset.z)
 	if not (state == GuardState.ALERT or state == GuardState.COVER) and horizontal.length() > 0.65 and facing.dot(horizontal.normalized()) < 0.5:
+		return false
+	# One face among many, unless he is close enough to pick it out.
+	if offset.length() > Crowd.PICKED_OUT and Crowd.hides(get_parent(), player):
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, target)
 	query.exclude = [get_rid()]

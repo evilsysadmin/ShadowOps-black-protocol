@@ -1,4 +1,15 @@
 {
+ "dancers": [
+  "Dancer1",
+  "Dancer2",
+  "Dancer3",
+  "Dancer4"
+ ],
+ "band": [
+  9.0,
+  1.2,
+  -12.6
+ ],
  "procession": {
   "tile": "saint_float",
   "route": [
@@ -1328,6 +1339,262 @@
    ],
    "look": "guest",
    "greeting": "Candles are by the fountain."
+  },
+  {
+   "name": "Dancer1",
+   "at": [
+    4.07,
+    0,
+    -12.29
+   ],
+   "yaw_degrees": 23,
+   "uniform": [
+    0.1,
+    0.2,
+    0.3
+   ],
+   "look": "guest",
+   "greeting": "Dance with us!"
+  },
+  {
+   "name": "Dancer2",
+   "at": [
+    4.71,
+    0,
+    -13.87
+   ],
+   "yaw_degrees": 113,
+   "uniform": [
+    0.4,
+    0.3,
+    0.14
+   ],
+   "look": "clerk",
+   "greeting": "Dance with us!"
+  },
+  {
+   "name": "Dancer3",
+   "at": [
+    3.13,
+    0,
+    -14.51
+   ],
+   "yaw_degrees": -157,
+   "uniform": [
+    0.16,
+    0.26,
+    0.18
+   ],
+   "look": "guest",
+   "greeting": "Dance with us!"
+  },
+  {
+   "name": "Dancer4",
+   "at": [
+    2.49,
+    0,
+    -12.93
+   ],
+   "yaw_degrees": -67,
+   "uniform": [
+    0.3,
+    0.28,
+    0.34
+   ],
+   "look": "guest",
+   "greeting": "Dance with us!"
+  },
+  {
+   "name": "Gossip1",
+   "at": [
+    -0.57,
+    0,
+    10.41
+   ],
+   "yaw_degrees": 23,
+   "uniform": [
+    0.1,
+    0.2,
+    0.3
+   ],
+   "look": "guest",
+   "greeting": "The notary bought a new safe."
+  },
+  {
+   "name": "Gossip2",
+   "at": [
+    0.01,
+    0,
+    8.97
+   ],
+   "yaw_degrees": 113,
+   "uniform": [
+    0.4,
+    0.3,
+    0.14
+   ],
+   "look": "clerk",
+   "greeting": "Ruvo never comes out."
+  },
+  {
+   "name": "Gossip3",
+   "at": [
+    -1.43,
+    0,
+    8.39
+   ],
+   "yaw_degrees": -157,
+   "uniform": [
+    0.16,
+    0.26,
+    0.18
+   ],
+   "look": "guest",
+   "greeting": "They say midnight is unlucky."
+  },
+  {
+   "name": "Gossip4",
+   "at": [
+    -2.01,
+    0,
+    9.83
+   ],
+   "yaw_degrees": -67,
+   "uniform": [
+    0.3,
+    0.28,
+    0.34
+   ],
+   "look": "guest",
+   "greeting": "The notary bought a new safe."
+  },
+  {
+   "name": "Toast1",
+   "at": [
+    -14.57,
+    0,
+    8.51
+   ],
+   "yaw_degrees": 23,
+   "uniform": [
+    0.34,
+    0.1,
+    0.12
+   ],
+   "look": "guest",
+   "greeting": "To the saint!"
+  },
+  {
+   "name": "Toast2",
+   "at": [
+    -13.99,
+    0,
+    7.07
+   ],
+   "yaw_degrees": 113,
+   "uniform": [
+    0.1,
+    0.2,
+    0.3
+   ],
+   "look": "clerk",
+   "greeting": "And to the harvest."
+  },
+  {
+   "name": "Toast3",
+   "at": [
+    -15.43,
+    0,
+    6.49
+   ],
+   "yaw_degrees": -157,
+   "uniform": [
+    0.4,
+    0.3,
+    0.14
+   ],
+   "look": "guest",
+   "greeting": "Another jug!"
+  },
+  {
+   "name": "Toast4",
+   "at": [
+    -16.01,
+    0,
+    7.93
+   ],
+   "yaw_degrees": -67,
+   "uniform": [
+    0.16,
+    0.26,
+    0.18
+   ],
+   "look": "guest",
+   "greeting": "To the saint!"
+  },
+  {
+   "name": "Arrival1",
+   "at": [
+    3.93,
+    0,
+    23.51
+   ],
+   "yaw_degrees": 23,
+   "uniform": [
+    0.4,
+    0.3,
+    0.14
+   ],
+   "look": "guest",
+   "greeting": "We came up from the coast."
+  },
+  {
+   "name": "Arrival2",
+   "at": [
+    4.51,
+    0,
+    22.07
+   ],
+   "yaw_degrees": 113,
+   "uniform": [
+    0.16,
+    0.26,
+    0.18
+   ],
+   "look": "clerk",
+   "greeting": "Is that the band?"
+  },
+  {
+   "name": "Arrival3",
+   "at": [
+    3.07,
+    0,
+    21.49
+   ],
+   "yaw_degrees": -157,
+   "uniform": [
+    0.3,
+    0.28,
+    0.34
+   ],
+   "look": "guest",
+   "greeting": "We came up from the coast."
+  },
+  {
+   "name": "Arrival4",
+   "at": [
+    2.49,
+    0,
+    22.93
+   ],
+   "yaw_degrees": -67,
+   "uniform": [
+    0.34,
+    0.1,
+    0.12
+   ],
+   "look": "guest",
+   "greeting": "Is that the band?"
   }
  ],
  "cameras": [

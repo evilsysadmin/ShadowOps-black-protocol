@@ -16,12 +16,14 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg", "fire_field_mg", "fire_marksman_rifle", "fire_rocket_launcher",
 		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
-		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise", "bells"]
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise", "bells", "tarantella"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
 	match key:
+		"tarantella":
+			return tarantella(rng)
 		"bells":
 			# Four slow strokes of a church bell: a low hum under uneven partials.
 			var b := blank(6.0)
@@ -288,6 +290,40 @@ static func wail() -> PackedFloat32Array:
 		turn += TAU * trim * (650.0 + 700.0 * (0.5 - 0.5 * cos(TAU * float(i) / float(b.size())))) / float(RATE)
 		b[i] = 0.34 * (sin(turn) + 0.22 * sin(turn * 2.0) + 0.12 * sin(turn * 3.0))
 	return b
+
+# Eight bars in six-eight, seamless when looped: a reedy tune, an oom-pah bass
+# and a tambourine. Original, for the feast.
+static func tarantella(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	const EIGHTH := 0.135
+	var tune := [69, 72, 76, 76, 74, 72, 71, 74, 77, 77, 76, 74, 72, 76, 81, 80, 81, 83, 84, 81, 76, 81, 0, 0,
+		76, 77, 76, 74, 72, 71, 74, 76, 74, 72, 71, 69, 68, 71, 76, 74, 72, 71, 69, 72, 69, 69, 0, 0]
+	var roots := [45, 50, 45, 45, 45, 50, 52, 45]
+	var b := blank(EIGHTH * 48)
+	for i in tune.size():
+		if tune[i] > 0:
+			reed(b, i * EIGHTH, EIGHTH * 0.92, note(tune[i]), 0.22)
+		var root: int = roots[i / 6]
+		if i % 3 == 0:
+			reed(b, i * EIGHTH, EIGHTH * 1.3, note(root + (0 if i % 6 == 0 else 7)), 0.20)
+		else:
+			reed(b, i * EIGHTH, EIGHTH * 0.6, note(root + 12), 0.06)
+			reed(b, i * EIGHTH, EIGHTH * 0.6, note(root + 19), 0.06)
+		noise(b, rng, i * EIGHTH, 0.05, 0.20 if i % 3 == 0 else 0.09, 0.014, 11000.0, 5000.0)
+	return finish(b, 0.55)
+
+static func note(midi: int) -> float:
+	return 440.0 * pow(2.0, float(midi - 69) / 12.0)
+
+# Two reeds a little out of tune with each other, like an accordion.
+static func reed(b: PackedFloat32Array, start: float, length: float, hz: float, amp: float) -> void:
+	var first := int(start * RATE)
+	var n := mini(int(length * RATE), b.size() - first)
+	for i in range(n):
+		var t := float(i) / RATE
+		var env := minf(1.0, t * 80.0) * minf(1.0, (length - t) * 40.0)
+		var one := TAU * hz * t
+		var two := one * 1.006
+		b[first + i] += (sin(one) + 0.45 * sin(one * 2.0) + 0.3 * sin(one * 3.0) + sin(two) + 0.3 * sin(two * 3.0)) * amp * 0.4 * env
 
 static func blank(seconds: float) -> PackedFloat32Array:
 	var b := PackedFloat32Array()

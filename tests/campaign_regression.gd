@@ -963,6 +963,7 @@ func run_regression() -> void:
 	await check_villa_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
+	await check_bodies_hidden()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
@@ -1733,6 +1734,43 @@ func check_contract_scene() -> void:
 	check(not mark.get("got_away") and int(mission.get("stage")) == 0, "getting the car going takes him a moment")
 	mark.call("flee", 2.5)
 	check(mark.get("got_away") and int(mission.get("stage")) == 3 and mission.get("objective").text.contains("got away"), "if he reaches it the job is lost")
+	house.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+# A looted uniform leaves the man in his vest, and parked vehicles take bodies.
+func check_bodies_hidden() -> void:
+	var LevelMap := preload("res://scripts/level_map.gd")
+	var Loot := preload("res://scripts/body_loot.gd")
+	check(LevelMap.boots({"place": [{"tile": "van", "at": [1.0, 0.0, 2.0]}, {"tile": "crate", "at": [0, 0, 0]}]}) == [[1.0, 0.05, 5.4]], "a parked van has a place to load a body at its back doors")
+	var house: Node = preload("res://scenes/casino.tscn").instantiate()
+	add_child(house)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var mission := house.get_node("Mission")
+	var boots: Array = mission.get("boot_entries")
+	check(boots.size() >= 4, "the vehicles about the Gilded Lily can be loaded")
+	var drag: RefCounted = mission.get("drag")
+	var spot := Vector3(boots[0][0], 0.05, boots[0][2])
+	check(drag.call("stash_near", spot + Vector3(0.5, 0, 0.5), boots) == spot, "standing at the back of one offers it")
+	var agent := house.get_node("Agent") as CharacterBody3D
+	var man := house.get_node("GuardHall") as CharacterBody3D
+	man.call("fall", Vector3.BACK)
+	var list: Array = Loot.items(man, 1)
+	var slot := -1
+	for i in list.size():
+		if list[i]["kind"] == "uniform":
+			slot = i
+	var figure: Node3D = man.get("body")
+	var worn := figure.find_children("*", "MeshInstance3D", true, false).filter(func(node): return node.visible).size()
+	check(slot >= 0 and not figure.get("stripped") and not str(Loot.take(man, 1, slot, agent)).is_empty() and figure.get("stripped"), "taking the uniform strips the man")
+	var roots: Array = [figure]
+	if figure.get("ragdoll") != null:
+		roots.append(figure.get("ragdoll"))
+	var left := 0
+	for root: Node in roots:
+		left += root.find_children("*", "MeshInstance3D", true, false).filter(func(node): return node.visible).size()
+	check(left > 5 and left < worn, "his kit is gone and he is still there (%d of %d pieces)" % [left, worn])
 	house.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame

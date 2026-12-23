@@ -37,6 +37,8 @@ const LootPanel = preload("res://scripts/loot_panel.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 var drag := BodyDrag.new()
 var stash_entries: Array = []
+# The backs of the parked vehicles, which take a body as well as any cupboard.
+var boot_entries: Array = []
 var failure_veil: ColorRect
 var overlay: Control
 var incident_log := IncidentLog.new()
@@ -104,6 +106,7 @@ func _ready() -> void:
 	ambience.position = Vector3(0, 2.4, -3.0)
 	add_child(ambience)
 	campaign_replay = not favour_assignment and Campaign.operation_completed(operation_id)
+	boot_entries = LevelMap.boots(LevelMap.read(Operations.map_for(operation_id)))
 	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.90, 0.30, 0.24) if operation_id == Operations.CONTRACT else Color(0.28, 0.85, 0.78), false)
 	exit = marker(exit_point, "EXTRACTION", Color(0.93, 0.72, 0.31), true)
 	exit.hide()
@@ -600,9 +603,10 @@ func _physics_process(delta: float) -> void:
 		if lying >= 0 and (drops.get("things")[lying]["at"] as Vector3).distance_to(player.global_position) < body_target.global_position.distance_to(player.global_position):
 			body_target = null
 	var cupboard := drag.stash_near(player.global_position, stash_entries) if drag.active() else Vector3.INF
+	var boot := drag.stash_near(player.global_position, boot_entries) if drag.active() and cupboard == Vector3.INF else Vector3.INF
 	if not is_instance_valid(mark) and interact_requested and pointer_captured() and (drag.active() or body_target != null):
 		if drag.active():
-			if cupboard != Vector3.INF:
+			if cupboard != Vector3.INF or boot != Vector3.INF:
 				drag.stash(drag.carried)
 				player.call("play_cue", "takedown")
 			else:
@@ -619,7 +623,7 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 		reachable = false
 	elif drag.active():
-		prompt.text = "[E] Stash body" if cupboard != Vector3.INF else "[E] Drop body"
+		prompt.text = "[E] Stash body" if cupboard != Vector3.INF else ("[E] Load body into the back" if boot != Vector3.INF else "[E] Drop body")
 		interact_requested = false
 		reachable = false
 	elif body_target != null and not reachable:

@@ -135,6 +135,18 @@ static func guard(entry: Dictionary) -> CharacterBody3D:
 	sentry.set_meta("keys", entry.get("keys", []))
 	return sentry
 
+# How far behind a parked vehicle's middle its back doors are.
+const BOOTS := {"van": 3.4, "limo": 3.4, "truck_box": 5.6, "truck_trailer": 4.5}
+
+# Where to stand to load a body into each vehicle on the site, as stash points.
+static func boots(map: Dictionary) -> Array:
+	var found: Array = []
+	for entry in map.get("place", []):
+		if BOOTS.has(entry.get("tile", "")):
+			var at: Array = entry["at"]
+			found.append([at[0], float(at[1]) + 0.05, float(at[2]) + float(BOOTS[entry["tile"]])])
+	return found
+
 static func vec(values: Array) -> Vector3:
 	return Vector3(values[0], values[1], values[2])
 

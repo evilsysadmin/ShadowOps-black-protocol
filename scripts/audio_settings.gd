@@ -2,11 +2,13 @@ extends VBoxContainer
 
 var effects_slider: HSlider
 var ambient_slider: HSlider
+var music_slider: HSlider
 var status: Label
 
 func _ready() -> void:
 	effects_slider = add_volume_row("Effects", GameSettings.effects_volume)
 	ambient_slider = add_volume_row("Ambience", GameSettings.ambient_volume)
+	music_slider = add_volume_row("Music", GameSettings.music_volume)
 	var actions := HBoxContainer.new()
 	add_child(actions)
 	var apply := Button.new()
@@ -51,4 +53,4 @@ func add_volume_row(caption: String, initial: float) -> HSlider:
 	return slider
 
 func _save() -> void:
-	status.text = "Saved" if GameSettings.save_audio_volumes(effects_slider.value, ambient_slider.value) else "Save failed"
+	status.text = "Saved" if GameSettings.save_audio_volumes(effects_slider.value, ambient_slider.value, music_slider.value) else "Save failed"

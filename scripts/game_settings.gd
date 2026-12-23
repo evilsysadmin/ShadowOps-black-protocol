@@ -4,6 +4,7 @@ const PATH := "user://settings.cfg"
 const TEMP_PATH := "user://settings.tmp"
 var effects_volume := 0.8
 var ambient_volume := 0.35
+var music_volume := 0.6
 # Cheaper rendering for phones and handhelds: no edge smoothing, no bloom.
 var light_graphics := false
 
@@ -16,6 +17,9 @@ func _ready() -> void:
 		var ambient: Variant = config.get_value("audio", "ambient_volume", 0.35)
 		if ambient is float or ambient is int:
 			ambient_volume = clampf(float(ambient), 0.0, 1.0)
+		var music: Variant = config.get_value("audio", "music_volume", 0.6)
+		if music is float or music is int:
+			music_volume = clampf(float(music), 0.0, 1.0)
 		if config.has_section_key("video", "light_graphics"):
 			light_graphics = config.get_value("video", "light_graphics", false) == true
 		else:
@@ -43,8 +47,9 @@ func save_effects_volume(value: float) -> bool:
 func save_ambient_volume(value: float) -> bool:
 	return save_audio_volumes(effects_volume, value)
 
-func save_audio_volumes(effects: float, ambient: float) -> bool:
-	if not is_finite(effects) or not is_finite(ambient):
+# A music level below zero means "leave it as it is".
+func save_audio_volumes(effects: float, ambient: float, music := -1.0) -> bool:
+	if not is_finite(effects) or not is_finite(ambient) or not is_finite(music):
 		return false
 	var config := ConfigFile.new()
 	if FileAccess.file_exists(PATH) and config.load(PATH) != OK:
@@ -53,12 +58,15 @@ func save_audio_volumes(effects: float, ambient: float) -> bool:
 	var bounded_ambient := clampf(ambient, 0.0, 1.0)
 	config.set_value("audio", "effects_volume", bounded)
 	config.set_value("audio", "ambient_volume", bounded_ambient)
+	var bounded_music := music_volume if music < 0.0 else clampf(music, 0.0, 1.0)
+	config.set_value("audio", "music_volume", bounded_music)
 	if config.save(TEMP_PATH) != OK:
 		return false
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP_PATH), ProjectSettings.globalize_path(PATH)) != OK:
 		return false
 	effects_volume = bounded
 	ambient_volume = bounded_ambient
+	music_volume = bounded_music
 	return true
 
 func save_light_graphics(on: bool) -> bool:

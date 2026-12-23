@@ -964,6 +964,7 @@ func run_regression() -> void:
 	check_contract_campaign()
 	await check_contract_scene()
 	await check_bodies_hidden()
+	check_score()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
@@ -1702,6 +1703,19 @@ func check_contract_scene() -> void:
 	var mark := house.get_node_or_null("NicoFerrant") as Node3D
 	var escort := house.get_node_or_null("GuardEscort") as Node3D
 	check(mark != null and escort != null and mission.get("operation_id") == "last_orders" and mission.call("contract_target") == mark, "the man and his bodyguard are in the house")
+	var music: Node = mission.get_node_or_null("Score")
+	check(music != null and not music.call("playing"), "the house has a score, silent on arrival")
+	var old_music := GameSettings.music_volume
+	GameSettings.music_volume = 0.6
+	var watcher := escort
+	var was_state: int = watcher.get("state")
+	watcher.set("state", preload("res://scripts/guard.gd").GuardState.ALERT)
+	mission.call("advance_score", 1.0)
+	check(music.call("playing") and (music.get("levels") as Dictionary)["alarm"] == 1.0, "a man on alert starts the drums")
+	watcher.set("state", was_state)
+	for i in 20:
+		mission.call("advance_score", 1.0)
+	GameSettings.music_volume = old_music
 	var ahead: Vector3 = -(mark.get("body") as Node3D).global_transform.basis.z
 	ahead = Vector3(ahead.x, 0.0, ahead.z).normalized()
 	check(not mark.call("open_to_takedown", mark.global_position + ahead) and mark.call("open_to_takedown", mark.global_position - ahead), "he can be taken from behind, not face to face")
@@ -1774,6 +1788,36 @@ func check_bodies_hidden() -> void:
 	house.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+# The music stays out of the way when calm, creeps in with suspicion and
+# breaks out with the alarm; both layers run in step.
+func check_score() -> void:
+	var Score := preload("res://scripts/score.gd")
+	check(Score.wanted(0.0, false, false) == {"tension": 0.0, "alarm": 0.0}, "no music while nobody suspects anything")
+	var uneasy: Dictionary = Score.wanted(0.4, false, false)
+	check(uneasy["tension"] > 0.3 and uneasy["tension"] < 1.0 and uneasy["alarm"] == 0.0, "suspicion brings the pulse up, not the drums")
+	check(Score.wanted(0.75, true, false)["tension"] >= 0.8 and Score.wanted(1.0, true, true)["alarm"] == 1.0, "a hunt tightens it and a fight brings the drums")
+	var music := Score.new()
+	add_child(music)
+	var pulse := music.get_node("Tension") as AudioStreamPlayer
+	var drums := music.get_node("Alarm") as AudioStreamPlayer
+	check((pulse.stream as AudioStreamWAV).data.size() == Score.FRAMES * 2 and (drums.stream as AudioStreamWAV).data.size() == Score.FRAMES * 2, "both layers are the same length")
+	var old_volume := GameSettings.music_volume
+	GameSettings.music_volume = 0.6
+	music.advance(0.1, 0.0, false, false)
+	check(not music.playing(), "calm is silent")
+	music.advance(1.0, 1.0, true, true)
+	check(pulse.playing and drums.playing and music.levels["alarm"] == 1.0, "the alarm starts both layers together")
+	music.advance(3.0, 0.0, false, false)
+	check(music.levels["alarm"] > 0.3, "the drums hold on after the agent is lost")
+	for i in 20:
+		music.advance(1.0, 0.0, false, false)
+	check(not music.playing(), "and die away when it is over")
+	GameSettings.music_volume = 0.0
+	music.advance(1.0, 1.0, true, true)
+	check(not music.playing(), "a zero music setting is silent")
+	GameSettings.music_volume = old_volume
+	music.free()
 
 func check_contract_branches() -> void:
 	# Standalone campaign instances use the already isolated test save.

@@ -5,8 +5,10 @@ const TEMP_PATH := "user://settings.tmp"
 var effects_volume := 0.8
 var ambient_volume := 0.35
 var music_volume := 0.6
-# Cheaper rendering for phones and handhelds: no edge smoothing, no bloom.
+# Cheaper rendering for weak graphics: the 3D view at three quarters of the
+# resolution (the HUD stays sharp), no edge smoothing, no bloom.
 var light_graphics := false
+const LIGHT_SCALE := 0.75
 
 func _ready() -> void:
 	var config := ConfigFile.new()
@@ -35,6 +37,10 @@ func _ready() -> void:
 const INTEGRATED_NAMES := ["intel", "uhd", "iris", "llvmpipe", "radeon graphics", "radeon(tm) graphics", "vega", "mesa dri"]
 
 func integrated_gpu() -> bool:
+	# A browser hides which card it is drawing with and costs more per draw than
+	# a native build, so it starts light; a strong machine can switch it off.
+	if OS.has_feature("web"):
+		return true
 	var adapter := RenderingServer.get_video_adapter_name().to_lower()
 	for name in INTEGRATED_NAMES:
 		if adapter.contains(name):
@@ -87,7 +93,11 @@ func save_light_graphics(on: bool) -> bool:
 func apply_graphics() -> void:
 	if not is_inside_tree():
 		return
-	get_tree().root.msaa_3d = Viewport.MSAA_DISABLED if light_graphics else Viewport.MSAA_2X
+	# Phones are always drawn light, whatever the switch says.
+	var touch := get_node_or_null("/root/TouchControls")
+	var thrifty: bool = light_graphics or (touch != null and touch.get("active") == true)
+	get_tree().root.msaa_3d = Viewport.MSAA_DISABLED if thrifty else Viewport.MSAA_2X
+	get_tree().root.scaling_3d_scale = LIGHT_SCALE if thrifty else 1.0
 	for node in get_tree().root.find_children("*", "WorldEnvironment", true, false):
 		var world := node as WorldEnvironment
 		if world.environment != null:

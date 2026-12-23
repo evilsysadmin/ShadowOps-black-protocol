@@ -23,6 +23,7 @@ func _ready() -> void:
 	var first := get_tree().current_scene
 	check(first != null and first.scene_file_path == "res://scenes/hotel.tscn", "the level is the current scene")
 	check(not get_tree().paused and not SceneTransition.curtain.visible, "playing resumes after the change")
+	check(first.has_meta(preload("res://scripts/nav_grid.gd").META), "the guards' map was built behind the curtain")
 	var mission: Node = first.get_node("Mission")
 	mission.call("agent_incapacitated")
 	mission.call("retry_operation")

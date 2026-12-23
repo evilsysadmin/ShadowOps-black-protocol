@@ -48,6 +48,12 @@ var pending_pitch := 0.0
 var model: VisualRig
 var camera: Camera3D
 var shoulder := 1.0
+# Aiming from a doorway or a corner can put a wall in front of that shoulder:
+# the camera then borrows the other one until the way is clear again.
+var borrowed_shoulder := false
+var shoulder_clear_for := 0.0
+const SHOULDER_RETURN := 0.4
+const SHOULDER_LOOK := 2.6
 # Shot down: the body drops and the camera leaves the shoulder to look at it.
 var fallen := false
 var field_hud: CanvasLayer
@@ -345,7 +351,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif field_mode and event.physical_keycode == KEY_V and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			sneak_latched = not sneak_latched
 		elif event.physical_keycode == KEY_Q:
-			shoulder *= -1.0
+			# He picks what he sees, borrowed or not.
+			shoulder *= -1.0 if not borrowed_shoulder else 1.0
+			borrowed_shoulder = false
 		elif field_mode and event.physical_keycode == KEY_H:
 			toggle_holster()
 		elif field_mode and event.physical_keycode == KEY_L:
@@ -584,10 +592,45 @@ static func camera_shoulder_offset(side: float, is_aiming: bool, is_crouched: bo
 		distance = CAMERA_CROUCH_SHOULDER
 	return signf(side) * distance
 
+# Whether the camera would see past the level from over that shoulder.
+func shoulder_open(side: float) -> bool:
+	var space := get_world_3d().direct_space_state
+	var basis := global_transform.basis.orthonormalized()
+	var origin := global_position + Vector3(0, pivot.position.y, 0)
+	var over := origin + basis.x * camera_shoulder_offset(side, aiming, crouched, cover_active)
+	var forward := -(basis * Basis(Vector3.RIGHT, pivot.rotation.x)).z
+	var skip: Array[RID] = [get_rid()]
+	for group in ["field_security", "civilians"]:
+		for body in get_tree().get_nodes_in_group(group):
+			skip.append((body as CollisionObject3D).get_rid())
+	for line in [[origin, over], [over - forward * CAMERA_AIM_DISTANCE * 0.6, over + forward * SHOULDER_LOOK]]:
+		var query := PhysicsRayQueryParameters3D.create(line[0], line[1])
+		query.collision_mask = collision_mask
+		query.exclude = skip
+		if not space.intersect_ray(query).is_empty():
+			return false
+	return true
+
+func choose_shoulder(delta: float) -> void:
+	# Cover has its own tucked framing, and walking about needs no swapping.
+	if not aiming or cover_active:
+		borrowed_shoulder = false
+		return
+	if not borrowed_shoulder:
+		if not shoulder_open(shoulder) and shoulder_open(-shoulder):
+			borrowed_shoulder = true
+			shoulder_clear_for = 0.0
+		return
+	# Back to his own side once it has stayed clear for a moment.
+	shoulder_clear_for = shoulder_clear_for + delta if shoulder_open(shoulder) else 0.0
+	if shoulder_clear_for >= SHOULDER_RETURN:
+		borrowed_shoulder = false
+
 func update_camera_shoulder(delta: float) -> void:
 	# The spring arm handles rear clearance; independently check the lateral pivot.
 	# Aim outside cover opens the shoulder; inside cover keep it near the body.
-	var target := camera_shoulder_offset(shoulder, aiming, crouched, cover_active)
+	choose_shoulder(delta)
+	var target := camera_shoulder_offset(-shoulder if borrowed_shoulder else shoulder, aiming, crouched, cover_active)
 	var desired := lerpf(pivot.position.x, target, 1.0 - exp(-15.0 * delta))
 	var origin := global_position + Vector3(0, pivot.position.y, 0)
 	var offset := global_transform.basis.x * desired

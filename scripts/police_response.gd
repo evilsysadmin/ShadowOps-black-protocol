@@ -1,4 +1,5 @@
 extends Node3D
+const CarDressing = preload("res://scripts/car_dressing.gd")
 # Make enough of a mess where somebody knows about it and the police are called.
 # The security terminal can cut the call while it is still being made; once the
 # cars pull up, officers come looking for the agent and do not stop. Shoot them
@@ -455,6 +456,11 @@ func slab(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> Mes
 	shape.size = size
 	return part(parent, shape, at, material)
 
+# A modelled body from assets/vehicles, finished in the given materials.
+func model(car: Node3D, name: String, finishes: Dictionary) -> void:
+	for piece: Array in CarDressing.pieces(name):
+		part(car, piece[1], Vector3.ZERO, finishes[piece[0]])
+
 # Patrol car, SWAT van or army truck, long axis along its own Z.
 func build_car(at: Vector3, yaw: float, kind := "police") -> Node3D:
 	var car := Node3D.new()
@@ -470,24 +476,19 @@ func build_car(at: Vector3, yaw: float, kind := "police") -> Node3D:
 	var chrome := paint(Color(0.55, 0.57, 0.6), 0.25, 0.9)
 	var wheel := 0.36
 	var height := 1.35
+	var lamp := glow_paint(Color(1.0, 0.94, 0.80))
+	lamp.emission_energy_multiplier = 2.0
+	var tail := glow_paint(Color(0.9, 0.05, 0.03))
 	match kind:
 		"police":
-			slab(car, Vector3(1.90, 0.46, 4.40), Vector3(0, 0.55, 0), black)
-			slab(car, Vector3(1.93, 0.40, 1.80), Vector3(0, 0.60, 0.05), white)
-			slab(car, Vector3(1.78, 0.14, 1.25), Vector3(0, 0.83, -1.45), black)
-			slab(car, Vector3(1.72, 0.50, 2.10), Vector3(0, 1.03, 0.20), glass)
-			slab(car, Vector3(1.66, 0.09, 1.50), Vector3(0, 1.31, 0.28), white)
-			lettering(car, "POLICE", 0.972, 0.62, 0.05, Color(0.04, 0.07, 0.22))
-			light_bar(car, 1.38)
+			model(car, "police", {"paint": white, "tyre": black, "glass": glass, "trim": chrome, "headlight": lamp, "tail": tail, "beacon_white": red, "beacon_blue": blue})
+			lettering(car, "POLICE", 0.975, 0.66, 0.02, Color(0.04, 0.07, 0.22))
+			ground_wash(car)
 		"swat":
 			height = 2.0
-			wheel = 0.42
-			slab(car, Vector3(2.00, 1.45, 3.30), Vector3(0, 1.22, 0.55), black)
-			slab(car, Vector3(1.98, 0.70, 1.10), Vector3(0, 0.85, -1.65), black)
-			slab(car, Vector3(1.90, 0.55, 0.60), Vector3(0, 1.47, -1.40), glass)
-			slab(car, Vector3(2.03, 0.10, 3.34), Vector3(0, 0.92, 0.55), chrome)
-			lettering(car, "SWAT", 1.012, 1.38, 0.55, Color(0.90, 0.92, 0.95))
-			light_bar(car, 1.98)
+			model(car, "van", {"paint": black, "tyre": rubber, "glass": glass, "trim": chrome, "headlight": lamp, "tail": tail})
+			lettering(car, "SWAT", 1.07, 1.40, 0.85, Color(0.90, 0.92, 0.95))
+			light_bar(car, 2.17)
 		"soldier":
 			height = 2.3
 			wheel = 0.50
@@ -499,24 +500,23 @@ func build_car(at: Vector3, yaw: float, kind := "police") -> Node3D:
 			slab(car, Vector3(1.96, 0.95, 2.80), Vector3(0, 1.83, 0.75), canvas)
 			for rib in [-0.55, 0.35, 1.25, 2.10]:
 				slab(car, Vector3(2.00, 0.99, 0.07), Vector3(0, 1.84, rib), olive)
-	for side in [-1.0, 1.0]:
-		for end in [-1.45, 1.45]:
-			var tyre := CylinderMesh.new()
-			tyre.top_radius = wheel
-			tyre.bottom_radius = wheel
-			tyre.height = 0.30
-			part(car, tyre, Vector3(side * 0.90, wheel, end), rubber).rotation.z = PI * 0.5
-			var hub := CylinderMesh.new()
-			hub.top_radius = wheel * 0.47
-			hub.bottom_radius = wheel * 0.47
-			hub.height = 0.32
-			part(car, hub, Vector3(side * 0.905, wheel, end), olive if kind == "soldier" else chrome).rotation.z = PI * 0.5
-	var lamp := glow_paint(Color(1.0, 0.94, 0.80))
-	lamp.emission_energy_multiplier = 2.0
-	var tail := glow_paint(Color(0.9, 0.05, 0.03))
-	for side in [-0.66, 0.66]:
-		slab(car, Vector3(0.34, 0.12, 0.04), Vector3(side, 0.66, -2.26), lamp)
-		slab(car, Vector3(0.34, 0.10, 0.04), Vector3(side, 0.70, 2.26), tail)
+	# The truck is still put together here; the others bring their own wheels and lamps.
+	if kind == "soldier":
+		for side in [-1.0, 1.0]:
+			for end in [-1.45, 1.45]:
+				var tyre := CylinderMesh.new()
+				tyre.top_radius = wheel
+				tyre.bottom_radius = wheel
+				tyre.height = 0.30
+				part(car, tyre, Vector3(side * 0.90, wheel, end), rubber).rotation.z = PI * 0.5
+				var hub := CylinderMesh.new()
+				hub.top_radius = wheel * 0.47
+				hub.bottom_radius = wheel * 0.47
+				hub.height = 0.32
+				part(car, hub, Vector3(side * 0.905, wheel, end), olive if kind == "soldier" else chrome).rotation.z = PI * 0.5
+		for side in [-0.66, 0.66]:
+			slab(car, Vector3(0.34, 0.12, 0.04), Vector3(side, 0.66, -2.26), lamp)
+			slab(car, Vector3(0.34, 0.10, 0.04), Vector3(side, 0.70, 2.26), tail)
 	# Solid: it stops bullets and can be hidden behind.
 	var bulk := StaticBody3D.new()
 	var collider := CollisionShape3D.new()
@@ -540,14 +540,17 @@ func lettering(car: Node3D, text: String, out: float, up: float, along: float, c
 		word.rotation.y = side * PI * 0.5
 		car.add_child(word)
 
-# Red and blue on the roof, with their wash painted on the ground.
-func light_bar(car: Node3D, up: float) -> void:
-	slab(car, Vector3(1.20, 0.05, 0.30), Vector3(0, up, 0.20), paint(Color(0.035, 0.04, 0.055)))
-	slab(car, Vector3(0.52, 0.13, 0.26), Vector3(-0.34, up + 0.08, 0.20), red)
-	slab(car, Vector3(0.52, 0.13, 0.26), Vector3(0.34, up + 0.08, 0.20), blue)
+func ground_wash(car: Node3D) -> void:
 	for wash in [[-1.6, red_glow], [1.6, blue_glow]]:
 		var quad := QuadMesh.new()
 		quad.size = Vector2(6.5, 6.5)
 		var pool := part(car, quad, Vector3(wash[0], 0.04, 0), wash[1])
 		pool.rotation.x = -PI * 0.5
 		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# Red and blue on the roof, with their wash painted on the ground.
+func light_bar(car: Node3D, up: float) -> void:
+	slab(car, Vector3(1.20, 0.05, 0.30), Vector3(0, up, 0.20), paint(Color(0.035, 0.04, 0.055)))
+	slab(car, Vector3(0.52, 0.13, 0.26), Vector3(-0.34, up + 0.08, 0.20), red)
+	slab(car, Vector3(0.52, 0.13, 0.26), Vector3(0.34, up + 0.08, 0.20), blue)
+	ground_wash(car)

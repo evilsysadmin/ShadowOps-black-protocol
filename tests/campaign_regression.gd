@@ -961,6 +961,8 @@ func run_regression() -> void:
 	check_late_pay_reloads()
 	await check_villa_scene()
 	await check_villa_reachable()
+	check_contract_campaign()
+	await check_contract_scene()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
@@ -1663,6 +1665,77 @@ func check_late_pay_reloads() -> void:
 	restore.record_intel("retain", clean)
 	restore.free()
 	Campaign.load_campaign()
+
+# A side contract: open from the second job, paid once, off the ladder.
+func check_contract_campaign() -> void:
+	var Ops := preload("res://scripts/operation_catalog.gd")
+	var campaign_script := preload("res://scripts/campaign.gd")
+	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	check(not Ops.available_operations(false).has(Ops.CONTRACT) and Ops.available_operations(true).has(Ops.CONTRACT) and Ops.available_operations(true).back() == Ops.ARCHIVE, "the contract opens with the second job and the briefing still leads with the ladder")
+	check(Ops.scene_for(Ops.CONTRACT) == "res://scenes/last_orders.tscn" and Ops.title_for(Ops.CONTRACT) == "LAST ORDERS", "the contract has its scene and title")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var probe := campaign_script.new()
+	check(not probe.record_contract(clean), "nobody hires an agent with no work behind him")
+	check(probe.record_intel("retain", clean), "first job done")
+	var before := probe.earned_credits()
+	check(probe.record_contract(clean) and probe.earned_credits() == before + probe.reward_for_completion(true, clean, Ops.pay_scale(Ops.CONTRACT)), "the contract pays")
+	check(probe.record_contract(clean) and probe.earned_credits() == before + probe.reward_for_completion(true, clean, Ops.pay_scale(Ops.CONTRACT)), "and pays once")
+	var again := campaign_script.new()
+	again.load_campaign()
+	check(not again.save_blocked and again.operation_completed(Ops.CONTRACT) and again.earned_credits() == probe.earned_credits(), "the contract survives a reload")
+	probe.free()
+	again.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var restore := campaign_script.new()
+	restore.record_intel("retain", clean)
+	restore.free()
+	Campaign.load_campaign()
+
+func check_contract_scene() -> void:
+	var house: Node = preload("res://scenes/last_orders.tscn").instantiate()
+	add_child(house)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var agent := house.get_node("Agent") as CharacterBody3D
+	var mission := house.get_node("Mission")
+	var mark := house.get_node_or_null("NicoFerrant") as Node3D
+	var escort := house.get_node_or_null("GuardEscort") as Node3D
+	check(mark != null and escort != null and mission.get("operation_id") == "last_orders" and mission.call("contract_target") == mark, "the man and his bodyguard are in the house")
+	var ahead: Vector3 = -(mark.get("body") as Node3D).global_transform.basis.z
+	ahead = Vector3(ahead.x, 0.0, ahead.z).normalized()
+	check(not mark.call("open_to_takedown", mark.global_position + ahead) and mark.call("open_to_takedown", mark.global_position - ahead), "he can be taken from behind, not face to face")
+	mission.call("follow_contract")
+	check((mission.get("intel_point") as Vector3).distance_to(mark.global_position) < 2.5, "the marker rides with him")
+	agent.global_position = mark.global_position - ahead
+	await get_tree().physics_frame
+	check(mission.call("takedown_target") == mark and mission.call("perform_takedown", mark), "the agent puts him down")
+	mission.call("follow_contract")
+	check(int(mission.get("stage")) == 1, "with him down the job is to walk out")
+	check(mission.get("drag").call("target", agent.global_position, mission.call("contract_targets")) == mark, "his body can be dragged away")
+	var police: Node = mission.get("police")
+	check(float(police.call("mess")) < 1.0, "the man the job was on is not collateral")
+	house.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	house = preload("res://scenes/last_orders.tscn").instantiate()
+	add_child(house)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	mission = house.get_node("Mission")
+	mark = house.get_node("NicoFerrant") as Node3D
+	mark.call("panic")
+	var car: Vector3 = mark.get("car")
+	var way: Array = mark.call("plan_escape", mark.global_position + Vector3(-3, 0, 0))
+	check(not way.is_empty() and (way.back() as Vector3).distance_to(car) < 1.5, "frightened, he makes for his car")
+	mark.global_position = car
+	mark.call("flee", 1.0)
+	check(not mark.get("got_away") and int(mission.get("stage")) == 0, "getting the car going takes him a moment")
+	mark.call("flee", 2.5)
+	check(mark.get("got_away") and int(mission.get("stage")) == 3 and mission.get("objective").text.contains("got away"), "if he reaches it the job is lost")
+	house.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 func check_contract_branches() -> void:
 	# Standalone campaign instances use the already isolated test save.

@@ -118,7 +118,8 @@ func reached() -> int:
 func mess() -> float:
 	var total := 0.0
 	for person in get_tree().get_nodes_in_group("civilians"):
-		if level().is_ancestor_of(person) and int(person.get("health")) <= 0:
+		# The man the job was on is not collateral damage.
+		if level().is_ancestor_of(person) and int(person.get("health")) <= 0 and not person.is_in_group("targets"):
 			total += MESS_LIMIT
 	for member in mission.call("security_roster"):
 		if int(member.get("health")) <= 0 and not member.has_meta("reinforcement"):

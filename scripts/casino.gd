@@ -20,6 +20,10 @@ const REEL_CYCLE := 40
 const REEL_FACES := [Color(1.0, 0.72, 0.28), Color(1.0, 0.18, 0.2), Color(0.35, 0.95, 0.45), Color(0.95, 0.95, 0.9), Color(0.25, 0.55, 1.0)]
 const REEL_BANK_SHIFT := 17
 
+# What job is on tonight, and where it points; a contract run in the same house changes both.
+var job_id := "counting_room"
+var objective_at := BOOKS_POINT
+
 var marquee_lights: Array[OmniLight3D] = []
 var flicker_elapsed := 0.0
 var flicker_tick := 0
@@ -56,8 +60,8 @@ func _ready() -> void:
 	var mission := Node3D.new()
 	mission.name = "Mission"
 	mission.set_script(preload("res://scripts/mission.gd"))
-	mission.set("operation_id", "counting_room")
-	mission.set("intel_point", BOOKS_POINT)
+	mission.set("operation_id", job_id)
+	mission.set("intel_point", objective_at)
 	mission.set("exit_point", Vector3(SPAWN.x, 0.65, SPAWN.z))
 	mission.set("side_entries", map.get("side_objectives", []))
 	mission.set("alarm_entries", map.get("alarm_panels", []))
@@ -81,6 +85,7 @@ func _ready() -> void:
 		add_child(sentry)
 	for entry in map.get("civilians", []):
 		add_child(LevelMap.civilian(entry))
+	populate()
 	var entrance := Label3D.new()
 	entrance.text = "SERVICE ENTRANCE"
 	entrance.position = SPAWN + Vector3(0, 2.1, -3.0)
@@ -101,6 +106,10 @@ func _ready() -> void:
 				reels[bank].append(found)
 	advance_reels(REEL_INTERVAL)
 	LevelMap.new().fuse_children(self)
+
+# Who else is here tonight, besides the house.
+func populate() -> void:
+	pass
 
 # The hotel's rain, moved over the alley.
 static func alley_rain() -> CPUParticles3D:

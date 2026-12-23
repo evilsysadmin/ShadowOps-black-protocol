@@ -94,6 +94,7 @@ var loot_index := 0
 var loot_panel: PanelContainer
 var loot_notice := ""
 var loot_notice_remaining := 0.0
+var failure_reason := "Agent incapacitated"
 
 func _ready() -> void:
 	player = get_parent().get_node("Agent") as CharacterBody3D
@@ -103,7 +104,7 @@ func _ready() -> void:
 	ambience.position = Vector3(0, 2.4, -3.0)
 	add_child(ambience)
 	campaign_replay = not favour_assignment and Campaign.operation_completed(operation_id)
-	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.28, 0.85, 0.78), false)
+	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.90, 0.30, 0.24) if operation_id == Operations.CONTRACT else Color(0.28, 0.85, 0.78), false)
 	exit = marker(exit_point, "EXTRACTION", Color(0.93, 0.72, 0.31), true)
 	exit.hide()
 	var hud := CanvasLayer.new()
@@ -235,6 +236,8 @@ func _ready() -> void:
 		show_radio("HANDLER / Varga's drive is in the study, behind the hall. His security chief carries the key, or work the lock. Your boat is at the jetty on the far side, so do not come back the way you went in.")
 	elif operation_id == Operations.DOCKS:
 		show_radio("HANDLER / The manifest is in the harbour master's office, in the admin block on the far side of the yard. The foreman carries the key; the records keyholder carries another. Or work the lock. Mind the cameras.")
+	elif operation_id == Operations.CONTRACT:
+		show_radio("AGENT / Ferrant. Pale suit, one bodyguard. He never stays anywhere long, and if he bolts it is for his car out front.")
 	elif operation_id == Operations.CASINO:
 		show_radio("HANDLER / The Corvo family keeps the real books in the counting room safe. Quiet in, quiet out.")
 	elif operation_id == Operations.RELAY:
@@ -321,6 +324,8 @@ static func intro_context(operation: String, is_favour: bool, intel_choice: Stri
 		context = "PIER NINE / SOUTH GATE"
 	elif operation == Operations.CASINO:
 		context = "GILDED LILY / SERVICE ENTRANCE"
+	elif operation == Operations.CONTRACT:
+		context = "GILDED LILY / A PAID JOB"
 	elif operation == Operations.ARCHIVE:
 		context = "RESTRICTED ARCHIVE / " + ("SERVICE ACCESS" if intel_choice == "share" else "MAIN ACCESS")
 	elif operation == Operations.RELAY:
@@ -566,7 +571,7 @@ func _physics_process(delta: float) -> void:
 		# Standing still, the body stays where it lies instead of swinging round.
 		drag.follow(player, motion if motion.length() > 0.2 else toward_agent, delta)
 	player.set("dragging", drag.active())
-	var body_target := drag.target(player.global_position, security_roster()) if not drag.active() else null
+	var body_target := drag.target(player.global_position, security_roster() + contract_targets()) if not drag.active() else null
 	var roster := security_roster()
 	var loot_target: Node3D = BodyLoot.target(player.global_position, roster) if not drag.active() and loot_body == null else null
 	loot_notice_remaining = maxf(0.0, loot_notice_remaining - delta)
@@ -584,8 +589,10 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(loot_body) or gap.length() > BodyLoot.REACH + 0.9 or drag.active():
 			close_loot()
 		loot_target = null
+	follow_contract()
 	var target := intel_point if stage == Stage.RECOVER else exit_point
-	var reachable := can_reach(target)
+	# Nothing to pick up on a contract: the man has to be put down.
+	var reachable := can_reach(target) and not (stage == Stage.RECOVER and contract_target() != null)
 	prompt.text = ""
 	# A thing on the floor that is nearer than the body gets E first.
 	if body_target != null and not drag.active():
@@ -668,6 +675,9 @@ func _physics_process(delta: float) -> void:
 				# Whoever came for the agent is dealt with, and what they had on tape goes with them.
 				record_failed = not Footage.clear()
 				stage = Stage.COMPLETE
+			elif operation_id == Operations.CONTRACT:
+				record_failed = not Campaign.record_contract(final_field_report)
+				stage = Stage.COMPLETE
 			elif operation_id == Operations.VILLA:
 				record_failed = not Campaign.record_villa(final_field_report)
 				stage = Stage.COMPLETE
@@ -703,7 +713,7 @@ func settle_reputation(paid: bool) -> void:
 		return
 	var dead := 0
 	for person in get_tree().get_nodes_in_group("civilians"):
-		if is_ancestor_of(person) and int(person.get("health")) <= 0:
+		if is_ancestor_of(person) and int(person.get("health")) <= 0 and not person.is_in_group("targets"):
 			dead += 1
 	var fee := 0
 	if paid and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
@@ -826,7 +836,7 @@ func compose_objective() -> void:
 			decision_label.show()
 			prompt.text = "Mission complete — press R to return to safehouse"
 		Stage.FAILED:
-			objective.text = "OPERATION FAILED | Agent incapacitated"
+			objective.text = "OPERATION FAILED | " + failure_reason
 			failure_veil.show()
 			decision_label.text = "COMPROMISED\n\n[T] Try again      [R] Return to safehouse"
 			decision_label.show()
@@ -866,7 +876,7 @@ func under_fire() -> bool:
 # The guard the agent could drop from where they stand, if any.
 func takedown_target() -> Node3D:
 	var origin := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
-	for member in security_roster():
+	for member in security_roster() + contract_targets():
 		if not member.has_method("open_to_takedown") or not bool(member.call("open_to_takedown", player.global_position)):
 			continue
 		# Not through a wall or a door frame.
@@ -887,8 +897,45 @@ func refresh_overlay() -> void:
 	overlay.set("guards", security_roster())
 	var playing := stage == Stage.RECOVER or stage == Stage.EXTRACT
 	overlay.set("objective", (intel_point if stage == Stage.RECOVER else exit_point) if playing else FieldOverlay.OBJECTIVE_HIDDEN)
-	overlay.set("objective_name", "OBJECTIVE" if stage == Stage.RECOVER else "EXIT")
+	overlay.set("objective_name", ("TARGET" if contract_target() != null else "OBJECTIVE") if stage == Stage.RECOVER else "EXIT")
 	overlay.set("objective_tint", FieldHud.ACCENT if stage == Stage.RECOVER else FieldHud.AMBER)
+
+# --- contracts ---------------------------------------------------------------
+
+func contract_targets() -> Array[Node]:
+	var result: Array[Node] = []
+	for member in SceneGroups.under(get_parent(), ["targets"]):
+		if not member.is_queued_for_deletion():
+			result.append(member)
+	return result
+
+# The man this job is on, or null on any other kind of job.
+func contract_target() -> Node3D:
+	var found := contract_targets()
+	return null if found.is_empty() else found[0] as Node3D
+
+# The marker rides above him; the job turns round the moment he is down.
+func follow_contract() -> void:
+	var mark := contract_target()
+	if mark == null or stage != Stage.RECOVER:
+		return
+	if int(mark.get("health")) <= 0:
+		stage = Stage.EXTRACT
+		player.call("play_cue", "objective")
+		show_radio("AGENT / Ferrant is done. Walk, do not run.")
+		intel.hide()
+		exit.show()
+		refresh_objective()
+		return
+	intel_point = mark.global_position + Vector3(0, 2.35, 0)
+	intel.global_position = intel_point
+
+# Out of the gate in his own car: there is no job left to do.
+func target_escaped() -> void:
+	if stage != Stage.RECOVER:
+		return
+	failure_reason = "Ferrant got away"
+	agent_incapacitated()
 
 func security_roster() -> Array[Node]:
 	var result: Array[Node] = []

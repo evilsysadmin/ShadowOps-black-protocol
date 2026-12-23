@@ -9,6 +9,7 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const ArchiveLevel = preload("res://scripts/archive.gd")
 const RelayLevel = preload("res://scripts/relay.gd")
 const CasinoLevel = preload("res://scripts/casino.gd")
+const ContractLevel = preload("res://scripts/last_orders.gd")
 const DocksLevel = preload("res://scripts/docks.gd")
 const VillaLevel = preload("res://scripts/villa.gd")
 const SiteIntel = preload("res://scripts/site_intel.gd")
@@ -255,6 +256,8 @@ func update_operation(index: int) -> void:
 # Where the agent comes in, which the briefing may show: the way in is known, what waits inside is not.
 func site_entry(operation: String) -> Vector3:
 	match operation:
+		Operations.CONTRACT:
+			return CasinoLevel.SPAWN
 		Operations.VILLA:
 			return VillaLevel.SPAWN
 		Operations.DOCKS:
@@ -293,6 +296,9 @@ func main_objective_point(operation: String) -> Vector3:
 			return RelayLevel.DRIVE_POINT
 		Operations.CASINO:
 			return CasinoLevel.BOOKS_POINT
+		Operations.CONTRACT:
+			# Where his evening starts.
+			return ContractLevel.ROUTINE[0]["at"]
 		Operations.DOCKS:
 			return DocksLevel.MANIFEST_POINT
 		Operations.VILLA:

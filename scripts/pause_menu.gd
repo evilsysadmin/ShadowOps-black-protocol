@@ -2,7 +2,7 @@ extends CanvasLayer
 
 const Typography = preload("res://scripts/typography.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
-const BINDINGS := [["WASD", "Move"], ["Shift", "Sprint (loud)"], ["Ctrl / V", "Sneak"], ["C", "Cover"], ["Q", "Swap shoulder"], ["E", "Use / takedown / drag"], ["Hold F", "Aim lure"], ["RMB", "Aim"], ["LMB", "Fire (loud)"], ["R", "Reload"], ["M", "Tactical map"], ["H", "Show controls"]]
+const BINDINGS := [["WASD", "Move"], ["Shift", "Sprint (loud)"], ["Ctrl / V", "Sneak"], ["C", "Cover"], ["Q", "Swap shoulder"], ["E", "Use / takedown / drag"], ["Hold F", "Aim lure"], ["RMB", "Aim"], ["LMB", "Fire (loud)"], ["R", "Reload"], ["M", "Tactical map"], ["F1", "All controls"]]
 
 var agent: CharacterBody3D
 var overlay: ColorRect

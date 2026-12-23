@@ -675,7 +675,7 @@ func _physics_process(delta: float) -> void:
 		prompt.text = "[G] Search body"
 	var fighting := under_fire()
 	if fighting and not bool(side.get("fighting")):
-		player.set("controls_remaining", 0.0)
+		player.call("close_help")
 	side.call("set_fighting", fighting)
 	var asked := interact_requested and pointer_captured()
 	if not is_instance_valid(mark) and not reachable:

@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const HelpPanel = preload("res://scripts/help_panel.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 const WALK_SPEED := 2.3
@@ -112,9 +113,7 @@ const Earshot = preload("res://scripts/noise.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
 const Effects = preload("res://scripts/effects.gd")
 var distraction_label: Label
-var controls_label: Label
-const CONTROLS_SECONDS := 10.0
-var controls_remaining := CONTROLS_SECONDS
+var help_panel: CenterContainer
 var distraction_feedback_remaining := 0.0
 const DISTRACTION_FEEDBACK_SECONDS := 1.5
 const MAX_HEALTH := 100
@@ -212,14 +211,22 @@ func _ready() -> void:
 	if not field_mode:
 		label.text = "BLACK PROTOCOL  /  SAFEHOUSE"
 	FieldHud.dress(label, 15, FieldHud.ACCENT)
+	# No key list on screen: a small reminder of where to find it.
 	var controls := Label.new()
-	controls_label = controls
 	controls.name = "ControlsHint"
-	controls.position = Vector2(24, 120 if field_mode else 42)
-	controls.text = "WASD · Shift sprint (loud) · Ctrl hold / V toggle sneak · Space jump · C cover · Q shoulder · E interact / takedown / drag body\nG search body · I inventory · H holster / draw · L torch · X weapon · Z put on gear · B dressing · O optional list · M map\nRMB aim · LMB fire (loud) · R reload · Hold F aim lure, release to throw\nF1 show controls · F3 performance · Esc pause" if field_mode else "WASD · Mouse · E interact · Esc pause"
-	FieldHud.dress(controls, 13, FieldHud.MUTED)
+	controls.position = Vector2(24, 88 if field_mode else 42)
+	controls.text = "F1  help"
+	FieldHud.dress(controls, 12, FieldHud.MUTED)
 	hud.add_child(controls)
+	help_panel = HelpPanel.new()
+	help_panel.name = "Help"
+	help_panel.field = field_mode
 	hud.add_child(label)
+	# Its own layer, so it covers whatever else is on the screen.
+	var help_layer := CanvasLayer.new()
+	help_layer.layer = 4
+	add_child(help_layer)
+	help_layer.add_child(help_panel)
 	# In the field the objective takes that corner.
 	label.visible = not field_mode
 	health_label = Label.new()
@@ -409,8 +416,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_holster()
 		elif field_mode and event.physical_keycode == KEY_L:
 			toggle_torch()
-		elif field_mode and event.physical_keycode == KEY_F1:
-			controls_remaining = 0.0 if controls_remaining > 0.0 else CONTROLS_SECONDS
+		elif event.physical_keycode == KEY_F1:
+			toggle_help()
 		elif field_mode and event.physical_keycode == KEY_X and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			cycle_weapon()
 		elif field_mode and event.physical_keycode == KEY_B and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -522,7 +529,6 @@ func _physics_process(delta: float) -> void:
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 		).limit_length()
-	advance_controls_hint(delta)
 	refresh_weight(delta)
 	advance_distraction_feedback(delta)
 	advance_cover_feedback(delta)
@@ -1107,13 +1113,13 @@ func eye_height() -> float:
 	return 0.88 if crouched else 1.45
 
 
-# The key list is a reminder, not furniture: it fades, and H brings it back.
-func advance_controls_hint(delta: float) -> void:
-	if not field_mode or not is_instance_valid(controls_label):
-		return
-	controls_remaining = maxf(0.0, controls_remaining - delta)
-	controls_label.modulate.a = minf(1.0, controls_remaining)
-	controls_label.visible = controls_remaining > 0.0
+func toggle_help() -> void:
+	if is_instance_valid(help_panel):
+		help_panel.visible = not help_panel.visible
+
+func close_help() -> void:
+	if is_instance_valid(help_panel):
+		help_panel.hide()
 
 # What the agent carries against what they can: always on the field HUD, since
 # weight is what stops a pickup.

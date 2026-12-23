@@ -1,5 +1,6 @@
 extends Node3D
 
+const Typography = preload("res://scripts/typography.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
@@ -233,6 +234,7 @@ func add_wayfinding(assisted: bool) -> void:
 	entry.position = (ASSISTED_SPAWN if assisted else INDEPENDENT_SPAWN) + Vector3(0, 2.15, 0)
 	entry.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	entry.font_size = 36
+	entry.font = Typography.HEADING
 	entry.pixel_size = 0.004
 	entry.visibility_range_begin = 4.5
 	add_child(entry)
@@ -240,6 +242,7 @@ func add_wayfinding(assisted: bool) -> void:
 	records.text = "RECORDS / B-02"
 	records.position = Vector3(-3.0, 1.72, -6.9)
 	records.font_size = 48
+	records.font = Typography.HEADING
 	records.pixel_size = 0.006
 	add_child(records)
 

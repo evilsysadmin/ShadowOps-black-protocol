@@ -5,6 +5,7 @@ extends CanvasLayer
 # and freezes the operation while it is up; it shows the layout, the
 # objective, the exit and the agent, never where the guards are.
 
+const Typography = preload("res://scripts/typography.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const SiteIntel = preload("res://scripts/site_intel.gd")
@@ -135,7 +136,7 @@ func draw_map() -> void:
 	canvas.draw_rect(frame, Color(0.035, 0.06, 0.075, 0.96))
 	canvas.draw_rect(Rect2(frame.position, Vector2(3, frame.size.y)), FieldHud.ACCENT)
 	var font := ThemeDB.fallback_font
-	canvas.draw_string(font, frame.position + Vector2(18, 24), "SHADOWOPS / TACTICAL MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, FieldHud.ACCENT)
+	canvas.draw_string(Typography.HEADING, frame.position + Vector2(18, 24), "SHADOWOPS / TACTICAL MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, FieldHud.ACCENT)
 	var scale := map_scale()
 	var plan := Vector2(bounds.size.x, bounds.size.y) * scale
 	var origin := frame.position + Vector2((MAP_SIZE.x - plan.x) * 0.5, HEADER + (MAP_SIZE.y - HEADER - FOOTER - plan.y) * 0.5)

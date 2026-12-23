@@ -1,5 +1,6 @@
 extends Control
 
+const Typography = preload("res://scripts/typography.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
 var portrait_viewport: SubViewport
@@ -47,7 +48,8 @@ func _ready() -> void:
 	shell.add_child(panel)
 	add_line("SHADOWOPS / ENCRYPTED CHANNEL", 18, Color(0.50, 0.80, 0.75))
 	add_line("HANDLER", 34, Color(0.94, 0.94, 0.90))
-	message = add_line("", 22, Color(0.85, 0.89, 0.89))
+	message = add_line("", 20, Color(0.85, 0.89, 0.89))
+	Typography.typed(message)
 	status = add_line("", 18, Color(0.66, 0.83, 0.80))
 	build_attitudes()
 	choices = VBoxContainer.new()
@@ -243,6 +245,7 @@ func add_line(content: String, size: int, tint: Color) -> Label:
 	label.text = content
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", size)
+	Typography.title(label, size)
 	label.add_theme_color_override("font_color", tint)
 	panel.add_child(label)
 	return label

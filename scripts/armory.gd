@@ -1,5 +1,6 @@
 extends Control
 
+const Typography = preload("res://scripts/typography.gd")
 const HandlerDialogue = preload("res://scripts/handler_dialogue.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
@@ -218,6 +219,7 @@ func line(content: String, size: int, tint := Color(1, 1, 1)) -> Label:
 	label.text = content
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", size)
+	Typography.title(label, size)
 	if tint != Color(1, 1, 1):
 		label.add_theme_color_override("font_color", tint)
 	panel.add_child(label)

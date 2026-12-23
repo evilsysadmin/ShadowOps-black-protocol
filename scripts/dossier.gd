@@ -1,5 +1,6 @@
 extends Control
 
+const Typography = preload("res://scripts/typography.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
@@ -179,6 +180,7 @@ func line(parent: Container, message: String, font_size: int, tint: Color) -> La
 	label.text = message
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", font_size)
+	Typography.title(label, font_size)
 	label.add_theme_color_override("font_color", tint)
 	parent.add_child(label)
 	return label

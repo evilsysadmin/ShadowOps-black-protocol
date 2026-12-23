@@ -1,4 +1,5 @@
 extends Node3D
+const Typography = preload("res://scripts/typography.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 const SceneAmbience = preload("res://scripts/scene_ambience.gd")
@@ -246,13 +247,14 @@ func _ready() -> void:
 	radio_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(radio_label)
 	radio_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	radio_label.offset_left = -390
+	radio_label.offset_left = -450
 	radio_label.offset_right = -24
 	radio_label.offset_top = 24
 	radio_label.offset_bottom = 120
 	radio_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	Typography.typed(radio_label)
 	radio_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	FieldHud.dress(radio_label, 17, FieldHud.ACCENT, true)
+	FieldHud.dress(radio_label, 14, FieldHud.ACCENT, true)
 	radio_label.add_theme_color_override("font_shadow_color", Color.BLACK)
 	radio_label.add_theme_constant_override("shadow_offset_x", 2)
 	radio_label.add_theme_constant_override("shadow_offset_y", 2)
@@ -427,6 +429,7 @@ func place_tip_beacons() -> void:
 			if label != null:
 				label.no_depth_test = true
 				label.font_size = 28
+				label.font = Typography.HEADING
 				label.position.y = 0.6
 
 func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node3D:
@@ -448,6 +451,7 @@ func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node
 	label.text = title
 	label.position.y = 0.45
 	label.font_size = 38
+	label.font = Typography.HEADING
 	label.pixel_size = 0.004
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.modulate = tint
@@ -909,6 +913,7 @@ func stage_failure() -> void:
 	decision_label.offset_top = 120
 	decision_label.offset_bottom = 250
 	decision_label.add_theme_font_size_override("font_size", 26)
+	Typography.title(decision_label, 26)
 	decision_label.modulate.a = 0.0
 	failure_veil.color.a = 0.22
 	failure_veil.modulate.a = 0.0

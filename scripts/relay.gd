@@ -1,5 +1,6 @@
 extends Node3D
 
+const Typography = preload("res://scripts/typography.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
@@ -253,6 +254,7 @@ func signage(content: String, at: Vector3, hide_within := 0.0) -> void:
 	label.text = content
 	label.position = at
 	label.font_size = 42
+	label.font = Typography.HEADING
 	label.pixel_size = 0.005
 	label.visibility_range_begin = hide_within
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

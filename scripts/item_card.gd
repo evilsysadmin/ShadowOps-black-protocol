@@ -179,7 +179,7 @@ static func versus(id: String, condition: float, held_id: String, held_condition
 		return ["▲ out-guns yours", GOOD]
 	if theirs < mine * 0.88:
 		return ["▼ weaker than yours", BAD]
-	return ["≈ about even", NEUTRAL]
+	return ["~ about even", NEUTRAL]
 
 static func weapon_chips(id: String, condition: float) -> Array:
 	var def := Weapons.definition(id)

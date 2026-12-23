@@ -2,6 +2,7 @@ extends Node3D
 # The reprisal: somebody saw your face on a tape and has come to your flat.
 # The layout is data/maps/night_visit.json; this adds the night, the lamps and the people.
 
+const Typography = preload("res://scripts/typography.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const RoamingRain = preload("res://scripts/roaming_rain.gd")
@@ -64,6 +65,7 @@ func _ready() -> void:
 	sign_label.position = Vector3(-9.8, 2.1, -4.5)
 	sign_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sign_label.font_size = 36
+	sign_label.font = Typography.HEADING
 	sign_label.pixel_size = 0.004
 	sign_label.visibility_range_begin = 4.0
 	add_child(sign_label)

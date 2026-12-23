@@ -972,6 +972,7 @@ func run_regression() -> void:
 	check_baked_load_work()
 	check_merging_without_read_back()
 	check_fusing_by_finish()
+	check_flat_figures()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -5246,3 +5247,37 @@ func check_casino_reachable() -> void:
 		check(reached, "casino: %s can be walked to from the service door" % name)
 	casino.queue_free()
 	await get_tree().process_frame
+
+func check_flat_figures() -> void:
+	var Visual = preload("res://scripts/character_visual.gd")
+	var Bake = preload("res://scripts/corpse_bake.gd")
+	var Guard = preload("res://scripts/guard.gd")
+	var was_light: bool = GameSettings.light_graphics
+	var kit: Array = Guard.kit_for("Guard", "patrol")
+	var counts: Array[int] = []
+	for light in [false, true]:
+		GameSettings.light_graphics = light
+		var man = Visual.new()
+		man.look = "guard"
+		man.role = "patrol"
+		man.persona = "Guard"
+		man.merge_parts = true
+		add_child(man)
+		man.build(kit[0], kit[1])
+		counts.append(man.find_children("*", "MeshInstance3D", true, false).size())
+		check(Visual.has_part(man, "TacCapBadge") or Visual.has_part(man, "Carrier"), "a merged figure still knows what it wears")
+		if light:
+			Bake.bake(man)
+			var corpse := man.get_node("Corpse") as MeshInstance3D
+			var dark := false
+			for surface in corpse.mesh.get_surface_count():
+				var colours = corpse.mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR]
+				if colours != null:
+					for colour: Color in colours:
+						dark = dark or colour.get_luminance() < 0.3
+			check(dark, "a flat-painted body keeps its colours when it is baked")
+			man.strip_uniform()
+			check(man.stripped and man.has_node("Corpse"), "a flat-painted body can still be undressed")
+		man.free()
+	GameSettings.light_graphics = was_light
+	check(counts[1] < counts[0] - 4, "light graphics draws a guard in fewer pieces")

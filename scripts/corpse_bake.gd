@@ -46,7 +46,8 @@ static func bake(root: Node3D) -> void:
 			if not groups.has(key):
 				groups[key] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedColorArray(), PackedInt32Array(), PackedInt32Array()]
 			var group: Array = groups[key]
-			var ready: Array = ready_piece(piece.mesh, surface, material.albedo_color if plain else Color.WHITE, mirrored)
+			var painted: bool = material.vertex_color_is_srgb and material.vertex_color_use_as_albedo
+			var ready: Array = ready_piece(piece.mesh, surface, material.albedo_color if plain else Color.WHITE, mirrored, painted)
 			var base: int = group[0].size()
 			group[0].append_array(place * (ready[0] as PackedVector3Array))
 			group[1].append_array(turn * (ready[1] as PackedVector3Array))
@@ -111,7 +112,8 @@ static func warm(root: Node3D) -> void:
 				var source := MeshData.of(mesh, surface)
 				rough_cache[[mesh, surface]] = simplified(source, source[Mesh.ARRAY_INDEX])
 
-static func ready_piece(mesh: Mesh, surface: int, colour: Color, mirrored: bool) -> Array:
+# `painted` pieces already carry their colour on the vertices.
+static func ready_piece(mesh: Mesh, surface: int, colour: Color, mirrored: bool, painted := false) -> Array:
 	var source := MeshData.of(mesh, surface)
 	var points: PackedVector3Array = source[Mesh.ARRAY_VERTEX]
 	var uvs := PackedVector2Array()
@@ -121,6 +123,8 @@ static func ready_piece(mesh: Mesh, surface: int, colour: Color, mirrored: bool)
 	var colours := PackedColorArray()
 	colours.resize(points.size())
 	colours.fill(colour)
+	if painted and source[Mesh.ARRAY_COLOR] != null:
+		colours = source[Mesh.ARRAY_COLOR]
 	var indices := PackedInt32Array()
 	if source[Mesh.ARRAY_INDEX] != null:
 		indices = source[Mesh.ARRAY_INDEX]

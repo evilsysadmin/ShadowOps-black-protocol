@@ -186,8 +186,14 @@ func load_campaign() -> void:
 		return
 	if favour_state == "paid":
 		spent += RELAY_FAVOUR_COST
-	var earnings := reward_for_completion(saved != "", reports.get(MISSION_ID, {})) + reward_for_completion(archive, reports.get("silent_archive", {}))
-	earnings += reward_for_completion(reports.has("night_relay"), reports.get("night_relay", {}))
+	# Everything that could have paid for what is owned: every completed job, at no
+	# less than the flat rate older saves were paid, and whatever the fence bought.
+	# Leave a source out and a perfectly honest save reads as tampered with.
+	var earnings := reward_for_completion(saved != "", reports.get(MISSION_ID, {}), maxf(1.0, Operations.pay_scale(MISSION_ID)))
+	earnings += reward_for_completion(archive, reports.get(Operations.ARCHIVE, {}), maxf(1.0, Operations.pay_scale(Operations.ARCHIVE)))
+	for operation in [Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA]:
+		earnings += reward_for_completion(reports.has(operation), reports.get(operation, {}), maxf(1.0, Operations.pay_scale(operation)))
+	earnings += maxi(0, Inventory.sales_total())
 	earnings += contract_reward_for(contract, archive, reports.get("silent_archive", {}))
 	earnings += handler_reward_for(official_contract, archive, reports.get("silent_archive", {}))
 	if favour_state == "diverted":

@@ -60,10 +60,27 @@ func check_authored_agent() -> void:
 		rig.look = look
 		add_child(rig)
 		rig.build(Color.BLACK, Color.BLACK, "light_armor" if look == "agent" else "")
-		for part in ["Chest", "Head", "HandL", "HandR", "ShoeL", "ShoeR"]:
+		# Guards have a body of their own, its eyes set in the face rather than rigged.
+		var face: int = script.trait_of("", "face", script.FACES)
+		var fighter: bool = look == "guard"
+		var parts: Array = ["TacChest", "Head%d" % face, "Sclera%d" % face, "GloveL", "GloveR", "JumpBootL", "JumpBootR"] if fighter else ["Chest", "Head", "HandL", "HandR", "ShoeL", "ShoeR"]
+		for part in parts:
 			check(rig.find_child("Authored" + part, true, false) != null, look + " has " + part)
-		check(rig.eyes.size() == 2 and (look != "agent" or rig.outfit.get_child_count() == 4), look + " keeps equipment and face rig")
+		check(rig.eyes.size() == (0 if fighter else 2) and (look != "agent" or rig.outfit.get_child_count() == 4), look + " keeps equipment and face rig")
 		rig.animate_pose(0.1, 3.6, false, false)
+		rig.free()
+	# Every kind of guard finds every piece he is meant to put on, whatever his face.
+	for role in preload("res://scripts/guard.gd").KINDS:
+		var rig := script.new()
+		rig.look = "guard"
+		rig.role = role
+		rig.rank = "sergeant"
+		for index in 24:
+			rig.persona = "Guard%d" % index
+			for entry: String in rig.kit_list({"face": index % script.FACES}):
+				var names: Array = [entry.trim_suffix("*") + "L", entry.trim_suffix("*") + "R"] if entry.ends_with("*") else [entry]
+				for part in names:
+					check(meshes.has(part), "%s wears %s, which exists" % [role, part])
 		rig.free()
 	# Scenery people far from the camera rewrite their joints a quarter as often.
 	var camera := Camera3D.new()
@@ -3640,7 +3657,7 @@ func check_civilians(hotel: Node) -> void:
 	var rigged_guard := hotel.get_node("Guard")
 	var rig_script := preload("res://scripts/character_visual.gd")
 	var capped: bool = not guard_script.bareheaded_for("Guard")
-	check(rig_script.has_part(rigged_guard, "Holster") and rig_script.has_part(rigged_guard, "CapBadge") == capped and rig_script.has_part(rigged_guard, "VestPlate"), "guards wear a holster and vest panel, and the cap badge unless bareheaded")
+	check(rig_script.has_part(rigged_guard, "DropHolsterR") and rig_script.has_part(rigged_guard, "TacCapBadge") == capped and rig_script.has_part(rigged_guard, "Carrier"), "guards wear a holster and vest panel, and the cap badge unless bareheaded")
 	check(not rigged_guard.find_children("AuthoredMerged*", "MeshInstance3D", true, false).is_empty(), "scenery people draw their pieces merged")
 	var bare := 0
 	for guard_name in ["Guard", "GuardRestaurant", "GuardService", "GuardBack", "GuardPlant", "GuardReading", "GuardLobby", "GuardHall", "GuardOffice", "GuardYard", "GuardGate", "GuardQuay"]:

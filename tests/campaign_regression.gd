@@ -966,6 +966,7 @@ func run_regression() -> void:
 	await check_feast_fireworks()
 	await check_feast_procession()
 	await check_feast_crowd()
+	check_old_town_ceilings()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -4937,6 +4938,24 @@ func check_feast_procession() -> void:
 	check(saint.position == halted, "with his bearers fled the saint goes no further")
 	town.queue_free()
 	await get_tree().process_frame
+
+# Every room is roofed, and by sheets that only show from underneath.
+func check_old_town_ceilings() -> void:
+	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/old_town.json"))
+	var ceilings: Array = map.get("ceilings", [])
+	for room in [Vector2(0, -44), Vector2(-20, -43), Vector2(-20, -28), Vector2(20, -45), Vector2(20, -30), Vector2(40, 7), Vector2(-40, 2)]:
+		var roofed := false
+		for sheet in ceilings:
+			roofed = roofed or Rect2(sheet[0], sheet[1], sheet[2] - sheet[0], sheet[3] - sheet[1]).has_point(room)
+		check(roofed, "Old town room at %s has no ceiling" % room)
+	var town: Node3D = preload("res://scripts/old_town.gd").new()
+	town.level = preload("res://scripts/level_map.gd").new()
+	town.hang_ceilings([[0.0, 0.0, 12.0, 6.0, 4.0, "stone"]])
+	var sheets: Node = town.get_node("Ceilings")
+	check(sheets.get_child_count() == 2, "A long ceiling is cut into pieces")
+	check((sheets.get_child(0) as MeshInstance3D).mesh.flip_faces, "Ceilings face down")
+	town.free()
+
 
 func check_feast_crowd() -> void:
 	var Crowd := preload("res://scripts/crowd.gd")

@@ -22,6 +22,10 @@ palette = {}
 for library in (docks, casino, interior, villa):
     palette.update(library["palette"])
 palette.update({
+    "damask": {"rgb": [0.34, 0.09, 0.09], "roughness": 0.85, "surface": "wallpaper"},
+    "damask_green": {"rgb": [0.11, 0.22, 0.17], "roughness": 0.85, "surface": "wallpaper"},
+    "ceiling": {"rgb": [0.50, 0.45, 0.36], "roughness": 0.9, "surface": "plaster"},
+    "kitchen_tile": {"rgb": [0.55, 0.58, 0.55], "roughness": 0.35, "surface": "tile"},
     "cobble": {"rgb": [0.25, 0.23, 0.21], "roughness": 0.55, "surface": "paving"},
     "square_stone": {"rgb": [0.36, 0.31, 0.25], "roughness": 0.5, "surface": "paving"},
     "town_wall": {"rgb": [0.34, 0.29, 0.23], "roughness": 0.85, "surface": "brick"},
@@ -578,7 +582,7 @@ wall(30, -4, 52, -4, "ochre", doors=[(33, 1.4)], height=4.0)
 wall(30, 18, 52, 18, "ochre", height=4.0)
 wall(30, -4, 30, 18, "ochre", doors=[(8, 2.0)], height=4.0)
 wall(52, -4, 52, 18, "ochre", height=4.0)
-wall(43, -4, 43, 18, "ochre", doors=[(1, 1.4)], height=3.4)
+wall(43, -4, 43, 18, "ochre", doors=[(1, 1.4)], height=4.0)
 for z in (-1.5, 3.4, 12.6, 16):
     trim(0.3, 2.2, 0.12, 29.72, 1.8, z - 0.75, "shutter_green")
     trim(0.3, 2.2, 0.12, 29.72, 1.8, z + 0.75, "shutter_green")
@@ -636,6 +640,8 @@ for x, z in ((34, -24), (44, -30), (38, -49)):
 
 # ---------------------------------------------------------------- the palazzo
 PAL = "rose"
+# Inner walls of the palazzo, up to just past its ceilings.
+INDOOR = 4.05
 wall(-28, -22, -12, -22, PAL, height=5.0, thickness=0.45)
 wall(12, -22, 28, -22, PAL, height=5.0, thickness=0.45)
 wall(-12, -22, 12, -22, PAL, doors=[(0, 3.0)], height=5.0, thickness=0.45)
@@ -657,11 +663,11 @@ trim(1.1, 0.9, 0.12, 0, 4.2, -21.45, "gold")
 trim(0.6, 0.5, 0.13, 0, 4.22, -21.42, "velvet")
 sign("PALAZZO RUVO", 0, 5.55, -21.55, 66)
 # Inner walls.
-wall(-12, -52, -12, -22, "stucco", doors=[(-44, 1.6), (-28, 1.4)], height=3.4)
-wall(12, -52, 12, -22, "stucco", doors=[(-44, 1.4), (-30, 1.4)], height=3.4)
-wall(-12, -36, 12, -36, "stucco", doors=[(-4, 2.0), (6, 1.4)], height=3.4)
-wall(-28, -34, -12, -34, "stucco", doors=[(-20, 1.4)], height=3.4)
-wall(12, -38, 28, -38, "papered", doors=[(16, 1.3)], height=3.4)
+wall(-12, -52, -12, -22, "stucco", doors=[(-44, 1.6), (-28, 1.4)], height=INDOOR)
+wall(12, -52, 12, -22, "stucco", doors=[(-44, 1.4), (-30, 1.4)], height=INDOOR)
+wall(-12, -36, 12, -36, "stucco", doors=[(-4, 2.0), (6, 1.4)], height=INDOOR)
+wall(-28, -34, -12, -34, "stucco", doors=[(-20, 1.4)], height=INDOOR)
+wall(12, -38, 28, -38, "papered", doors=[(16, 1.3)], height=INDOOR)
 # Courtyard: the well, lemon tubs and lamps.
 put("well", 0, -29)
 for x, z in ((-10.6, -23.6), (10.6, -23.6), (-10.6, -34.6), (10.6, -34.6)):
@@ -724,6 +730,11 @@ for x, z, reach, energy in ((0, -44, 9.0, 1.5), (-6, -49, 5.0, 0.8), (-20, -28, 
         (20, -29, 7.5, 1.0), (21, -44, 7.0, 1.3)):
     lamp(x, 3.0, z, "warm", reach, energy)
 lamp(18.5, 2.4, -49.2, "cool", 4.0, 1.0)
+# The far ends of the long rooms, and the nave under its chandeliers.
+for x, z, reach, energy in ((-20, -49, 6.0, 0.9), (0, -49.5, 6.0, 1.0), (7, -48, 6.0, 1.0), (-8, -39.5, 5.0, 0.7), (-25.5, -49, 6.0, 0.9), (-15, -48, 5.0, 0.7)):
+    lamp(x, 3.0, z, "warm", reach, energy)
+for x in (-35.0, -43.5):
+    lamp(x, 3.0, 2.9, "amber", 9.0, 1.1)
 for x, z in ((14.5, -49.0), (25.0, -41.0), (25.0, -49.5)):
     lamp(x, 2.6, z, "warm", 5.5, 1.1)
 for z in (2.4, 10.6):
@@ -794,6 +805,91 @@ panelled("z", 12.18, -37.7, -22.3, 1, [(-30, 1.4)])
 for u in (15.0, 18.5, 24.0):
     picture("x", -22.23, u, -1, scene=("ochre", "slate_blue", "sage")[int(u) % 3])
 
+# ------------------------------------------------------- ceilings and linings
+# [x0, z0, x1, z1, height, colour]: built by scripts/old_town.gd as sheets seen
+# only from below, so a camera that rises above one still sees the room.
+CEILINGS = []
+
+
+def ceiling(x0, z0, x1, z1, height, beams="x", every=2.6, deep=0.18, colour="ceiling"):
+    """A ceiling with its beams running along "x" or "z"."""
+    CEILINGS.append([x0, z0, x1, z1, height, colour])
+    across = (z1 - z0) if beams == "x" else (x1 - x0)
+    count = max(1, int(across / every))
+    for k in range(count):
+        at = (z0 if beams == "x" else x0) + across * (k + 0.5) / count
+        start, end = (x0, x1) if beams == "x" else (z0, z1)
+        pieces = max(1, math.ceil((end - start) / 5.5))
+        for i in range(pieces):
+            u, v = start + (end - start) * i / pieces, start + (end - start) * (i + 1) / pieces
+            mid, run = round((u + v) / 2, 3), round(v - u, 3)
+            if beams == "x":
+                trim(run, deep, deep, mid, height - deep / 2, round(at, 3), "walnut")
+            else:
+                trim(deep, deep, run, round(at, 3), height - deep / 2, mid, "walnut")
+
+
+def lining(along, at, start, end, out, colour, top, gaps=(), cornice="stucco_trim"):
+    """Paper or tile on one face of a wall, round its doorways, and a cornice."""
+    def sheet(u, v, low, high, proud, thick, paint):
+        count = max(1, math.ceil((v - u) / 5.5))
+        for i in range(count):
+            a_, b_ = u + (v - u) * i / count, u + (v - u) * (i + 1) / count
+            mid, run = round((a_ + b_) / 2, 3), round(b_ - a_, 3)
+            y, tall = round((low + high) / 2, 3), round(high - low, 3)
+            if along == "x":
+                trim(run, tall, thick, mid, y, at + out * proud, paint)
+            else:
+                trim(thick, tall, run, at + out * proud, y, mid, paint)
+
+    cursor = start
+    for gap, width in sorted(gaps):
+        if gap - width / 2 > cursor + 0.05:
+            sheet(cursor, gap - width / 2, 0.02, top, 0.012, 0.016, colour)
+        if top > 3.05:
+            sheet(gap - width / 2, gap + width / 2, 3.02, top, 0.012, 0.016, colour)
+        cursor = gap + width / 2
+    if end > cursor + 0.05:
+        sheet(cursor, end, 0.02, top, 0.012, 0.016, colour)
+    if cornice:
+        sheet(start, end, top - 0.18, top - 0.04, 0.07, 0.12, cornice)
+
+
+# The palazzo, room by room: north, south, west and east faces.
+HIGH = 4.0
+for (x0, z0, x1, z1), colour, doors in (
+        ((-27.77, -51.77, -12.18, -34.18), "kitchen_tile", ([], [(-20, 1.4)], [(-44, 1.4)], [(-44, 1.6)])),
+        ((-27.77, -33.82, -12.18, -22.23), "chalk", ([(-20, 1.4)], [], [], [(-28, 1.4)])),
+        ((-11.82, -51.77, 11.82, -36.18), "damask", ([(-6, 1.6)], [(-4, 2.0), (6, 1.4)], [(-44, 1.6)], [(-44, 1.4)])),
+        ((12.18, -51.77, 27.77, -38.18), "damask_green", ([(18, 1.4)], [(16, 1.3)], [(-44, 1.4)], [(-46, 1.8)])),
+        ((12.18, -37.82, 27.77, -22.23), "papered", ([(16, 1.3)], [], [(-30, 1.4)], [(-28, 1.4)]))):
+    lining("x", z0, x0, x1, 1, colour, HIGH, doors[0])
+    lining("x", z1, x0, x1, -1, colour, HIGH, doors[1])
+    lining("z", x0, z0, z1, 1, colour, HIGH, doors[2])
+    lining("z", x1, z0, z1, -1, colour, HIGH, doors[3])
+    ceiling(x0, z0, x1, z1, HIGH)
+# The tavern: low beams, smoky limewash over a dark wooden dado.
+for (x0, x1), west, east in (((30.18, 42.82), [(8, 2.0)], [(1, 1.4)]), ((43.18, 51.82), [(1, 1.4)], [])):
+    for along, at, start, end, out, doors in (("x", -3.82, x0, x1, 1, [(33, 1.4)] if x0 < 33 else []),
+            ("x", 17.82, x0, x1, -1, []), ("z", x0, -3.82, 17.82, 1, west), ("z", x1, -3.82, 17.82, -1, east)):
+        lining(along, at, start, end, out, "chalk", 3.9, doors, cornice="walnut")
+        cursor = start
+        for gap, width in doors + [(end + 0.5, 1.0)]:
+            if gap - width / 2 > cursor + 0.05:
+                lining(along, at + out * 0.014, cursor, gap - width / 2, out, "walnut", 1.15, cornice=None)
+            cursor = gap + width / 2
+ceiling(30.18, -3.82, 51.82, 17.82, 3.95, beams="x", every=2.2)
+# The church: great trusses across the nave, a cornice and flat pilasters.
+ceiling(-51.75, -13.75, -28.25, 17.75, 6.15, beams="z", every=4.0, deep=0.34, colour="chalk")
+for z, inward in ((-13.75, 1), (17.75, -1)):
+    lining("x", z, -51.75, -28.25, inward, "chalk", 6.1)
+    for x in (-30.0, -35.0, -40.0, -45.0, -50.0):
+        trim(0.55, 5.9, 0.16, x, 2.95, z + inward * 0.1, "stucco_trim")
+        trim(0.8, 0.22, 0.24, x, 5.72, z + inward * 0.13, "gold")
+    lining("x", z, -51.75, -28.25, inward, "walnut", 1.15, cornice=None)
+lining("z", -51.75, -13.75, 17.75, 1, "chalk", 6.1)
+lining("z", -28.25, -13.75, 17.75, -1, "chalk", 6.1, [(2, 2.6)])
+
 # ---------------------------------------------------------------- the back lane and the way out
 for x in (-44, -22, 2, 24):
     put("lamp_post", x, -60.4)
@@ -816,6 +912,7 @@ used_tiles = {entry["tile"] for entry in place if "tile" in entry} | {"saint_flo
 library["tiles"] = {name: parts for name, parts in tiles.items() if name in used_tiles}
 used = {entry["color"] for entry in place if "color" in entry}
 used |= {part["color"] for parts in library["tiles"].values() for part in parts if "color" in part}
+used |= {sheet[5] for sheet in CEILINGS}
 library["palette"] = {name: palette[name] for name in palette if name in used}
 
 
@@ -915,6 +1012,7 @@ def crowd():
 
 
 map_data = {
+    "ceilings": CEILINGS,
     "dancers": DANCERS,
     "band": [9.0, 1.2, -12.6],
     "procession": {"tile": "saint_float", "route": [list(p) for p in ROUTE], "people": [list(m) for m in MARCHERS],

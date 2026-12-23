@@ -103,6 +103,7 @@ func spawn_people(map: Dictionary) -> void:
 	car.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(car)
 	level.fuse_children(self)
+	hang_ceilings(map.get("ceilings", []))
 	var procession := Node3D.new()
 	procession.name = "Procession"
 	procession.set_script(preload("res://scripts/procession.gd"))
@@ -129,3 +130,28 @@ func spawn_people(map: Dictionary) -> void:
 	if not spots.is_empty():
 		rockets.set("spots", spots)
 	add_child(rockets)
+
+# Sheets that face down: from underneath they close a room, from above (a camera
+# that has risen past them) they are not there. Cut small, so each stays within
+# the lights a single mesh can take.
+func hang_ceilings(entries: Array) -> void:
+	var sheets := Node3D.new()
+	sheets.name = "Ceilings"
+	add_child(sheets)
+	for entry in entries:
+		var from := Vector2(entry[0], entry[1])
+		var size := Vector2(entry[2], entry[3]) - from
+		var nx := ceili(size.x / 6.0)
+		var nz := ceili(size.y / 6.0)
+		var sheet := PlaneMesh.new()
+		sheet.size = Vector2(size.x / nx, size.y / nz)
+		sheet.orientation = PlaneMesh.FACE_Y
+		sheet.flip_faces = true
+		sheet.material = level.material(str(entry[5]))
+		for i in nx:
+			for j in nz:
+				var piece := MeshInstance3D.new()
+				piece.mesh = sheet
+				piece.position = Vector3(from.x + sheet.size.x * (i + 0.5), float(entry[4]), from.y + sheet.size.y * (j + 0.5))
+				piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				sheets.add_child(piece)

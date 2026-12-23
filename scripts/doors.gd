@@ -102,6 +102,10 @@ func someone_near(door: Dictionary, radius: float, living_only: bool) -> bool:
 			continue
 		if gap(door, (member as Node3D).global_position) <= radius:
 			return true
+	# A contract's target has his own keys to the house.
+	for man in get_tree().get_nodes_in_group("targets"):
+		if int(man.get("health")) > 0 and gap(door, (man as Node3D).global_position) <= radius:
+			return true
 	# Someone running for it pushes through any door that is not locked.
 	if living_only and not bool(door["locked"]):
 		for person in get_tree().get_nodes_in_group("civilians"):

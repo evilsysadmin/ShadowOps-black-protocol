@@ -58,7 +58,7 @@ func step(elapsed: float) -> void:
 		chat_rest[id] = float(chat_rest[id]) - elapsed
 	for task in tasks.duplicate():
 		advance(task, elapsed)
-	var free: Array = get_tree().get_nodes_in_group("field_security").filter(func(guard): return guard.call("idle_for_routine") and not busy(guard))
+	var free: Array = get_tree().get_nodes_in_group("field_security").filter(func(guard): return guard.call("idle_for_routine") and not busy(guard) and not guard.has_meta("escort"))
 	watch_doors(free, elapsed)
 	start_chats(free)
 	start_smokes(free, elapsed)

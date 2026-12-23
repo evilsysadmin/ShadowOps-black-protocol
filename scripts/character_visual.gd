@@ -49,6 +49,12 @@ var smoking := false
 var smoke_blend := 0.0
 var smoke_clock := 0.0
 var cigarette: Node3D
+# Something in the right hand with a bystander's routine: "drink", "call" or none.
+var gesture := ""
+var gesture_blend := 0.0
+var gesture_clock := 0.0
+var held_thing: Node3D
+var held_kind := ""
 var fumes: CPUParticles3D
 var torch_blend := 0.0
 var torch_prop: MeshInstance3D
@@ -170,6 +176,9 @@ const LOOKS := {
 		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
 	"guest": {"drop": ["Tie", "PocketL", "PocketR", "ShirtCollar", "JacketCollar"], "add": ["CoatSkirt", "Scarf", "ScarfEnd"], "limb_add": [],
 		"skin": Color(0.64, 0.46, 0.36), "hair": Color(0.36, 0.34, 0.31)},
+	# A contract's man: the full suit, so he reads at a glance among coats and waistcoats.
+	"collector": {"drop": [], "add": [], "limb_add": [],
+		"skin": Color(0.64, 0.46, 0.36), "hair": Color(0.05, 0.04, 0.035)},
 	"handler": {"drop": [], "add": ["Glasses"], "limb_add": [],
 		"skin": Color(0.65, 0.46, 0.35), "hair": Color(0.36, 0.36, 0.35)},
 	"rook": {"drop": ["Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1", "ShirtCollar",
@@ -1387,6 +1396,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	sway_hem(gait_weight)
 	carry_torch(blend)
 	carry_smoke(delta, blend)
+	carry_gesture(delta, blend)
 	reach_for_holster()
 	hold_with_support_hand()
 	if reloading or not drawn:
@@ -1439,6 +1449,65 @@ func carry_smoke(delta: float, blend: float) -> void:
 	if weight > 0.01:
 		var mouth := torso.to_local(head.to_global(Vector3(-0.035, -0.085, -0.17)))
 		solve_arm(0, mouth, Vector3(-0.25, -1.0, -0.15), weight)
+
+# A glass lifted now and then, or a phone held to the ear.
+const SIP_EVERY := 5.0
+const SIP_SECONDS := 1.6
+
+func carry_gesture(delta: float, blend: float) -> void:
+	if held_kind != gesture:
+		if held_thing != null:
+			held_thing.queue_free()
+			held_thing = null
+		held_kind = gesture
+		gesture_blend = 0.0
+		gesture_clock = 0.0
+		if not gesture.is_empty() and elbows.size() > 1:
+			held_thing = build_gesture_prop(gesture)
+	if held_thing == null:
+		return
+	gesture_blend = lerpf(gesture_blend, 1.0, blend)
+	gesture_clock = fmod(gesture_clock + delta, SIP_EVERY)
+	var lifting := 1.0
+	if gesture == "drink":
+		lifting = smoothstep(0.0, 0.5, gesture_clock) * (1.0 - smoothstep(SIP_SECONDS, SIP_SECONDS + 0.5, gesture_clock))
+	var weight := gesture_blend * (1.0 - aim_blend)
+	var spot := Vector3(0.035, -0.085, -0.17) if gesture == "drink" else Vector3(0.13, -0.02, -0.02)
+	# At rest the glass stays held in front of him.
+	var low := torso.to_local(head.to_global(Vector3(0.14, -0.5, -0.24)))
+	var high := torso.to_local(head.to_global(spot))
+	solve_arm(1, low.lerp(high, lifting), Vector3(0.45, -1.0, -0.1), weight)
+
+func build_gesture_prop(kind: String) -> Node3D:
+	var root := Node3D.new()
+	root.position = Vector3(0, -PALM_REACH - 0.02, -0.02)
+	elbows[1].add_child(root)
+	var mesh := MeshInstance3D.new()
+	var material := StandardMaterial3D.new()
+	if kind == "drink":
+		var glass := CylinderMesh.new()
+		glass.top_radius = 0.034
+		glass.bottom_radius = 0.027
+		glass.height = 0.095
+		glass.radial_segments = 10
+		glass.rings = 1
+		mesh.mesh = glass
+		material.albedo_color = Color(0.85, 0.55, 0.2, 0.85)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.roughness = 0.1
+		material.emission_enabled = true
+		material.emission = Color(0.25, 0.14, 0.03)
+	else:
+		var phone := BoxMesh.new()
+		phone.size = Vector3(0.022, 0.14, 0.065)
+		mesh.mesh = phone
+		material.albedo_color = Color(0.04, 0.04, 0.05)
+		material.roughness = 0.3
+		material.emission_enabled = true
+		material.emission = Color(0.1, 0.22, 0.3)
+	mesh.material_override = material
+	root.add_child(mesh)
+	return root
 
 # Dropped: nothing left in the hand, whether he carries on or falls.
 func put_out() -> void:

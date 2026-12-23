@@ -10,6 +10,7 @@ const FieldOverlay = preload("res://scripts/field_overlay.gd")
 const SideObjectives = preload("res://scripts/side_objectives.gd")
 const Alarm = preload("res://scripts/alarm.gd")
 const PoliceResponse = preload("res://scripts/police_response.gd")
+const Reputation = preload("res://scripts/reputation.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const Doors = preload("res://scripts/doors.gd")
@@ -58,6 +59,8 @@ enum Stage { RECOVER, EXTRACT, COMPLETE, FAILED, DEBRIEF }
 enum IntelDecision { UNDECIDED, SHARE, RETAIN }
 var intel_decision: IntelDecision = IntelDecision.UNDECIDED
 var campaign_replay := false
+# What this job did to the agent's name, once it is over.
+var reputation_change: Dictionary = {}
 var favour_assignment := false
 var favour_condition_met := false
 var relay_entry_route := ""
@@ -673,6 +676,7 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.DEBRIEF
 			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
 				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
+			settle_reputation(true)
 			side.checklist.hide()
 			player.set("controls_enabled", false)
 			exit.hide()
@@ -681,6 +685,20 @@ func _physics_process(delta: float) -> void:
 		if stage == Stage.EXTRACT:
 			prompt.text = ""
 	interact_requested = false
+
+# Once per job: how loud it got, and what that costs out of the fee.
+func settle_reputation(paid: bool) -> void:
+	if not reputation_change.is_empty():
+		return
+	var dead := 0
+	for person in get_tree().get_nodes_in_group("civilians"):
+		if is_ancestor_of(person) and int(person.get("health")) <= 0:
+			dead += 1
+	var fee := 0
+	if paid and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
+		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id))
+	var response: int = police.call("reached") if is_instance_valid(police) else 0
+	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee)
 
 func resolve_favour_outcome(outcome: String) -> void:
 	if not favour_assignment or stage != Stage.DEBRIEF or not favour_condition_met:
@@ -710,6 +728,7 @@ func agent_incapacitated() -> void:
 	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:
 		return
 	stage = Stage.FAILED
+	settle_reputation(false)
 	player.call("play_cue", "failure")
 	interact_requested = false
 	player.set("controls_enabled", false)
@@ -1021,6 +1040,10 @@ func refresh_report() -> void:
 		report_label.text += "\nRating: %s — %s" % [FieldRecords.NAMES[earned], FieldRecords.HINTS[earned]]
 		if not side.jobs.is_empty():
 			report_label.text += "\nOptional: %d of %d" % [side.call("done_count"), side.jobs.size()]
+	if not reputation_change.is_empty():
+		var standing := Reputation.debrief_line(reputation_change)
+		if not standing.is_empty():
+			report_label.text += "\n" + standing
 	if not footage.is_empty():
 		report_label.text += "\nOn tape: %d clip%s of you" % [footage.size(), "" if footage.size() == 1 else "s"]
 	report_label.text += "\n[I] Intercepted enemy report"

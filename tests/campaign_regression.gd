@@ -300,6 +300,7 @@ func run_regression() -> void:
 	check(is_equal_approx(agent_script.camera_shoulder_offset(1.0, false, true, false), 0.50), "crouch shoulder near body")
 	check(is_equal_approx(agent_script.camera_shoulder_offset(-1.0, false, false, false), -0.62), "normal left shoulder preserved")
 	await check_borrowed_shoulder()
+	check_reputation()
 	var operations := preload("res://scripts/operation_catalog.gd")
 	var handler := preload("res://scripts/handler_dialogue.gd")
 	check(handler.relationship("share") != handler.relationship("retain"), "handler remembers decision")
@@ -3903,6 +3904,31 @@ func check_civilians(hotel: Node) -> void:
 	await get_tree().process_frame
 
 # A wall in front of the camera's shoulder: aim from the other one.
+func check_reputation() -> void:
+	var name_book = preload("res://scripts/reputation.gd")
+	name_book.ensure()
+	var kept_heat: int = name_book.heat
+	var kept_withheld: int = name_book.withheld
+	name_book.heat = 0
+	name_book.withheld = 0
+	var change: Dictionary = name_book.settle(0, 0, false, 200)
+	check(change["after"] == 0 and change["cut"] == 0 and name_book.debrief_line(change) == "", "a quiet job costs nothing and says nothing")
+	change = name_book.settle(2, 0, true, 200)
+	check(change["after"] == 2 and change["cut"] == 40 and name_book.held_back() == 40, "bringing SWAT down costs part of the fee (%s)" % str(change))
+	change = name_book.settle(3, 1, true, 200)
+	check(change["after"] == name_book.MAX_HEAT and change["cut"] == 100, "heat and the cut are capped (%s)" % str(change))
+	change = name_book.settle(0, 0, true, 200)
+	check(change["after"] == name_book.MAX_HEAT, "an alerted job does not cool it")
+	change = name_book.settle(0, 0, false, 0)
+	check(change["after"] == name_book.MAX_HEAT, "a replay or a failure does not cool it")
+	change = name_book.settle(0, 0, false, 100)
+	check(change["after"] == name_book.MAX_HEAT - 1, "a quiet paid job cools it")
+	name_book.load_saved()
+	check(name_book.heat == name_book.MAX_HEAT - 1 and name_book.withheld > 0, "reputation is saved")
+	name_book.heat = kept_heat
+	name_book.withheld = kept_withheld
+	name_book.save()
+
 func check_borrowed_shoulder() -> void:
 	var yard := Node3D.new()
 	add_child(yard)

@@ -14,6 +14,7 @@ const LOCKERS := Vector3(2.95, 1.25, 1.0)
 const BED := Vector3(-2.2, 1.25, 1.5)
 const Hideout = preload("res://scripts/hideout.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
+const Reputation = preload("res://scripts/reputation.gd")
 const SET_MAP := "res://data/maps/safehouse.json"
 const PLATE := Color(0.06, 0.09, 0.10)
 const TAPE := Color(0.45, 0.42, 0.30)
@@ -82,6 +83,9 @@ func _ready() -> void:
 	dossier.text = "CAMPAIGN | Trust %+d | Leverage %+d" % [Campaign.handler_trust(), Campaign.independent_leverage()]
 	if not Campaign.specialization.is_empty():
 		dossier.text += " | " + Campaign.specialization.capitalize()
+	Reputation.ensure()
+	if Reputation.heat > 0:
+		dossier.text += " | Name: %s (clients hold back %d%%)" % [Reputation.name_for(Reputation.heat), roundi(Reputation.cut_for(Reputation.heat) * 100.0)]
 	hud.add_child(dossier)
 	prompt = Label.new()
 	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE

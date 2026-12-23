@@ -105,6 +105,15 @@ func way_in() -> Vector3:
 	var arrival: Vector3 = mission.get("arrival_point")
 	return arrival if arrival.is_finite() else mission.get("exit_point")
 
+# How far the authorities got: 0 nobody came, 1 police, 2 SWAT, 3 the army.
+func reached() -> int:
+	match state:
+		Call.NONE:
+			return 0
+		Call.DIALLING:
+			return 1
+	return int({"police": 1, "swat": 2}.get(tier, 3))
+
 func mess() -> float:
 	var total := 0.0
 	for person in get_tree().get_nodes_in_group("civilians"):

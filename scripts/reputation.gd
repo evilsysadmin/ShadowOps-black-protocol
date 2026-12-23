@@ -1,0 +1,81 @@
+extends RefCounted
+
+# What a freelancer's name is worth. Making a war of a job follows him: clients
+# hold back part of the fee from someone who brings the police, SWAT or the army
+# down on their business. Quiet jobs let it cool. Saved apart from the campaign,
+# so it can never corrupt it; what was held back comes off available credits.
+
+const SAVE_PATH := "user://reputation.cfg"
+const MAX_HEAT := 6
+# Share of the fee held back, per point of heat, and the most a client dares.
+const CUT_PER_HEAT := 0.10
+const MAX_CUT := 0.5
+const NAMES := ["Quiet", "Noticed", "Noticed", "Loud", "Loud", "Notorious", "Notorious"]
+
+static var loaded := false
+static var heat := 0
+static var withheld := 0
+
+static func load_saved() -> void:
+	loaded = true
+	heat = 0
+	withheld = 0
+	var config := ConfigFile.new()
+	if config.load(SAVE_PATH) != OK:
+		return
+	var stored_heat: Variant = config.get_value("reputation", "heat", 0)
+	var stored_withheld: Variant = config.get_value("reputation", "withheld", 0)
+	if stored_heat is int:
+		heat = clampi(stored_heat, 0, MAX_HEAT)
+	if stored_withheld is int:
+		withheld = maxi(0, stored_withheld)
+
+static func ensure() -> void:
+	if not loaded:
+		load_saved()
+
+static func save() -> bool:
+	var config := ConfigFile.new()
+	config.set_value("reputation", "heat", heat)
+	config.set_value("reputation", "withheld", withheld)
+	return config.save(SAVE_PATH) == OK
+
+static func cut_for(value: int) -> float:
+	return minf(float(value) * CUT_PER_HEAT, MAX_CUT)
+
+static func name_for(value: int) -> String:
+	return NAMES[clampi(value, 0, MAX_HEAT)]
+
+static func held_back() -> int:
+	ensure()
+	return withheld
+
+# A job is over. "response" is how far the authorities got: 0 nobody came,
+# 1 police, 2 SWAT, 3 the army. "fee" is what this job pays (0 on a replay or a
+# failure). Returns what changed, for the debrief.
+static func settle(response: int, dead_civilians: int, alerted: bool, fee: int) -> Dictionary:
+	ensure()
+	var before := heat
+	var noise := response + dead_civilians * 2
+	if noise > 0:
+		heat = mini(MAX_HEAT, heat + noise)
+	elif not alerted and fee > 0:
+		heat = maxi(0, heat - 1)
+	var cut := roundi(float(fee) * cut_for(heat))
+	withheld += cut
+	save()
+	return {"before": before, "after": heat, "cut": cut}
+
+static func debrief_line(change: Dictionary) -> String:
+	var after := int(change["after"])
+	var cut := int(change["cut"])
+	if after == 0 and int(change["before"]) == 0:
+		return ""
+	var line := "Reputation: %s" % name_for(after)
+	if after > int(change["before"]):
+		line += " — word of this gets around"
+	elif after < int(change["before"]):
+		line += " — the noise is dying down"
+	if cut > 0:
+		line += " · client held back %d" % cut
+	return line

@@ -1,5 +1,6 @@
 extends Node
 
+const Reputation = preload("res://scripts/reputation.gd")
 const SAVE_PATH := "user://campaign.cfg"
 const TEMP_PATH := "user://campaign.tmp"
 const SCHEMA := 1
@@ -443,7 +444,7 @@ func total_spent() -> int:
 
 func available_credits() -> int:
 	# Someone who bought kit when pay was flat is never left in debt by the lower rates.
-	return maxi(0, earned_credits() - living_costs() + Inventory.sales_total() - total_spent())
+	return maxi(0, earned_credits() - living_costs() + Inventory.sales_total() - total_spent() - Reputation.held_back())
 
 func archive_intel_price() -> int:
 	# Ownership freezes the historical price and supplier, not today's standing.

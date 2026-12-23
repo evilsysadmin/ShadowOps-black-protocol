@@ -110,7 +110,7 @@ static func items(body: Node3D, index: int) -> Array:
 	if not body.has_meta("loot"):
 		var kind := str(body.get("kind"))
 		var grade := float(body.get("grade")) if body.get("grade") != null else 1.0
-		var list: Array = [{"kind": "weapon", "weapon": carried_weapon(kind), "condition": condition_for(kind, index, grade), "taken": false}]
+		var list: Array = [{"kind": "weapon", "weapon": carried_weapon(kind), "condition": condition_for(kind, index, grade), "taken": body.has_meta("disarmed")}]
 		if Weapons.heavy(str(list[0]["weapon"])):
 			list[0]["rounds"] = rounds_left(str(list[0]["weapon"]), index)
 		var found := supplies(kind, index, grade)

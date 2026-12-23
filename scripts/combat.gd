@@ -790,18 +790,19 @@ func update_spread_ring(sighting: bool) -> void:
 	spread_ring.visible = ring_radius > 3.0
 	spread_ring.queue_redraw()
 
-# The nearest lit torch in a guard's hand that a line passes through, as
-# {guard, point}; empty if none.
-func torch_held(from: Vector3, to: Vector3) -> Dictionary:
+# What a line passes through on the nearest guard, as {guard, part, point};
+# empty if nothing.
+func carried_target(from: Vector3, to: Vector3) -> Dictionary:
 	var found := {}
 	var best := INF
 	for member in get_tree().get_nodes_in_group("field_security"):
-		if not agent.get_parent().is_ancestor_of(member) or not member.has_method("torch_in_line"):
+		if not agent.get_parent().is_ancestor_of(member) or not member.has_method("shootable_in_line"):
 			continue
-		var lens: Vector3 = member.call("torch_in_line", from, to)
-		if lens != Vector3.INF and from.distance_to(lens) < best:
-			best = from.distance_to(lens)
-			found = {"guard": member, "point": lens}
+		var hit: Dictionary = member.call("shootable_in_line", from, to)
+		if not hit.is_empty() and from.distance_to(hit["point"]) < best:
+			best = from.distance_to(hit["point"])
+			found = hit
+			found["guard"] = member
 	return found
 
 func fire() -> void:
@@ -825,8 +826,8 @@ func fire() -> void:
 	var torch: Dictionary = drops.call("torch_aimed", origin, aim_point + camera.project_ray_normal(center) * 0.3) if drops != null and lamp.is_empty() else {}
 	if not torch.is_empty():
 		aim_point = torch["point"]
-	# Or one still in a guard's hand.
-	var carried: Dictionary = torch_held(origin, aim_point + camera.project_ray_normal(center) * 0.3) if lamp.is_empty() and torch.is_empty() else {}
+	# Or something small on a guard: his torch, his gun, his radio.
+	var carried: Dictionary = carried_target(origin, aim_point + camera.project_ray_normal(center) * 0.3) if lamp.is_empty() and torch.is_empty() else {}
 	if not carried.is_empty():
 		aim_point = carried["point"]
 	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
@@ -844,7 +845,7 @@ func fire() -> void:
 		if drops != null and lamp.is_empty():
 			torch = drops.call("torch_aimed", muzzle, muzzle + (aim_point - muzzle).normalized() * (muzzle.distance_to(aim_point) + 0.3))
 		if lamp.is_empty() and torch.is_empty():
-			carried = torch_held(muzzle, muzzle + (aim_point - muzzle).normalized() * (muzzle.distance_to(aim_point) + 0.3))
+			carried = carried_target(muzzle, muzzle + (aim_point - muzzle).normalized() * (muzzle.distance_to(aim_point) + 0.3))
 	# Resolve from the character as well, so the camera cannot fire through cover.
 	var shot := PhysicsRayQueryParameters3D.create(muzzle, muzzle + (aim_point - muzzle).normalized() * length)
 	shot.exclude = [agent.get_rid()]
@@ -855,14 +856,14 @@ func fire() -> void:
 	var reach := Weapons.reach(weapon_id) * range_factor()
 	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > reach:
 		impact = {}
-	# The lens sits just ahead of him: a round that takes it goes no further.
+	# A round that takes it goes no further.
 	if not carried.is_empty():
 		var lens: Vector3 = carried["point"]
 		var carrier: Node3D = carried["guard"]
 		if muzzle.distance_to(lens) <= reach and (impact.is_empty() or impact.get("collider") == carrier or muzzle.distance_to(impact.get("position")) >= muzzle.distance_to(lens) - 0.35):
-			carrier.call("smash_torch", muzzle)
+			carrier.call("shoot_off", str(carried["part"]), muzzle)
 			target_hits += 1
-			agent.call("play_cue", "glass")
+			agent.call("play_cue", "glass" if carried["part"] == "torch" else "hit")
 			impact = {}
 	var along := (aim_point - muzzle).normalized()
 	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(loadout["flash"]))

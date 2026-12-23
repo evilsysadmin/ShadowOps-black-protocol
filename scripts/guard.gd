@@ -54,13 +54,26 @@ const NavGrid = preload("res://scripts/nav_grid.gd")
 const Effects = preload("res://scripts/effects.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
 const GuardTorch = preload("res://scripts/guard_torch.gd")
+const BodyLoot = preload("res://scripts/body_loot.gd")
 const Darkness = preload("res://scripts/darkness.gd")
 var torch: GuardTorch
 # How long a man stands flinching after his torch bursts in his hand.
 const STARTLED := 1.2
-# How close a round has to pass to the lens to smash it.
+# How close a round has to pass to each thing to take it.
 const LENS_HIT := 0.14
+const GUN_HIT := 0.09
+const RADIO_HIT := 0.075
+const SURRENDER_RANGE := 9.0
+# How long he keeps his hands up with nobody in sight before he bolts.
+const SURRENDER_PATIENCE := 6.0
 var startled := 0.0
+var disarmed := false
+var surrendered := false
+var unwatched := 0.0
+var refuge := Vector3.ZERO
+var flight_time := 0.0
+var radio_broken := false
+var radio_prop: Node3D
 var body: VisualRig
 var status: Label3D
 var pause_time := 0.0
@@ -322,6 +335,7 @@ func _ready() -> void:
 		arms.setup(self, str(spec["arms"]), int(spec.get("rounds", 1)))
 	torch = GuardTorch.new()
 	add_child(torch)
+	clip_radio()
 	update_status()
 
 func _physics_process(delta: float) -> void:
@@ -355,7 +369,7 @@ func _physics_process(delta: float) -> void:
 	watching = visible
 	advance_body_report(delta)
 	# Lining up a heavy weapon roots him to the spot.
-	var lining_up: bool = startled <= 0.0 and arms != null and arms.advance(delta)
+	var lining_up: bool = startled <= 0.0 and not disarmed and arms != null and arms.advance(delta)
 	if startled > 0.0:
 		# Glass in his fingers: for a moment he neither moves, looks nor shoots.
 		startled -= delta
@@ -367,6 +381,8 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0.0
 		weapon_up = true
 		face_player()
+	elif disarmed:
+		advance_disarmed(delta, visible)
 	elif state == GuardState.COVER:
 		advance_cover(delta, visible)
 	else:
@@ -390,7 +406,7 @@ func _physics_process(delta: float) -> void:
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
 	set_ducked(ducking)
-	body.animate_pose(delta, actual_speed, ducking, startled <= 0.0 and ((state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up))
+	body.animate_pose(delta, actual_speed, ducking, startled <= 0.0 and not disarmed and ((state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up))
 	update_status()
 
 # Everything a guard does while not hiding: patrol, notice, search, shoot.
@@ -706,14 +722,15 @@ func check_lamp(spot: Vector3, line: String) -> void:
 
 # A silent takedown needs an unaware guard, within reach, from behind.
 func open_to_takedown(from: Vector3) -> bool:
-	if health <= 0 or watching or state == GuardState.ALERT:
+	if health <= 0 or ((watching or state == GuardState.ALERT) and not surrendered):
 		return false
 	var offset := from - global_position
 	if absf(offset.y) > 0.6:
 		return false
 	offset.y = 0.0
 	var distance := offset.length()
-	return distance > 0.01 and distance <= TAKEDOWN_REACH and facing.dot(offset / distance) < -0.3
+	# A man with his hands up can be put out from any side.
+	return distance > 0.01 and distance <= TAKEDOWN_REACH and (surrendered or facing.dot(offset / distance) < -0.3)
 
 func take_down(from: Vector3) -> bool:
 	if not open_to_takedown(from):
@@ -743,35 +760,167 @@ func fall(incoming_world: Vector3) -> void:
 	drop_torch()
 	update_status()
 
-# Where a shot along this line would take the torch out of his hand, or
-# Vector3.INF. Only from the front or the side: from behind, he is in the way.
-func torch_in_line(from: Vector3, to: Vector3) -> Vector3:
-	if health <= 0 or torch == null or not torch.lit or facing.dot((from - global_position).normalized()) < -0.2:
-		return Vector3.INF
-	var lens := torch.global_position
-	return lens if lens.distance_to(Geometry3D.get_closest_point_to_segment(lens, from, to)) <= LENS_HIT else Vector3.INF
+# Small things on him that a careful shot takes without wounding him: the torch
+# or the gun in his hand, the radio on his shoulder. Returns {part, point} for
+# the one this line passes through, or nothing. From behind, he is in the way.
+func shootable_in_line(from: Vector3, to: Vector3) -> Dictionary:
+	if health <= 0 or facing.dot((from - global_position).normalized()) < -0.2:
+		return {}
+	var parts: Array = []
+	if torch != null and torch.lit:
+		parts.append(["torch", torch.global_position, LENS_HIT])
+	if not disarmed and not Weapons.heavy(BodyLoot.carried_weapon(kind)) and body.held_prop.visible and is_instance_valid(body.pistol_node):
+		parts.append(["gun", body.pistol_node.global_position, GUN_HIT])
+	if not radio_broken and is_instance_valid(radio_prop):
+		parts.append(["radio", radio_prop.global_position, RADIO_HIT])
+	var found := {}
+	var best := INF
+	for part in parts:
+		var at: Vector3 = part[1]
+		var off := at.distance_to(Geometry3D.get_closest_point_to_segment(at, from, to))
+		if off <= float(part[2]) and off < best:
+			best = off
+			found = {"part": part[0], "point": at}
+	return found
 
-# The torch bursts in his hand. No wound, but he jumps, loses whatever he was
-# doing, and then gets down: somebody out there is shooting at him.
-func smash_torch(shooter: Vector3) -> void:
-	if health <= 0 or torch == null or torch.broken:
+# It bursts in his hand or on his shoulder. No wound, but he jumps and loses
+# whatever he was doing; then he does what the loss leaves him.
+func shoot_off(part: String, shooter: Vector3) -> void:
+	if health <= 0:
 		return
-	var lens := torch.global_position
-	torch.broken = true
-	torch.lit = false
-	torch.visible = false
-	body.torch_out = false
-	Effects.sparks(get_parent(), lens, facing)
+	var at := Vector3.INF
+	var line := ""
+	match part:
+		"torch":
+			if torch.broken:
+				return
+			at = torch.global_position
+			torch.broken = true
+			torch.lit = false
+			torch.visible = false
+			body.torch_out = false
+			line = ["JESUS!", "WHAT THE—!", "AH! MY HAND!"][absi(String(name).hash()) % 3]
+		"gun":
+			if disarmed:
+				return
+			at = body.pistol_node.global_position
+			lose_gun(shooter)
+			line = "MY GUN!"
+		"radio":
+			if radio_broken:
+				return
+			at = radio_prop.global_position
+			radio_broken = true
+			radioed = true
+			radio_clock = -1.0
+			radio_prop.visible = false
+			line = "MY RADIO!"
+	Effects.sparks(get_parent(), at, facing)
 	body.trigger_startle()
 	startled = STARTLED
 	burst_left = 0
 	keying = false
-	say(["JESUS!", "WHAT THE—!", "AH! MY HAND!"][absi(String(name).hash()) % 3], 2.4)
-	if state != GuardState.COVER and not (tactics and take_cover(shooter, not watching)):
+	say(line, 2.4)
+	if disarmed:
+		threat = shooter
+		if state != GuardState.ALERT and state != GuardState.COVER:
+			enter_alert(true)
+		give_up_or_run(shooter)
+	elif state != GuardState.COVER and not (tactics and take_cover(shooter, not watching)):
 		enter_alert(true)
 	# Last, so that going for cover or raising the alarm does not rearm him early.
 	attack_timer = maxf(attack_timer, STARTLED + GuardFire.TELEGRAPH)
 	update_status()
+
+# His weapon goes on the floor, the worse for the hit, and off his own body.
+func lose_gun(shooter: Vector3) -> void:
+	disarmed = true
+	set_meta("disarmed", true)
+	weapon_up = false
+	blind_left = 0
+	if arms != null:
+		arms.stand_down()
+	body.lose_weapon()
+	if is_instance_valid(mission) and mission.get("drops") != null:
+		var weapon := BodyLoot.carried_weapon(kind)
+		var condition := maxf(0.1, BodyLoot.condition_for(kind, get_index(), grade) - 0.2)
+		var away := global_position - shooter
+		var yaw := atan2(away.x, away.z) + randf_range(-0.8, 0.8)
+		(mission.get("drops") as Node3D).call("leave", {"kind": "weapon", "weapon": weapon, "condition": condition}, global_position, yaw)
+
+# A green hand with a gun in front of him puts his hands up; the rest, and anyone
+# far enough off to chance it, run for help.
+func give_up_or_run(shooter: Vector3) -> void:
+	var close := global_position.distance_to(shooter) <= SURRENDER_RANGE
+	if close and rank in ["", "rookie", "regular"] and kind in ["patrol", "police", "heavy"]:
+		surrendered = true
+		unwatched = 0.0
+		state = GuardState.ALERT
+		body.hands_up = true
+	else:
+		run_for_help()
+
+func run_for_help() -> void:
+	if surrendered:
+		say("GET HELP! HELP!", 2.4)
+	surrendered = false
+	body.hands_up = false
+	var from := threat if threat != Vector3.INF else global_position + facing * 3.0
+	var found := GuardCover.find(self, from, float(profile["cover_range"]) * COVER_WIDEN) if is_inside_tree() else {}
+	refuge = found["cover"] if not found.is_empty() else (fall_back_point(from) if is_inside_tree() else global_position)
+	flight_time = 0.0
+	route.clear()
+	state = GuardState.COVER
+	open_cover = false
+	set_tactic(Tactic.RUN)
+	if not radioed and not radio_broken:
+		radio_clock = 0.8
+
+# With nothing to shoot back with: hands up while somebody has him covered, else
+# to cover and on the radio.
+func advance_disarmed(delta: float, visible: bool) -> void:
+	velocity.x = 0.0
+	velocity.z = 0.0
+	weapon_up = false
+	if surrendered:
+		if visible:
+			unwatched = 0.0
+			remember_sighting(player.global_position)
+			threat = player.global_position
+			face_player()
+		else:
+			unwatched += delta
+		if unwatched > SURRENDER_PATIENCE:
+			run_for_help()
+		return
+	if tactic == Tactic.RUN:
+		flight_time += delta
+		if go_to(refuge, COVER_RUN, 0.2) or flight_time > 8.0:
+			set_tactic(Tactic.HOLD)
+		return
+	face_toward(threat)
+	advance_radio(delta)
+
+# The handset on his left shoulder: how he calls it in, and something to shoot.
+func clip_radio() -> void:
+	radio_prop = Node3D.new()
+	radio_prop.name = "Radio"
+	body.torso.add_child(radio_prop)
+	radio_prop.position = Vector3(-0.15, 0.47, -0.145)
+	var shell := StandardMaterial3D.new()
+	shell.albedo_color = Color(0.11, 0.12, 0.13)
+	shell.roughness = 0.45
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(0.2, 1.0, 0.35)
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for piece in [[Vector3(0.056, 0.105, 0.036), Vector3.ZERO, shell], [Vector3(0.010, 0.085, 0.010), Vector3(-0.016, 0.092, 0.0), shell], [Vector3(0.012, 0.012, 0.006), Vector3(0.012, 0.028, -0.020), glow]]:
+		var mesh := BoxMesh.new()
+		mesh.size = piece[0]
+		var part := MeshInstance3D.new()
+		part.mesh = mesh
+		part.position = piece[1]
+		part.material_override = piece[2]
+		radio_prop.add_child(part)
 
 # A torch in his hand stays on where it lands, and can be picked up.
 func drop_torch() -> void:
@@ -837,7 +986,7 @@ func advance_body_report(delta: float) -> void:
 	if body_report_remaining <= 0.0 or health <= 0:
 		return
 	body_report_remaining = maxf(0.0, body_report_remaining - delta)
-	if body_report_remaining <= 0.0 and is_instance_valid(reported_body) and is_instance_valid(mission):
+	if body_report_remaining <= 0.0 and is_instance_valid(reported_body) and is_instance_valid(mission) and not radio_broken:
 		mission.call("raise_external_alarm", reported_body.global_position, "DISPATCH / Civilian down, shots fired. All units." if reported_body.is_in_group("civilian_down") else "DISPATCH / Officer down. All units.")
 		var away := global_position - reported_body.global_position
 		away.y = 0.0
@@ -1192,6 +1341,8 @@ func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 		fall(incoming_world)
 	else:
 		body.trigger_impact(Vector2(local_travel.x, local_travel.z))
+		if surrendered:
+			run_for_help()
 		# A surviving hit is an actual alert, even before the next physics tick.
 		if state == GuardState.COVER:
 			# A call in progress is cut off; he keys the mic again once he can.
@@ -1221,6 +1372,9 @@ func update_status() -> void:
 	elif state == GuardState.COVER:
 		status.text = rank_prefix() + ("CALLING IT IN" if keying else ("LEANING OUT" if tactic == Tactic.PEEK else "TAKING COVER"))
 		status.modulate = Color(1.0, 0.42, 0.22)
+	elif surrendered:
+		status.text = "SURRENDERED"
+		status.modulate = Color(0.75, 0.85, 1.0)
 	elif body_report_remaining > 0.0:
 		status.text = "OFFICER DOWN!"
 		status.modulate = Color(1.0, 0.26, 0.20)

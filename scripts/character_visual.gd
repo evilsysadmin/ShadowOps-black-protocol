@@ -102,7 +102,6 @@ var head: Node3D
 var look := "agent"
 # Set before build(): a guard without the peaked cap, so a patrol is not four caps.
 var bareheaded := false
-const CAP_PARTS := ["Cap", "Brim", "CapBadge"]
 # glTF of the sidearm in hand; set before build().
 var weapon_model := DEFAULT_WEAPON_MODEL
 # Civilians never draw a weapon: skip its sixteen-odd parts entirely.
@@ -126,25 +125,39 @@ const DEFAULT_WEAPON_MODEL := "res://assets/weapons/pistol.glb"
 const PISTOL_HOLD := Vector3(0.0, 0.045, -0.020)
 const LONG_ARM_MODELS := ["mg_field.glb", "rifle_marksman.glb", "launcher_rocket.glb"]
 const LONG_ARM_BULK := Vector3(1.25, 1.1, 1.1)
-const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb"]
+const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb",
+	"res://assets/characters/tactical.glb"]
+# Set before build() on a guard: what he is, which decides what he wears; and his
+# rank, which only shows on the patrol's chest.
+var role := "patrol"
+var rank := ""
+# Guards have their own body (see tools/human_body.py), narrower in the shoulder.
+const FIGHTER_SHOULDER := Vector3(0.215, 0.53, 0.0)
+const FIGHTER_ELBOW := Vector3(0.020, -0.29, 0.0)
+const FIGHTER_HIP := 0.11
+const FACES := 4
+# The skins that suit each of the four heads.
+const FACE_SKINS := [[0, 1, 5], [3, 4, 3], [5, 1, 0], [0, 2, 1]]
+# Who wears a helmet, and which of them fight in camouflage.
+const HELMETED := ["swat", "soldier", "gunner", "sniper", "rocketeer", "juggernaut"]
+const CAMOUFLAGED := ["soldier", "gunner", "sniper", "rocketeer", "juggernaut"]
 const SUIT_PARTS := ["Chest", "Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0",
 	"Button1", "Seam", "Vent", "Pelvis", "Neck", "ShirtCollar", "JacketCollar", "Head", "Ears", "Hair"]
 const LIMB_PARTS := ["UpperArm", "Forearm", "Cuff", "Hand", "Thigh", "Shin", "Hem", "Shoe", "Sole"]
 # Pieces too small to read at range or to matter in a shadow: they stop casting
 # one and drop out beyond DETAIL_RANGE metres, which trims the draw calls of
 # every figure that is not close to the camera.
-const DETAIL_PARTS := ["Button0", "Button1", "Seam", "Vent", "PocketL", "PocketR", "ShirtCollar",
+const DETAIL_PARTS := ["GloveCuffL", "GloveCuffR", "ChinStrap", "GoggleStrap", "KneeStrapL", "KneeStrapR",
+	"Lace0L", "Lace0R", "Lace1L", "Lace1R", "Lace2L", "Lace2R", "Sclera0", "Sclera1", "Sclera2", "Sclera3",
+	"Iris0", "Iris1", "Iris2", "Iris3", "TacCapBadge", "CargoFlapL", "CargoFlapR", "Button0", "Button1", "Seam", "Vent", "PocketL", "PocketR", "ShirtCollar",
 	"CuffL", "CuffR", "Ears", "SoleL", "SoleR", "Tie", "Zip", "FlapL", "FlapR", "NameBadge", "Badge",
-	"Pouch0", "Pouch1", "Pouch2", "Radio", "Glasses", "CapBadge", "VestBand0", "VestBand1", "Torch", "CuffCase", "KneePadL", "KneePadR"]
+	"Glasses"]
 const DETAIL_RANGE := 15.0
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
 	"agent": {"drop": [], "add": [], "limb_add": []},
-	"guard": {"drop": ["Shirt", "Tie", "LapelL", "LapelR", "PocketL", "PocketR", "Button0", "Button1", "Hair",
-		"ShirtCollar", "JacketCollar", "Hem"],
-		"add": ["Vest", "StrapL", "StrapR", "CollarL", "CollarR", "Pouch0", "Pouch1", "Pouch2", "Radio",
-			"Badge", "Belt", "VestPlate", "VestBand0", "VestBand1", "Holster", "Torch", "CuffCase", "Cap", "Brim", "CapBadge", "Crop"], "limb_add": ["Boot", "KneePad"],
-		"skin": Color(0.46, 0.30, 0.22), "plain_cuffs": true},
+	# A guard's clothes are chosen by kit_list(); only his colouring comes from here.
+	"guard": {"drop": [], "add": [], "limb_add": [], "skin": Color(0.46, 0.30, 0.22)},
 	"clerk": {"drop": ["Hair"], "add": ["Bun", "NameBadge"], "limb_add": [],
 		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
 	"guest": {"drop": ["Tie", "PocketL", "PocketR", "ShirtCollar", "JacketCollar"], "add": ["CoatSkirt", "Scarf", "ScarfEnd"], "limb_add": [],
@@ -219,11 +232,21 @@ const HIT_FLASH := Color(1.0, 0.80, 0.62)
 const BLINK_PERIOD := 4.7
 
 func build(uniform: Color, trousers: Color, equipment := "") -> void:
+	var fighting := look == "guard"
 	var style: Dictionary = persona_style(look, persona)
+	if fighting:
+		style["face"] = trait_of(persona, "face", FACES)
+		style["skin"] = SKINS[FACE_SKINS[style["face"]][trait_of(persona, "skin", 3)]]
+		style["hair"] = style.get("hair", AUTHORED_HAIR)
+		if (style["skin"] as Color).r < 0.40:
+			style["hair"] = HAIRS[trait_of(persona, "hair", 2)]
 	var cloth := make_material(uniform)
 	var pants := make_material(trousers)
 	SurfaceKit.cloth(cloth)
 	SurfaceKit.cloth(pants)
+	if fighting and role in CAMOUFLAGED:
+		SurfaceKit.camouflage(cloth)
+		SurfaceKit.camouflage(pants)
 	# A thin edge light separates figures from dark rooms; cloth only, since
 	# on the small facial forms it reads as rings around the eyes.
 	for fabric in [cloth, pants]:
@@ -243,18 +266,22 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	torso = joint(hips, Vector3.ZERO)
 	head = joint(torso, Vector3(0, HEAD_HEIGHT, 0))
 	head.name = "Head"
-	head.scale.x = float(style.get("face_width", 1.0))
+	head.scale.x = 1.0 if fighting else float(style.get("face_width", 1.0))
 	build_face(style)
 	for side in [-1.0, 1.0]:
-		var thigh := joint(hips, Vector3(side * 0.125, 0, 0))
+		var thigh := joint(hips, Vector3(side * (FIGHTER_HIP if fighting else 0.125), 0, 0))
 		thighs.append(thigh)
 		var knee := joint(thigh, Vector3(0, -UPPER_LEG, 0))
 		knees.append(knee)
 		ankles.append(joint(knee, Vector3(0, -LOWER_LEG, 0)))
-		var shoulder := joint(torso, Vector3(side * 0.258, 0.49, 0))
+		var mirror := Vector3(side, 1, 1)
+		var shoulder := joint(torso, (FIGHTER_SHOULDER if fighting else Vector3(0.258, 0.49, 0)) * mirror)
 		shoulders.append(shoulder)
-		elbows.append(joint(shoulder, Vector3(side * 0.035, -0.29, 0)))
-	dress(style, cloth, pants)
+		elbows.append(joint(shoulder, (FIGHTER_ELBOW if fighting else Vector3(0.035, -0.29, 0)) * mirror))
+	if fighting:
+		dress_fighter(style, cloth, pants)
+	else:
+		dress(style, cloth, pants)
 	# Stylized presentation-only prop, attached to the hand rig.
 	held_prop = joint(elbows[1], Vector3(0, -0.33, -0.035))
 	if armed:
@@ -283,27 +310,136 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 
 # Rank shows on the uniform, so a crew can be read at a glance: veterans wear a
 # chest rig and brass shoulder boards, a sergeant a second bar and a red cap band.
-func add_rank(rank: String) -> void:
-	if rank != "veteran" and rank != "sergeant":
+func add_rank(held: String) -> void:
+	if held != "veteran" and held != "sergeant":
 		return
 	var kit := joint(torso, Vector3.ZERO)
 	kit.name = "RankKit"
-	var webbing := make_material(Color(0.075, 0.08, 0.075))
-	webbing.roughness = 0.7
 	var brass := make_material(Color(0.78, 0.60, 0.22))
 	brass.metallic = 0.55
 	brass.roughness = 0.4
-	# The rig: a chest panel with magazine pouches, over the tunic.
-	slab(kit, Vector3(0, 0.36, -0.178), Vector3(0.30, 0.22, 0.05), webbing, 0.022)
 	for side in [-1.0, 1.0]:
-		cuboid(kit, Vector3(side * 0.085, 0.27, -0.205), Vector3(0.095, 0.10, 0.045), webbing)
-	for side in [-1.0, 1.0]:
-		var bars := 2 if rank == "sergeant" else 1
+		var bars := 2 if held == "sergeant" else 1
 		for bar in bars:
-			cuboid(kit, Vector3(side * 0.255, 0.548, 0.045 - 0.085 * float(bar)), Vector3(0.115, 0.03, 0.065), brass)
-	if rank == "sergeant" and not bareheaded:
+			cuboid(kit, Vector3(side * 0.205, 0.585, 0.045 - 0.060 * float(bar)), Vector3(0.085, 0.022, 0.042), brass)
+	if held == "sergeant" and not bareheaded:
 		var band := make_material(Color(0.62, 0.10, 0.09))
-		cuboid(head, Vector3(0, 0.118, 0), Vector3(0.245, 0.026, 0.255), band)
+		var ring := CylinderMesh.new()
+		ring.top_radius = 0.110
+		ring.bottom_radius = 0.112
+		ring.height = 0.022
+		ring.radial_segments = 20
+		var around := MeshInstance3D.new()
+		around.mesh = ring
+		around.material_override = band
+		around.position = Vector3(0, 0.104, -0.006)
+		head.add_child(around)
+
+# Pieces of a fighter's kit and the joint each hangs from; a trailing "*" means one per side.
+const KIT_HEAD := ["Helmet", "HelmetGear", "ChinStrap", "GoggleLens", "Goggles", "GoggleStrap", "GhillieHood", "Visor"]
+const KIT_LIMBS := {"TacArm": "shoulder", "Pauldron": "shoulder", "TacSleeve": "elbow", "Glove": "elbow",
+	"GloveCuff": "elbow", "Cargo": "thigh", "CargoPocket": "thigh", "CargoFlap": "thigh", "JuggLeg": "thigh",
+	"Greave": "knee", "KneeCap": "knee", "KneeStrap": "knee", "JuggShin": "knee", "JumpBoot": "ankle",
+	"JumpSole": "ankle", "Lace0": "ankle", "Lace1": "ankle", "Lace2": "ankle"}
+
+# What this guard puts on, by what he is.
+func kit_list(style: Dictionary) -> Array:
+	var face: int = style["face"]
+	var kit: Array = ["TacChest", "TacPelvis", "TacCollar", "Head%d" % face, "Sclera%d" % face, "Iris%d" % face,
+		"Carrier", "TacRadio", "BattleBelt", "DropHolsterR"]
+	for stem in ["TacArm", "TacSleeve", "Glove", "GloveCuff", "Cargo", "CargoPocket", "CargoFlap", "Greave",
+		"KneeCap", "KneeStrap", "JumpBoot", "JumpSole", "Lace0", "Lace1", "Lace2"]:
+		kit.append(stem + "*")
+	if role != "patrol" and role != "police" or rank in ["veteran", "sergeant"]:
+		kit.append_array(["MagPouches", "BeltPouches"])
+	if not role in HELMETED:
+		kit.append("TacHair%d" % face)
+		if role == "patrol" and not bareheaded:
+			kit.append_array(["TacCap", "TacBrim", "TacCapBadge"])
+		return kit
+	kit.append_array(["Helmet", "HelmetGear", "ChinStrap"])
+	# Balaclavas and goggles hide most of what would tell two of them apart, so not all of them wear both.
+	if role == "juggernaut":
+		kit.append_array(["Balaclava%d" % face, "Visor", "JuggChest", "JuggCollar", "JuggApron", "Pauldron*", "JuggLeg*", "JuggShin*"])
+		return kit
+	if role == "swat" or trait_of(persona, "mask", 3) == 0:
+		kit.append("Balaclava%d" % face)
+	if trait_of(persona, "goggles", 2) == 0:
+		kit.append_array(["GoggleLens", "Goggles", "GoggleStrap"])
+	match role:
+		"soldier":
+			kit.append("AssaultPack")
+		"gunner":
+			kit.append("AmmoBelt")
+		"sniper":
+			kit.append_array(["GhillieHood", "GhillieCape"])
+		"rocketeer":
+			kit.append("RocketRack")
+	return kit
+
+func dress_fighter(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
+	var tints := {"jacket": cloth, "trousers": pants}
+	for surface in ["skin", "hair"]:
+		tints[surface] = make_material(style[surface])
+	(tints["skin"] as StandardMaterial3D).roughness = 0.62
+	var webbing := Color(0.085, 0.09, 0.075)
+	match role:
+		"patrol":
+			webbing = vest_tint if vest_tint.r >= 0.0 else webbing
+		"police":
+			webbing = Color(0.04, 0.05, 0.09)
+		"swat":
+			webbing = Color(0.032, 0.034, 0.040)
+		"juggernaut":
+			webbing = Color(0.080, 0.095, 0.075)
+		_:
+			webbing = Color(0.170, 0.150, 0.095)
+	var armour := make_material(webbing)
+	armour.roughness = 0.72
+	tints["armor"] = armour
+	tints["pouch"] = make_material(webbing.lightened(0.07))
+	var shell := make_material(Color(0.035, 0.037, 0.044) if role == "swat" else Color(0.115, 0.135, 0.085))
+	shell.roughness = 0.6
+	tints["helmet"] = shell
+	# Face shields and goggles are glass: the eyes show through.
+	var glass := make_material(Color(0.16, 0.26, 0.30, 0.55))
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.metallic = 0.6
+	glass.roughness = 0.06
+	tints["lens"] = glass
+	# Dark, but not so black that the face under it is lost.
+	tints["mask"] = make_material(Color(0.085, 0.088, 0.096) if role == "swat" else Color(0.135, 0.140, 0.105))
+	# Patrol and police work bare-handed.
+	if not role in HELMETED:
+		tints["glove"] = tints["skin"]
+	if cap_tint.r >= 0.0:
+		tints["cap"] = make_material(cap_tint)
+	if role == "police":
+		tints["cap"] = make_material(Color(0.035, 0.05, 0.12))
+	var scrim := make_material(Color(0.24, 0.22, 0.12))
+	scrim.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tints["ghillie"] = scrim
+	if plate_tint.r >= 0.0:
+		tints["metal"] = make_material(plate_tint)
+	var wanted := kit_list(style)
+	for i in range(2):
+		var hosts := {"shoulder": shoulders[i], "elbow": elbows[i], "thigh": thighs[i], "knee": knees[i], "ankle": ankles[i]}
+		for entry: String in wanted:
+			if not entry.ends_with("*"):
+				continue
+			var stem := entry.trim_suffix("*")
+			if role in HELMETED or not stem.begins_with("GloveCuff"):
+				attach_part(stem + ("L" if i == 0 else "R"), hosts[KIT_LIMBS[stem]], tints)
+	for part: String in wanted:
+		if part.ends_with("*"):
+			continue
+		if part == "DropHolsterR":
+			attach_part(part, thighs[1], tints)
+		elif part.begins_with("Head") or part.begins_with("Sclera") or part.begins_with("Iris") or part.begins_with("TacHair") or part.begins_with("Balaclava") or part.begins_with("TacCap") or part == "TacBrim" or part in KIT_HEAD:
+			attach_part(part, head, tints)
+		else:
+			attach_part(part, torso, tints)
+	merge_all()
 
 # A police officer is read by the lettering and a flat peaked cap with a white band.
 func add_police() -> void:
@@ -313,162 +449,55 @@ func add_police() -> void:
 	silver.metallic = 0.8
 	silver.roughness = 0.3
 	var crown := CylinderMesh.new()
-	crown.top_radius = 0.170
-	crown.bottom_radius = 0.135
-	crown.height = 0.055
-	crown.radial_segments = 16
+	crown.top_radius = 0.136
+	crown.bottom_radius = 0.108
+	crown.height = 0.048
+	crown.radial_segments = 20
 	var top := MeshInstance3D.new()
 	top.mesh = crown
 	top.material_override = cap
-	top.position = Vector3(0, 0.178, 0.005)
+	top.position = Vector3(0, 0.140, -0.008)
 	head.add_child(top)
 	var ring := CylinderMesh.new()
-	ring.top_radius = 0.137
-	ring.bottom_radius = 0.137
-	ring.height = 0.028
-	ring.radial_segments = 16
+	ring.top_radius = 0.109
+	ring.bottom_radius = 0.105
+	ring.height = 0.030
+	ring.radial_segments = 20
 	var trim := MeshInstance3D.new()
 	trim.mesh = ring
 	trim.material_override = band
-	trim.position = Vector3(0, 0.140, 0.005)
+	trim.position = Vector3(0, 0.103, -0.008)
 	head.add_child(trim)
-	cuboid(head, Vector3(0, 0.150, -0.134), Vector3(0.042, 0.048, 0.012), silver)
-	cuboid(torso, Vector3(-0.085, 0.45, -0.214), Vector3(0.055, 0.070, 0.012), silver)
-	for face in [[0.222, 0.0, 0.0032], [-0.226, PI, 0.0016]]:
+	var peak := make_material(Color(0.02, 0.022, 0.03))
+	slab(head, Vector3(0, 0.087, -0.118), Vector3(0.140, 0.014, 0.060), peak, 0.006)
+	cuboid(head, Vector3(0, 0.118, -0.122), Vector3(0.032, 0.036, 0.010), silver)
+	cuboid(torso, Vector3(-0.075, 0.44, -0.214), Vector3(0.045, 0.058, 0.010), silver)
+	back_lettering("POLICE", 0.150, 0.37)
+
+# The unit's name across the plates, front and back.
+func back_lettering(unit: String, back: float, height: float) -> void:
+	for face in [[back, 0.0, 0.0030], [-0.224, PI, 0.0015]]:
 		var word := Label3D.new()
-		word.text = "POLICE"
+		word.text = unit
 		word.font_size = 40
 		word.outline_size = 0
 		word.pixel_size = face[2]
-		word.modulate = Color(0.92, 0.94, 0.96)
-		word.position = Vector3(0, 0.37 if face[0] > 0.0 else 0.34, face[0])
+		word.modulate = Color(0.91, 0.93, 0.96)
+		word.position = Vector3(0, height, face[0])
 		word.rotation.y = face[1]
 		torso.add_child(word)
-
-# A combat helmet, big enough to swallow the cap under it.
-func add_helmet(shell: StandardMaterial3D) -> void:
-	var dome := SphereMesh.new()
-	dome.radius = 0.170
-	dome.height = 0.140
-	dome.is_hemisphere = true
-	dome.radial_segments = 18
-	dome.rings = 6
-	var crown := MeshInstance3D.new()
-	crown.mesh = dome
-	crown.material_override = shell
-	crown.position = Vector3(0, 0.112, 0.008)
-	head.add_child(crown)
-	var edge := CylinderMesh.new()
-	edge.top_radius = 0.174
-	edge.bottom_radius = 0.178
-	edge.height = 0.028
-	edge.radial_segments = 18
-	var rim := MeshInstance3D.new()
-	rim.mesh = edge
-	rim.material_override = shell
-	rim.position = Vector3(0, 0.108, 0.008)
-	head.add_child(rim)
-
-# Plates front and back with magazine pouches under the front one.
-func add_plate_carrier(cordura: StandardMaterial3D) -> void:
-	var kit := joint(torso, Vector3.ZERO)
-	kit.name = "PlateCarrier"
-	slab(kit, Vector3(0, 0.38, -0.188), Vector3(0.34, 0.28, 0.065), cordura, 0.028)
-	slab(kit, Vector3(0, 0.38, 0.188), Vector3(0.34, 0.32, 0.065), cordura, 0.028)
-	for across in [-0.105, 0.0, 0.105]:
-		cuboid(kit, Vector3(across, 0.23, -0.222), Vector3(0.085, 0.115, 0.05), cordura)
-	for side in [-1.0, 1.0]:
-		slab(kit, Vector3(side * 0.230, 0.515, 0.0), Vector3(0.11, 0.045, 0.17), cordura, 0.020)
 
 func add_swat() -> void:
-	var black := make_material(Color(0.028, 0.030, 0.036))
-	black.roughness = 0.6
-	var lens := make_material(Color(0.10, 0.20, 0.24))
-	lens.roughness = 0.08
-	lens.metallic = 0.6
-	add_helmet(black)
-	add_plate_carrier(black)
-	# Goggles pushed up onto the helmet.
-	cuboid(head, Vector3(0, 0.168, -0.158), Vector3(0.21, 0.050, 0.030), lens)
-	for face in [[-0.224, PI, 0.0022], [0.224, 0.0, 0.0034]]:
-		var word := Label3D.new()
-		word.text = "SWAT"
-		word.font_size = 40
-		word.outline_size = 0
-		word.pixel_size = face[2]
-		word.modulate = Color(0.90, 0.92, 0.95)
-		word.position = Vector3(0, 0.40, face[0])
-		word.rotation.y = face[1]
-		torso.add_child(word)
+	back_lettering("SWAT", 0.150, 0.38)
 
 func add_soldier() -> void:
-	var green := make_material(Color(0.14, 0.17, 0.09))
-	var earth := make_material(Color(0.27, 0.22, 0.13))
-	var dark := make_material(Color(0.05, 0.065, 0.035))
-	for cloth in [green, earth, dark]:
-		cloth.roughness = 0.9
-	add_helmet(green)
-	add_plate_carrier(green)
-	# Camouflage, patch by patch over the plates and the helmet.
-	for patch in [[-0.09, 0.45, earth], [0.08, 0.35, dark], [-0.03, 0.31, dark], [0.11, 0.47, earth]]:
-		cuboid(torso, Vector3(patch[0], patch[1], -0.224), Vector3(0.085, 0.052, 0.008), patch[2])
-	for patch in [[-0.08, 0.225, -0.06, earth], [0.09, 0.215, 0.05, dark], [0.0, 0.245, 0.03, dark]]:
-		cuboid(head, Vector3(patch[0], patch[1], patch[2]), Vector3(0.07, 0.014, 0.06), patch[3])
-	slab(torso, Vector3(0, 0.36, 0.265), Vector3(0.23, 0.24, 0.10), earth, 0.045)
 	# A long barrel and a shoulder stock make a rifle of the issued automatic.
 	if is_instance_valid(pistol_node) and not long_arm():
-		var steel := make_material(Color(0.07, 0.075, 0.08))
-		steel.metallic = 0.6
-		steel.roughness = 0.4
+		var steel := gun_steel()
 		# The prop's own frame: -Z forward, +Y up.
 		cuboid(pistol_node, Vector3(0, 0.028, -0.37), Vector3(0.024, 0.024, 0.17), steel)
 		cuboid(pistol_node, Vector3(0, 0.012, 0.17), Vector3(0.034, 0.055, 0.17), steel)
 		cuboid(pistol_node, Vector3(0, -0.004, 0.26), Vector3(0.040, 0.095, 0.035), steel)
-
-# A belt-fed gun: a thick shrouded barrel and a drum under it.
-func add_gunner() -> void:
-	add_soldier()
-	var steel := gun_steel()
-	var brass := make_material(Color(0.42, 0.32, 0.12))
-	brass.metallic = 0.7
-	for i in 7:
-		cuboid(torso, Vector3(-0.15 + float(i) * 0.048, 0.20 + float(i) * 0.052, -0.236), Vector3(0.030, 0.075, 0.022), brass)
-
-# A long thin barrel under a scope, and a hood over the helmet.
-func add_sniper() -> void:
-	add_soldier()
-	var steel := gun_steel()
-	var scrim := make_material(Color(0.24, 0.22, 0.12))
-	scrim.roughness = 1.0
-	slab(head, Vector3(0, 0.205, 0.035), Vector3(0.30, 0.09, 0.30), scrim, 0.04)
-	slab(torso, Vector3(0, 0.52, 0.13), Vector3(0.56, 0.11, 0.34), scrim, 0.05)
-
-# Spare rockets in a rack on his back; the launcher itself is in his hands.
-func add_rocketeer() -> void:
-	add_soldier()
-	var olive := make_material(Color(0.19, 0.23, 0.11))
-	var warhead := make_material(Color(0.30, 0.22, 0.10))
-	for x in [-0.09, 0.09]:
-		slab(torso, Vector3(x, 0.44, 0.34), Vector3(0.09, 0.56, 0.09), olive, 0.04)
-		slab(torso, Vector3(x, 0.76, 0.34), Vector3(0.13, 0.14, 0.13), warhead, 0.055)
-
-# Plate from neck to shin and a face shield.
-func add_juggernaut() -> void:
-	add_soldier()
-	var plate := make_material(Color(0.075, 0.09, 0.075))
-	plate.metallic = 0.35
-	plate.roughness = 0.55
-	var visor := make_material(Color(0.12, 0.20, 0.22))
-	visor.metallic = 0.7
-	visor.roughness = 0.08
-	slab(head, Vector3(0, 0.075, -0.155), Vector3(0.215, 0.17, 0.035), visor, 0.015)
-	slab(torso, Vector3(0, 0.55, -0.11), Vector3(0.34, 0.12, 0.20), plate, 0.04)
-	for side in shoulders.size():
-		slab(shoulders[side], Vector3(0, -0.05, 0), Vector3(0.17, 0.19, 0.17), plate, 0.06)
-	for side in thighs.size():
-		slab(thighs[side], Vector3(0, -0.20, -0.035), Vector3(0.17, 0.28, 0.14), plate, 0.04)
-	for side in knees.size():
-		slab(knees[side], Vector3(0, -0.19, -0.045), Vector3(0.14, 0.27, 0.11), plate, 0.035)
 
 func gun_steel() -> StandardMaterial3D:
 	var steel := make_material(Color(0.07, 0.075, 0.08))
@@ -494,16 +523,17 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 		if not part in style["drop"]:
 			attach_part(part, head if part in ["Head", "Ears", "Hair"] else torso, tints)
 	for part in style["add"]:
-		if bareheaded and part in CAP_PARTS:
-			continue
-		attach_part(part, head if part in ["Cap", "Brim", "CapBadge", "Crop", "Bun", "Glasses", "Beard"] else torso, tints)
+		attach_part(part, head if part in ["Bun", "Glasses", "Beard"] else torso, tints)
 	for i in range(2):
 		var tag := "L" if i == 0 else "R"
 		var joints := {"UpperArm": shoulders[i], "Forearm": elbows[i], "Cuff": elbows[i], "Hand": elbows[i],
-			"Thigh": thighs[i], "Shin": knees[i], "Hem": knees[i], "KneePad": knees[i], "Shoe": ankles[i], "Sole": ankles[i], "Boot": ankles[i]}
+			"Thigh": thighs[i], "Shin": knees[i], "Hem": knees[i], "Shoe": ankles[i], "Sole": ankles[i]}
 		for part in LIMB_PARTS + style["limb_add"]:
 			if not part in style["drop"]:
 				attach_part(part + tag, joints[part], tints)
+	merge_all()
+
+func merge_all() -> void:
 	var hosts: Array[Node3D] = [torso, head]
 	hosts.append_array(shoulders)
 	hosts.append_array(elbows)
@@ -576,7 +606,7 @@ func attach_part(part: String, host: Node3D, tints: Dictionary) -> void:
 	var surface: String = mesh.mesh.surface_get_material(0).resource_name
 	mesh.material_override = tints.get(surface)
 	# Only figures that keep named pieces: merged crowds stay rigid.
-	if not merge_parts and host == torso and mesh.mesh.get_aabb().position.y < HEM_TOP:
+	if not merge_parts and look != "guard" and host == torso and mesh.mesh.get_aabb().position.y < HEM_TOP:
 		mesh.mesh = cloth_mesh(part, mesh.mesh)
 		hem_pieces.append(mesh)
 	if part in DETAIL_PARTS:
@@ -786,6 +816,12 @@ func build_face(style: Dictionary) -> void:
 	var brow_colour := make_material((style.get("hair", AUTHORED_HAIR) as Color).lerp(skin, 0.28))
 	jaw = joint(head, Vector3(0, -0.035, 0.025))
 	jaw.name = "Jaw"
+	if look == "guard":
+		mouth = MeshInstance3D.new()
+		mouth.name = "Mouth"
+		mouth.hide()
+		jaw.add_child(mouth)
+		return
 	mouth = ellipsoid(jaw, Vector3(0, -0.024, -0.119), Vector3(0.036, MOUTH_HEIGHT, 0.007),
 		make_material(Color(skin.r * 0.72, skin.g * 0.50, skin.b * 0.50)))
 	mouth.name = "Mouth"

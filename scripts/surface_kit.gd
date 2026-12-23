@@ -36,6 +36,30 @@ static func textures(kind: String) -> Array:
 
 # Fine woven grain for worn cloth. Mapped in the object's own space, so it
 # travels with the sleeve or trouser leg instead of swimming past it.
+# Broken blotches of the uniform's own colour: darker, earthier and paler. Call
+# after cloth(), whose weave normals it keeps.
+static func camouflage(material: StandardMaterial3D) -> void:
+	if not cache.has("camouflage"):
+		var shapes := noise_image("camo-dark", 0.022)
+		var patches := noise_image("camo-earth", 0.028)
+		var flecks := noise_image("camo-pale", 0.045)
+		var albedo := Image.create(TEXTURE_SIZE, TEXTURE_SIZE, false, Image.FORMAT_RGB8)
+		for y in range(TEXTURE_SIZE):
+			for x in range(TEXTURE_SIZE):
+				var tone := Color(0.68, 0.68, 0.64)
+				if patches.get_pixel(x, y).r > 0.56:
+					tone = Color(0.82, 0.66, 0.46)
+				if shapes.get_pixel(x, y).r > 0.57:
+					tone = Color(0.30, 0.34, 0.26)
+				if flecks.get_pixel(x, y).r > 0.64:
+					tone = Color(1.0, 0.96, 0.76)
+				albedo.set_pixel(x, y, tone)
+		albedo.generate_mipmaps()
+		cache["camouflage"] = ImageTexture.create_from_image(albedo)
+	material.albedo_texture = cache["camouflage"]
+	material.albedo_color = Color(material.albedo_color.r * 1.45, material.albedo_color.g * 1.45, material.albedo_color.b * 1.45)
+	material.uv1_scale = Vector3.ONE * 2.2
+
 static func cloth(material: StandardMaterial3D) -> void:
 	if not cache.has("weave"):
 		var source := noise_image("weave", 0.16)

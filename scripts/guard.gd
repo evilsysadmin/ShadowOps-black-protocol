@@ -195,6 +195,7 @@ func _ready() -> void:
 	hitbox = collider
 	body = VisualRig.new()
 	body.look = "guard"
+	body.role = kind
 	body.persona = String(name)
 	body.bareheaded = kind == "patrol" and bareheaded_for(String(name))
 	add_child(body)
@@ -229,22 +230,15 @@ func _ready() -> void:
 	body.cap_tint = gear[1]
 	body.plate_tint = gear[2]
 	body.merge_parts = true
+	body.rank = rank
 	body.build(kit[0], kit[1])
 	match kind:
 		"police":
 			body.add_police()
 		"swat":
 			body.add_swat()
-		"soldier":
+		"soldier", "gunner", "sniper", "rocketeer", "juggernaut":
 			body.add_soldier()
-		"gunner":
-			body.add_gunner()
-		"sniper":
-			body.add_sniper()
-		"rocketeer":
-			body.add_rocketeer()
-		"juggernaut":
-			body.add_juggernaut()
 		_:
 			body.add_rank(rank)
 	# A little height between guards, so a patrol is not four copies.

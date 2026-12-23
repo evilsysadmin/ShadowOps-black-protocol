@@ -1,13 +1,18 @@
 extends Node
 # Engine screenshots of a level from where the player would stand, for judging
 # visuals. Driven by scripts/scene-shot.sh; never part of the smoke run.
-#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)   SHOT_TORCH=1
+#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)   SHOT_TORCH=1   SHOT_OWNED=id,id (hideout upgrades bought)
 
 func _ready() -> void:
 	call_deferred("run")
 
 func run() -> void:
 	var out := OS.get_environment("SHOT_OUT")
+	var owned := OS.get_environment("SHOT_OWNED")
+	if not owned.is_empty():
+		var hideout := preload("res://scripts/hideout.gd")
+		hideout.ensure()
+		hideout.owned = Array(owned.split(","))
 	for spec in OS.get_environment("SHOTS").split(";"):
 		var fields := spec.split("|")
 		var scene: Node = load("res://scenes/%s.tscn" % fields[0]).instantiate()

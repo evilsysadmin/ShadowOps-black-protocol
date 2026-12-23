@@ -20,6 +20,10 @@ var things: Array[Dictionary] = []
 # A torch on the floor is a lamp the renderer pays for. Only the nearest few stay
 # lit; the rest keep their glinting lens until he comes closer.
 const LIT_TORCHES := 4
+# How close a round has to pass to a torch on the floor to smash it.
+const TORCH_HIT := 0.22
+const Earshot = preload("res://scripts/noise.gd")
+const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
 var torch_clock := 0.0
 
 func _process(delta: float) -> void:
@@ -200,6 +204,38 @@ func lay_torch(root: Node3D, yaw: float) -> void:
 	beam.position = Vector3(0, 0.05, -0.10)
 	beam.scale = Vector3.ONE * reach
 	root.add_child(beam)
+
+# The nearest torch on the floor that a line passes through, as {thing, point};
+# empty if none.
+func torch_aimed(from: Vector3, to: Vector3) -> Dictionary:
+	var found := {}
+	var best := INF
+	for thing in things:
+		if str(thing["item"]["kind"]) != "torch" or bool(thing["item"]["taken"]) or not is_instance_valid(thing["node"]):
+			continue
+		var centre: Vector3 = (thing["node"] as Node3D).global_position + Vector3(0, 0.02, 0)
+		if centre.distance_to(Geometry3D.get_closest_point_to_segment(centre, from, to)) <= TORCH_HIT and from.distance_to(centre) < best:
+			best = from.distance_to(centre)
+			found = {"thing": thing, "point": centre}
+	return found
+
+# Shot out: the light and its beam go, the dead barrel stays where it lay, and
+# there is nothing left worth picking up.
+func smash_torch(thing: Dictionary) -> void:
+	thing["item"]["taken"] = true
+	thing["item"]["broken"] = true
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.05, 0.05, 0.055)
+	dark.roughness = 0.3
+	for node in (thing["node"] as Node3D).get_children():
+		if node is SpotLight3D or node is Label3D or node.has_meta("beam"):
+			node.visible = false
+			node.queue_free()
+		elif node is MeshInstance3D and (node as MeshInstance3D).mesh is SphereMesh:
+			(node as MeshInstance3D).material_override = dark
+	var at: Vector3 = (thing["node"] as Node3D).global_position
+	Effects.sparks(get_parent().get_parent(), at + Vector3(0, 0.05, 0), Vector3.UP)
+	Earshot.emit(get_parent().get_parent(), Vector3(at.x, 0.0, at.z), BreakableLamps.GLASS)
 
 # True when a torch nobody has picked up is lighting this spot.
 func lit_near(at: Vector3) -> bool:

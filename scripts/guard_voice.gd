@@ -4,6 +4,8 @@ extends RefCounted
 
 const LINES := {
 	"police": {
+		"halt": ["POLICE! STOP RIGHT THERE!", "You! In the dark! Halt!"],
+		"distant": ["Was that a shot?", "Hear that?"],
 		"startle": ["POLICE! DROP THE WEAPON!", "ARMED POLICE! DOWN, NOW!", "HANDS! SHOW ME YOUR HANDS!"],
 		"cover": ["Get behind something!", "Cover! He's armed!", "Find cover!"],
 		"gunfire": ["Shots fired! Shots fired!", "He's shooting at us!", "Get down!"],
@@ -15,6 +17,8 @@ const LINES := {
 		"hurt": ["I need a medic!", "Stay back!"],
 	},
 	"swat": {
+		"halt": ["Freeze! Step into the light!", "Movement! Halt!"],
+		"distant": ["Report. Distance.", "Listen."],
 		"startle": ["Contact! Weapons free!", "Tango, front!", "Visual on the shooter!"],
 		"cover": ["Cover! Set!", "Behind it. Go.", "Holding cover."],
 		"gunfire": ["Shots. Get a bearing.", "Incoming!", "Taking fire!"],
@@ -26,6 +30,8 @@ const LINES := {
 		"hurt": ["Bleeding. Holding here.", "Cover me!"],
 	},
 	"soldier": {
+		"halt": ["Halt! Identify yourself!", "Movement! Stand still!"],
+		"distant": ["Gunfire? Eyes up.", "Hold. Listen."],
 		"startle": ["Enemy, front!", "Contact! Engage!", "Open fire!"],
 		"cover": ["Get down! Covering!", "In position!", "Cover!"],
 		"gunfire": ["Incoming fire!", "Find that shooter!", "Heads down!"],
@@ -37,6 +43,8 @@ const LINES := {
 		"hurt": ["Medic! Medic!", "I'm out of it!"],
 	},
 	"rookie": {
+		"halt": ["H-hey! Who's there?!", "Stop! I can see you!"],
+		"distant": ["What was that?", "Did you hear that?!"],
 		"startle": ["Oh god, he's armed!", "That's a gun! That's a real gun!", "Hey! HEY!"],
 		"cover": ["Get down! Get down!", "I'm not paid for this!", "Taking cover!"],
 		"gunfire": ["What the hell was that?!", "Who's shooting?! Who's shooting?!", "Was that a gunshot?!"],
@@ -48,6 +56,8 @@ const LINES := {
 		"hurt": ["It hurts! Somebody help me!", "I'm bleeding, I'm bleeding!"],
 	},
 	"regular": {
+		"halt": ["Hey! Halt!", "Who's that? Stop!"],
+		"distant": ["What was that?", "That sounded like a shot..."],
 		"startle": ["Armed intruder!", "Hey! Stop right there!", "Contact!"],
 		"cover": ["Taking cover!", "Get behind something!", "Shots fired, get down!"],
 		"gunfire": ["Was that a shot? Where from?", "What the hell is going on?!", "Who fired that?"],
@@ -59,6 +69,8 @@ const LINES := {
 		"hurt": ["I'm hurt. Staying down. Need help!", "Hit. I'm not going out there."],
 	},
 	"veteran": {
+		"halt": ["Halt. Now.", "I see you. Don't move."],
+		"distant": ["Hear that? Quiet.", "Sounded like a pistol."],
 		"startle": ["Contact. Armed.", "Intruder. Stay sharp."],
 		"cover": ["Cover. Now.", "Down, behind the furniture.", "Stay low."],
 		"gunfire": ["Shot. Close. Stay low.", "Everybody quiet. Listen."],
@@ -70,6 +82,8 @@ const LINES := {
 		"hurt": ["Hit. Holding here. Send someone.", "Wounded. Staying put."],
 	},
 	"sergeant": {
+		"halt": ["HALT! Show yourself!", "You there! Stand still!"],
+		"distant": ["Everyone quiet. Listen.", "That was no door."],
 		"startle": ["Contact! All on me!", "Armed intruder! Hold your positions!"],
 		"cover": ["Everyone get behind something!", "Don't rush him! Cover!"],
 		"gunfire": ["Nobody run in there! Hold!", "Report! Who has eyes?!"],

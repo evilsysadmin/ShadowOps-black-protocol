@@ -126,6 +126,7 @@ var health_meter: ProgressBar
 var damage_overlay: ColorRect
 var damage_flash := 0.0
 const ScreenGrade = preload("res://scripts/screen_grade.gd")
+const NightSight = preload("res://scripts/night_sight.gd")
 var screen_grade: ScreenGrade
 var distress := 0.0
 const STAND_HEIGHT := 1.8
@@ -192,6 +193,7 @@ func _ready() -> void:
 		combat.set_script(preload("res://scripts/combat.gd"))
 		add_child(combat)
 		build_lure_marker()
+		add_child(NightSight.new(self))
 	screen_grade = ScreenGrade.new()
 	add_child(screen_grade)
 	var hud := CanvasLayer.new()
@@ -808,11 +810,18 @@ func advance_torch() -> void:
 	query.exclude = [get_rid()]
 	var hit := space.intersect_ray(query)
 	torch.length = GuardTorch.REACH if hit.is_empty() else maxf(0.4, lens.distance_to(hit["position"]))
+	# The axis dips to the floor a few paces out, but the beam's upper half goes
+	# on: what it lets him see ends at a wall, not at that spot.
+	var level_ahead := Vector3(ahead.x, 0.0, ahead.z).normalized()
+	query = PhysicsRayQueryParameters3D.create(lens, lens + level_ahead * GuardTorch.REACH)
+	query.exclude = [get_rid()]
+	var wall := space.intersect_ray(query)
+	torch.throw = GuardTorch.REACH if wall.is_empty() else lens.distance_to(wall["position"])
 	# Down the sights the cone would fog the view.
 	torch.beam.visible = not aiming
 	torch.beam.scale = Vector3.ONE * torch.length
 	# Reaching well past where it lands, or the range fade eats the pool of light.
-	torch.light.spot_range = torch.length * 1.6 + 2.0
+	torch.light.spot_range = maxf(torch.length * 1.6 + 2.0, torch.throw + 3.0)
 
 # Nothing fires from the holster: asking for the sights draws the gun first, and
 # they only come up once it is in the hand.

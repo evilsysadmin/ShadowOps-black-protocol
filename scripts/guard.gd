@@ -94,16 +94,46 @@ var radio_clock := -1.0
 var radio_remaining := 0.0
 var keying := false
 var radioed := false
+var shots_heard := 0
+var shots_at_call := 0
+var shot_memory := 0.0
+var listening := 0.0
+var challenge_wait := 0.0
 var speech: Label3D
 var speech_remaining := 0.0
 var bark_turn := 0
 const COVER_RUN := 2.8
 const PEEK_PACE := 2.0
-const RADIO_TIME := 1.8
+const RADIO_TIME := 1.5
 const COVER_LIMIT := 25.0
-const COVER_SIGHT := 16.0
+# How far a man standing in the light is made out: by a guard fighting, hunting
+# or going about his round. In shadow the second set applies.
+const SIGHT_FIGHT := 30.0
+const SIGHT_HUNT := 22.0
+const SIGHT_ROUND := 18.0
+const SIGHT_ROUND_LOW := 12.0
+const DARK_FIGHT := 8.0
+const DARK_HUNT := 5.0
+const DARK_ROUND := 3.3
+const DARK_ROUND_LOW := 2.3
+# Recognition takes longer the further off he is: full speed within NEAR_LOOK,
+# down to FAR_SHARE of it at SIGHT_ROUND.
+const NEAR_LOOK := 5.5
+const FAR_SHARE := 0.15
+# In the dark a man who keeps still is not there. One who moves is a shape,
+# seen this far off (less when creeping): enough to be challenged.
+const SHAPE_SIGHT := 15.0
+const SHAPE_SIGHT_LOW := 8.0
+const SHAPE_MOVING := 0.6
+# How fast a shape that keeps moving turns into an intruder.
+const SHAPE_NOTICE := 0.35
+const CHALLENGE_EVERY := 6.0
+# Shots stay on his mind this long, and count up while they do.
+const SHOT_MEMORY := 30.0
+# More shots than this since his last call and he calls again.
+const SHOTS_PER_CALL := 4
 const UNSEEN_PATIENCE := 12.0
-const COVER_FIRE_INTERVAL := 1.6
+const COVER_FIRE_INTERVAL := 1.25
 # Caught in the open behind his cover: this long before he moves.
 const EXPOSED_LIMIT := 1.2
 const PEEK_LOOK := 0.7
@@ -145,7 +175,7 @@ var scene_post := Vector3.INF
 var scene_remaining := 0.0
 var scene_turn := 0.0
 const TAKEDOWN_REACH := 1.3
-const ATTACK_INTERVAL := 1.35
+const ATTACK_INTERVAL := 1.2
 const ATTACK_DAMAGE := 15
 const GuardFire = preload("res://scripts/guard_fire.gd")
 # The red line a guard paints on the agent just before firing.
@@ -301,6 +331,13 @@ func _physics_process(delta: float) -> void:
 		return
 	attack_timer = maxf(0.0, attack_timer - delta)
 	cover_cooldown = maxf(0.0, cover_cooldown - delta)
+	listening = maxf(0.0, listening - delta)
+	challenge_wait = maxf(0.0, challenge_wait - delta)
+	if shot_memory > 0.0:
+		shot_memory -= delta
+		if shot_memory <= 0.0:
+			shots_heard = 0
+			shots_at_call = 0
 	advance_speech(delta)
 	var visible := sees_player() and not passes_as_public()
 	watching = visible
@@ -365,6 +402,8 @@ func advance_exposed(delta: float, visible: bool) -> void:
 					player.call("play_cue", "warning")
 			if not tactics or bool(profile["advances"]):
 				advance_on_player()
+	elif state != GuardState.ALERT and sees_shape():
+		challenge(delta)
 	elif state == GuardState.ALERT:
 		if not (tactics and take_cover(last_seen_position if has_last_seen else global_position + facing * 3.0, false)):
 			begin_search(true)
@@ -517,11 +556,21 @@ func update_detection(delta: float, player_crouched: bool) -> void:
 		enter_alert(false)
 		return
 	var murk := Darkness.NOTICE if agent_shadowed() and not torch_on_agent() else 1.0
-	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * murk * float(profile["notice"]) * on_edge())
+	# With shots in his ears he is looking for whoever fired them.
+	var keyed_up := 2.5 if shots_heard > 0 else 1.0
+	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * murk * float(profile["notice"]) * on_edge() * keyed_up * recognition(gap_to_agent()))
 	state = GuardState.SUSPICIOUS
 	search_from_alert = false
 	if suspicion >= 1.0:
 		enter_alert(true)
+
+func gap_to_agent() -> float:
+	if not is_inside_tree() or not is_instance_valid(player):
+		return 0.0
+	return player.global_position.distance_to(global_position)
+
+static func recognition(distance: float) -> float:
+	return lerpf(1.0, FAR_SHARE, clampf((distance - NEAR_LOOK) / (SIGHT_ROUND - NEAR_LOOK), 0.0, 1.0))
 
 func enter_alert(reset_attack: bool) -> void:
 	var new_alert := state != GuardState.ALERT and state != GuardState.COVER and not (state == GuardState.SEARCH and search_from_alert)
@@ -531,6 +580,9 @@ func enter_alert(reset_attack: bool) -> void:
 	cautious = false
 	if reset_attack:
 		attack_timer = ATTACK_INTERVAL * float(profile["react"])
+	elif new_alert:
+		# Even a man already hunting raises the gun before it goes off.
+		attack_timer = maxf(attack_timer, GuardFire.TELEGRAPH + 0.2)
 	if new_alert:
 		cover_wait = float(profile["freeze"])
 		if tactics:
@@ -873,12 +925,17 @@ func sees_player() -> bool:
 	var target := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
 	var offset := target - origin
 	var hostile := state == GuardState.ALERT or state == GuardState.SEARCH or state == GuardState.COVER
-	# Once the shooting starts a guard looks across the whole room, as far as you can see him.
-	var sight_range := COVER_SIGHT if state == GuardState.COVER else 6.5 if hostile else (3.8 if bool(player.get("crouched")) else 5.5) * float(profile["sight"]) * on_edge()
+	# If the agent can see him across a lit hall, he can see the agent.
+	var crouching := bool(player.get("crouched"))
+	var fighting := state == GuardState.ALERT or state == GuardState.COVER
+	var hunting := state == GuardState.SEARCH or shots_heard > 0
+	var keen := float(profile["sight"]) * on_edge()
+	var sight_range := SIGHT_FIGHT if fighting else SIGHT_HUNT if hunting else (SIGHT_ROUND_LOW if crouching else SIGHT_ROUND) * keen
 	# Darkness only ever shortens it, so out of range needs no look at the lamps.
 	if offset.length() > maxf(sight_range, GuardTorch.REACH):
 		return false
-	sight_range = Darkness.reach(sight_range, agent_shadowed())
+	if agent_shadowed():
+		sight_range = DARK_FIGHT if fighting else DARK_HUNT if hunting else (DARK_ROUND_LOW if crouching else DARK_ROUND) * keen
 	if torch != null and torch.covers(offset, facing):
 		sight_range = maxf(sight_range, GuardTorch.REACH)
 	if offset.length() > sight_range:
@@ -890,6 +947,43 @@ func sees_player() -> bool:
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.get("collider") == player
+
+# Something moving where no lamp reaches: not him to the eye, but somebody.
+func sees_shape() -> bool:
+	if not is_inside_tree() or not is_instance_valid(player) or not agent_shadowed() or passes_as_public():
+		return false
+	if Vector2(player.velocity.x, player.velocity.z).length() < SHAPE_MOVING:
+		return false
+	var offset := player.global_position - global_position
+	var far := SHAPE_SIGHT_LOW if bool(player.get("crouched")) else SHAPE_SIGHT
+	if offset.length() > far * float(profile["sight"]) * on_edge():
+		return false
+	var flat := Vector3(offset.x, 0, offset.z)
+	if flat.length() > 0.65 and facing.dot(flat.normalized()) < 0.5:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, GuardCover.STANDING_EYE, 0), player.global_position + Vector3(0, float(player.call("eye_height")), 0))
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).get("collider") == player
+
+# "Hey! Halt!": he goes to see, and one that keeps moving gives itself away.
+func challenge(delta: float) -> void:
+	var at := player.global_position
+	if challenge_wait <= 0.0:
+		challenge_wait = CHALLENGE_EVERY
+		speak("halt")
+		hear_noise(at)
+	remember_sighting(at)
+	var away := at - global_position
+	away.y = 0.0
+	if away.length() > 0.1:
+		facing = away.normalized()
+	velocity.x = 0.0
+	velocity.z = 0.0
+	suspicion = minf(1.0, suspicion + delta * SHAPE_NOTICE * float(profile["notice"]) * on_edge() * (2.5 if shots_heard > 0 else 1.0) * recognition(away.length()))
+	if suspicion >= 1.0:
+		enter_alert(true)
+	elif state == GuardState.PATROL:
+		state = GuardState.SUSPICIOUS
 
 func agent_shadowed() -> bool:
 	return is_instance_valid(player) and get_parent() != null and Darkness.hides(get_parent(), player)
@@ -958,7 +1052,14 @@ func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 			enter_alert(true)
 		update_status()
 
+# His tag gives nothing away that the eye could not: none over a distant man in
+# the dark.
+const TAG_SEEN := 10.0
+
 func update_status() -> void:
+	if status == null:
+		return
+	status.visible = gap_to_agent() < TAG_SEEN or not is_inside_tree() or (torch != null and torch.lit) or not Darkness.covers(get_parent(), global_position)
 	if health == 0:
 		status.text = "DOWN"
 		status.modulate = Color(0.55, 0.65, 0.65)
@@ -973,6 +1074,9 @@ func update_status() -> void:
 		status.modulate = Color(1.0, 0.26, 0.20)
 	elif state == GuardState.SEARCH:
 		status.text = rank_prefix() + (("CHECKING LAST SIGHTING" if search_moving else "SEARCHING") if search_from_alert else "INVESTIGATING")
+		status.modulate = Color(1.0, 0.78, 0.28)
+	elif listening > 0.0:
+		status.text = rank_prefix() + "LISTENING"
 		status.modulate = Color(1.0, 0.78, 0.28)
 	elif suspicion > 0.0:
 		status.text = "SUSPICION %d%%" % int(suspicion * 100.0)
@@ -1288,6 +1392,7 @@ func advance_radio(delta: float) -> void:
 			keying = false
 			radioed = true
 			radio_clock = -1.0
+			shots_at_call = shots_heard
 			mission.call("call_backup", self, threat)
 		return
 	if radio_clock < 0.0:
@@ -1299,6 +1404,7 @@ func advance_radio(delta: float) -> void:
 	if bool(mission.call("backup_recent")):
 		radioed = true
 		radio_clock = -1.0
+		shots_at_call = shots_heard
 		return
 	keying = true
 	radio_remaining = RADIO_TIME
@@ -1354,6 +1460,45 @@ func hear_gunfire(at: Vector3) -> bool:
 		return hear_noise(at)
 	if health <= 0 or watching or state == GuardState.ALERT:
 		return false
+	note_shot()
 	if state == GuardState.COVER:
+		keep_down(at)
 		return false
 	return take_cover(at, true)
+
+# A bang from far off. The first is only worth stopping and turning toward; by
+# the second there is no doubt what it is.
+func hear_distant_gunfire(at: Vector3) -> bool:
+	if not tactics:
+		return false
+	if health <= 0 or watching or state == GuardState.ALERT:
+		return false
+	note_shot()
+	if state == GuardState.COVER:
+		keep_down(at)
+		return true
+	if shots_heard < 2 and not ever_alerted:
+		listening = 3.0
+		pause_time = maxf(pause_time, listening)
+		face_toward(at)
+		speak("distant")
+		update_status()
+		return true
+	return take_cover(at, true)
+
+func note_shot() -> void:
+	shots_heard += 1
+	shot_memory = SHOT_MEMORY
+	listening = 0.0
+
+# Already behind something while the shooting goes on: stay with it, look where
+# it now comes from, and get on the radio again if it will not stop.
+func keep_down(at: Vector3) -> void:
+	if not threat_seen:
+		threat = at
+	cover_age = minf(cover_age, UNSEEN_PATIENCE * 0.5)
+	if radioed and shots_heard - shots_at_call >= SHOTS_PER_CALL and is_instance_valid(mission) and not bool(mission.call("backup_recent")):
+		radioed = false
+		radio_clock = 0.3
+	elif not radioed and not keying and radio_clock > 0.3:
+		radio_clock = 0.3

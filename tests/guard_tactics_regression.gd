@@ -87,6 +87,7 @@ func check_ranks() -> void:
 	var sergeant := Rank.profile("sergeant")
 	check(float(rookie["notice"]) < float(regular["notice"]) and float(regular["notice"]) < float(veteran["notice"]), "seniority sharpens the eye")
 	check(float(rookie["react"]) > float(regular["react"]) and float(regular["react"]) > float(veteran["react"]), "seniority speeds the reaction")
+	check(float(rookie["interval"]) == 0.9 and float(regular["interval"]) == 0.9 and float(veteran["interval"]) == 1.0, "juniors keep the trigger busy standing their ground")
 	check(float(rookie["hold"]) > float(regular["hold"]) and float(regular["hold"]) > float(veteran["hold"]), "seniority shortens the hiding")
 	check(not bool(rookie["approach"]) and bool(veteran["approach"]) and bool(sergeant["rally"]) and not bool(veteran["rally"]), "only veterans go to look and only sergeants rally")
 

@@ -397,7 +397,7 @@ func advance_exposed(delta: float, visible: bool) -> void:
 				return
 			if attack_timer <= 0.0:
 				fire_at_player()
-				attack_timer = ATTACK_INTERVAL
+				attack_timer = float(profile["interval"])
 				warned = false
 			elif attack_timer <= GuardFire.TELEGRAPH:
 				show_aim_line()

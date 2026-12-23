@@ -16,12 +16,20 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg",
 		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
-		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "scream0", "scream1", "siren", "police_siren"]
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "scream0", "scream1", "siren", "police_siren", "explosion"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
 	match key:
+		"explosion":
+			# A hard crack, a long low body and debris coming down after.
+			var b := blank(1.5)
+			noise(b, rng, 0.0, 0.08, 1.0, 0.02, 7000.0, 500.0)
+			noise(b, rng, 0.01, 1.2, 0.9, 0.30, 700.0, 30.0)
+			thump(b, 0.0, 0.7, 1.0, 0.22, 110.0, 28.0)
+			noise(b, rng, 0.35, 0.9, 0.22, 0.30, 4200.0, 1400.0)
+			return finish(b, 0.95)
 		"fire_kyonshang_2000":
 			# Cheap export pistol: a thin, rattly crack over a soft body.
 			var b := blank(0.55)

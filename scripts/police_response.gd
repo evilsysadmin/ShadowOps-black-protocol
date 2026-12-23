@@ -2,7 +2,8 @@ extends Node3D
 # Make enough of a mess where somebody knows about it and the police are called.
 # The security terminal can cut the call while it is still being made; once the
 # cars pull up, officers come looking for the agent and do not stop. Shoot them
-# down and something worse is sent: SWAT, and after SWAT the army.
+# down and something worse is sent: SWAT, after SWAT the army, and after the
+# army more of it, with heavier weapons each time, for as long as he stays.
 
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
@@ -28,11 +29,25 @@ const WAVES := {
 	"police": {"vehicles": CARS, "each": OFFICERS_PER_CAR, "label": "Officer", "title": "POLICE", "radio": "AGENT / Police. They are not here to talk."},
 	"swat": {"vehicles": 1, "each": 4, "label": "Swat", "title": "SWAT", "radio": "AGENT / SWAT. Armour and automatics. Do not trade shots."},
 	"soldier": {"vehicles": 2, "each": 3, "label": "Soldier", "title": "ARMY", "radio": "AGENT / That is the army. Get out. Now."},
+	"surge": {"vehicles": 2, "title": "REINFORCEMENTS"},
 }
+# The army's later waves, each worse than the one before; the last one repeats.
+const SURGES := [
+	{"crew": ["soldier", "gunner", "soldier", "sniper", "soldier"], "radio": "AGENT / More trucks. Machine guns, and a marksman. Watch for the red line."},
+	{"crew": ["juggernaut", "gunner", "rocketeer", "soldier", "sniper", "soldier"], "radio": "AGENT / They brought rockets. Do not stand still."},
+	{"crew": ["juggernaut", "rocketeer", "gunner", "sniper", "juggernaut", "gunner", "rocketeer", "sniper"], "radio": "AGENT / That is everything they have, and they will keep sending it."},
+]
+# Response officers standing at once, and fallen ones kept before the far ones
+# are cleared away: an endless war must not grind the frame rate down.
+const MAX_ALIVE := 14
+const MAX_FALLEN := 30
+const CLEAR_BEYOND := 18.0
 # Losing this many of one kind brings the next, after this long.
 const ESCALATION := {
 	"police": {"losses": 2, "next": "swat", "delay": 20.0},
 	"swat": {"losses": 3, "next": "soldier", "delay": 25.0},
+	"soldier": {"losses": 3, "next": "surge", "delay": 20.0},
+	"surge": {"losses": 4, "next": "surge", "delay": 18.0},
 }
 # How often the officers are told roughly where he is, and how rough that is.
 const HUNT_EVERY := 6.0
@@ -54,6 +69,11 @@ var tier := "police"
 var inbound := ""
 var inbound_left := 0.0
 var officers: Array[CharacterBody3D] = []
+# Who came in the latest wave, how many surges there have been and how many
+# officers have ever been sent (for their names).
+var latest: Array = []
+var surges := 0
+var deployed := 0
 var cars: Array[Node3D] = []
 var banner: Label
 var siren: AudioStreamPlayer3D
@@ -150,28 +170,67 @@ func send_wave(kind: String) -> void:
 	var wave: Dictionary = WAVES[kind]
 	tier = kind
 	inbound = ""
-	banner.text = wave["title"] + " ON SITE"
+	var crew: Array = []
+	var radio: String = wave.get("radio", "")
+	if kind == "surge":
+		var step: Dictionary = SURGES[mini(surges, SURGES.size() - 1)]
+		surges += 1
+		crew = step["crew"].duplicate()
+		radio = step["radio"]
+		crew = crew.slice(0, maxi(0, MAX_ALIVE - standing().size()))
+		banner.text = "REINFORCEMENTS ON SITE  ·  WAVE %d" % surges
+	else:
+		for i in int(wave["vehicles"]) * int(wave["each"]):
+			crew.append(kind)
+		banner.text = wave["title"] + " ON SITE"
 	banner.show()
+	clear_fallen()
+	latest = []
+	if crew.is_empty():
+		return
 	var navigator = NavGrid.for_level(level())
 	var spots := parking_spots(navigator, int(wave["vehicles"]))
 	var arrived: Array[Node3D] = []
+	var vehicle_kind := "soldier" if kind == "surge" else kind
 	for spot in spots:
-		var vehicle := build_car(spot["at"], spot["yaw"], kind)
+		var vehicle := build_car(spot["at"], spot["yaw"], vehicle_kind)
 		cars.append(vehicle)
 		arrived.append(vehicle)
 		navigator.call("block", spot["at"], car_half(spot["yaw"]))
+	# No room left to park: they come on foot past the vehicles already here.
+	if arrived.is_empty():
+		arrived.assign(cars.slice(maxi(0, cars.size() - int(wave["vehicles"]))))
 	var entry: Vector3 = arrived[0].global_position if not arrived.is_empty() else way_in()
-	for i in int(wave["vehicles"]) * int(wave["each"]):
+	for i in crew.size():
 		var beside: Vector3 = entry + Vector3(float(i) * 0.8 - 1.6, 0, 0)
 		if not arrived.is_empty():
 			var car := arrived[i % arrived.size()]
 			var row := i / arrived.size()
 			beside = car.global_position + car.global_transform.basis.x * (1.7 if row % 2 == 0 else -1.7) + car.global_transform.basis.z * (float(row / 2) * 1.4 - 0.4)
-		officers.append(deploy(navigator, beside, kind, "%s%d" % [wave["label"], officers.size()]))
-	if kind != "soldier":
+		var sort := str(crew[i])
+		var officer := deploy(navigator, beside, sort, "%s%d" % [wave.get("label", sort.capitalize()), deployed])
+		deployed += 1
+		officers.append(officer)
+		latest.append(officer)
+	if vehicle_kind != "soldier":
 		sound_siren(entry)
-	mission.call("show_radio", wave["radio"])
+	mission.call("show_radio", radio)
 	mission.call("record_security_alert")
+
+func standing() -> Array:
+	return officers.filter(func(officer): return is_instance_valid(officer) and int(officer.get("health")) > 0)
+
+# The longest-dead officers, well away from the agent, are taken off the field.
+func clear_fallen() -> void:
+	var fallen := officers.filter(func(officer): return is_instance_valid(officer) and int(officer.get("health")) <= 0)
+	var extra := fallen.size() - MAX_FALLEN
+	for officer in fallen:
+		if extra <= 0:
+			return
+		if officer.global_position.distance_to(player.global_position) > CLEAR_BEYOND:
+			officers.erase(officer)
+			officer.queue_free()
+			extra -= 1
 
 func sound_siren(at: Vector3) -> void:
 	if siren == null:
@@ -191,13 +250,24 @@ func sound_siren(at: Vector3) -> void:
 func losses(kind: String) -> int:
 	return officers.filter(func(officer): return is_instance_valid(officer) and officer.get("kind") == kind and int(officer.get("health")) <= 0).size()
 
+# Enough of the latest response is down for something worse to be sent. From the
+# army on, a squad that has been thinned to nothing is replaced whatever it lost.
+func beaten() -> bool:
+	if not ESCALATION.has(tier):
+		return false
+	if tier in ["police", "swat"]:
+		return losses(tier) >= int(ESCALATION[tier]["losses"])
+	var down := latest.filter(func(officer): return not is_instance_valid(officer) or int(officer.get("health")) <= 0).size()
+	return down >= mini(int(ESCALATION[tier]["losses"]), maxi(1, latest.size())) or standing().size() <= 2
+
 func escalate(delta: float) -> void:
 	if inbound == "":
-		if not ESCALATION.has(tier) or losses(tier) < int(ESCALATION[tier]["losses"]):
+		if not beaten():
 			return
 		inbound = ESCALATION[tier]["next"]
 		inbound_left = ESCALATION[tier]["delay"]
-		mission.call("show_radio", "DISPATCH / Officers down. Sending %s." % ("in the SWAT team" if inbound == "swat" else "for the army"))
+		var sending: String = {"swat": "in the SWAT team", "soldier": "for the army", "surge": "everything they have"}[inbound]
+		mission.call("show_radio", "DISPATCH / Officers down. Sending %s." % sending)
 		return
 	inbound_left = maxf(0.0, inbound_left - delta)
 	banner.text = "%s INBOUND  ·  0:%02d" % [WAVES[inbound]["title"], int(ceil(inbound_left))]

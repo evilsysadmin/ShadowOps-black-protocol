@@ -2685,6 +2685,41 @@ func check_escalation(police: Node) -> void:
 			var cell: Vector2i = navigator.free_cell(officer.global_position)
 			return cell != navigator.NONE and police.leads_away(navigator, cell) and not (navigator.grid.get_id_path(cell, home).is_empty())), "and none of the %s is boxed in" % kind[1])
 		check(wave.all(func(officer): return officer.armored and officer.health > 3 and officer.ever_alerted), "%s comes armoured and looking" % kind[1])
+	check_surges(police)
+
+# After the army there is always more, with worse in it.
+func check_surges(police: Node) -> void:
+	for round_number in [1, 2, 3, 4]:
+		for officer in police.standing():
+			officer.call("fall", Vector3.RIGHT)
+		police.call("advance_on_site", 0.1)
+		check(police.inbound == "surge", "a beaten squad is replaced (%d)" % round_number)
+		police.call("advance_on_site", 60.0)
+		var crew: Array = police.SURGES[mini(round_number - 1, police.SURGES.size() - 1)]["crew"]
+		check(police.surges == round_number and police.latest.map(func(officer): return officer.kind) == crew, "surge %d brings its crew" % round_number)
+		check(police.standing().size() <= police.MAX_ALIVE, "never more than the cap on their feet")
+	var armoured: Array = police.latest.filter(func(officer): return officer.kind == "juggernaut")
+	var tough: CharacterBody3D = armoured[0]
+	var zones := preload("res://scripts/hit_zones.gd")
+	tough.call("receive_zone_hit", 1, zones.Zone.HEAD, Vector3.RIGHT)
+	check(tough.health > 0 and tough.helmet == 0, "a helmet stops the first round to the head")
+	tough.call("receive_zone_hit", 1, zones.Zone.HEAD, Vector3.RIGHT)
+	check(tough.health == 0, "and not the second")
+	var loot := preload("res://scripts/body_loot.gd")
+	for kind in ["soldier", "gunner", "sniper", "rocketeer", "juggernaut"]:
+		check(loot.condition_for(kind, 3) >= 0.8, "%s gear is nearly new" % kind)
+	var blast := preload("res://scripts/blast.gd")
+	check(blast.damage_at(0.0, 4.0, 50) == 50 and blast.damage_at(4.0, 4.0, 50) == 10 and blast.damage_at(4.1, 4.0, 50) == 0, "a blast falls off to nothing past its rim")
+	# In the open an explosion reaches the agent, and a marksman can see him.
+	var agent: CharacterBody3D = police.player
+	var kept := int(agent.health)
+	agent.health = agent.maximum_health
+	blast.detonate(police.level(), agent.global_position + Vector3(1.0, 0.05, 0), 4.0, 30, agent)
+	check(agent.health < agent.maximum_health and agent.health > 0, "a blast beside him hurts")
+	check(blast.clear_line(police.level(), agent.global_position + Vector3(0, 1.3, 3.0), agent.global_position + Vector3(0, 1.3, 0), agent), "he does not shield himself from being seen")
+	agent.health = kept
+	var arms := preload("res://scripts/heavy_arms.gd")
+	check(arms.snipe_chance(0.0, false) > 0.8 and arms.snipe_chance(4.0, true) < 0.2, "moving behind cover beats a marksman")
 
 func check_alarm() -> void:
 	for level in ["hotel", "archive", "relay", "casino", "docks", "villa"]:

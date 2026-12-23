@@ -423,6 +423,65 @@ func add_soldier() -> void:
 		cuboid(pistol_node, Vector3(0, 0.012, 0.17), Vector3(0.034, 0.055, 0.17), steel)
 		cuboid(pistol_node, Vector3(0, -0.004, 0.26), Vector3(0.040, 0.095, 0.035), steel)
 
+# A belt-fed gun: a thick shrouded barrel and a drum under it.
+func add_gunner() -> void:
+	add_soldier()
+	var steel := gun_steel()
+	var brass := make_material(Color(0.42, 0.32, 0.12))
+	brass.metallic = 0.7
+	if is_instance_valid(pistol_node):
+		cuboid(pistol_node, Vector3(0, 0.028, -0.56), Vector3(0.046, 0.046, 0.24), steel)
+		cuboid(pistol_node, Vector3(0, -0.085, -0.02), Vector3(0.11, 0.13, 0.13), steel)
+	for i in 7:
+		cuboid(torso, Vector3(-0.15 + float(i) * 0.048, 0.20 + float(i) * 0.052, -0.236), Vector3(0.030, 0.075, 0.022), brass)
+
+# A long thin barrel under a scope, and a hood over the helmet.
+func add_sniper() -> void:
+	add_soldier()
+	var steel := gun_steel()
+	var scrim := make_material(Color(0.24, 0.22, 0.12))
+	scrim.roughness = 1.0
+	if is_instance_valid(pistol_node):
+		cuboid(pistol_node, Vector3(0, 0.028, -0.62), Vector3(0.022, 0.022, 0.36), steel)
+		cuboid(pistol_node, Vector3(0, 0.092, -0.05), Vector3(0.044, 0.044, 0.22), steel)
+		cuboid(pistol_node, Vector3(0, 0.062, -0.05), Vector3(0.016, 0.030, 0.09), steel)
+	slab(head, Vector3(0, 0.205, 0.035), Vector3(0.30, 0.09, 0.30), scrim, 0.04)
+	slab(torso, Vector3(0, 0.52, 0.13), Vector3(0.56, 0.11, 0.34), scrim, 0.05)
+
+# A launcher tube slung over the right shoulder, warhead forward.
+func add_rocketeer() -> void:
+	add_soldier()
+	var olive := make_material(Color(0.19, 0.23, 0.11))
+	var dark := gun_steel()
+	var warhead := make_material(Color(0.30, 0.22, 0.10))
+	slab(torso, Vector3(0.25, 0.64, 0.02), Vector3(0.13, 0.13, 0.98), olive, 0.06)
+	slab(torso, Vector3(0.25, 0.64, -0.54), Vector3(0.17, 0.17, 0.16), warhead, 0.07)
+	cuboid(torso, Vector3(0.25, 0.64, 0.54), Vector3(0.18, 0.18, 0.07), dark)
+
+# Plate from neck to shin and a face shield.
+func add_juggernaut() -> void:
+	add_soldier()
+	var plate := make_material(Color(0.075, 0.09, 0.075))
+	plate.metallic = 0.35
+	plate.roughness = 0.55
+	var visor := make_material(Color(0.12, 0.20, 0.22))
+	visor.metallic = 0.7
+	visor.roughness = 0.08
+	slab(head, Vector3(0, 0.075, -0.155), Vector3(0.215, 0.17, 0.035), visor, 0.015)
+	slab(torso, Vector3(0, 0.55, -0.11), Vector3(0.34, 0.12, 0.20), plate, 0.04)
+	for side in shoulders.size():
+		slab(shoulders[side], Vector3(0, -0.05, 0), Vector3(0.17, 0.19, 0.17), plate, 0.06)
+	for side in thighs.size():
+		slab(thighs[side], Vector3(0, -0.20, -0.035), Vector3(0.17, 0.28, 0.14), plate, 0.04)
+	for side in knees.size():
+		slab(knees[side], Vector3(0, -0.19, -0.045), Vector3(0.14, 0.27, 0.11), plate, 0.035)
+
+func gun_steel() -> StandardMaterial3D:
+	var steel := make_material(Color(0.07, 0.075, 0.08))
+	steel.metallic = 0.6
+	steel.roughness = 0.4
+	return steel
+
 # Hangs the authored meshes of this look on the joints.
 func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
 	var tints := {"jacket": cloth, "trousers": pants}

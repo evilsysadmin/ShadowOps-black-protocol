@@ -295,6 +295,86 @@ def compact_smg():
     export("smg_compact.glb")
 
 
+def long_grip():
+    """Pistol grip and trigger group shared by the long arms, at the origin like the handguns'."""
+    box("GuardFront", (0, 0.0460, -0.0140), (0.0040, 0.0045, 0.0170), "frame", bevel=0.0010)
+    box("GuardBottom", (0, 0.0120, -0.0290), (0.0040, 0.0360, 0.0045), "frame", bevel=0.0010)
+    box("Trigger", (0, 0.0190, -0.0100), (0.0024, 0.0042, 0.0125), "steel", bevel=0.0006, tilt=math.radians(-10))
+    box("Grip", (0, 0.0, -0.0560), (0.0140, 0.0270, 0.0620), "frame", bevel=0.0030, tilt=-RAKE, pivot=(0, 0.0, 0.0120))
+
+
+def machine_gun():
+    """A belt-fed squad gun: deep receiver, a shrouded heavy barrel, a box of belt under it and a bipod."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    long_grip()
+    box("Receiver", (0, 0.0700, 0.0340), (0.0230, 0.1500, 0.0330), "slide", bevel=0.0030)
+    box("FeedCover", (0, 0.0500, 0.0730), (0.0200, 0.0850, 0.0090), "frame", bevel=0.0020)
+    shroud = cylinder("Shroud", (0, 0.2200, 0.0360), (0, 0.4400, 0.0360), 0.0230, "frame", sides=18)
+    cut(shroud, [box("v%d" % i, (0, 0.2450 + i * 0.0320, 0.0360), (0.0300, 0.0080, 0.0080), "bore", bevel=0) for i in range(6)])
+    cylinder("Barrel", (0, 0.4300, 0.0360), (0, 0.5400, 0.0360), 0.0125, "steel", sides=14)
+    cylinder("Brake", (0, 0.5350, 0.0360), (0, 0.5750, 0.0360), 0.0180, "steel", sides=10)
+    cylinder("Bore", (0, 0.5740, 0.0360), (0, 0.5770, 0.0360), 0.0060, "bore", sides=10)
+    box("Box", (-0.0100, 0.1150, -0.0600), (0.0400, 0.0520, 0.0550), "scuffed", bevel=0.0040)
+    box("Latch", (-0.0505, 0.1150, -0.0220), (0.0030, 0.0140, 0.0100), "steel", bevel=0.0008)
+    for i in range(6):
+        cylinder("Round%d" % i, (-0.0300 + i * 0.0050, 0.0700 + i * 0.0150, 0.0010 + i * 0.0060), (-0.0300 + i * 0.0050, 0.0950 + i * 0.0150, 0.0010 + i * 0.0060), 0.0045, "tape", sides=8)
+    box("Carry", (0, 0.1500, 0.1100), (0.0060, 0.0450, 0.0060), "frame", bevel=0.0018)
+    box("CarryPost", (0, 0.1150, 0.0900), (0.0050, 0.0050, 0.0180), "frame", bevel=0.0010)
+    for side in (-1, 1):
+        cylinder("Leg%d" % side, (side * 0.0180, 0.4100, 0.0150), (side * 0.0340, 0.2700, -0.0050), 0.0055, "frame", sides=8)
+    box("Stock", (0, -0.1300, 0.0250), (0.0180, 0.0550, 0.0300), "frame", bevel=0.0050)
+    box("StockDrop", (0, -0.1650, -0.0050), (0.0170, 0.0220, 0.0500), "frame", bevel=0.0050)
+    box("StockPad", (0, -0.1920, 0.0100), (0.0200, 0.0060, 0.0650), "bore", bevel=0.0024)
+    box("Foregrip", (0, 0.2350, -0.0100), (0.0160, 0.0450, 0.0180), "frame", bevel=0.0040)
+    export("mg_field.glb")
+
+
+def marksman_rifle():
+    """A long bolt-action with a big scope, a thin barrel and a slim stock."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    long_grip()
+    box("Receiver", (0, 0.0500, 0.0310), (0.0170, 0.1200, 0.0240), "slide", bevel=0.0026)
+    box("Fore", (0, 0.2300, 0.0180), (0.0180, 0.0900, 0.0180), "scuffed", bevel=0.0050)
+    cylinder("Barrel", (0, 0.1600, 0.0360), (0, 0.6100, 0.0360), 0.0100, "steel", sides=14)
+    cylinder("Brake", (0, 0.6050, 0.0360), (0, 0.6500, 0.0360), 0.0150, "frame", sides=12)
+    cylinder("Bore", (0, 0.6490, 0.0360), (0, 0.6520, 0.0360), 0.0050, "bore", sides=10)
+    cylinder("ScopeTube", (0, -0.0300, 0.0960), (0, 0.1600, 0.0960), 0.0165, "frame", sides=16)
+    cylinder("Objective", (0, 0.1500, 0.0960), (0, 0.2150, 0.0960), 0.0280, "frame", sides=18)
+    cylinder("Lens", (0, 0.2140, 0.0960), (0, 0.2180, 0.0960), 0.0230, "slide", sides=18)
+    cylinder("Eyepiece", (0, -0.0800, 0.0960), (0, -0.0250, 0.0960), 0.0220, "frame", sides=16)
+    cylinder("Turret", (0, 0.0650, 0.1100), (0, 0.0650, 0.1280), 0.0100, "steel", sides=10)
+    for y in (0.0100, 0.1200):
+        box("Ring%d" % int(y * 1000), (0, y, 0.0680), (0.0080, 0.0070, 0.0150), "steel", bevel=0.0012)
+    cylinder("Bolt", (0.0170, 0.0000, 0.0400), (0.0480, -0.0100, 0.0250), 0.0045, "steel", sides=8)
+    cylinder("Knob", (0.0470, -0.0097, 0.0255), (0.0580, -0.0130, 0.0200), 0.0090, "steel", sides=10)
+    box("Magazine", (0, 0.0850, -0.0120), (0.0120, 0.0300, 0.0300), "frame", bevel=0.0018)
+    box("Stock", (0, -0.1350, 0.0150), (0.0160, 0.0750, 0.0250), "scuffed", bevel=0.0060)
+    box("Cheek", (0, -0.1400, 0.0480), (0.0150, 0.0450, 0.0100), "tape", bevel=0.0040)
+    box("Butt", (0, -0.2000, -0.0080), (0.0160, 0.0200, 0.0520), "scuffed", bevel=0.0060)
+    box("Pad", (0, -0.2230, -0.0020), (0.0180, 0.0060, 0.0600), "bore", bevel=0.0024)
+    export("rifle_marksman.glb")
+
+
+def rocket_launcher():
+    """A shoulder tube with a warhead showing at the front, two grips and a sight."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    long_grip()
+    cylinder("Tube", (0, -0.3200, 0.0650), (0, 0.3600, 0.0650), 0.0440, "can", sides=20)
+    for i, y in enumerate((-0.3200, -0.1000, 0.1800, 0.3450)):
+        cylinder("Band%d" % i, (0, y, 0.0650), (0, y + 0.0220, 0.0650), 0.0490, "frame", sides=20)
+    cylinder("Venturi", (0, -0.3900, 0.0650), (0, -0.3200, 0.0650), 0.0560, "frame", sides=20)
+    cylinder("Throat", (0, -0.3920, 0.0650), (0, -0.3890, 0.0650), 0.0440, "bore", sides=20)
+    cylinder("Neck", (0, 0.3600, 0.0650), (0, 0.4100, 0.0650), 0.0400, "tape", sides=18)
+    cylinder("Warhead", (0, 0.4100, 0.0650), (0, 0.4800, 0.0650), 0.0600, "scuffed", sides=20)
+    cylinder("Nose", (0, 0.4800, 0.0650), (0, 0.5300, 0.0650), 0.0350, "scuffed", sides=18)
+    cylinder("Fuse", (0, 0.5300, 0.0650), (0, 0.5550, 0.0650), 0.0120, "steel", sides=10)
+    box("Mount", (0, 0.0200, 0.0180), (0.0120, 0.0600, 0.0100), "frame", bevel=0.0016)
+    box("FrontGrip", (0, 0.1700, -0.0200), (0.0130, 0.0170, 0.0450), "frame", bevel=0.0030)
+    box("Sight", (-0.0500, 0.0600, 0.1150), (0.0100, 0.0300, 0.0220), "slide", bevel=0.0020)
+    box("SightPost", (-0.0420, 0.0600, 0.0900), (0.0050, 0.0120, 0.0100), "steel", bevel=0.0008)
+    export("launcher_rocket.glb")
+
+
 def suppressor():
     """A screw-on can, origin at the muzzle, running along +y. Fitted to any weapon without one."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -323,6 +403,9 @@ def build():
     service_pistol("pistol.glb", suppressed=False)
     service_pistol("pistol_suppressed.glb", suppressed=True)
     compact_smg()
+    machine_gun()
+    marksman_rifle()
+    rocket_launcher()
     suppressor()
     extension("ext_service.glb", RAKE, 0.0120, -0.1320, 0.0132, 0.0300, 0.0220, "steel")
     extension("ext_kyonshang.glb", math.radians(9), 0.0120, -0.1140, 0.0130, 0.0300, 0.0200, "worn")

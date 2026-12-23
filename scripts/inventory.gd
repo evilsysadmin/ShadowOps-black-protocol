@@ -83,7 +83,10 @@ static func load_saved() -> void:
 		var uid := int(entry.get("uid", 0))
 		if uid <= 0 or weapons.any(func(w): return int(w["uid"]) == uid):
 			continue
-		weapons.append({"uid": uid, "id": str(entry["id"]), "condition": clampf(float(entry.get("condition", 0.5)), 0.0, 1.0)})
+		var loaded := {"uid": uid, "id": str(entry["id"]), "condition": clampf(float(entry.get("condition", 0.5)), 0.0, 1.0)}
+		if Weapons.heavy(str(entry["id"])):
+			loaded["rounds"] = clampi(int(entry.get("rounds", 0)), 0, Weapons.full_load(str(entry["id"])))
+		weapons.append(loaded)
 		next_uid = maxi(next_uid, uid + 1)
 	for entry in config.get_value("carry", "gear", []):
 		if not entry is Dictionary or not Worn.known(str(entry.get("id", ""))):
@@ -343,11 +346,15 @@ static func torches() -> int:
 static func has_room(spare_rounds: int, spare_lures: int, extra: float) -> bool:
 	return carried_weight(spare_rounds, spare_lures) + extra <= capacity() + 0.0001
 
-static func add_weapon(id: String, condition: float) -> int:
+# left: rounds in an army weapon; -1 for a full load. Ignored for everything else.
+static func add_weapon(id: String, condition: float, left := -1) -> int:
 	ensure()
 	var uid := int(session["next_uid"])
 	session["next_uid"] = uid + 1
-	session["weapons"].append({"uid": uid, "id": id, "condition": clampf(condition, 0.0, 1.0)})
+	var added := {"uid": uid, "id": id, "condition": clampf(condition, 0.0, 1.0)}
+	if Weapons.heavy(id):
+		added["rounds"] = Weapons.full_load(id) if left < 0 else mini(left, Weapons.full_load(id))
+	session["weapons"].append(added)
 	return uid
 
 static func entry(uid: int) -> Dictionary:

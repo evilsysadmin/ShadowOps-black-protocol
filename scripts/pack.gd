@@ -25,6 +25,8 @@ static func rows() -> int:
 static func footprint(kind: String, id := "") -> Vector2i:
 	match kind:
 		"weapon":
+			if Weapons.heavy(id):
+				return Vector2i(5, 2)
 			return Vector2i(4, 2) if Weapons.automatic(id) else Vector2i(2, 2)
 		"gear":
 			match Worn.slot_of(id):

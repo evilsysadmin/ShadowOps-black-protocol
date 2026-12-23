@@ -392,6 +392,10 @@ func detail_weapon(uid: int) -> void:
 # fires first. The gun's gaps are filled with the issued grade; a spare is only what you
 # put in it, and with any spare prepared loose rounds stop refilling the gun on their own.
 func mag_editor(uid: int, weapon_id: String) -> void:
+	if Weapons.heavy(weapon_id):
+		var left := int(Inventory.stored_entry(uid).get("rounds", 0))
+		line(detail, "Army issue: %d rounds left in it, and nobody sells more." % left, 13, FieldHud.ACCENT if left > 0 else FieldHud.CRITICAL)
+		return
 	var ItemIcon = preload("res://scripts/item_icon.gd")
 	var size := Inventory.mag_capacity(weapon_id)
 	var default_grade := Inventory.mag_default_grade(weapon_id)

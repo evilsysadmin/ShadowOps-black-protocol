@@ -34,9 +34,9 @@ const KINDS := {
 	"swat": {"armored": true, "health": 4, "speed": 1.8, "damage": 18, "uniform": Color(0.045, 0.048, 0.055), "trousers": Color(0.035, 0.037, 0.042), "build": 1.05, "tag": "SWAT", "weapon": "compact_smg", "burst": 2},
 	"soldier": {"armored": true, "health": 5, "speed": 1.8, "damage": 22, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "ARMY", "weapon": "compact_smg", "burst": 2, "arms": "grenade"},
 	# The army's heavier hands (see heavy_arms.gd).
-	"gunner": {"armored": true, "health": 6, "speed": 1.3, "damage": 12, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.10, "tag": "MG", "weapon": "compact_smg", "arms": "volley", "rounds": 7},
-	"sniper": {"health": 3, "speed": 1.5, "damage": 14, "uniform": Color(0.22, 0.20, 0.13), "trousers": Color(0.14, 0.13, 0.09), "build": 0.98, "tag": "SNIPER", "weapon": "compact_smg", "arms": "snipe"},
-	"rocketeer": {"armored": true, "health": 4, "speed": 1.5, "damage": 16, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "RPG", "weapon": "compact_smg", "arms": "rocket"},
+	"gunner": {"armored": true, "health": 6, "speed": 1.3, "damage": 12, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.10, "tag": "MG", "weapon": "field_mg", "arms": "volley", "rounds": 7},
+	"sniper": {"health": 3, "speed": 1.5, "damage": 14, "uniform": Color(0.22, 0.20, 0.13), "trousers": Color(0.14, 0.13, 0.09), "build": 0.98, "tag": "SNIPER", "weapon": "marksman_rifle", "arms": "snipe"},
+	"rocketeer": {"armored": true, "health": 4, "speed": 1.5, "damage": 16, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "RPG", "weapon": "rocket_launcher", "arms": "rocket"},
 	# Plate head to foot and a helmet that takes the first round to the head.
 	"juggernaut": {"armored": true, "health": 10, "speed": 1.15, "damage": 22, "uniform": Color(0.07, 0.085, 0.07), "trousers": Color(0.05, 0.06, 0.05), "build": 1.14, "tag": "ASSAULT", "weapon": "compact_smg", "burst": 2, "arms": "grenade", "helmet": 1},
 	"heavy": {"armored": true, "health": 5, "speed": 1.2, "damage": 24, "uniform": Color(0.38, 0.14, 0.12), "trousers": Color(0.12, 0.09, 0.09), "build": 1.07},

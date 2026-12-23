@@ -301,6 +301,7 @@ func run_regression() -> void:
 	check(is_equal_approx(agent_script.camera_shoulder_offset(-1.0, false, false, false), -0.62), "normal left shoulder preserved")
 	await check_borrowed_shoulder()
 	check_reputation()
+	await check_heavy_weapons()
 	var operations := preload("res://scripts/operation_catalog.gd")
 	var handler := preload("res://scripts/handler_dialogue.gd")
 	check(handler.relationship("share") != handler.relationship("retain"), "handler remembers decision")
@@ -3928,6 +3929,61 @@ func check_reputation() -> void:
 	name_book.heat = kept_heat
 	name_book.withheld = kept_withheld
 	name_book.save()
+
+func check_heavy_weapons() -> void:
+	var guns = preload("res://scripts/weapons.gd")
+	var pack = preload("res://scripts/inventory.gd")
+	var loot = preload("res://scripts/body_loot.gd")
+	for pair in [["gunner", "field_mg"], ["sniper", "marksman_rifle"], ["rocketeer", "rocket_launcher"]]:
+		check(loot.carried_weapon(pair[0]) == pair[1] and guns.heavy(pair[1]), "the %s drops what he carries" % pair[0])
+		check(not guns.ORDER.has(pair[1]), "%s is never sold" % pair[1])
+		var found: Array = loot.supplies(pair[0], 0).keys()
+		check(found.has("ammo") and loot.supplies(pair[0], 0)["ammo"] < guns.full_load("field_mg"), "his spare rounds are pistol rounds")
+		check(loot.rounds_left(pair[1], 0) >= 1 and loot.rounds_left(pair[1], 0) <= guns.full_load(pair[1]), "his gun is part used")
+	check(guns.full_load("compact_smg") == 0, "a sidearm has no army load")
+	var fallen: Node3D = preload("res://scripts/guard.gd").new()
+	fallen.kind = "rocketeer"
+	var taken: Dictionary = loot.items(fallen, 0)[0]
+	check(taken["weapon"] == "rocket_launcher" and int(taken["rounds"]) >= 1, "searching him finds the tube and what is in it")
+	fallen.free()
+	pack.ensure()
+	var kept: Dictionary = pack.session.duplicate(true)
+	var yard := Node3D.new()
+	add_child(yard)
+	var agent: CharacterBody3D = preload("res://scripts/agent.gd").new()
+	agent.field_mode = true
+	agent.position = Vector3(500, 0.05, 500)
+	yard.add_child(agent)
+	agent.set_physics_process(false)
+	var combat: Node = agent.combat
+	combat.set_physics_process(false)
+	var before_rounds: int = combat.rounds
+	var before_size: int = combat.magazine_size
+	var before_spare: int = combat.reserve
+	var uid: int = pack.add_weapon("rocket_launcher", 1.0, 1)
+	pack.equip(uid)
+	agent.equip_visual("rocket_launcher")
+	check(combat.heavy_held() and combat.heavy_rounds() == 1 and combat.ammo_label.text.contains("NO RELOAD"), "the launcher counts its own rockets")
+	check(combat.rounds == before_rounds and combat.magazine_size == before_size and combat.reserve == before_spare, "the sidearm's magazine is left alone")
+	check(combat.load_grade("hollow") == false and combat.unload_magazine() == 0, "nothing loads into it")
+	combat.forced_draw = 0.999
+	combat.fire_heavy()
+	var flying := get_tree().get_nodes_in_group("ordnance")
+	check(combat.heavy_rounds() == 0 and flying.size() == 1 and flying[0].shooter == agent, "one trigger pull, one rocket")
+	combat.fire_heavy()
+	check(get_tree().get_nodes_in_group("ordnance").size() == 1, "an empty tube stays quiet")
+	for thing in get_tree().get_nodes_in_group("ordnance"):
+		thing.free()
+	pack.equip(0)
+	agent.equip_visual(pack.active_weapon())
+	check(not combat.heavy_held() and combat.rounds == before_rounds and combat.reserve == before_spare, "back to the sidearm as it was")
+	var gone: Dictionary = pack.drop_weapon(uid)
+	check(int(gone["rounds"]) == 0, "a dropped tube stays empty")
+	var full: int = pack.add_weapon("marksman_rifle", 1.0)
+	check(int(pack.entry(full)["rounds"]) == guns.full_load("marksman_rifle"), "an unstated load is a full one")
+	pack.session = kept
+	yard.queue_free()
+	await get_tree().process_frame
 
 func check_borrowed_shoulder() -> void:
 	var yard := Node3D.new()

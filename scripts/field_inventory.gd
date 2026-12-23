@@ -244,7 +244,9 @@ func update_magazine() -> void:
 	var loose := {}
 	for id in c.call("grades_held"):
 		loose[str(id)] = int(c.call("loose_of", str(id)))
-	var signature := var_to_str([c.get("mag_grades").duplicate(), (c.get("spare_mags") as Array).duplicate(true), loose, int(c.get("magazine_size")), holding, float(c.get("reload_remaining")) > 0.0])
+	var heavy: bool = c.call("heavy_held")
+	var left: int = c.call("heavy_rounds") if heavy else 0
+	var signature := var_to_str([heavy, left, c.get("mag_grades").duplicate(), (c.get("spare_mags") as Array).duplicate(true), loose, int(c.get("magazine_size")), holding, float(c.get("reload_remaining")) > 0.0])
 	if signature == mag_signature:
 		return
 	mag_signature = signature
@@ -257,6 +259,9 @@ func update_magazine() -> void:
 	for child in mag_spares.get_children():
 		mag_spares.remove_child(child)
 		child.queue_free()
+	if heavy:
+		mag_note.text = "%d rounds left · army issue, no reload" % left
+		return
 	c.call("sync_mag")
 	var size := int(c.get("magazine_size"))
 	var grades: Array = c.get("mag_grades")
@@ -571,6 +576,8 @@ func drop_item(item: Dictionary) -> bool:
 				return false
 			agent.call("equip_visual", Inventory.active_weapon())
 			entry = {"kind": "weapon", "weapon": str(gone["id"]), "condition": float(gone["condition"])}
+			if gone.has("rounds"):
+				entry["rounds"] = int(gone["rounds"])
 		"gear":
 			var gone := Inventory.drop_gear(int(item["uid"]))
 			if gone.is_empty():

@@ -10,6 +10,8 @@ const HitZones = preload("res://scripts/hit_zones.gd")
 const RIM := 0.2
 # What the centre of a blast does to a guard caught in it.
 const GUARD_DAMAGE := 8
+# The agent's own launcher: enough for anything on two legs at the centre.
+const PLAYER_ROCKET_DAMAGE := 14
 
 static func damage_at(distance: float, radius: float, damage: int) -> int:
 	if distance > radius:
@@ -29,7 +31,7 @@ static func clear_line(level: Node3D, from: Vector3, to: Vector3, player: Collis
 	query.exclude = skip
 	return level.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
-static func detonate(level: Node3D, at: Vector3, radius: float, damage: int, player: CharacterBody3D) -> void:
+static func detonate(level: Node3D, at: Vector3, radius: float, damage: int, player: CharacterBody3D, by_player := false) -> void:
 	if level == null or not level.is_inside_tree():
 		return
 	var source := at + Vector3(0, 0.45, 0)
@@ -40,13 +42,17 @@ static func detonate(level: Node3D, at: Vector3, radius: float, damage: int, pla
 			player.call("receive_damage", damage_at(distance, radius, damage), chest - at, HitZones.Zone.TORSO)
 		if distance <= radius * 2.5:
 			player.call("play_cue", "whiz")
-	for member in level.get_tree().get_nodes_in_group("field_security"):
-		var guard := member as Node3D
-		if not level.is_ancestor_of(guard) or int(guard.get("health")) <= 0:
+	# Bystanders are only ever caught by what the agent fires: that is on him.
+	var caught: Array = level.get_tree().get_nodes_in_group("field_security")
+	if by_player:
+		caught.append_array(level.get_tree().get_nodes_in_group("civilians"))
+	for member in caught:
+		var body := member as Node3D
+		if not level.is_ancestor_of(body) or int(body.get("health")) <= 0:
 			continue
-		var gap := guard.global_position.distance_to(at)
-		if gap <= radius and clear_line(level, source, guard.global_position + Vector3(0, 1.0, 0), player):
-			guard.call("receive_hit_from", damage_at(gap, radius, GUARD_DAMAGE), guard.global_position - at)
+		var gap := body.global_position.distance_to(at)
+		if gap <= radius and clear_line(level, source, body.global_position + Vector3(0, 1.0, 0), player):
+			body.call("receive_hit_from", damage_at(gap, radius, PLAYER_ROCKET_DAMAGE if by_player else GUARD_DAMAGE), body.global_position - at)
 	show_blast(level, at, radius)
 
 static func show_blast(level: Node3D, at: Vector3, radius: float) -> void:

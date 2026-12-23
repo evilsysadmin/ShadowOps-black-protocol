@@ -22,7 +22,18 @@ static func military(kind: String) -> bool:
 
 # The sidearm a guard of this kind carries.
 static func carried_weapon(kind: String) -> String:
+	match kind:
+		"gunner":
+			return "field_mg"
+		"sniper":
+			return "marksman_rifle"
+		"rocketeer":
+			return "rocket_launcher"
 	return "compact_smg" if elite(kind) else "service_pistol"
+
+# What is still in an army weapon taken off a body: part used, never empty.
+static func rounds_left(weapon: String, index: int) -> int:
+	return maxi(1, int(ceil(float(Weapons.full_load(weapon)) * (0.4 + 0.6 * roll(weapon, index, 3)))))
 
 # A stable pseudo-random roll in [0, 1) for this guard and purpose: it looks
 # random from guard to guard but a replayed job is identical.
@@ -34,7 +45,9 @@ static func supplies(kind: String, index: int, grade := 1.0) -> Dictionary:
 	var found := {}
 	# Everyone issued a gun carries a spare magazine for it. The security firm
 	# skimps: how full it is depends on the man, and a cheap outfit's less so.
-	var magazine := float(Weapons.definition(carried_weapon(kind))["magazine"])
+	# Spare rounds are pistol-calibre: an army weapon's own ammunition stays in it.
+	var issued := carried_weapon(kind)
+	var magazine := float(Weapons.definition("compact_smg" if Weapons.heavy(issued) else issued)["magazine"])
 	found["ammo"] = maxi(1, int(round(magazine * (0.6 + 0.4 * roll(kind, index, 2)) * lerpf(0.65, 1.0, grade))))
 	if elite(kind):
 		found["health"] = 15
@@ -98,6 +111,8 @@ static func items(body: Node3D, index: int) -> Array:
 		var kind := str(body.get("kind"))
 		var grade := float(body.get("grade")) if body.get("grade") != null else 1.0
 		var list: Array = [{"kind": "weapon", "weapon": carried_weapon(kind), "condition": condition_for(kind, index, grade), "taken": false}]
+		if Weapons.heavy(str(list[0]["weapon"])):
+			list[0]["rounds"] = rounds_left(str(list[0]["weapon"]), index)
 		var found := supplies(kind, index, grade)
 		for item_kind in ["ammo", "lure", "health"]:
 			if found.has(item_kind):
@@ -209,7 +224,7 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 	match str(item["kind"]):
 		"weapon":
 			var id := str(item["weapon"])
-			Inventory.add_weapon(id, float(item["condition"]))
+			Inventory.add_weapon(id, float(item["condition"]), int(item.get("rounds", -1)))
 			item["taken"] = true
 			return "Took the %s (%s)" % [Weapons.display_name(id), Inventory.condition_name(float(item["condition"])).to_lower()]
 		"ammo":

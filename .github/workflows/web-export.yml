@@ -11,19 +11,14 @@ on:
       - 'assets/**'
       - 'tools/web_smoke/**'
       - 'tools/bake.*'
+  # Every push to main is a release candidate, whatever it touches.
   push:
     branches: [main]
-    paths:
-      - '.github/workflows/web-export.yml'
-      - 'export_presets.cfg'
-      - 'project.godot'
-      - 'scripts/**'
-      - 'scenes/**'
-      - 'data/**'
-      - 'assets/**'
-      - 'tools/web_smoke/**'
-      - 'tools/bake.*'
   workflow_dispatch:
+# Newest wins: a second push cancels the export of the first.
+concurrency:
+  group: web-export-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -97,11 +92,11 @@ jobs:
           path: ${{ runner.temp }}/web-boot/
           if-no-files-found: warn
           retention-days: 7
-      # Only an explicit export on main produces a candidate Infra can admit
-      # (shadowops-infra private R2 profile). Push and PR runs upload nothing
-      # playable. The repository is public, so keep retention short.
+      # Main produces the candidate Infra admits and delivers to staging
+      # (shadowops-infra private R2 profile). PR runs upload nothing playable.
+      # The repository is public, so keep retention short.
       - name: Upload SHA-bound Web candidate for Infra admission
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: blackprotocol-staging-${{ github.sha }}

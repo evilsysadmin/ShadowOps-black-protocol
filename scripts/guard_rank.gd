@@ -15,10 +15,10 @@ const ORDER := ["rookie", "regular", "veteran", "sergeant"]
 # blind: wild shots over the cover at where the agent was last, per hold (rookies panic, veterans suppress).
 const RANKS := {
 	"rookie": {"tag": "ROOKIE", "notice": 0.8, "sight": 0.9, "aim": 0.85, "precise": 8.0, "pace": 1.0, "react": 1.0, "freeze": 0.3,
-		"hold": 3.0, "radio_delay": 0.3, "peeks": 2, "burst": 1, "cover_range": 5.0, "bounds": false,
+		"hold": 2.2, "radio_delay": 0.3, "peeks": 3, "burst": 2, "cover_range": 5.0, "bounds": false,
 		"advances": false, "flanks": false, "approach": false, "search": 0.7, "rally": false, "blind": 1},
 	"regular": {"tag": "", "notice": 1.0, "sight": 1.0, "aim": 1.0, "precise": 10.0, "pace": 1.0, "react": 0.7, "freeze": 0.12,
-		"hold": 2.4, "radio_delay": 0.8, "peeks": 2, "burst": 1, "cover_range": 6.0, "bounds": false,
+		"hold": 1.9, "radio_delay": 0.8, "peeks": 3, "burst": 2, "cover_range": 6.0, "bounds": false,
 		"advances": false, "flanks": false, "approach": true, "search": 1.0, "rally": false, "blind": 0},
 	"veteran": {"tag": "VET", "notice": 1.15, "sight": 1.08, "aim": 1.05, "precise": 12.0, "pace": 1.0, "react": 0.5, "freeze": 0.05,
 		"hold": 1.8, "radio_delay": 0.6, "peeks": 3, "burst": 2, "cover_range": 7.0, "bounds": true,

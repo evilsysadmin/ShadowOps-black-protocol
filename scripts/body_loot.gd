@@ -209,6 +209,9 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 	if str(item["kind"]) == "uniform":
 		item["taken"] = true
 		agent.call("wear_uniform", uniform_of(body, bool(item["stained"])))
+		var figure: Variant = body.get("body")
+		if figure != null:
+			figure.strip_uniform()
 		return "Changed clothes. Seniors know their own faces: keep your distance"
 	var combat: Node = agent.get("combat")
 	var weight := 0.0

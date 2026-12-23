@@ -13,8 +13,8 @@ const ROUTINE := [
 	{"at": Vector3(-44.1, 0.05, -8.1), "face": Vector3(-56.0, 1.0, -8.1), "seconds": 34.0, "act": "smoke", "line": "Give me five minutes. Alone.", "guard_at": Vector3(-25.0, 0.05, 6.5), "guard_face": Vector3(-12.0, 1.0, 6.5)},
 	{"at": Vector3(-30.0, 0.05, -24.0), "face": Vector3(-30.0, 1.0, -38.0), "seconds": 26.0, "act": "call", "line": "No, tonight. All of it, tonight.", "guard_at": Vector3(-24.0, 0.05, -17.0), "guard_face": Vector3(-14.0, 1.0, -17.0)},
 ]
-# Where his car waits in the forecourt, and where he bolts to.
-const CAR := Vector3(17.5, 0.05, 29.0)
+# The driver's door of his limousine in the forecourt, where he bolts to.
+const CAR := Vector3(18.7, 0.05, 21.0)
 const LOOK := Color(0.74, 0.70, 0.58)
 
 func _init() -> void:

@@ -83,7 +83,20 @@ static func bake(root: Node3D) -> void:
 	var corpse := MeshInstance3D.new()
 	corpse.name = "Corpse"
 	corpse.mesh = mesh
+	corpse.set_meta("pieces", baked)
 	root.add_child(corpse)
+
+# Back to separate pieces, so a body can be changed. True if it had been baked.
+static func unbake(root: Node3D) -> bool:
+	var corpse := root.get_node_or_null("Corpse")
+	if corpse == null:
+		return false
+	for piece in corpse.get_meta("pieces", []):
+		if is_instance_valid(piece):
+			piece.visible = true
+	root.remove_child(corpse)
+	corpse.queue_free()
+	return true
 
 # Simplifying a figure's big meshes takes a tenth of a second the first time:
 # better paid while the level loads than as the first body comes to rest.

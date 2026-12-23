@@ -137,6 +137,7 @@ const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/char
 	"res://assets/characters/tactical.glb"]
 # Set before build() on a guard: what he is, which decides what he wears; and his
 # rank, which only shows on the patrol's chest.
+const CorpseBake = preload("res://scripts/corpse_bake.gd")
 var role := "patrol"
 var rank := ""
 # Joints of the two bodies (see tools/human_body.py): guards and civilians are
@@ -464,6 +465,62 @@ func dress_fighter(style: Dictionary, cloth: StandardMaterial3D, pants: Standard
 		else:
 			attach_part(part, torso, tints)
 	merge_all()
+
+# Once his uniform is on somebody else: a vest, shorts and socks. Each piece of
+# the issued kit is either the man under it, recoloured, or it is gone.
+const UNDRESSED := {"TacChest": "vest", "TacPelvis": "shorts", "Cargo": "shorts", "TacArm": "skin",
+	"TacSleeve": "skin", "Glove": "skin", "Greave": "skin", "JumpBoot": "sock", "JumpSole": "sock"}
+const STILL_HIS := ["Head", "Sclera", "Iris", "TacHair", "Beard", "Moustache", "Goatee"]
+const NOT_BODY := ["CargoFlap", "CargoPocket", "GloveCuff"]
+var stripped := false
+
+static func pieces_of(mesh: Node) -> Array:
+	if not str(mesh.name).begins_with("Authored"):
+		return []
+	return mesh.get_meta("parts", [str(mesh.name).trim_prefix("Authored")])
+
+func strip_uniform() -> void:
+	if stripped:
+		return
+	stripped = true
+	# A ragdoll carries the limbs off with it, and bakes under its own root.
+	var roots: Array[Node3D] = [self]
+	if ragdoll != null and is_instance_valid(ragdoll):
+		roots.append(ragdoll)
+	var baked: Array[Node3D] = []
+	var meshes: Array = []
+	var words: Array = []
+	for root in roots:
+		if CorpseBake.unbake(root):
+			baked.append(root)
+		meshes.append_array(root.find_children("*", "MeshInstance3D", true, false))
+		words.append_array(root.find_children("*", "Label3D", true, false))
+	var paint := {"vest": make_material(Color(0.66, 0.65, 0.60)), "shorts": make_material(Color(0.19, 0.23, 0.33)),
+		"sock": make_material(Color(0.13, 0.12, 0.12))}
+	for mesh: MeshInstance3D in meshes:
+		for part: String in pieces_of(mesh):
+			if part.begins_with("Head"):
+				paint["skin"] = mesh.material_override
+	for mesh: MeshInstance3D in meshes:
+		var wear := ""
+		var keep := false
+		for part: String in pieces_of(mesh):
+			keep = keep or STILL_HIS.any(func(stem: String) -> bool: return part.begins_with(stem))
+			if NOT_BODY.any(func(stem: String) -> bool: return part.begins_with(stem)):
+				continue
+			for stem: String in UNDRESSED:
+				if part.begins_with(stem):
+					wear = UNDRESSED[stem]
+		if keep:
+			continue
+		if wear == "" or paint.get(wear) == null:
+			mesh.visible = false
+		else:
+			mesh.material_override = paint[wear]
+	for word: Label3D in words:
+		word.visible = false
+	for root in baked:
+		CorpseBake.bake(root)
 
 # A police officer is read by the lettering and a flat peaked cap with a white band.
 func add_police() -> void:

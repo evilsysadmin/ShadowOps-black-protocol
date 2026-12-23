@@ -15,6 +15,7 @@ const LevelMap = preload("res://scripts/level_map.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
+const GuardRoutines = preload("res://scripts/guard_routines.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 const Footage = preload("res://scripts/footage.gd")
 const AwarenessHud = preload("res://scripts/awareness_hud.gd")
@@ -150,6 +151,10 @@ func _ready() -> void:
 	lamp_watch.name = "LampWatch"
 	add_child(lamp_watch)
 	lamp_watch.watch.call_deferred(get_parent())
+	var routines := GuardRoutines.new()
+	routines.name = "Routines"
+	routines.doors = doors
+	add_child(routines)
 	objective = Label.new()
 	objective.position = Vector2(24, 20)
 	# Narrow enough to leave the top centre to the alarm and police notices.

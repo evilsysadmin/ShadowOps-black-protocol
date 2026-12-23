@@ -10,6 +10,8 @@ const Voice = preload("res://scripts/guard_voice.gd")
 const Cover = preload("res://scripts/guard_cover.gd")
 const Earshot = preload("res://scripts/noise.gd")
 const NightSight = preload("res://scripts/night_sight.gd")
+const Doors = preload("res://scripts/doors.gd")
+const Routines = preload("res://scripts/guard_routines.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const STEP := 1.0 / 60.0
 
@@ -261,6 +263,62 @@ func check_lamp_watch(arena: Node3D, agent: CharacterBody3D) -> void:
 	second.free()
 	lamp.free()
 	arena.remove_meta("light_sources")
+
+# Off duty: a chat, a smoke, a change of round and a door left open.
+func check_routines(arena: Node3D, agent: CharacterBody3D) -> void:
+	agent.global_position = Vector3(-30, 0.05, -30)
+	var first := add_guard(arena, "Talker", "regular", Vector3(10, 0.05, 6.0))
+	var second := add_guard(arena, "Listener", "veteran", Vector3(12.0, 0.05, 6.0))
+	var doors: Node3D = Doors.new()
+	arena.add_child(doors)
+	doors.set("player", agent)
+	doors.call("setup", [{"at": [10, 0, -4], "width": 1.6, "label": "Store", "lock": "key", "key": "store"}])
+	var routines: Node = Routines.new()
+	routines.doors = doors
+	arena.add_child(routines)
+	routines.set_physics_process(false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	routines.step(0.2)
+	check(routines.task_of(first) == "chat" and first.easy_time > 0.0 and second.easy_time > 0.0, "two who meet stop to talk")
+	for i in 40:
+		routines.step(0.25)
+	check(routines.task_of(first) == "" and first.easy_time == 0.0, "and then get back to it")
+	routines.step(0.2)
+	check(routines.task_of(first) == "", "not again straight away")
+	routines.begin_smoke(first)
+	first.body.animate_pose(0.1, 0.0, false, false)
+	check(first.body.cigarette != null and first.easy_time > 0.0, "a smoke is a lit cigarette and a man standing still")
+	first.call("enter_alert", true)
+	routines.step(0.2)
+	check(routines.task_of(first) == "" and first.body.cigarette == null and not first.body.smoking, "an alarm ends it at once")
+	first.set("state", Guard.GuardState.PATROL)
+	first.ever_alerted = false
+	first.suspicion = 0.0
+	first.patrol_points = [Vector3(10, 0, 6), Vector3(10, 0, 8)] as Array[Vector3]
+	second.patrol_points = [Vector3(20, 0, 6), Vector3(20, 0, 8)] as Array[Vector3]
+	routines.begin_relief(first, second)
+	for i in 30:
+		routines.step(0.25)
+	check(first.patrol_points[0].x == 20.0 and second.patrol_points[0].x == 10.0, "a relief swaps the two rounds")
+	var door: Dictionary = doors.door_named("Store")
+	first.global_position = Vector3(10, 0.05, 2.0)
+	second.global_position = Vector3(30, 0.05, 30)
+	first.facing = Vector3.FORWARD
+	door["locked"] = false
+	door["by_player"] = true
+	door["open"] = 1.0
+	await get_tree().physics_frame
+	for i in 14:
+		routines.step(0.25)
+	check(routines.task_of(first) == "door" and int(first.state) == Guard.GuardState.SEARCH and first.speech.text != "", "a locked door standing open is looked into")
+	first.global_position = Vector3(10, 0.05, -2.8)
+	routines.step(0.25)
+	check(not door["by_player"] and door["locked"], "and shut and locked again")
+	routines.free()
+	doors.free()
+	first.free()
+	second.free()
 
 const DUEL_SECONDS := 12.0
 const DUEL_RUNS := 6
@@ -583,6 +641,7 @@ func check_arena() -> void:
 	check_night_sight()
 	await check_shapes(arena, agent)
 	await check_lamp_watch(arena, agent)
+	await check_routines(arena, agent)
 
 	# Seniority also shows in how fast somebody is noticed.
 	agent.global_position = Vector3(0, 0.05, -2.5)

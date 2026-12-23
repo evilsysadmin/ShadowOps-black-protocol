@@ -64,7 +64,7 @@ func build(entry: Dictionary) -> Dictionary:
 	var door := {
 		"root": root, "slider": slider, "collider": collider, "plate": lamp_material, "plate_mesh": plate,
 		"at": at, "width": width, "label": str(entry.get("label", "Door")), "key": str(entry.get("key", "")),
-		"locked": locked, "open": 0.0, "by_player": false, "picking": 0.0, "slide": float(entry.get("slide", 1.0)),
+		"locked": locked, "was_locked": locked, "open": 0.0, "by_player": false, "picking": 0.0, "slide": float(entry.get("slide", 1.0)),
 	}
 	paint_plate(door)
 	return door

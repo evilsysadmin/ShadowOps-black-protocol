@@ -44,6 +44,12 @@ var holster_clock := -1.0
 var was_drawn := false
 # A guard searching in the dark carries his torch in the free hand, held out.
 var torch_out := false
+# On a cigarette break: the left hand goes to the mouth and back.
+var smoking := false
+var smoke_blend := 0.0
+var smoke_clock := 0.0
+var cigarette: Node3D
+var fumes: CPUParticles3D
 var torch_blend := 0.0
 var torch_prop: MeshInstance3D
 const HOLSTER_SECONDS := 0.75
@@ -1300,6 +1306,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		shoulders[i].rotation.z += (0.20 if i == 0 else -0.20) * jolt
 	sway_hem(gait_weight)
 	carry_torch(blend)
+	carry_smoke(delta, blend)
 	reach_for_holster()
 	hold_with_support_hand()
 
@@ -1331,6 +1338,99 @@ func carry_torch(blend: float) -> void:
 	shoulders[0].rotation.y = lerpf(shoulders[0].rotation.y, 0.0, hold)
 	shoulders[0].rotation.z = lerpf(shoulders[0].rotation.z, -0.06, hold)
 	elbows[0].rotation.x = lerpf(elbows[0].rotation.x, 1.20, hold)
+
+# Up to the lips for a drag, then down by his side with the ember showing.
+const DRAG_EVERY := 3.6
+const DRAG_SECONDS := 1.4
+func carry_smoke(delta: float, blend: float) -> void:
+	smoke_blend = lerpf(smoke_blend, 1.0 if smoking else 0.0, blend)
+	if smoking and cigarette == null and not elbows.is_empty():
+		build_cigarette()
+	if cigarette == null:
+		return
+	cigarette.visible = smoking
+	smoke_clock = fmod(smoke_clock + delta, DRAG_EVERY) if smoking else 0.0
+	var drag := smoothstep(0.0, 0.35, smoke_clock) * (1.0 - smoothstep(DRAG_SECONDS, DRAG_SECONDS + 0.35, smoke_clock))
+	fumes.emitting = smoking and smoke_clock > DRAG_SECONDS
+	var weight := drag * smoke_blend * (1.0 - aim_blend)
+	if weight > 0.01:
+		var mouth := torso.to_local(head.to_global(Vector3(-0.035, -0.085, -0.17)))
+		solve_arm(0, mouth, Vector3(-0.25, -1.0, -0.15), weight)
+
+# Dropped: nothing left in the hand, whether he carries on or falls.
+func put_out() -> void:
+	smoking = false
+	smoke_blend = 0.0
+	smoke_clock = 0.0
+	if cigarette != null:
+		cigarette.queue_free()
+		fumes.queue_free()
+		cigarette = null
+		fumes = null
+
+func build_cigarette() -> void:
+	cigarette = Node3D.new()
+	cigarette.position = Vector3(0, -PALM_REACH - 0.02, -0.03)
+	elbows[0].add_child(cigarette)
+	for piece in [[0.07, 0.0, Color(0.92, 0.91, 0.86), false], [0.016, -0.044, Color(1.0, 0.30, 0.04), true]]:
+		var stick := CylinderMesh.new()
+		stick.top_radius = 0.006
+		stick.bottom_radius = 0.006
+		stick.height = piece[0]
+		stick.radial_segments = 6
+		stick.rings = 1
+		var paper := StandardMaterial3D.new()
+		paper.albedo_color = piece[2]
+		if piece[3]:
+			# The ember carries in the dark, further than the man does.
+			paper.emission_enabled = true
+			paper.emission = piece[2]
+			paper.emission_energy_multiplier = 1.7
+			paper.disable_fog = true
+			stick.top_radius = 0.011
+			stick.bottom_radius = 0.011
+		stick.material = paper
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = stick
+		mesh.position.z = piece[1]
+		mesh.rotation.x = PI * 0.5
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cigarette.add_child(mesh)
+	var puff := QuadMesh.new()
+	puff.size = Vector2(0.11, 0.11)
+	var haze := StandardMaterial3D.new()
+	var fade := GradientTexture2D.new()
+	fade.gradient = Gradient.new()
+	fade.gradient.colors = PackedColorArray([Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.0)])
+	fade.fill = GradientTexture2D.FILL_RADIAL
+	fade.fill_from = Vector2(0.5, 0.5)
+	fade.fill_to = Vector2(1.0, 0.5)
+	haze.albedo_texture = fade
+	haze.albedo_color = Color(0.62, 0.64, 0.68)
+	haze.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	haze.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	haze.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	haze.billboard_keep_scale = true
+	haze.vertex_color_use_as_albedo = true
+	puff.material = haze
+	fumes = CPUParticles3D.new()
+	fumes.mesh = puff
+	fumes.amount = 9
+	fumes.lifetime = 2.2
+	fumes.local_coords = false
+	fumes.direction = Vector3(0, 1, -0.4)
+	fumes.spread = 18.0
+	fumes.initial_velocity_min = 0.12
+	fumes.initial_velocity_max = 0.24
+	fumes.gravity = Vector3(0, 0.08, 0)
+	fumes.scale_amount_min = 0.6
+	fumes.scale_amount_max = 1.6
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.0)])
+	fumes.color_ramp = ramp
+	fumes.emitting = false
+	fumes.position = Vector3(0, 0.03, -0.14)
+	head.add_child(fumes)
 
 func torch_hand() -> Vector3:
 	return elbows[0].to_global(Vector3(0, -PALM_REACH, 0))

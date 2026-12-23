@@ -4,6 +4,8 @@ extends RefCounted
 
 const LINES := {
 	"police": {
+		"lamp": ["Lights are out. Check it.", "Who killed that lamp?"],
+		"lamp_partner": ["On your six.", "Torch up, I'm with you."],
 		"halt": ["POLICE! STOP RIGHT THERE!", "You! In the dark! Halt!"],
 		"distant": ["Was that a shot?", "Hear that?"],
 		"startle": ["POLICE! DROP THE WEAPON!", "ARMED POLICE! DOWN, NOW!", "HANDS! SHOW ME YOUR HANDS!"],
@@ -17,6 +19,8 @@ const LINES := {
 		"hurt": ["I need a medic!", "Stay back!"],
 	},
 	"swat": {
+		"lamp": ["Light's gone. Investigate.", "Dark spot. Moving."],
+		"lamp_partner": ["Covering.", "With you."],
 		"halt": ["Freeze! Step into the light!", "Movement! Halt!"],
 		"distant": ["Report. Distance.", "Listen."],
 		"startle": ["Contact! Weapons free!", "Tango, front!", "Visual on the shooter!"],
@@ -30,6 +34,8 @@ const LINES := {
 		"hurt": ["Bleeding. Holding here.", "Cover me!"],
 	},
 	"soldier": {
+		"lamp": ["That lamp's out. Check it.", "Lights down. Eyes open."],
+		"lamp_partner": ["Right behind you.", "Covering you."],
 		"halt": ["Halt! Identify yourself!", "Movement! Stand still!"],
 		"distant": ["Gunfire? Eyes up.", "Hold. Listen."],
 		"startle": ["Enemy, front!", "Contact! Engage!", "Open fire!"],
@@ -43,6 +49,8 @@ const LINES := {
 		"hurt": ["Medic! Medic!", "I'm out of it!"],
 	},
 	"rookie": {
+		"lamp": ["Uh, the light just went out...", "Why is it dark over there?"],
+		"lamp_partner": ["Do I have to come?", "Don't go without me!"],
 		"halt": ["H-hey! Who's there?!", "Stop! I can see you!"],
 		"distant": ["What was that?", "Did you hear that?!"],
 		"startle": ["Oh god, he's armed!", "That's a gun! That's a real gun!", "Hey! HEY!"],
@@ -56,6 +64,8 @@ const LINES := {
 		"hurt": ["It hurts! Somebody help me!", "I'm bleeding, I'm bleeding!"],
 	},
 	"regular": {
+		"lamp": ["Hey, the light's out.", "Who turned that off?"],
+		"lamp_partner": ["Coming with you.", "Let's have a look."],
 		"halt": ["Hey! Halt!", "Who's that? Stop!"],
 		"distant": ["What was that?", "That sounded like a shot..."],
 		"startle": ["Armed intruder!", "Hey! Stop right there!", "Contact!"],
@@ -69,6 +79,8 @@ const LINES := {
 		"hurt": ["I'm hurt. Staying down. Need help!", "Hit. I'm not going out there."],
 	},
 	"veteran": {
+		"lamp": ["Light's out. Not by itself.", "Dark over there. Checking."],
+		"lamp_partner": ["Watching your side.", "Go. I've got you."],
 		"halt": ["Halt. Now.", "I see you. Don't move."],
 		"distant": ["Hear that? Quiet.", "Sounded like a pistol."],
 		"startle": ["Contact. Armed.", "Intruder. Stay sharp."],
@@ -82,6 +94,8 @@ const LINES := {
 		"hurt": ["Hit. Holding here. Send someone.", "Wounded. Staying put."],
 	},
 	"sergeant": {
+		"lamp": ["Lamp's out. You, with me.", "Somebody wants it dark. Move."],
+		"lamp_partner": ["On me, torches up.", "Moving with you."],
 		"halt": ["HALT! Show yourself!", "You there! Stand still!"],
 		"distant": ["Everyone quiet. Listen.", "That was no door."],
 		"startle": ["Contact! All on me!", "Armed intruder! Hold your positions!"],

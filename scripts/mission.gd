@@ -13,6 +13,7 @@ const PoliceResponse = preload("res://scripts/police_response.gd")
 const Reputation = preload("res://scripts/reputation.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
+const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 const Footage = preload("res://scripts/footage.gd")
@@ -144,6 +145,11 @@ func _ready() -> void:
 	add_child(doors)
 	doors.set("player", player)
 	doors.call("setup", door_entries)
+	# Once the level has lit itself.
+	var lamp_watch := LampWatch.new()
+	lamp_watch.name = "LampWatch"
+	add_child(lamp_watch)
+	lamp_watch.watch.call_deferred(get_parent())
 	objective = Label.new()
 	objective.position = Vector2(24, 20)
 	# Narrow enough to leave the top centre to the alarm and police notices.

@@ -11,20 +11,56 @@ const NIGHT_VISIT := "night_visit"
 # A side contract on the Gilded Lily: not a rung of the ladder, open from the second job.
 const CONTRACT := "last_orders"
 
+# Two more side contracts where nobody must ever know: a full alert loses the job.
+const WIRE := "open_line"
+const BRAKES := "loose_wheel"
+const CONTRACTS := [CONTRACT, WIRE, BRAKES]
+# What is done on the spot, by holding E: how long, how far it can be heard
+# every couple of seconds, and what the screens say about it.
+const QUIET := {
+	WIRE: {
+		"title": "OPEN LINE", "item": "LISTENING POST", "seconds": 5.0, "noise": 0.0,
+		"scene": "res://scenes/open_line.tscn", "map": "res://data/maps/archive.json",
+		"prompt": "Hold [E] to plant the wire", "working": "Planting the wire",
+		"context": "RESTRICTED ARCHIVE / A PAID JOB",
+		"radio": "AGENT / Reading room, under the far table. If they ever think somebody was here, they will sweep for it and I do not get paid.",
+		"done": "AGENT / It is listening. Out, and nobody the wiser.",
+		"description": "A claims adjuster wants to hear what gets said in the archive's reading room, and he is not the kind who can ask a judge. Get in, fix the wire under the reading table and leave. It is worth something only while nobody suspects it: one full alert and they sweep the room, and there is no fee.",
+		"recover": "OPERATION: OPEN LINE | Plant the wire in the reading room",
+		"secured": "WIRE IN PLACE | Leave the way you came",
+		"complete": "OPERATION COMPLETE | The room is talking",
+	},
+	BRAKES: {
+		"title": "LOOSE WHEEL", "item": "FOREMAN'S CAR", "seconds": 7.0, "noise": 6.0,
+		"scene": "res://scenes/loose_wheel.tscn", "map": "res://data/maps/docks.json",
+		"prompt": "Hold [E] to slacken the wheel", "working": "Working the wheel nuts",
+		"context": "PIER NINE / A PAID JOB",
+		"radio": "AGENT / Grey saloon by the admin block. The wrench will be heard, so pick the moment. It has to look like bad luck.",
+		"done": "AGENT / Two nuts finger tight. Gone before he finds his keys.",
+		"description": "A haulier who lost his licence to the Pier Nine foreman wants the man to have a bad drive home. Slacken a front wheel on his saloon outside the admin block and leave. The work is noisy and takes a while, and it has to pass for an accident: one full alert and somebody checks the car, and there is no fee.",
+		"recover": "OPERATION: LOOSE WHEEL | Slacken the wheel on the foreman's car",
+		"secured": "WHEEL LOOSE | Leave the way you came",
+		"complete": "OPERATION COMPLETE | He will not get far",
+	},
+}
+
+static func is_quiet(operation: String) -> bool:
+	return QUIET.has(operation)
+
 # A freelancer with no name is paid like one. The early commissions are cheap
 # work for clients who do not know him; the money comes with the reputation the
 # earlier jobs built, so each job pays more than the last.
-const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2, VILLA: 1.4, CONTRACT: 0.9}
+const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2, VILLA: 1.4, CONTRACT: 0.9, WIRE: 0.9, BRAKES: 1.1}
 
 # Rent and expenses come out of each completed job's pay, once per operation
 # (a replay never costs or pays twice). A fixed slice, never more than two fifths
 # of the poorest pay for that job: the squeeze is felt but it is not a simulator.
-const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45, VILLA: 50, CONTRACT: 30}
+const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45, VILLA: 50, CONTRACT: 30, WIRE: 30, BRAKES: 35}
 
 # How professional the other side is, 0 to 1. The first client's building is watched
 # by a rent-a-cop outfit: poor aim, thin rounds, kit held together with tape. Each
 # later target pays for better. Tests that count the flat rate see full grade.
-const GUARD_GRADE := {HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0, VILLA: 1.0, CONTRACT: 0.5}
+const GUARD_GRADE := {HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0, VILLA: 1.0, CONTRACT: 0.5, WIRE: 0.5, BRAKES: 0.75}
 
 static func guard_grade(operation: String) -> float:
 	return 1.0 if flat_pay else float(GUARD_GRADE.get(operation, 1.0))
@@ -55,7 +91,7 @@ static func available_operations(first_complete: bool, second_complete := false,
 	var result: Array[String] = [HOTEL]
 	if first_complete:
 		# Ahead of the ladder, so the briefing still opens on the next rung.
-		result.append(CONTRACT)
+		result.append_array(CONTRACTS)
 		result.append(ARCHIVE)
 		if second_complete:
 			result.append(RELAY)
@@ -68,6 +104,8 @@ static func available_operations(first_complete: bool, second_complete := false,
 	return result
 
 static func title_for(operation: String) -> String:
+	if is_quiet(operation):
+		return QUIET[operation]["title"]
 	if operation == CONTRACT:
 		return "LAST ORDERS"
 	if operation == NIGHT_VISIT:
@@ -83,6 +121,8 @@ static func title_for(operation: String) -> String:
 	return "SILENT ARCHIVE" if operation == ARCHIVE else "UNEXPECTED GUEST"
 
 static func description_for(operation: String, intel_choice: String, relay_route := "independent") -> String:
+	if is_quiet(operation):
+		return QUIET[operation]["description"]
 	if operation == CONTRACT:
 		return "Nico Ferrant collects for the Corvo family, and somebody he collected from has pooled what is left to see him stop. He spends the evening at the Gilded Lily: a drink at the ballroom bar, the VIP lounge, a cigarette out by the pool, a call in the back yard, then round again. His bodyguard goes where he goes and waits where he is told. Catch him at the right moment and walk out the way you came. Frighten him and he runs for his car."
 	if operation == NIGHT_VISIT:
@@ -119,6 +159,8 @@ static func report_summary(completed: bool, report: Dictionary) -> String:
 
 # What the mission screens call the thing being recovered, per operation.
 static func item_name(operation: String) -> String:
+	if is_quiet(operation):
+		return QUIET[operation]["item"]
 	match operation:
 		CONTRACT:
 			return "NICO FERRANT"
@@ -137,6 +179,8 @@ static func item_name(operation: String) -> String:
 	return "INTEL"
 
 static func recover_prompt(operation: String) -> String:
+	if is_quiet(operation):
+		return QUIET[operation]["prompt"]
 	if operation == VILLA:
 		return "[E] Take the ledger drive"
 	if operation == DOCKS:
@@ -144,6 +188,8 @@ static func recover_prompt(operation: String) -> String:
 	return "[E] Take the books" if operation == CASINO else "[E] Recover " + item_name(operation).to_lower()
 
 static func recover_objective(operation: String) -> String:
+	if is_quiet(operation):
+		return QUIET[operation]["recover"]
 	match operation:
 		CONTRACT:
 			return "OPERATION: LAST ORDERS | Eliminate Nico Ferrant"
@@ -162,6 +208,8 @@ static func recover_objective(operation: String) -> String:
 	return "OPERATION: UNEXPECTED GUEST | Recover the intel from the manager's office"
 
 static func secured_objective(operation: String) -> String:
+	if is_quiet(operation):
+		return QUIET[operation]["secured"]
 	match operation:
 		CONTRACT:
 			return "FERRANT IS DONE | Walk out the way you came"
@@ -180,6 +228,8 @@ static func secured_objective(operation: String) -> String:
 	return "INTEL SECURED | Return to the starting area"
 
 static func complete_objective(operation: String) -> String:
+	if is_quiet(operation):
+		return QUIET[operation]["complete"]
 	match operation:
 		CONTRACT:
 			return "OPERATION COMPLETE | Ferrant has collected his last debt"
@@ -198,6 +248,8 @@ static func complete_objective(operation: String) -> String:
 	return "OPERATION COMPLETE | Intel recovered and agent extracted"
 
 static func scene_for(operation: String) -> String:
+	if is_quiet(operation):
+		return QUIET[operation]["scene"]
 	match operation:
 		NIGHT_VISIT:
 			return "res://scenes/night_visit.tscn"
@@ -219,6 +271,8 @@ static func scene_for(operation: String) -> String:
 
 # The map file each operation is built from.
 static func map_for(operation: String) -> String:
+	if is_quiet(operation):
+		return QUIET[operation]["map"]
 	match operation:
 		NIGHT_VISIT:
 			return "res://data/maps/night_visit.json"

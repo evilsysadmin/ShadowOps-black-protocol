@@ -26,6 +26,10 @@ const ASSISTED_SPAWN := Vector3(-86.0, 0.05, 10.0)
 const INDEPENDENT_SPAWN := Vector3(0.0, 0.05, 70.0)
 const LEDGER_POINT := Vector3(-3.0, 1.10, -5.75)
 
+# What job is on tonight, and where it points; a contract run in the same building changes both.
+var job_id := "silent_archive"
+var objective_at := LEDGER_POINT
+
 func _ready() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
@@ -73,8 +77,8 @@ func _ready() -> void:
 	var mission := Node3D.new()
 	mission.name = "Mission"
 	mission.set_script(preload("res://scripts/mission.gd"))
-	mission.set("operation_id", "silent_archive")
-	mission.set("intel_point", LEDGER_POINT)
+	mission.set("operation_id", job_id)
+	mission.set("intel_point", objective_at)
 	mission.set("exit_point", Vector3(spawn.x, 0.65, spawn.z))
 	mission.set("side_entries", map.get("side_objectives", []))
 	mission.set("alarm_entries", map.get("alarm_panels", []))

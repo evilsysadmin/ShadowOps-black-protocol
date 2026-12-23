@@ -10,6 +10,7 @@ const Voice = preload("res://scripts/guard_voice.gd")
 const Cover = preload("res://scripts/guard_cover.gd")
 const Earshot = preload("res://scripts/noise.gd")
 const NightSight = preload("res://scripts/night_sight.gd")
+const LampWatch = preload("res://scripts/lamp_watch.gd")
 const STEP := 1.0 / 60.0
 
 const AGENT_SOURCE := """extends CharacterBody3D
@@ -89,7 +90,7 @@ func check_ranks() -> void:
 
 func check_voice() -> void:
 	for rank in Rank.ORDER:
-		for situation in ["halt", "distant", "startle", "cover", "gunfire", "radio", "hit", "mate_down", "answer", "peek"]:
+		for situation in ["lamp", "lamp_partner", "halt", "distant", "startle", "cover", "gunfire", "radio", "hit", "mate_down", "answer", "peek"]:
 			check(Voice.line(rank, situation, 7, 0) != "", "%s has something to say when: %s" % [rank, situation])
 	check(Voice.line("rookie", "gunfire", 3, 0) != Voice.line("sergeant", "gunfire", 3, 0), "a rookie and a sergeant do not shout the same")
 	check(Voice.line("rookie", "cover", 3, 0) == Voice.line("rookie", "cover", 3, 0), "the same guard says the same thing the same time")
@@ -224,6 +225,42 @@ func check_night_sight() -> void:
 	check(lit.call(0.0, 0.0) and lit.call(3.5, 0.0) and lit.call(20.0, 1.5), "the floor under a lamp stays in plain view")
 	check(not lit.call(10.0, 0.0) and not lit.call(3.5, 3.5), "the floor between lamps does not")
 	check(Earshot.heard_at(16.0) > 16 and Earshot.heard_at(5.0) == 5, "a loud gun is quoted further than its figure, a suppressed one is not")
+
+# A lamp goes dark: the man who sees it goes, and takes another with him.
+func check_lamp_watch(arena: Node3D, agent: CharacterBody3D) -> void:
+	agent.global_position = Vector3(-30, 0.05, -30)
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 7.0
+	lamp.light_energy = 2.0
+	lamp.position = Vector3(10, 3, -4)
+	arena.add_child(lamp)
+	var first := add_guard(arena, "Near", "regular", Vector3(10, 0.05, 6.0))
+	first.facing = Vector3.FORWARD
+	var second := add_guard(arena, "Mate", "veteran", Vector3(14.0, 0.05, 10.0))
+	second.facing = Vector3.BACK
+	var watch: Node = LampWatch.new()
+	arena.add_child(watch)
+	watch.set_physics_process(false)
+	watch.watch(arena)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	watch.step(5.0)
+	check(int(first.get("state")) == Guard.GuardState.PATROL, "a burning lamp is nobody's business")
+	lamp.visible = false
+	watch.step(0.5)
+	check(int(first.get("state")) == Guard.GuardState.PATROL, "nor is a flicker")
+	watch.step(1.5)
+	check(int(first.get("state")) == Guard.GuardState.SEARCH and int(second.get("state")) == Guard.GuardState.SEARCH, "a lamp gone out brings two men")
+	check(first.speech.text != "" and second.speech.text != "" and not first.ever_alerted, "they talk about it, without raising the alarm")
+	check(first.cautious and first.search_linger > 0.0, "and go slowly, to look around")
+	first.set("state", Guard.GuardState.PATROL)
+	watch.step(5.0)
+	check(int(first.get("state")) == Guard.GuardState.PATROL, "the same outage is only answered once")
+	watch.free()
+	first.free()
+	second.free()
+	lamp.free()
+	arena.remove_meta("light_sources")
 
 const DUEL_SECONDS := 12.0
 const DUEL_RUNS := 6
@@ -545,6 +582,7 @@ func check_arena() -> void:
 	check_far_shots(arena, agent)
 	check_night_sight()
 	await check_shapes(arena, agent)
+	await check_lamp_watch(arena, agent)
 
 	# Seniority also shows in how fast somebody is noticed.
 	agent.global_position = Vector3(0, 0.05, -2.5)

@@ -147,6 +147,9 @@ var search_from_alert := false
 var last_seen_position := Vector3.ZERO
 var has_last_seen := false
 var search_moving := false
+# Time spent looking about, on top of the walk there.
+var search_linger := 0.0
+const LAMP_LINGER := 9.0
 const SEARCH_DURATION := 4.0
 # A guard with far to walk searches for longer, up to this.
 const SEARCH_LIMIT := 20.0
@@ -642,11 +645,33 @@ func hear_noise(at: Vector3) -> bool:
 	remember_sighting(at)
 	search_moving = true
 	search_remaining = SEARCH_DURATION
+	search_linger = 0.0
 	route.clear()
 	plan_search_time()
 	if is_instance_valid(status):
 		update_status()
 	return true
+
+# Free to go and see why a light is out.
+func can_check_lamp() -> bool:
+	return not watching and (state in [GuardState.PATROL, GuardState.SUSPICIOUS] or (state == GuardState.SEARCH and not search_from_alert and search_linger <= 0.0))
+
+# He walks over slowly, torch in hand, and sweeps the place.
+func check_lamp(spot: Vector3, line: String) -> void:
+	if health <= 0 or not can_check_lamp():
+		return
+	speak(line)
+	state = GuardState.SEARCH
+	search_from_alert = false
+	remember_sighting(spot)
+	search_moving = true
+	cautious = true
+	search_linger = LAMP_LINGER
+	search_remaining = SEARCH_LIMIT
+	route.clear()
+	plan_search_time()
+	if is_instance_valid(status):
+		update_status()
 
 # A silent takedown needs an unaware guard, within reach, from behind.
 func open_to_takedown(from: Vector3) -> bool:
@@ -761,6 +786,7 @@ func begin_search(from_alert: bool) -> void:
 	state = GuardState.SEARCH
 	search_from_alert = from_alert
 	search_remaining = SEARCH_DURATION * float(profile["search"])
+	search_linger = 0.0
 	cautious = false
 	search_moving = from_alert and has_last_seen
 	velocity.x = 0.0
@@ -792,6 +818,9 @@ func plan_search_time() -> void:
 		length += Vector2(point.x - from.x, point.z - from.z).length()
 		from = point
 	search_remaining = clampf(length / walk_speed + 2.5, SEARCH_DURATION, SEARCH_LIMIT) * float(profile["search"])
+	# He goes slowly with a torch: the walk takes longer and the looking comes after.
+	if search_linger > 0.0:
+		search_remaining = length / (walk_speed * 0.8) + search_linger
 
 # The next point to walk to on the way to "goal", around walls where needed.
 func steer(at: Vector3, goal: Vector3) -> Vector3:

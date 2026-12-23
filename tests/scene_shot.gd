@@ -1,7 +1,7 @@
 extends Node
 # Engine screenshots of a level from where the player would stand, for judging
 # visuals. Driven by scripts/scene-shot.sh; never part of the smoke run.
-#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)   SHOT_TORCH=1   SHOT_OWNED=id,id (hideout upgrades bought)   SHOT_ROCKETS=1 (fireworks overhead)   Scenes with no agent (menus) are shot as they open.
+#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)   SHOT_TORCH=1   SHOT_OWNED=id,id (hideout upgrades bought)   SHOT_ROCKETS=1 (fireworks overhead)   SHOT_MARCH=seconds (the procession that far round)   Scenes with no agent (menus) are shot as they open.
 
 func _ready() -> void:
 	call_deferred("run")
@@ -54,6 +54,13 @@ func run() -> void:
 			hide_ui(scene)
 		for i in range(6):
 			await get_tree().process_frame
+		var march := scene.get_node_or_null("Procession")
+		if march != null and OS.get_environment("SHOT_MARCH") != "":
+			march.call("set_out")
+			for i in range(int(float(OS.get_environment("SHOT_MARCH")) * 10.0)):
+				march.call("step", 0.1)
+			for i in range(8):
+				await get_tree().process_frame
 		var rockets := scene.get_node_or_null("Fireworks")
 		if rockets != null and OS.get_environment("SHOT_ROCKETS") == "1":
 			rockets.call("open_fire")

@@ -103,6 +103,12 @@ func spawn_people(map: Dictionary) -> void:
 	car.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(car)
 	level.fuse_children(self)
+	var procession := Node3D.new()
+	procession.name = "Procession"
+	procession.set_script(preload("res://scripts/procession.gd"))
+	procession.set("plan", map.get("procession", {}))
+	procession.set("library", LevelMap.read(map.get("tiles", "")))
+	add_child(procession)
 	var rockets := Node3D.new()
 	rockets.name = "Fireworks"
 	rockets.set_script(preload("res://scripts/fireworks.gd"))

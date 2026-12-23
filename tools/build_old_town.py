@@ -442,7 +442,7 @@ for x, z, kind in ((-13, 12, "stall_fruit"), (-13, 3, "stall_bread"), (-13, -6, 
     put(kind, x, z)
     lamp(x, 2.3, z + 0.9, "warm", 4.5, 0.9)
 # The saint waits by the palazzo steps, between his candles.
-put("saint_float", -5.5, -13)
+# (the float itself is built by scripts/procession.gd, which carries it round)
 put("candles", -8.6, -13)
 put("candles", -2.4, -13)
 lamp(-5.5, 3.4, -11, "warm", 7.0, 1.7)
@@ -812,7 +812,7 @@ for x in (-46, -18, 12, 36):
     bunting(x - 4, x + 4, -54.5, 3.6)
 
 library = {"palette": palette, "tiles": tiles}
-used_tiles = {entry["tile"] for entry in place if "tile" in entry}
+used_tiles = {entry["tile"] for entry in place if "tile" in entry} | {"saint_float"}
 library["tiles"] = {name: parts for name, parts in tiles.items() if name in used_tiles}
 used = {entry["color"] for entry in place if "color" in entry}
 used |= {part["color"] for parts in library["tiles"].values() for part in parts if "color" in part}
@@ -846,7 +846,53 @@ def job(label, action, at, seconds, **extra):
     return entry
 
 
+# ------------------------------------------------------------ the procession
+# Round the square and back to where the saint waits, facing south.
+ROUTE = [(-5.5, -13.0), (-5.5, -8.0), (-8.0, -4.0), (-8.0, 12.5), (-6.0, 14.5), (6.0, 14.5), (8.0, 11.5),
+         (8.0, -4.0), (4.0, -8.0), (0.0, -9.5), (-1.0, -15.5), (-5.5, -17.0)]
+# name, how far behind the saint, how far to his side, whether they carry him
+MARCHERS = [("Canon", -3.6, 0.0, False),
+            ("BearerA", -1.9, -0.8, True), ("BearerB", -1.9, 0.8, True), ("BearerC", 1.9, -0.8, True), ("BearerD", 1.9, 0.8, True),
+            ("FaithfulA", 3.3, -0.6, False), ("FaithfulB", 3.3, 0.6, False), ("FaithfulC", 4.5, -0.6, False), ("FaithfulD", 4.5, 0.6, False)]
+
+
+def along(distance):
+    """The point and heading a distance round the route (as procession.gd does)."""
+    legs = list(zip(ROUTE, ROUTE[1:] + ROUTE[:1]))
+    total = sum(math.dist(a, b) for a, b in legs)
+
+    def at(d):
+        d %= total
+        for a, b in legs:
+            length = math.dist(a, b)
+            if d <= length:
+                return (a[0] + (b[0] - a[0]) * d / length, a[1] + (b[1] - a[1]) * d / length)
+            d -= length
+        return ROUTE[0]
+
+    one, two = at(distance - 0.3), at(distance + 0.3)
+    size = math.dist(one, two) or 1.0
+    return at(distance), ((two[0] - one[0]) / size, (two[1] - one[1]) / size)
+
+
+def marchers():
+    found = []
+    for name, back, side, bearer in MARCHERS:
+        (x, z), (dx, dz) = along(-back)
+        x, z = round(x + dz * side, 2), round(z - dx * side, 2)
+        yaw = round(math.degrees(math.atan2(-dx, -dz)))
+        if name == "Canon":
+            found.append(person(name, x, z, yaw, [0.30, 0.05, 0.10], "handler", "Walk with him or make way."))
+        elif bearer:
+            found.append(person(name, x, z, yaw, [0.68, 0.66, 0.60], "clerk", "He gets heavier every year."))
+        else:
+            found.append(person(name, x, z, yaw, [0.07, 0.07, 0.09], "guest", "Candles are by the fountain."))
+    return found
+
+
 map_data = {
+    "procession": {"tile": "saint_float", "route": [list(p) for p in ROUTE], "people": [list(m) for m in MARCHERS],
+                   "escort": ["GuardPorch", "GuardSquareWest"]},
     "tiles": "res://data/tiles/old_town.json",
     "rain": False,
     # Over the rooftops, seen from the street and the square.
@@ -903,7 +949,7 @@ map_data = {
         person("Cook", -23.0, -46.0, 90, [0.66, 0.66, 0.62], "clerk", "Sixty covers and no help. Out."),
         person("Clerk", 23.0, -26.0, -90, [0.20, 0.22, 0.26], "clerk", "The notary signs at midnight. Not before."),
         person("Driver", 45.0, -55.0, -90, [0.12, 0.12, 0.14], "clerk", "Engine's cold. Say when."),
-    ],
+    ] + marchers(),
     "cameras": [
         {"name": "CCTV-GATE", "at": [5.55, 3.2, 44.0], "yaw": 0.7, "phase": 0.0},
         {"name": "CCTV-PORCH", "at": [-9.0, 3.6, -21.5], "yaw": 3.1416, "phase": 2.0},
@@ -1033,6 +1079,8 @@ def audit():
         for s in points:
             if not free(s[0], s[2], 0.35):
                 problems.append("%s blocked %s" % (label, s))
+    for bad in walkable_line(map_data["procession"]["route"], 1.1):
+        problems.append("the procession is blocked near %s" % (bad,))
     return problems
 
 

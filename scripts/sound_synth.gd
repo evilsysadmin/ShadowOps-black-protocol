@@ -16,12 +16,23 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg", "fire_field_mg", "fire_marksman_rifle", "fire_rocket_launcher",
 		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
-		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise"]
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise", "bells"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
 	match key:
+		"bells":
+			# Four slow strokes of a church bell: a low hum under uneven partials.
+			var b := blank(6.0)
+			for stroke in 4:
+				var first := int(stroke * 1.25 * RATE)
+				for part in [[196.0, 0.30, 2.2], [392.0, 0.42, 1.4], [470.0, 0.28, 1.0], [588.0, 0.20, 0.8], [784.0, 0.22, 0.6], [1046.0, 0.10, 0.35]]:
+					for i in mini(int(2.6 * RATE), b.size() - first):
+						var t := float(i) / RATE
+						b[first + i] += sin(TAU * float(part[0]) * t) * float(part[1]) * exp(-t / float(part[2])) * minf(1.0, t * 500.0)
+				noise(b, rng, stroke * 1.25, 0.03, 0.5, 0.008, 5000.0, 700.0)
+			return finish(b, 0.6)
 		"firework":
 			# A dull bang high up, then the crackle falling from it.
 			var b := blank(1.4)

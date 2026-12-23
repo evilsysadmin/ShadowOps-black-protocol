@@ -1,4 +1,117 @@
 {
+ "procession": {
+  "tile": "saint_float",
+  "route": [
+   [
+    -5.5,
+    -13.0
+   ],
+   [
+    -5.5,
+    -8.0
+   ],
+   [
+    -8.0,
+    -4.0
+   ],
+   [
+    -8.0,
+    12.5
+   ],
+   [
+    -6.0,
+    14.5
+   ],
+   [
+    6.0,
+    14.5
+   ],
+   [
+    8.0,
+    11.5
+   ],
+   [
+    8.0,
+    -4.0
+   ],
+   [
+    4.0,
+    -8.0
+   ],
+   [
+    0.0,
+    -9.5
+   ],
+   [
+    -1.0,
+    -15.5
+   ],
+   [
+    -5.5,
+    -17.0
+   ]
+  ],
+  "people": [
+   [
+    "Canon",
+    -3.6,
+    0.0,
+    false
+   ],
+   [
+    "BearerA",
+    -1.9,
+    -0.8,
+    true
+   ],
+   [
+    "BearerB",
+    -1.9,
+    0.8,
+    true
+   ],
+   [
+    "BearerC",
+    1.9,
+    -0.8,
+    true
+   ],
+   [
+    "BearerD",
+    1.9,
+    0.8,
+    true
+   ],
+   [
+    "FaithfulA",
+    3.3,
+    -0.6,
+    false
+   ],
+   [
+    "FaithfulB",
+    3.3,
+    0.6,
+    false
+   ],
+   [
+    "FaithfulC",
+    4.5,
+    -0.6,
+    false
+   ],
+   [
+    "FaithfulD",
+    4.5,
+    0.6,
+    false
+   ]
+  ],
+  "escort": [
+   "GuardPorch",
+   "GuardSquareWest"
+  ]
+ },
  "tiles": "res://data/tiles/old_town.json",
  "rain": false,
  "fireworks": [
@@ -1071,6 +1184,150 @@
    ],
    "look": "clerk",
    "greeting": "Engine's cold. Say when."
+  },
+  {
+   "name": "Canon",
+   "at": [
+    -5.5,
+    0,
+    -9.4
+   ],
+   "yaw_degrees": -180,
+   "uniform": [
+    0.3,
+    0.05,
+    0.1
+   ],
+   "look": "handler",
+   "greeting": "Walk with him or make way."
+  },
+  {
+   "name": "BearerA",
+   "at": [
+    -6.3,
+    0,
+    -11.1
+   ],
+   "yaw_degrees": -180,
+   "uniform": [
+    0.68,
+    0.66,
+    0.6
+   ],
+   "look": "clerk",
+   "greeting": "He gets heavier every year."
+  },
+  {
+   "name": "BearerB",
+   "at": [
+    -4.7,
+    0,
+    -11.1
+   ],
+   "yaw_degrees": -180,
+   "uniform": [
+    0.68,
+    0.66,
+    0.6
+   ],
+   "look": "clerk",
+   "greeting": "He gets heavier every year."
+  },
+  {
+   "name": "BearerC",
+   "at": [
+    -6.3,
+    0,
+    -14.9
+   ],
+   "yaw_degrees": -180,
+   "uniform": [
+    0.68,
+    0.66,
+    0.6
+   ],
+   "look": "clerk",
+   "greeting": "He gets heavier every year."
+  },
+  {
+   "name": "BearerD",
+   "at": [
+    -4.7,
+    0,
+    -14.9
+   ],
+   "yaw_degrees": -180,
+   "uniform": [
+    0.68,
+    0.66,
+    0.6
+   ],
+   "look": "clerk",
+   "greeting": "He gets heavier every year."
+  },
+  {
+   "name": "FaithfulA",
+   "at": [
+    -6.1,
+    0,
+    -16.3
+   ],
+   "yaw_degrees": -180,
+   "uniform": [
+    0.07,
+    0.07,
+    0.09
+   ],
+   "look": "guest",
+   "greeting": "Candles are by the fountain."
+  },
+  {
+   "name": "FaithfulB",
+   "at": [
+    -4.9,
+    0,
+    -16.3
+   ],
+   "yaw_degrees": -180,
+   "uniform": [
+    0.07,
+    0.07,
+    0.09
+   ],
+   "look": "guest",
+   "greeting": "Candles are by the fountain."
+  },
+  {
+   "name": "FaithfulC",
+   "at": [
+    -4.84,
+    0,
+    -17.41
+   ],
+   "yaw_degrees": 72,
+   "uniform": [
+    0.07,
+    0.07,
+    0.09
+   ],
+   "look": "guest",
+   "greeting": "Candles are by the fountain."
+  },
+  {
+   "name": "FaithfulD",
+   "at": [
+    -5.22,
+    0,
+    -16.27
+   ],
+   "yaw_degrees": 72,
+   "uniform": [
+    0.07,
+    0.07,
+    0.09
+   ],
+   "look": "guest",
+   "greeting": "Candles are by the fountain."
   }
  ],
  "cameras": [
@@ -4480,7 +4737,6 @@
   {"lamp": {"range": 4.5, "energy": 0.9}, "at": [-7, 2.3, 18.9], "color": "warm"},
   {"tile": "stall_fruit", "at": [7, 0.0, 18]},
   {"lamp": {"range": 4.5, "energy": 0.9}, "at": [7, 2.3, 18.9], "color": "warm"},
-  {"tile": "saint_float", "at": [-5.5, 0.0, -13]},
   {"tile": "candles", "at": [-8.6, 0.0, -13]},
   {"tile": "candles", "at": [-2.4, 0.0, -13]},
   {"lamp": {"range": 7.0, "energy": 1.7}, "at": [-5.5, 3.4, -11], "color": "warm"},

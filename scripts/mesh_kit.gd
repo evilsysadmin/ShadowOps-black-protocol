@@ -172,8 +172,8 @@ static func cushion(size: Vector3, boxy := 0.4, creases := 0.0, seed_value := 1)
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.frequency = 5.0
-	var rings := 14
-	var around := 24
+	var rings := 10
+	var around := 18
 	var half := size * 0.5
 	var points: Array[Vector3] = []
 	for i in range(rings + 1):
@@ -195,8 +195,8 @@ static func drape(w: float, d: float, drop: float, rumple := 0.02, seed_value :=
 	noise.frequency = 3.2
 	var out_x := drop if hang_x else 0.0
 	var out_z := drop if hang_z else 0.0
-	var columns := 26
-	var rows := 34
+	var columns := 18
+	var rows := 24
 	var points: Array[Vector3] = []
 	for i in range(rows + 1):
 		var v := lerpf(-d * 0.5 - out_z, d * 0.5 + out_z, float(i) / rows)

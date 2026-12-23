@@ -453,6 +453,8 @@ func cloth(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 		material_here = material_here.duplicate()
 		(material_here as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.material_override = material_here
+	# Bedding lies on what already casts the shadow: no second pass for it.
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh.rotation = vec(part.get("turn", [0, 0, 0]))
 	attach(mesh, position, parent)
 	return mesh

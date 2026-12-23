@@ -101,3 +101,12 @@ func spawn_people(map: Dictionary) -> void:
 	car.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(car)
 	level.fuse_children(self)
+	var rockets := Node3D.new()
+	rockets.name = "Fireworks"
+	rockets.set_script(preload("res://scripts/fireworks.gd"))
+	var spots: Array = []
+	for spot in map.get("fireworks", []):
+		spots.append(LevelMap.vec(spot))
+	if not spots.is_empty():
+		rockets.set("spots", spots)
+	add_child(rockets)

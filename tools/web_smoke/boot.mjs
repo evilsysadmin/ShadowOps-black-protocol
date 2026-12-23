@@ -9,6 +9,7 @@ import {chromium} from 'playwright';
 
 const BOOT_TIMEOUT_MS = 180_000;
 const SETTLE_MS = 8_000;
+const SHOT_TIMEOUT_MS = 90_000;
 const MIN_COLOURS = 24;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -81,7 +82,9 @@ try {
   }, null, {timeout: BOOT_TIMEOUT_MS, polling: 500});
   await page.waitForTimeout(SETTLE_MS);
 
-  const shot = await page.locator('#canvas').screenshot();
+  // Software GL draws the first scene at about a frame a second, and a screenshot
+  // waits for several frames: the default 30 s is too close to that.
+  const shot = await page.locator('#canvas').screenshot({timeout: SHOT_TIMEOUT_MS});
   await writeFile(join(evidence, 'web-boot.png'), shot);
   const colours = await page.evaluate(async (dataUrl) => {
     const image = new Image();

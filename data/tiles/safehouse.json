@@ -209,11 +209,15 @@
    "roughness": 0.35,
    "metallic": 0.6
   },
-  "brick": [
-   0.24,
-   0.13,
-   0.11
-  ],
+  "brick": {
+   "rgb": [
+    0.34,
+    0.34,
+    0.33
+   ],
+   "roughness": 0.9,
+   "surface": "limewash"
+  },
   "asphalt": [
    0.13,
    0.14,
@@ -567,8 +571,8 @@
     0.25,
     0.24
    ],
-   "roughness": 0.75,
-   "surface": "brick"
+   "roughness": 0.55,
+   "surface": "limewash"
   },
   "joist": {
    "rgb": [

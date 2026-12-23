@@ -166,6 +166,71 @@ static func foliage(size: Vector3, form := "box") -> ArrayMesh:
 # turns sharply (repeat a point to make a crisp ring). End the profile on the axis
 # (radius 0) to close it. Lamp posts, stools, pedestals, bowls, shades.
 const LATHE_CREASE := 0.55
+# A stuffed thing: a box with everything rounded off (a smaller "boxy" squares it
+# up) and a few creases. Pillows, bags, mattresses.
+static func cushion(size: Vector3, boxy := 0.4, creases := 0.0, seed_value := 1) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 5.0
+	var rings := 10
+	var around := 18
+	var half := size * 0.5
+	var points: Array[Vector3] = []
+	for i in range(rings + 1):
+		var lat := -PI * 0.5 + PI * float(i) / rings
+		for j in range(around + 1):
+			var lon := TAU * float(j % around) / around
+			var point := Vector3(bulge(cos(lat), boxy) * bulge(cos(lon), boxy) * half.x, bulge(sin(lat), boxy) * half.y, bulge(cos(lat), boxy) * bulge(sin(lon), boxy) * half.z)
+			points.append(point * (1.0 + noise.get_noise_3dv(point) * creases))
+	return grid_mesh(points, around + 1)
+
+static func bulge(value: float, power: float) -> float:
+	return signf(value) * pow(absf(value), power)
+
+# A cloth laid over something "w" by "d": flat and rumpled on top, hanging
+# "drop" down past the edges named in "sides" (x, z: -1, 1 or 0 for both).
+static func drape(w: float, d: float, drop: float, rumple := 0.02, seed_value := 1, hang_x := true, hang_z := true) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 3.2
+	var out_x := drop if hang_x else 0.0
+	var out_z := drop if hang_z else 0.0
+	var columns := 18
+	var rows := 24
+	var points: Array[Vector3] = []
+	for i in range(rows + 1):
+		var v := lerpf(-d * 0.5 - out_z, d * 0.5 + out_z, float(i) / rows)
+		for j in range(columns + 1):
+			var u := lerpf(-w * 0.5 - out_x, w * 0.5 + out_x, float(j) / columns)
+			var past_x := maxf(absf(u) - w * 0.5, 0.0)
+			var past_z := maxf(absf(v) - d * 0.5, 0.0)
+			var past := maxf(past_x, past_z)
+			# Over the edge it falls, standing a little proud in folds.
+			var fold := noise.get_noise_2d(u * 2.4, v * 2.4)
+			var point := Vector3(signf(u) * minf(absf(u), w * 0.5 + 0.012 + absf(fold) * past * 0.35), -past, signf(v) * minf(absf(v), d * 0.5 + 0.012 + absf(fold) * past * 0.35))
+			point.y += (absf(noise.get_noise_2d(u, v)) * 2.0 + noise.get_noise_2d(u * 3.0, v * 3.0) * 0.6) * rumple * (1.0 if past == 0.0 else 0.4)
+			points.append(point)
+	return grid_mesh(points, columns + 1)
+
+# A smooth-shaded sheet from rows of points, seen from the outside.
+static func grid_mesh(points: Array[Vector3], across: int) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(0)
+	for point in points:
+		tool.set_uv(Vector2(point.x, point.z))
+		tool.add_vertex(point)
+	for row in range(points.size() / across - 1):
+		for column in range(across - 1):
+			var a := row * across + column
+			var b := a + 1
+			var c := a + across
+			var d := c + 1
+			for index in [a, b, c, b, d, c]:
+				tool.add_index(index)
+	tool.generate_normals()
+	return tool.commit()
+
 static func lathe(profile: Array, segments := 14) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)

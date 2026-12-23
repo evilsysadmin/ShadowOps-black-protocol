@@ -278,9 +278,25 @@ def linen(name):
     pack(0.8 + 0.1 * weave + 0.12 * slub, 0.5 + 0.3 * weave, name)
 
 
+def limewash(name):
+    """Brick under thick old paint: the courses show as relief more than as tone."""
+    r = rng(name)
+    mortar, _, _ = grid_lines(4, 12, 2.6, offset_rows=True)
+    mortar = gaussian_filter(mortar, 1.4, mode="wrap")
+    ids = cell_ids(4, 12, offset_rows=True)
+    blotch = fbm(rng(name, 1), 3, 4)
+    drips = fbm(rng(name, 2), 3, 3, stretch=(6, 1))
+    brush = fbm(rng(name, 3), 24, 2)
+    peeled = np.clip((fbm(rng(name, 4), 9, 4) - 0.80) * 7.0, 0.0, 1.0)
+    albedo = 0.92 + 0.07 * blotch - 0.06 * np.clip(drips - 0.55, 0, 1) * 2.0 + 0.04 * (brush - 0.5) + per_cell(r, ids, 0.035)
+    albedo = albedo * (1.0 - 0.10 * mortar) * (1.0 - 0.14 * peeled)
+    height = 0.62 - 0.30 * mortar - 0.18 * peeled + 0.10 * brush
+    pack(albedo, height, name)
+
+
 RECIPES = {f.__name__: f for f in [
     wood_planks, brick, concrete, paving, asphalt, marble, carpet, felt, metal,
-    corrugated, plaster, tile, wallpaper, cardboard, linen, turf]}
+    corrugated, plaster, tile, wallpaper, cardboard, linen, turf, limewash]}
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

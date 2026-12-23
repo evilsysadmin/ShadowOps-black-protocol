@@ -15,7 +15,8 @@ palette = {}
 for name in ("interior", "casino"):
     palette.update(json.load(open("data/tiles/%s.json" % name))["palette"])
 palette.update({
-    "brick_low": {"rgb": [0.20, 0.25, 0.24], "roughness": 0.75, "surface": "brick"},
+    "brick": {"rgb": [0.34, 0.34, 0.33], "roughness": 0.9, "surface": "limewash"},
+    "brick_low": {"rgb": [0.20, 0.25, 0.24], "roughness": 0.55, "surface": "limewash"},
     "joist": {"rgb": [0.17, 0.11, 0.07], "roughness": 0.8, "surface": "wood_planks"},
     "bench_wood": {"rgb": [0.34, 0.22, 0.12], "roughness": 0.6, "surface": "wood_planks"},
     "mattress": {"rgb": [0.50, 0.47, 0.40], "roughness": 0.95, "surface": "linen"},
@@ -70,6 +71,23 @@ def rod(x, y, z, length, radius, color, axis="y", segments=8, **flags):
     half = length / 2
     turn = {"y": [0, 0, 0], "x": [0, 0, math.pi / 2], "z": [math.pi / 2, 0, 0]}[axis]
     lathe([[0, -half], [radius, -half], [radius, half], [0, half]], x, y, z, color, segments, turn=turn, **flags)
+
+
+def soft(w, h, d, x, y, z, color, **flags):
+    place.append(dict({"soft": [w, h, d], "at": [round(x, 3), round(y, 3), round(z, 3)], "color": color, "art": True}, **flags))
+
+
+def drape(w, d, drop, x, y, z, color, **flags):
+    place.append(dict({"drape": [w, d, drop], "at": [round(x, 3), round(y, 3), round(z, 3)], "color": color, "art": True}, **flags))
+
+
+def carton(w, h, d, x, y, z, turn=0.0, **flags):
+    """A cardboard box that has been packed and unpacked: a flap up, tape askew."""
+    box(w, h, d, x, y, z, "box_card", **flags)
+    box(w * 0.94, 0.012, d * 0.46, x, y + h / 2 + 0.004, z - d * 0.23, "box_card", **flags)
+    box(w * 0.94, 0.012, d * 0.44, x, y + h / 2 + 0.075, z + d * 0.33, "box_card", tilt_x=-0.42 - turn, **flags)
+    box(0.085, 0.006, d * 0.47, x + turn * 0.2, y + h / 2 + 0.014, z - d * 0.23, "tape", **flags)
+    box(0.085, h * 0.34, 0.006, x + turn * 0.2, y + h * 0.33, z + d / 2 + 0.004, "tape", **flags)
 
 
 def can(x, y, z, radius, height, color, segments=10, **flags):
@@ -219,19 +237,18 @@ for z in (0.34, 2.66):
 for x in (-3.36, -2.44):
     rod(x, 0.55, 2.66, 0.38, 0.028, "gunmetal")
 rod(-2.9, 0.74, 2.66, 0.94, 0.028, "gunmetal", "x")
-box(0.92, 0.13, 2.26, -2.9, 0.44, 1.5, "mattress")
-box(0.96, 0.05, 1.50, -2.89, 0.53, 1.10, "blanket")
-box(0.96, 0.07, 0.20, -2.89, 0.55, 1.90, "mattress")
-box(0.035, 0.24, 1.46, -2.405, 0.43, 1.10, "blanket")
-# A rumpled fold where it was thrown back, and an edge hanging over the side.
-for z, lean in ((1.78, 0.10), (0.62, -0.16)):
-    lathe([[0, -0.42], [0.035, -0.36], [0.05, 0], [0.035, 0.36], [0, 0.42]], -2.9, 0.56, z, "blanket", 8, turn=[0, lean, math.pi / 2])
-lathe([[0, -0.33], [0.07, -0.31], [0.095, -0.2], [0.10, 0], [0.095, 0.2], [0.07, 0.31], [0, 0.33]], -2.9, 0.575, 2.33, "linen", 10, turn=[0, 0, math.pi / 2])
+soft(0.94, 0.17, 2.28, -2.9, 0.44, 1.5, "mattress", boxy=0.18, creases=0.012, seed=4)
+# The blanket thrown back, hanging down the open side, and a dented pillow.
+drape(0.95, 1.46, 0.22, -2.9, 0.535, 1.08, "blanket", rumple=0.04, seed=9)
+soft(0.90, 0.11, 0.30, -2.9, 0.575, 1.86, "blanket", boxy=0.55, creases=0.22, seed=12, turn=[0, 0.06, 0])
+soft(0.64, 0.16, 0.38, -2.93, 0.585, 2.34, "linen", boxy=0.42, creases=0.16, seed=7, turn=[0, -0.12, 0.04])
 # Boots and a duffel under it.
 for x, z in ((-2.55, 0.75), (-2.55, 0.95)):
     box(0.24, 0.07, 0.13, x, 0.035, z, "rubber")
     box(0.13, 0.15, 0.12, x - 0.05, 0.14, z, "leather")
-lathe([[0, -0.36], [0.11, -0.34], [0.14, -0.2], [0.14, 0.2], [0.11, 0.34], [0, 0.36]], -2.85, 0.15, 1.75, "canvas", 10, turn=[math.pi / 2, 0, 0])
+soft(0.34, 0.27, 0.74, -2.85, 0.14, 1.75, "canvas", boxy=0.55, creases=0.14, seed=3, turn=[0, 0.22, 0])
+for dz in (-0.14, 0.14):
+    box(0.20, 0.014, 0.035, -2.85, 0.28, 1.75 + dz, "leather")
 # A crate for a night table.
 collide(0.5, 0.5, 0.5, -3.5, 0.25, 3.15)
 box(0.50, 0.46, 0.50, -3.5, 0.23, 3.15, "bench_wood")
@@ -361,13 +378,10 @@ box(0.07, 0.14, 0.035, -2.40, 1.39, -4.84, "iron", **w)
 
 # Armory corner, not yet: crates under a sheet, a broom, what the last tenant left.
 u = {"unless": "armory_bench"}
-box(0.72, 0.52, 0.66, -3.02, 0.26, -4.28, "box_card", **u)
+carton(0.72, 0.52, 0.66, -3.02, 0.26, -4.28, 0.05, **u)
 box(0.60, 0.46, 0.60, -2.30, 0.23, -4.22, "bench_wood", **u)
-box(0.55, 0.40, 0.52, -2.95, 0.72, -4.30, "box_card", **u)
-box(0.70, 0.03, 0.68, -2.30, 0.475, -4.22, "canvas", **u)
-box(0.03, 0.30, 0.64, -1.95, 0.33, -4.22, "canvas", **u)
-for x, y, z in ((-3.02, 0.52, -4.28), (-2.95, 0.92, -4.30)):
-    box(0.09, 0.012, 0.56, x, y + 0.006, z, "tape", **u)
+carton(0.55, 0.40, 0.52, -2.95, 0.72, -4.30, -0.08, **u)
+drape(0.64, 0.62, 0.34, -2.30, 0.478, -4.22, "canvas", rumple=0.022, seed=15, **u)
 lathe([[0, 0], [0.016, 0], [0.016, 1.45], [0, 1.45]], -3.62, 0.10, -4.45, "bench_wood", 6, turn=[-0.22, 0, 0], **u)
 box(0.34, 0.12, 0.10, -3.62, 0.06, -4.44, "canvas", **u)
 can(-2.20, 0.49, -4.15, 0.11, 0.20, "gunmetal", **u)
@@ -399,11 +413,10 @@ for i, (x, y) in enumerate(cards):
 
 # Records corner, not yet: moving boxes and a tin of paint nobody opened.
 u = {"unless": "records_board"}
-box(0.66, 0.50, 0.62, 2.28, 0.25, -4.26, "box_card", **u)
-box(0.68, 0.44, 0.60, 3.02, 0.22, -4.30, "box_card", **u)
-box(0.54, 0.40, 0.50, 2.36, 0.70, -4.30, "box_card", **u)
+carton(0.66, 0.50, 0.62, 2.28, 0.25, -4.26, -0.04, **u)
+carton(0.68, 0.44, 0.60, 3.02, 0.22, -4.30, 0.07, **u)
+carton(0.54, 0.40, 0.50, 2.36, 0.70, -4.30, 0.1, **u)
 for x, y, z, d in ((2.28, 0.50, -4.26, 0.62), (3.02, 0.44, -4.30, 0.60), (2.36, 0.90, -4.30, 0.50)):
-    box(0.09, 0.012, d + 0.01, x, y + 0.006, z, "tape", **u)
     box(0.20, 0.09, 0.005, x + 0.08, y - 0.18, z + d / 2 + 0.004, "note", **u)
 can(3.0, 0.44, -4.22, 0.13, 0.24, "enamel", 14, **u)
 rod(3.0, 0.70, -4.22, 0.30, 0.005, "iron", "x", 5, **u)
@@ -443,9 +456,9 @@ for z in (-0.58, 1.82):
     for i in range(6):
         box(0.72, 0.022, 0.014, 2.96, 1.50 + i * 0.065, z, "ink")
     box(0.28, 0.12, 0.012, 2.96, 1.10, z, "note")
-lathe([[0, -0.40], [0.13, -0.38], [0.17, -0.22], [0.17, 0.22], [0.13, 0.38], [0, 0.40]], 2.92, 2.12, 0.85, "canvas", 12, turn=[math.pi / 2, 0, 0])
+soft(0.40, 0.30, 0.82, 2.92, 2.09, 0.85, "canvas", boxy=0.55, creases=0.13, seed=21, turn=[0, -0.1, 0])
 for z in (0.65, 1.05):
-    lathe([[0.172, -0.025], [0.182, -0.025], [0.182, 0.025], [0.172, 0.025]], 2.92, 2.12, z, "leather", 12, turn=[math.pi / 2, 0, 0])
+    box(0.26, 0.016, 0.04, 2.92, 2.245, z, "leather")
 box(0.28, 0.20, 0.42, 3.05, 2.05, -1.75, "ammo")
 box(0.30, 0.03, 0.44, 3.05, 2.16, -1.75, "iron")
 box(0.46, 0.28, 0.40, 2.98, 2.09, -1.15, "box_card")

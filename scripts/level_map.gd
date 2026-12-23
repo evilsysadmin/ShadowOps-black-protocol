@@ -18,7 +18,7 @@ const ContainerDressing = preload("res://scripts/container_dressing.gd")
 const CarDressing = preload("res://scripts/car_dressing.gd")
 const WallDressing = preload("res://scripts/wall_dressing.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
-const SHAPES := ["box", "wall", "lamp", "sign", "neon", "cylinder", "leaf", "foliage", "lathe", "loft"]
+const SHAPES := ["box", "wall", "lamp", "sign", "neon", "cylinder", "leaf", "foliage", "lathe", "loft", "soft", "drape"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
 # Small boxes sharing a material are fused per square of floor this wide: fewer
@@ -215,6 +215,8 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		node = lathe(part, position, parent)
 	elif part.has("loft"):
 		node = loft(part, position, parent)
+	elif part.has("soft") or part.has("drape"):
+		node = cloth(part, position, parent)
 	elif part.has("lamp"):
 		var light := OmniLight3D.new()
 		light.light_color = color(part["color"])
@@ -437,6 +439,26 @@ func lathe(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 
 # A body lofted along z (see MeshKit.loft), render-only, fused like a small box.
 var loft_cache := {}
+# Bedding, bags and covers: "soft" is a stuffed shape, "drape" a sheet over one.
+# Both are render-only.
+func cloth(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
+	var mesh := MeshInstance3D.new()
+	if part.has("soft"):
+		mesh.mesh = MeshKit.cushion(vec(part["soft"]), float(part.get("boxy", 0.4)), float(part.get("creases", 0.0)), int(part.get("seed", 1)))
+	else:
+		var size: Array = part["drape"]
+		mesh.mesh = MeshKit.drape(size[0], size[1], size[2], float(part.get("rumple", 0.02)), int(part.get("seed", 1)), bool(part.get("hang_x", true)), bool(part.get("hang_z", true)))
+	var material_here := coat(part)
+	if part.has("drape") and material_here is StandardMaterial3D:
+		material_here = material_here.duplicate()
+		(material_here as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.material_override = material_here
+	# Bedding lies on what already casts the shadow: no second pass for it.
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.rotation = vec(part.get("turn", [0, 0, 0]))
+	attach(mesh, position, parent)
+	return mesh
+
 func loft(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 	var root := Node3D.new()
 	attach(root, position, parent)

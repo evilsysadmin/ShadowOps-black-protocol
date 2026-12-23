@@ -346,6 +346,9 @@ func duel(arena: Node3D, agent: CharacterBody3D, rank: String, seed_value: int) 
 	agent.set("hits", 0)
 	var shooter := add_guard(arena, "Duel%s%d" % [rank, seed_value], rank, Vector3(14.0, 0.05, 2.5))
 	shooter.rng.seed = seed_value
+	# The bench compares ranks, so it takes the rank's own figures: outside flat
+	# pay every guard rolls his around them, enough to swap two close ranks.
+	shooter.set("profile", Rank.profile(rank))
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	shooter.call("enter_alert", true)

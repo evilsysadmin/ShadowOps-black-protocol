@@ -966,6 +966,7 @@ func run_regression() -> void:
 	await check_bodies_hidden()
 	check_score()
 	await check_windows()
+	await check_entry_traces()
 	await check_quiet_contracts()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
@@ -1824,6 +1825,51 @@ func check_score() -> void:
 # Every site has a window into its objective room: clear ground on both sides,
 # latched from the yard, open to anyone inside, and climbing it moves the agent
 # through the wall and nowhere else.
+func check_entry_traces() -> void:
+	var house: Node = load("res://scenes/hotel.tscn").instantiate()
+	add_child(house)
+	for i in 3:
+		await get_tree().physics_frame
+	var agent := house.get_node("Agent") as CharacterBody3D
+	var mission: Node = house.get_node("Mission")
+	var windows: Node = mission.get_node("Windows")
+	var watch: Node = mission.get_node("TraceWatch")
+	watch.set_physics_process(false)
+	var window: Dictionary = windows.get("windows")[0]
+	var across: Vector3 = window["across"]
+	var at: Vector3 = window["at"]
+	var outside: float = window["outside"]
+	agent.global_position = at + across * outside * 0.8
+	agent.velocity = Vector3.ZERO
+	windows.call("offer", agent, false, true, 3.0)
+	check(window["ajar"] and watch.call("open_traces").size() == 1, "a forced window left up is a trace")
+	agent.set("crouched", true)
+	windows.call("offer", agent, true, false, 0.1)
+	check(not window["ajar"] and watch.call("open_traces").is_empty(), "climbing through while sneaking shuts it behind you")
+	window["ajar"] = true
+	var guard: CharacterBody3D = mission.call("security_roster")[0]
+	guard.set_physics_process(false)
+	guard.global_position = at + across * outside * 4.0
+	guard.set("facing", -across * outside)
+	watch.call("step", 1.5)
+	check(int(guard.get("state")) == 3 and str(guard.get("speech").text).contains("window"), "a guard who sees it comes to look")
+	check(mission.get("incident_log").call("has_code", "breach"), "and it goes in their review")
+	guard.global_position = at + across * outside * 1.0
+	watch.call("step", 0.5)
+	check(not window["ajar"] and watch.call("open_traces").is_empty(), "he shuts it when he gets there")
+	var doors: Node = mission.get_node("Doors")
+	var locked: Array = (doors.get("doors") as Array).filter(func(door): return door["was_locked"])
+	if not locked.is_empty():
+		var door: Dictionary = locked[0]
+		door["locked"] = false
+		door["by_player"] = true
+		door["open"] = 1.0
+		check(watch.call("open_traces").size() == 1, "a picked door left open is a trace too")
+		door["by_player"] = false
+		check(watch.call("open_traces").is_empty(), "and closing it removes it")
+	house.queue_free()
+	await get_tree().process_frame
+
 func check_windows() -> void:
 	for site in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
 		var house: Node = load("res://scenes/%s.tscn" % site).instantiate()

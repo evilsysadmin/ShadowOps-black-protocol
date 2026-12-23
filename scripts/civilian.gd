@@ -87,9 +87,6 @@ var held_up := 0.0
 # Instance ids of the people seen on their feet, to notice one of them dropping.
 var standing := {}
 var scream_clock := 0.0
-# Shared by every civilian: when the last cry started, in milliseconds.
-static var last_cry := -1000000
-const CRY_GAP := 750
 var player: CharacterBody3D
 var mission: Node
 var body: VisualRig
@@ -213,21 +210,12 @@ func look_for_agent() -> void:
 	if Vector2(ahead.x, ahead.z).dot(Vector2(to.x, to.z).normalized()) > -0.2 and sees_agent(SEE_RANGE):
 		knows_agent = true
 
-# A shout above their head and, if the agent is close enough to hear it, the sound.
-func scream(aloud := true) -> void:
+# A shout in a bubble above their head. No voice: the synthesized cry bleated.
+func scream() -> void:
 	scream_clock = randf_range(SCREAM_EVERY.x, SCREAM_EVERY.y)
 	var close := knows_agent and is_instance_valid(player) and global_position.distance_to(player.global_position) < TOO_CLOSE
 	var lines: Array = PLEAS if close else (SCREAMS if knows_agent else BLIND_SCREAMS)
 	speech.text = lines[randi() % lines.size()] if close or mood != Mood.ALARMED or randf() < 0.6 else "SECURITY!"
-	if not aloud:
-		return
-	var audio: Variant = player.get("event_audio") if is_instance_valid(player) else null
-	if audio != null and is_instance_valid(audio):
-		var reach := global_position.distance_to(player.global_position)
-		var loudness := clampf(1.15 - reach / 40.0, 0.0, 1.0)
-		if loudness > 0.05 and Time.get_ticks_msec() - last_cry >= CRY_GAP:
-			last_cry = Time.get_ticks_msec()
-			audio.call("cue", "scream%d" % (absi(String(name).hash()) % 2), loudness, 0.08)
 
 # The bearing to run on, or ZERO when every way is blocked. `blocked` takes a unit
 # bearing and says whether a step that way would hit something or leave the floor.
@@ -339,10 +327,10 @@ func flee(delta: float) -> void:
 		bearing = steer(global_position - threat, flee_side, func(b: Vector3) -> bool: return bearing_blocked(b, RUN_SPEED * delta))
 	if bearing == Vector3.ZERO:
 		# Cornered or out of the way: they beg while the agent is near, but the
-		# crying out loud is for those still running.
+		# shouting is for those still running.
 		scream_clock -= delta
 		if scream_clock <= 0.0 and gap < TOO_CLOSE * 1.5:
-			scream(false)
+			scream()
 		return
 	global_position += bearing * step
 	fleeing = true

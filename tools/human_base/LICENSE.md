@@ -1,4 +1,4 @@
-`hm08_men.npz` is cut from the base mesh, morph targets, rig weights and lip mask of
+`hm08.npz` is cut from the base mesh, morph and expression targets, rig weights and lip mask of
 MakeHuman / MPFB (https://github.com/makehumancommunity/mpfb2), whose graphical
 assets are released under CC0 1.0 (public domain dedication):
 https://creativecommons.org/publicdomain/zero/1.0/

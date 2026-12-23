@@ -54,19 +54,21 @@ func check_authored_agent() -> void:
 	var meshes: Dictionary = script.load_authored_meshes()
 	for look in script.LOOKS:
 		var style: Dictionary = script.LOOKS[look]
+		var tag: String = script.head_tag(look, "")
 		for part in style["add"]:
-			check(meshes.has(part), look + " wardrobe has " + part)
+			# Whiskers are cut from each head, so they carry its number.
+			check(meshes.has(part + tag if part == "Beard" else part), look + " wardrobe has " + part)
 		var rig := script.new()
 		rig.look = look
 		add_child(rig)
 		rig.build(Color.BLACK, Color.BLACK, "light_armor" if look == "agent" else "")
-		# Guards have a body of their own, its eyes set in the face rather than rigged.
+		# Guards dress in fatigues and never act with their faces.
 		var face: int = script.trait_of("", "face", script.FACES)
 		var fighter: bool = look == "guard"
-		var parts: Array = ["TacChest", "Head%d" % face, "Sclera%d" % face, "GloveL", "GloveR", "JumpBootL", "JumpBootR"] if fighter else ["Chest", "Head", "HandL", "HandR", "ShoeL", "ShoeR"]
+		var parts: Array = ["TacChest", "Head%d" % face, "Sclera%d" % face, "GloveL", "GloveR", "JumpBootL", "JumpBootR"] if fighter else ["Chest", "Head", "Sclera", "Hair", "HandL", "HandR", "ShoeL", "ShoeR"]
 		for part in parts:
 			check(rig.find_child("Authored" + part, true, false) != null, look + " has " + part)
-		check(rig.eyes.size() == (0 if fighter else 2) and (look != "agent" or rig.outfit.get_child_count() == 4), look + " keeps equipment and face rig")
+		check(rig.face_pieces.is_empty() == not (look in ["handler", "rook"]) and (look != "agent" or rig.outfit.get_child_count() == 4), look + " keeps equipment and face rig")
 		rig.animate_pose(0.1, 3.6, false, false)
 		rig.free()
 	# Every kind of guard finds every piece he is meant to put on, whatever his face.
@@ -82,6 +84,14 @@ func check_authored_agent() -> void:
 				for part in names:
 					check(meshes.has(part), "%s wears %s, which exists" % [role, part])
 		rig.free()
+	# Civilians of either sex find their own cut and a head, whoever they are.
+	for look in ["clerk", "guest", "handler"]:
+		for index in 12:
+			var tag: String = script.head_tag(look, "Person%d" % index)
+			for part in ["Head", "Sclera", "Iris", "Hair"]:
+				check(meshes.has(part + tag), "%s Person%d has %s%s" % [look, index, part, tag])
+	for part in ["ChestF", "PelvisF", "TieF", "UpperArmFL", "ForearmFR", "HandFL", "ThighFR", "ShinFL"]:
+		check(meshes.has(part), "the women's cut has " + part)
 	# Scenery people far from the camera rewrite their joints a quarter as often.
 	var camera := Camera3D.new()
 	add_child(camera)
@@ -988,25 +998,25 @@ func check_contact_portrait() -> void:
 	if is_instance_valid(portrait):
 		var face: Node3D = portrait.get("head")
 		check(portrait.get("look") == "handler", "handler uses distinct appearance profile")
-		for part in ["Head", "Ears", "Hair", "Glasses"]:
+		for part in ["Head", "Sclera", "Hair", "Glasses"]:
 			check(face.find_child("Authored" + part, true, false) != null, "handler portrait has " + part)
 		for part in ["Chest", "Tie", "LapelL", "LapelR"]:
 			check(portrait.find_child("Authored" + part, true, false) != null, "handler portrait has " + part)
 		check(portrait.find_children("*", "CollisionObject3D", true, false).is_empty(), "visual rig stays collision-free")
 		check(portrait.get("outfit").get_child_count() == 0, "portrait has no field equipment")
-		var eyes: Array = portrait.get("eyes")
-		var brows: Array = portrait.get("brows")
-		var jaw: Node3D = portrait.get("jaw")
-		check(eyes.size() == 2 and brows.size() == 2 and is_instance_valid(jaw), "portrait face has articulated eyes, brows and jaw")
+		var skin := face.find_child("AuthoredHead", true, false) as MeshInstance3D
+		check(skin != null and portrait.get("face_pieces").has(skin), "portrait face can act")
+		for shape in ["Blink", "Open", "BrowUpL", "BrowUpR", "BrowDownL", "BrowDownR"]:
+			check(skin.find_blend_shape_by_name(shape) >= 0, "portrait face has " + shape)
+		var weight := func(shape: String) -> float: return skin.get_blend_shape_value(skin.find_blend_shape_by_name(shape))
 		portrait.set("facial_clock", 2.89)
 		portrait.call("advance_face", 0.0, 0.7, 0.8, -0.4)
-		check((eyes[0] as Node3D).scale.y < 0.15, "blink closes eyes")
-		check(jaw.rotation.x > 0.0 and jaw.rotation.x <= 0.12, "speech opens jaw within bounds")
-		var brow_rest: Array = portrait.get("brow_rest")
-		check((brows[0] as Node3D).position.y > Vector3(brow_rest[0]).y, "asymmetric expression raises brow")
+		check(weight.call("Blink") > 0.85, "blink closes eyes")
+		check(weight.call("Open") > 0.0 and weight.call("Open") <= 0.55, "speech opens the mouth within bounds")
+		check(weight.call("BrowUpL") > 0.5 and is_zero_approx(weight.call("BrowDownL")) and weight.call("BrowDownR") > 0.2, "asymmetric expression raises one brow and drops the other")
 		portrait.call("advance_face", 0.3)
-		check(is_equal_approx((eyes[0] as Node3D).scale.y, 1.0) and is_zero_approx(jaw.rotation.x), "face settles to rest")
-		check((brows[0] as Node3D).position.is_equal_approx(brow_rest[0]), "brows reset without drift")
+		check(is_zero_approx(weight.call("Blink")) and is_zero_approx(weight.call("Open")), "face settles to rest")
+		check(is_zero_approx(weight.call("BrowUpL")) and is_zero_approx(weight.call("BrowDownR")), "brows reset without drift")
 	if is_instance_valid(viewport):
 		check(is_instance_valid(viewport.get_camera_3d()), "contact has dedicated portrait camera")
 	var choices: VBoxContainer = contact.get("choices")
@@ -1035,7 +1045,8 @@ func check_contact_portrait() -> void:
 	var contact_script = preload("res://scripts/contact.gd")
 	check(contact_script.reaction_pose("aggressive", 0.5) != contact_script.reaction_pose("sarcastic", 0.5), "different responses use distinct acting cues")
 	check(contact_script.facial_acting("sarcastic", 0.5).y > 0.5 and contact_script.facial_acting("aggressive", 0.5).y < 0.0, "sarcasm and aggression use different facial cues")
-	check(is_zero_approx((portrait.get("jaw") as Node3D).rotation.x), "finished conversation resets jaw")
+	var mouth_skin := face_pose.find_child("AuthoredHead", true, false) as MeshInstance3D
+	check(is_zero_approx(mouth_skin.get_blend_shape_value(mouth_skin.find_blend_shape_by_name("Open"))), "finished conversation shuts the mouth")
 	contact.call("select_attitude", 99)
 	check(exchange.text != professional_reply and not exchange.text.is_empty() and contact.get("reaction_kind") == "", "out of range attitude ignored without restarting animation")
 	contact.call("select_attitude", 0)

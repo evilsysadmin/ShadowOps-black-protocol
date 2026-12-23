@@ -16,7 +16,7 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg", "fire_field_mg", "fire_marksman_rifle", "fire_rocket_launcher",
 		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
-		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "scream0", "scream1", "siren", "police_siren", "explosion"]
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
@@ -226,8 +226,6 @@ static func build(key: String) -> PackedFloat32Array:
 			noise(b, rng, 0.0, 0.07, 0.5, 0.02, 700.0 + 200.0 * float(variant), 150.0)
 			noise(b, rng, 0.0, 0.02, 0.15, 0.004, 9000.0, 2500.0)
 			return finish(b, 0.4)
-	if key.begins_with("scream"):
-		return scream(key, rng)
 	if key == "siren":
 		return siren()
 	if key == "police_siren":
@@ -257,49 +255,6 @@ static func wail() -> PackedFloat32Array:
 		turn += TAU * trim * (650.0 + 700.0 * (0.5 - 0.5 * cos(TAU * float(i) / float(b.size())))) / float(RATE)
 		b[i] = 0.34 * (sin(turn) + 0.22 * sin(turn * 2.0) + 0.12 * sin(turn * 3.0))
 	return b
-
-# A frightened cry: a buzzing source at a human pitch, jittered and breathy,
-# pushed through the three resonances of an open "ah". The pitch jumps at the
-# start and then holds; a long slide up and down is what made it sound like a
-# beast. Two voices, a woman's and a man's.
-static func scream(key: String, rng: RandomNumberGenerator) -> PackedFloat32Array:
-	var voice := int(key.substr(key.length() - 1))
-	var seconds := 0.62 if voice == 0 else 0.55
-	var b := blank(seconds)
-	var base := 880.0 if voice == 0 else 520.0
-	var source := blank(seconds)
-	var phase := 0.0
-	var drift := 0.0
-	for i in range(source.size()):
-		var t := float(i) / RATE
-		if i % 160 == 0:
-			drift = rng.randf_range(-0.025, 0.025)
-		var shape := 0.86 + 0.14 * minf(1.0, t / 0.05) - 0.10 * clampf((t - seconds * 0.65) / (seconds * 0.35), 0.0, 1.0)
-		var hz := base * shape * (1.0 + drift + 0.018 * sin(TAU * 7.0 * t))
-		phase = fposmod(phase + hz / RATE, 1.0)
-		# Vocal folds: a slow opening and a quick shut.
-		var pulse := phase / 0.7 if phase < 0.7 else (1.0 - phase) / 0.3
-		var breath := rng.randf() * 2.0 - 1.0
-		var level := minf(1.0, t / 0.018) * clampf((seconds - t) / (seconds * 0.3), 0.0, 1.0)
-		source[i] = (pulse * 2.0 - 1.0 + breath * 0.35) * level
-	var throat := [[1000.0, 160.0, 1.0], [1650.0, 220.0, 0.8], [3100.0, 320.0, 0.45]]
-	for part in throat:
-		var centre: float = float(part[0]) * (1.0 if voice == 0 else 0.86)
-		resonate(b, source, centre, part[1], part[2])
-	return finish(b, 0.6)
-
-# Adds "source" heard through one resonance of this centre and width.
-static func resonate(b: PackedFloat32Array, source: PackedFloat32Array, hz: float, width: float, amp: float) -> void:
-	var r := exp(-PI * width / RATE)
-	var a1 := 2.0 * r * cos(TAU * hz / RATE)
-	var a2 := -r * r
-	var y1 := 0.0
-	var y2 := 0.0
-	for i in range(source.size()):
-		var y := source[i] * (1.0 - r) + a1 * y1 + a2 * y2
-		y2 = y1
-		y1 = y
-		b[i] += y * amp
 
 static func blank(seconds: float) -> PackedFloat32Array:
 	var b := PackedFloat32Array()

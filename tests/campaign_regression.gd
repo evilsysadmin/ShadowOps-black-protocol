@@ -2910,7 +2910,7 @@ func check_gunpoint(scene: Node3D, agent: CharacterBody3D) -> void:
 	other.call("hear_alarm", home + Vector3(30, 0, 0))
 	check(other.call("threat_spot").is_equal_approx(home + Vector3(30, 0, 0)), "they run from where the trouble was")
 	for i in 6:
-		other.call("scream", false)
+		other.call("scream")
 		check(other.BLIND_SCREAMS.has(other.speech.text) or other.speech.text == "SECURITY!", "and do not beg a man they never saw do anything")
 	other.set("knows_agent", true)
 	check(other.call("threat_spot").is_equal_approx(agent.global_position), "once they have seen him it is him they flee")
@@ -3841,7 +3841,7 @@ func check_civilians(hotel: Node) -> void:
 	var boxed: Vector3 = runner_script.steer(Vector3(0, 0, 3), 1.0, func(_b: Vector3) -> bool: return true)
 	check(boxed == Vector3.ZERO, "a cornered civilian stays put")
 	check(runner_script.PLEAS.size() >= 4 and runner_script.SCREAMS.size() >= 4 and runner_script.RUN_SPEED > 3.0, "civilians shout and run at a real pace")
-	check(preload("res://scripts/sound_synth.gd").stream("scream0").get_length() > 0.4 and preload("res://scripts/sound_synth.gd").stream("scream1").data.size() > 1000, "the scream cue exists for both voices")
+	check(not preload("res://scripts/sound_synth.gd").keys().any(func(key: String) -> bool: return key.begins_with("scream")), "civilians are heard in their bubbles only")
 	# Guard fire is telegraphed and can miss.
 	var fire := preload("res://scripts/guard_fire.gd")
 	var guard_script := preload("res://scripts/guard.gd")

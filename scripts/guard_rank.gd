@@ -8,22 +8,22 @@ const ORDER := ["rookie", "regular", "veteran", "sergeant"]
 # notice: suspicion build-up. sight: viewing range while unaware.
 # aim: multiplies the shot skill. precise: metres the shot holds true. pace: walking speed. react: delay before the first shot after alert.
 # freeze: seconds frozen before ducking into cover. hold/radio_delay/peeks: cover routine.
-# burst: shots per peek. bounds: moves up cover to cover. advances: presses in with no cover.
+# interval: seconds between shots standing his ground. burst: shots per peek. bounds: moves up cover to cover. advances: presses in with no cover.
 # approach: goes to look at unseen gunfire after the hold. search: how long a hunt lasts.
 # flanks: after the first move, shifts to cover on the other side of the threat.
 # rally: shouts orders that bring squadmates onto the same threat.
 # blind: wild shots over the cover at where the agent was last, per hold (rookies panic, veterans suppress).
 const RANKS := {
-	"rookie": {"tag": "ROOKIE", "notice": 0.8, "sight": 0.9, "aim": 0.85, "precise": 8.0, "pace": 1.0, "react": 1.0, "freeze": 0.3,
+	"rookie": {"tag": "ROOKIE", "notice": 0.8, "sight": 0.9, "aim": 0.85, "precise": 8.0, "pace": 1.0, "interval": 0.9, "react": 1.0, "freeze": 0.3,
 		"hold": 2.2, "radio_delay": 0.3, "peeks": 3, "burst": 2, "cover_range": 5.0, "bounds": false,
 		"advances": false, "flanks": false, "approach": false, "search": 0.7, "rally": false, "blind": 1},
-	"regular": {"tag": "", "notice": 1.0, "sight": 1.0, "aim": 1.0, "precise": 10.0, "pace": 1.0, "react": 0.7, "freeze": 0.12,
+	"regular": {"tag": "", "notice": 1.0, "sight": 1.0, "aim": 1.0, "precise": 10.0, "pace": 1.0, "interval": 0.9, "react": 0.7, "freeze": 0.12,
 		"hold": 1.9, "radio_delay": 0.8, "peeks": 3, "burst": 2, "cover_range": 6.0, "bounds": false,
 		"advances": false, "flanks": false, "approach": true, "search": 1.0, "rally": false, "blind": 0},
-	"veteran": {"tag": "VET", "notice": 1.15, "sight": 1.08, "aim": 1.05, "precise": 12.0, "pace": 1.0, "react": 0.5, "freeze": 0.05,
+	"veteran": {"tag": "VET", "notice": 1.15, "sight": 1.08, "aim": 1.05, "precise": 12.0, "pace": 1.0, "interval": 1.0, "react": 0.5, "freeze": 0.05,
 		"hold": 1.8, "radio_delay": 0.6, "peeks": 3, "burst": 2, "cover_range": 7.0, "bounds": true,
 		"advances": true, "flanks": true, "approach": true, "search": 1.3, "rally": false, "blind": 2},
-	"sergeant": {"tag": "SGT", "notice": 1.15, "sight": 1.08, "aim": 1.05, "precise": 12.0, "pace": 1.0, "react": 0.45, "freeze": 0.0,
+	"sergeant": {"tag": "SGT", "notice": 1.15, "sight": 1.08, "aim": 1.05, "precise": 12.0, "pace": 1.0, "interval": 1.0, "react": 0.45, "freeze": 0.0,
 		"hold": 1.6, "radio_delay": 0.4, "peeks": 3, "burst": 2, "cover_range": 7.0, "bounds": true,
 		"advances": true, "flanks": true, "approach": true, "search": 1.3, "rally": true, "blind": 3},
 }

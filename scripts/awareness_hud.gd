@@ -3,6 +3,7 @@ extends Control
 # arrow at the edge of the view toward every guard who is making you out but is
 # not on screen. Read-only; it never changes what guards do.
 
+const Disguise = preload("res://scripts/disguise.gd")
 const Darkness = preload("res://scripts/darkness.gd")
 const Guard = preload("res://scripts/guard.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
@@ -46,10 +47,16 @@ static func tint_for(level: float, state: int) -> Color:
 	return FieldHud.ACCENT
 
 # What the ground you stand on allows: [line, colour].
-static func standing(public: bool, blown: bool, odd: bool, shadowed := false) -> Array:
+static func standing(public: bool, blown: bool, odd: bool, shadowed := false, worn := "", doubted := false) -> Array:
 	if blown:
 		return ["COVER BLOWN", FieldHud.CRITICAL]
 	var shade := "  ·  IN SHADOW" if shadowed else ""
+	if not worn.is_empty():
+		if doubted:
+			return ["HE DOUBTS THAT FACE", FieldHud.AMBER]
+		if odd:
+			return ["DRESSED AS %s  ·  SUSPICIOUS%s" % [worn, shade], FieldHud.AMBER]
+		return ["DRESSED AS %s%s" % [worn, shade], FieldHud.ACCENT]
 	if not public:
 		return ["RESTRICTED AREA" + shade, FieldHud.AMBER]
 	if odd:
@@ -114,7 +121,11 @@ func _draw() -> void:
 	draw_string(font, base + Vector2(0, 12), "EXPOSURE  " + caption(level, state, bool(reading["hunting"])), HORIZONTAL_ALIGNMENT_CENTER, width, 13, tint)
 	if agent.has_method("in_public_zone") and agent.get("field_mode") == true:
 		var blown := guards.any(func(guard): return guard.get("ever_alerted") == true and int(guard.get("health")) > 0)
-		var line := standing(bool(agent.call("in_public_zone")), blown, bool(agent.call("conspicuous")), Darkness.hides(agent.get_parent(), agent as Node3D))
+		var worn := ""
+		if agent.has_method("disguised") and agent.call("disguised"):
+			worn = Disguise.title(agent.get("disguise"))
+		var doubted := guards.any(func(guard): return guard.get("doubting") == true and int(guard.get("health")) > 0)
+		var line := standing(bool(agent.call("in_public_zone")), blown, bool(agent.call("conspicuous")), Darkness.hides(agent.get_parent(), agent as Node3D), worn, doubted)
 		draw_string(font, base + Vector2(-40, -6), str(line[0]), HORIZONTAL_ALIGNMENT_CENTER, width + 80, 12, line[1])
 	var track := Rect2(base + Vector2(0, 18), Vector2(width, 6))
 	draw_rect(track, Color(0.035, 0.060, 0.075, 0.9))

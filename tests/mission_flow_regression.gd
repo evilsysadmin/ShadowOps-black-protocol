@@ -140,6 +140,19 @@ func _ready() -> void:
 	var Inv = preload("res://scripts/inventory.gd")
 	check(Inv.session["weapons"].size() == 1 and float(Inv.session["weapons"][0]["condition"]) > 0.1, "take all puts the guard's pistol in the pack with a condition")
 	check(str(combat.get("weapon_id")) == starting_weapon, "a looted weapon is carried, not drawn until chosen")
+	check(not bool(agent.call("disguised")), "taking everything does not change the agent's clothes")
+	var cards := preload("res://scripts/body_loot.gd").items(fallen, int(mission.get("loot_index")))
+	var uniform_slot := -1
+	for slot in cards.size():
+		if str(cards[slot]["kind"]) == "uniform":
+			uniform_slot = slot
+	check(uniform_slot >= 0 and not bool(cards[uniform_slot]["taken"]), "his uniform is there to be chosen")
+	if uniform_slot >= 0:
+		var old_model: Node = agent.get("model")
+		preload("res://scripts/body_loot.gd").take(fallen, int(mission.get("loot_index")), uniform_slot, agent)
+		var new_model: Node = agent.get("model")
+		check(bool(agent.call("disguised")) and new_model != old_model and str(new_model.get("look")) == "guard", "the agent changes into it")
+		check(bool(agent.call("conspicuous")), "changing clothes is not a thing to be seen doing")
 	check(int(Inv.session["dressings"]) >= 0 and String(mission.get("loot_notice")).begins_with("Took:"), "the notice says what was taken")
 	# What the guard wore comes along unidentified, and only wearing it tells what it is.
 	check(Inv.session["gear"].size() == worn_expected, "take all brings the guard's worn gear")

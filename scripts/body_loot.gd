@@ -124,6 +124,8 @@ static func items(body: Node3D, index: int) -> Array:
 			list.append({"kind": "key", "key": str(key["id"]), "label": str(key["label"]), "taken": false})
 		for piece in worn_pieces(kind, index):
 			list.append({"kind": "gear", "gear": str(piece[0]), "condition": condition_for(kind, index + int(piece[1]), grade), "bonus": Worn.bonus_for(index, int(piece[1])), "taken": false})
+		if body.has_method("take_down"):
+			list.append({"kind": "uniform", "stained": not body.has_meta("clean_clothes"), "taken": false})
 		body.set_meta("loot", list)
 	return body.get_meta("loot")
 
@@ -152,6 +154,8 @@ static func describe(item: Dictionary, _current_weapon := "") -> String:
 			return Worn.unknown_text(str(item["gear"]))
 		"key":
 			return "Key  ·  %s  ·  opens a door on this job" % str(item["label"])
+		"uniform":
+			return "Uniform  ·  pass as one of them%s" % ("  ·  blood on it" if bool(item["stained"]) else "")
 	return ""
 
 # The nearest fallen guard in reach with something left to take.
@@ -170,6 +174,15 @@ static func target(from: Vector3, roster: Array) -> Node3D:
 			best_distance = offset.length()
 			best = member as Node3D
 	return best
+
+# Everything it takes to look like this man from across a room.
+static func uniform_of(body: Node3D, stained: bool) -> Dictionary:
+	var guard: Script = load("res://scripts/guard.gd")
+	var kind := str(body.get("kind"))
+	var kit: Array = guard.kit_for(String(body.name), kind)
+	var tints: Array = guard.gear_tints_for(String(body.name), kind, kit[0])
+	return {"kind": kind, "rank": str(body.get("rank")), "stained": stained, "uniform": kit[0], "trousers": kit[1],
+		"vest": tints[0], "cap": tints[1], "plate": tints[2]}
 
 # What the agent is carrying beyond the issued kit, for the weight limit.
 static func baseline_rounds() -> int:
@@ -192,6 +205,11 @@ static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:
 	if slot < 0 or slot >= list.size() or bool(list[slot]["taken"]):
 		return ""
 	var item: Dictionary = list[slot]
+	# Worn, not carried: no weight and no room in the pack.
+	if str(item["kind"]) == "uniform":
+		item["taken"] = true
+		agent.call("wear_uniform", uniform_of(body, bool(item["stained"])))
+		return "Changed clothes. Seniors know their own faces: keep your distance"
 	var combat: Node = agent.get("combat")
 	var weight := 0.0
 	match str(item["kind"]):
@@ -266,7 +284,8 @@ static func take_all(body: Node3D, index: int, agent: Node3D) -> String:
 	var refused := false
 	var list := items(body, index)
 	for slot in range(list.size()):
-		if bool(list[slot]["taken"]):
+		# Changing clothes is a choice of its own, never part of emptying pockets.
+		if bool(list[slot]["taken"]) or str(list[slot]["kind"]) == "uniform":
 			continue
 		var note := take(body, index, slot, agent)
 		if note.begins_with("Too heavy") or note.begins_with("No room"):

@@ -37,6 +37,7 @@ const TROUSERS := Color(0.100, 0.128, 0.168)
 const VisualRig = preload("res://scripts/character_visual.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const PublicZones = preload("res://scripts/public_zones.gd")
+const Disguise = preload("res://scripts/disguise.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 var pivot: Node3D
 # Where the camera really hangs: it follows the mouse every drawn frame, not
@@ -304,6 +305,22 @@ func _ready() -> void:
 		add_child(tactical_map)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+# Whose clothes he is in; empty in his own.
+var disguise: Dictionary = {}
+
+func disguised() -> bool:
+	return not disguise.is_empty()
+
+# Change into a uniform taken off somebody. It takes a moment, and looks it.
+func wear_uniform(found: Dictionary) -> void:
+	disguise = found
+	remove_child(model)
+	model.queue_free()
+	build_model()
+	model.drawn = weapon_drawn
+	act_openly(Disguise.CHANGE_SECONDS)
+	play_cue("holster")
+
 func build_model() -> void:
 	model = VisualRig.new()
 	model.weapon_model = Weapons.definition(Inventory.active_weapon())["model"]
@@ -315,8 +332,34 @@ func build_model() -> void:
 	model.fit_extension = str(carried["ext_model"]) if bool(fitted["extended"]) else ""
 	model.weapon_muzzle = carried["muzzle"]
 	add_child(model)
-	model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
+	if disguised():
+		dress_as_them()
+	else:
+		model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
 	add_contour()
+
+# The same man, in the cut and colours of the one he took them from.
+func dress_as_them() -> void:
+	var kind := str(disguise["kind"])
+	var rank := str(disguise["rank"])
+	model.look = "guard"
+	model.role = kind
+	model.rank = rank
+	model.own_colouring = true
+	model.merge_parts = true
+	model.vest_tint = disguise["vest"]
+	model.cap_tint = disguise["cap"]
+	model.plate_tint = disguise["plate"]
+	model.build(disguise["uniform"], disguise["trousers"])
+	match kind:
+		"police":
+			model.add_police()
+		"swat":
+			model.add_swat()
+		"soldier", "gunner", "sniper", "rocketeer", "juggernaut":
+			model.add_soldier()
+		_:
+			model.add_rank(rank)
 
 # What the agent is doing to be heard and seen, in words and a colour.
 static func stance_text(is_crouched: bool, is_running: bool, in_cover: bool) -> String:
@@ -848,9 +891,10 @@ func conspicuous() -> bool:
 func in_public_zone() -> bool:
 	return PublicZones.holds(get_parent(), global_position)
 
-# Just another face: somewhere open to anyone, doing nothing odd.
+# Just another face: somewhere open to anyone, or dressed as one of theirs, and
+# doing nothing odd either way.
 func blends_in() -> bool:
-	return field_mode and in_public_zone() and not conspicuous()
+	return field_mode and (in_public_zone() or disguised()) and not conspicuous()
 
 # Two bad legs cannot run at all.
 func can_sprint() -> bool:

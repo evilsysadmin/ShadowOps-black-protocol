@@ -452,6 +452,12 @@ class Body:
                 # The bare deltoid would stand above the shoulder line of the jacket.
                 vertices[:, (0, 2)] *= (1.0 - 0.28 * smooth01(vertices[:, 1], -0.050, 0.030))[:, None]
                 vertices[:, 1] = np.where(vertices[:, 1] > 0.0, vertices[:, 1] * 0.40, vertices[:, 1])
+                # The arm swings about x through the joint: whatever lies further
+                # from that axis than the jacket covers would pop out of the shoulder.
+                top = smooth01(vertices[:, 1], -0.095, -0.055)
+                away = np.maximum(np.hypot(vertices[:, 1], vertices[:, 2]), 1e-9)
+                keep = np.minimum(1.0, (0.043 if woman else 0.048) / away)
+                vertices[:, 1:] *= (1.0 + (keep - 1.0) * top)[:, None]
                 vertices = smooth_edge(vertices, index.reshape(faces.shape))
             elif name.startswith("Forearm"):
                 # Its top slips inside the upper arm.

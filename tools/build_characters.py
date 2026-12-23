@@ -841,7 +841,7 @@ def tailored_jacket(body, name):
     parts = [loft(top + rings)]
     for side in (-1, 1):
         parts += limb([((0.0, 0.622, 0.008), 0.050), ((side * half * 0.66, high + 0.026, 0.010), 0.045),
-                       ((side * (half + 0.002), high - 0.024, 0.004), 0.056)])
+                       ((side * (half - 0.004), high - 0.026, 0.004), 0.050)])
     return sculpt(parts, name, "jacket", 0.007, 5, 3200)
 
 

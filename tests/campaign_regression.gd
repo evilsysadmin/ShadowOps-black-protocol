@@ -958,6 +958,7 @@ func run_regression() -> void:
 	await check_docks_scene()
 	await check_docks_reachable()
 	check_villa_campaign()
+	check_late_pay_reloads()
 	await check_villa_scene()
 	await check_villa_reachable()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1633,6 +1634,35 @@ func check_pay_scale() -> void:
 	check(probe.available_credits() == 0, "credits never go negative after the pay cut")
 	probe.free()
 	Ops.flat_pay = true
+
+# Kit bought with the later jobs' pay must not read as a doctored save.
+func check_late_pay_reloads() -> void:
+	var campaign_script := preload("res://scripts/campaign.gd")
+	var gear := preload("res://scripts/gear.gd")
+	var weapons := preload("res://scripts/weapons.gd")
+	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var rich := campaign_script.new()
+	check(rich.record_intel("retain", clean) and rich.record_archive(clean) and rich.record_relay(clean, "independent") and rich.record_casino(clean) and rich.record_docks(clean) and rich.record_villa(clean), "every job on the ladder is recorded")
+	var early := 3 * rich.reward_for_completion(true, clean)
+	var spent := 0
+	for id in weapons.CATALOG:
+		if rich.buy_weapon(id):
+			spent += weapons.cost(id)
+	for id in gear.CATALOG:
+		if rich.buy_gear(id):
+			spent += gear.cost(id)
+	check(spent > early, "the shopping goes beyond what the first three jobs paid (%d of %d)" % [spent, early])
+	var again := campaign_script.new()
+	again.load_campaign()
+	check(not again.save_blocked and again.intel_choice == "retain" and again.total_spent() == rich.total_spent() and again.available_credits() == rich.available_credits(), "a save with the later jobs' purchases loads again")
+	rich.free()
+	again.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var restore := campaign_script.new()
+	restore.record_intel("retain", clean)
+	restore.free()
+	Campaign.load_campaign()
 
 func check_contract_branches() -> void:
 	# Standalone campaign instances use the already isolated test save.

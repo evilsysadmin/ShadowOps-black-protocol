@@ -385,7 +385,7 @@ func _physics_process(delta: float) -> void:
 				shot_grade = ""
 				bloom = minf(Weapons.MAX_BLOOM, bloom + Weapons.kick(weapon_id))
 				var noise := shot_noise(round_grade)
-				Earshot.emit(agent.get_parent(), agent.global_position, noise, noise >= 9.0)
+				Earshot.emit(agent.get_parent(), agent.global_position, noise, noise >= Earshot.SHOT_FROM)
 				cooldown = float(weapon["cooldown"]) * arm_slowdown(HitZones.ARM_COOLDOWN)
 		else:
 			feedback.text = empty_message()

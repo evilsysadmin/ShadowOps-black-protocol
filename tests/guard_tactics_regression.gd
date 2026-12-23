@@ -9,6 +9,7 @@ const Rank = preload("res://scripts/guard_rank.gd")
 const Voice = preload("res://scripts/guard_voice.gd")
 const Cover = preload("res://scripts/guard_cover.gd")
 const Earshot = preload("res://scripts/noise.gd")
+const NightSight = preload("res://scripts/night_sight.gd")
 const STEP := 1.0 / 60.0
 
 const AGENT_SOURCE := """extends CharacterBody3D
@@ -88,10 +89,55 @@ func check_ranks() -> void:
 
 func check_voice() -> void:
 	for rank in Rank.ORDER:
-		for situation in ["startle", "cover", "gunfire", "radio", "hit", "mate_down", "answer", "peek"]:
+		for situation in ["halt", "distant", "startle", "cover", "gunfire", "radio", "hit", "mate_down", "answer", "peek"]:
 			check(Voice.line(rank, situation, 7, 0) != "", "%s has something to say when: %s" % [rank, situation])
 	check(Voice.line("rookie", "gunfire", 3, 0) != Voice.line("sergeant", "gunfire", 3, 0), "a rookie and a sergeant do not shout the same")
 	check(Voice.line("rookie", "cover", 3, 0) == Voice.line("rookie", "cover", 3, 0), "the same guard says the same thing the same time")
+
+# A shot from far off stops a man; a second one leaves him in no doubt.
+func check_far_shots(arena: Node3D, agent: CharacterBody3D) -> void:
+	agent.global_position = Vector3(0, 0.05, -6.0)
+	var far := add_guard(arena, "FarEars", "rookie", Vector3(0, 0.05, 30.0))
+	var shot := Earshot.GUNSHOT
+	check(Earshot.emit(arena, agent.global_position, shot, true) == 1 and int(far.get("state")) == Guard.GuardState.PATROL and far.listening > 0.0, "the first far shot only makes him listen")
+	check(far.speech.text != "", "and wonder aloud")
+	Earshot.emit(arena, agent.global_position, shot, true)
+	check(int(far.get("state")) == Guard.GuardState.COVER and far.shots_heard == 2, "the second sends him to cover")
+	drive(far, 8.0, func() -> bool: return far.radioed)
+	check(far.radioed, "and onto the radio")
+	far.free()
+	var deaf := add_guard(arena, "OutOfRange", "regular", Vector3(0, 0.05, 80.0))
+	check(Earshot.emit(arena, agent.global_position, shot, true) == 0, "beyond its carry a shot is nothing")
+	deaf.free()
+
+# In the dark a still man is nobody; a moving one is challenged and, if he
+# keeps moving, found out.
+func check_shapes(arena: Node3D, agent: CharacterBody3D) -> void:
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 5.0
+	lamp.position = Vector3(400, 3, 400)
+	arena.add_child(lamp)
+	arena.remove_meta("light_sources")
+	agent.global_position = Vector3(10.0, 0.05, -4.0)
+	var post := add_guard(arena, "Sentry", "regular", Vector3(10.0, 0.05, 6.0))
+	post.facing = Vector3.FORWARD
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	agent.velocity = Vector3.ZERO
+	check(not bool(post.call("sees_player")) and not bool(post.call("sees_shape")), "keeping still in the dark he is not there")
+	agent.velocity = Vector3(1.5, 0, 0)
+	check(bool(post.call("sees_shape")), "moving, he is a shape")
+	post.call("advance_exposed", STEP, false)
+	check(int(post.get("state")) == Guard.GuardState.SEARCH and post.speech.text != "" and not post.ever_alerted, "the shape is challenged, not yet raised as an intruder")
+	for i in int(20.0 / STEP):
+		post.call("advance_exposed", STEP, false)
+		if post.ever_alerted:
+			break
+	check(post.ever_alerted, "one that keeps moving is found out")
+	agent.velocity = Vector3.ZERO
+	post.free()
+	lamp.free()
+	arena.remove_meta("light_sources")
 
 func box(host: Node3D, size: Vector3, at: Vector3) -> void:
 	var body := StaticBody3D.new()
@@ -152,6 +198,18 @@ func drive(guard: CharacterBody3D, seconds: float, until: Callable = Callable())
 
 # The duel bench: a guard alerted at 5 m in the open (his sight is short) against an agent standing
 # still. Seniority must show in how soon and how often he hits.
+# The agent's own eyes in the dark: the map of what the lamps leave lit.
+func check_night_sight() -> void:
+	var burning := [Vector3(0.0, 0.0, 4.0), Vector3(20.0, 0.0, 2.0)]
+	var area := NightSight.lit_area(burning)
+	var image := NightSight.lit_map(burning, area)
+	var lit := func(x: float, z: float) -> bool:
+		var spot := (Vector2(x, z) - area.position) / area.size * Vector2(image.get_size())
+		return image.get_pixelv(Vector2i(spot)).r > 0.5
+	check(lit.call(0.0, 0.0) and lit.call(3.5, 0.0) and lit.call(20.0, 1.5), "the floor under a lamp stays in plain view")
+	check(not lit.call(10.0, 0.0) and not lit.call(3.5, 3.5), "the floor between lamps does not")
+	check(Earshot.heard_at(16.0) > 16 and Earshot.heard_at(5.0) == 5, "a loud gun is quoted further than its figure, a suppressed one is not")
+
 const DUEL_SECONDS := 12.0
 const DUEL_RUNS := 6
 
@@ -212,6 +270,12 @@ func check_darkness(arena: Node3D, agent: CharacterBody3D) -> void:
 # A torch finds a crouched man further off than the naked eye, and only in its beam.
 func check_torch(arena: Node3D, agent: CharacterBody3D) -> void:
 	var home := agent.global_position
+	# One lamp far away: everywhere else in the arena is dark.
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 5.0
+	lamp.position = Vector3(400, 3, 400)
+	arena.add_child(lamp)
+	arena.remove_meta("light_sources")
 	var bearer := add_guard(arena, "Torchman", "regular", Vector3(10.0, 0.05, 4.0))
 	agent.global_position = Vector3(10.0, 0.05, -3.0)
 	agent.set("crouched", true)
@@ -238,6 +302,9 @@ func check_torch(arena: Node3D, agent: CharacterBody3D) -> void:
 	await get_tree().physics_frame
 
 # Public ground on a real map: the lobby is open to anyone, the offices and booths are not.
+	lamp.free()
+	arena.remove_meta("light_sources")
+
 func check_zones() -> void:
 	var map: Dictionary = preload("res://scripts/level_map.gd").read("res://data/maps/hotel.json")
 	var open: Array = map.get("public", [])
@@ -312,9 +379,17 @@ func check_arena() -> void:
 	# Under fire a guard looks across the room, so he does not crouch in plain view of someone 15 m off.
 	var watcher := add_guard(arena, "Watcher", "regular", Vector3(10.0, 0.05, 6.0))
 	watcher.set("state", Guard.GuardState.ALERT)
-	check(not (watcher.call("sees_player") as bool), "an alert guard still sees only so far")
-	watcher.set("state", Guard.GuardState.COVER)
-	check(watcher.call("sees_player") as bool, "a guard in cover sees the agent across the room")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(watcher.call("sees_player") as bool, "a lit man across the room is seen by an alert guard")
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 5.0
+	lamp.position = Vector3(400, 3, 400)
+	arena.add_child(lamp)
+	arena.remove_meta("light_sources")
+	check(not (watcher.call("sees_player") as bool), "the same man in the dark is not")
+	lamp.free()
+	arena.remove_meta("light_sources")
 	watcher.free()
 
 	# A regular alerted in the open ducks behind cover rather than standing and firing.
@@ -370,6 +445,8 @@ func check_arena() -> void:
 	mission.set("alert_announced", false)
 	edgy.free()
 
+	# The agent is nowhere near: the guard has eyes only for the body.
+	agent.global_position = Vector3(18, 0.05, -18.0)
 	# The man who finds a body stays by it for a while.
 	var victim := add_guard(arena, "Victim", "regular", Vector3(-6.0, 0.05, 4.0))
 	victim.set("health", 0)
@@ -450,7 +527,12 @@ func check_arena() -> void:
 
 	await check_duels(arena, agent)
 
+	check_far_shots(arena, agent)
+	check_night_sight()
+	await check_shapes(arena, agent)
+
 	# Seniority also shows in how fast somebody is noticed.
+	agent.global_position = Vector3(0, 0.05, -2.5)
 	var slow := add_guard(arena, "SlowEyes", "rookie", Vector3(8.0, 0.05, 8.0))
 	var sharp := add_guard(arena, "SharpEyes", "veteran", Vector3(-8.0, 0.05, 8.0))
 	check(slow.body.torso.get_node_or_null("RankKit") == null and sharp.body.torso.get_node_or_null("RankKit") != null, "a veteran's uniform shows his rank and a rookie's does not")

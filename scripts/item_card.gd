@@ -4,6 +4,7 @@ extends RefCounted
 # The panels only describe each item (see loot_spec and the inventory's own
 # specs); how it looks lives here.
 
+const Earshot = preload("res://scripts/noise.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const ItemIcon = preload("res://scripts/item_icon.gd")
 const Weapons = preload("res://scripts/weapons.gd")
@@ -189,7 +190,7 @@ static func weapon_chips(id: String, condition: float) -> Array:
 	else:
 		out.append(["%d hits" % int(ceil(3.0 / float(def["damage"]))), NEUTRAL])
 	out.append(["AUTO" if Weapons.automatic(id) else "%.2fs" % float(def["cooldown"]), NEUTRAL])
-	out.append(["heard %d m" % int(def["noise"] * 1.0), BAD if float(def["noise"]) >= 20.0 else (GOOD if float(def["noise"]) <= 8.0 else NEUTRAL)])
+	out.append(["heard %d m" % Earshot.heard_at(float(def["noise"])), BAD if float(def["noise"]) >= 20.0 else (GOOD if float(def["noise"]) <= 8.0 else NEUTRAL)])
 	out.append(["%.1f kg" % float(def["weight"]), NEUTRAL])
 	return out
 

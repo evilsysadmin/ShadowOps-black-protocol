@@ -3,6 +3,7 @@ extends RefCounted
 # with nothing: worn, loud and slow. Better ones are bought in the armory.
 # Game numbers only; radii are planar metres (see noise.gd).
 
+const Earshot = preload("res://scripts/noise.gd")
 const STARTER := "kyonshang_2000"
 const ORDER := ["kyonshang_2000", "service_pistol", "suppressed_pistol", "compact_smg"]
 const CATALOG := {
@@ -146,7 +147,7 @@ static func stats_line(id: String) -> String:
 	var weapon := definition(id)
 	if heavy(id):
 		var what := "explodes, %d m across" % roundi(float(weapon["blast"]) * 2.0) if weapon.has("blast") else ("through plate" if weapon.get("pierces", false) else "full auto")
-		return "%d rounds, no reload · %s · true to %d m of %d · heard %d m" % [int(weapon["magazine"]), what, int(precise(id)), int(reach(id)), int(weapon["noise"])]
+		return "%d rounds, no reload · %s · true to %d m of %d · heard %d m" % [int(weapon["magazine"]), what, int(precise(id)), int(reach(id)), Earshot.heard_at(float(weapon["noise"]))]
 	var hits := int(ceil(3.0 / float(weapon["damage"])))
 	var rate := "full auto" if automatic(id) else "%.2fs between shots" % float(weapon["cooldown"])
-	return "%d rounds · %d hits to drop a guard · %s · true to %d m of %d · heard %d m" % [int(weapon["magazine"]), hits, rate, int(precise(id)), int(reach(id)), int(weapon["noise"])]
+	return "%d rounds · %d hits to drop a guard · %s · true to %d m of %d · heard %d m" % [int(weapon["magazine"]), hits, rate, int(precise(id)), int(reach(id)), Earshot.heard_at(float(weapon["noise"]))]

@@ -2,7 +2,7 @@ extends Node3D
 # A guard's hand torch. He switches it on where no lamp reaches and while he is
 # searching; whoever stands in the beam is seen, crouched or not.
 
-const REACH := 8.5
+const REACH := 13.0
 const HALF_ANGLE := 0.40
 const MOUNT := Vector3(-0.17, 1.36, -0.22)
 # A spot counts as dark when no lamp has it within this share of its range.
@@ -18,6 +18,8 @@ var beam: MeshInstance3D
 var light: SpotLight3D
 var lit := false
 var length := REACH
+# How far ahead it lets its bearer make things out: to the first wall.
+var throw := REACH
 var check_clock := 0.0
 var lamps: Array = []
 var gathered := false
@@ -129,6 +131,7 @@ func advance(delta: float, searching: bool, alive: bool, viewer: Vector3) -> voi
 	query.exclude = [guard.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	length = REACH if hit.is_empty() else maxf(0.4, global_position.distance_to(hit["position"]))
+	throw = length
 	beam.scale = Vector3.ONE * length
 	light.spot_range = length + 1.0
 

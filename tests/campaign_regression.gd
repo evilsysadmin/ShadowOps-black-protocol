@@ -971,6 +971,7 @@ func run_regression() -> void:
 	check_old_town_ceilings()
 	check_baked_load_work()
 	check_merging_without_read_back()
+	check_fusing_by_finish()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -5001,6 +5002,32 @@ func check_merging_without_read_back() -> void:
 	if expected[Mesh.ARRAY_INDEX] != null:
 		order = expected[Mesh.ARRAY_INDEX]
 	check(same and order == got[Mesh.ARRAY_INDEX], "a merge from kept arrays matches SurfaceTool's")
+
+# Two boxes that differ only in colour become one draw; on light graphics,
+# loose clutter also stops being drawn far away and solid blocks never do.
+func check_fusing_by_finish() -> void:
+	var was_light: bool = GameSettings.light_graphics
+	GameSettings.light_graphics = true
+	var level = preload("res://scripts/level_map.gd").new()
+	level.palette = {"red": [0.6, 0.1, 0.1], "blue": [0.1, 0.1, 0.6]}
+	var holder := Node3D.new()
+	add_child(holder)
+	level.host = holder
+	level.art = holder
+	for pair in [["red", 0.0, false], ["blue", 0.5, false], ["red", 1.0, true], ["blue", 1.5, true]]:
+		level.box({"box": [0.3, 0.3, 0.3], "color": pair[0], "solid": pair[2]}, Vector3(pair[1], 0.5, 0.5), holder)
+	level.fuse()
+	var drawn := holder.find_children("*", "MeshInstance3D", true, false)
+	check(drawn.size() == 2, "colours share a draw, the solid and the loose kept apart")
+	var ranged := 0
+	for mesh: MeshInstance3D in drawn:
+		var colours: PackedColorArray = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		check((mesh.material_override as StandardMaterial3D).vertex_color_use_as_albedo and colours.size() > 0
+			and not colours[0].is_equal_approx(colours[colours.size() - 1]), "each box keeps its own colour")
+		ranged += 1 if mesh.visibility_range_end > 0.0 else 0
+	check(ranged == 1, "only the loose clutter has a limit of sight")
+	holder.free()
+	GameSettings.light_graphics = was_light
 
 func check_old_town_ceilings() -> void:
 	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/old_town.json"))

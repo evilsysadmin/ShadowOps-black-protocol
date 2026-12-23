@@ -2,3 +2,4 @@
 export/
 *.tmp
 tools/__pycache__/
+tools/web_smoke/node_modules/

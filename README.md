@@ -4,7 +4,7 @@ An independent third-person espionage action RPG in the ShadowOps universe. Orig
 
 ## Local development (Linux)
 
-Godot 4 only. Use a native package if available or download the Linux executable from https://godotengine.org/download/linux/ and put it on PATH. No npm, backend or export templates needed.
+Godot 4 only. Use a native package if available or download the Linux executable from https://godotengine.org/download/linux/ and put it on PATH. No npm, backend or export templates needed to play or test locally; `tools/web_smoke/` is a CI-only Chromium check of the Web export.
 
 From the repository root:
 
@@ -155,3 +155,9 @@ The first operation is now described through a shared catalog. Silent Archive un
 Local-first POC. Small PRs and local playtests. No automated CI, deployments, ShadowOps ID or backend until playable POC approval. All geometry and character animation are provisional. Locomotion changes still require runtime validation.
 
 - Field HUD: the key list fades after ten seconds (H brings it back; it also appears in the pause menu). An on-screen marker shows the objective or exit with its distance, pinned to the border when out of view. Guards show "?" while suspicious or searching and "!" when alerted, with an arc around the crosshair pointing at whoever currently sees the agent. Searching guards are not marked through walls. The security line appears only after a full alert.
+
+## Web export
+
+`.github/workflows/web-export.yml` exports the Web build with pinned Godot 4.7.2 single-thread templates and boots it in Chromium (`tools/web_smoke/boot.mjs`): the engine must start without errors and draw a non-blank frame, and the screenshot is kept as `black-protocol-web-boot`. This is a boot check, not a gameplay test.
+
+Only a manual run on `main` (`gh workflow run web-export.yml --ref main`) uploads the playable candidate, `blackprotocol-staging-<sha>`, kept for 5 days. ShadowOps Infra can admit that exact artifact for private staging delivery; nothing here deploys it.

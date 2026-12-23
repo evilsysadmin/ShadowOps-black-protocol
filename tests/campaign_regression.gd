@@ -968,6 +968,7 @@ func run_regression() -> void:
 	await check_feast_crowd()
 	check_old_town_ceilings()
 	check_baked_load_work()
+	check_merging_without_read_back()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -4972,6 +4973,32 @@ func check_baked_load_work() -> void:
 	Baked.folder = was_folder
 	Baked.active = was_active
 	Baked.forget()
+
+# Merging from kept arrays must draw what SurfaceTool used to.
+func check_merging_without_read_back() -> void:
+	var Data = preload("res://scripts/mesh_data.gd")
+	var Kit = preload("res://scripts/mesh_kit.gd")
+	var box: ArrayMesh = Kit.beveled_box(Vector3(1.0, 0.5, 2.0))
+	var post: ArrayMesh = Kit.lathe([[0.2, 0.0], [0.1, 1.0], [0.0, 1.1]], 8)
+	check(box.has_meta("arrays0") and post.has_meta("arrays0"), "built meshes keep their arrays")
+	var parts := [[box, Transform3D(Basis(Vector3.UP, 0.7), Vector3(1, 2, 3))], [post, Transform3D(Basis.IDENTITY, Vector3(-2, 0, 0))]]
+	var tool := SurfaceTool.new()
+	for part in parts:
+		tool.append_from(part[0], 0, part[1])
+	var expected := tool.commit().surface_get_arrays(0)
+	var got: Array = Data.from_arrays(Data.merged(parts)).surface_get_arrays(0)
+	var same := true
+	for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]:
+		var a: PackedVector3Array = expected[slot]
+		var b: PackedVector3Array = got[slot]
+		same = same and a.size() == b.size()
+		for i in mini(a.size(), b.size()):
+			same = same and a[i].distance_to(b[i]) < 0.002
+	# SurfaceTool leaves unindexed pieces unindexed; counting up is the same drawing.
+	var order: PackedInt32Array = PackedInt32Array(range((expected[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()))
+	if expected[Mesh.ARRAY_INDEX] != null:
+		order = expected[Mesh.ARRAY_INDEX]
+	check(same and order == got[Mesh.ARRAY_INDEX], "a merge from kept arrays matches SurfaceTool's")
 
 func check_old_town_ceilings() -> void:
 	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/old_town.json"))

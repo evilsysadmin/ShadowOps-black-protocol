@@ -2,6 +2,7 @@ extends RefCounted
 ## Parked cars: the tile keeps its collision box, the body is a modelled mesh
 ## (assets/vehicles, built by tools/import_cars.py). The tile's colour paints it.
 
+const MeshData = preload("res://scripts/mesh_data.gd")
 const FOLDER := "res://assets/vehicles/"
 const MODELS := {
 	"sedan": "saloon", "sedan_b": "hatch", "sedan_c": "saloon", "sedan_d": "suv", "sedan_e": "hatch",
@@ -38,8 +39,7 @@ static func pieces(name: String) -> Array:
 	for found: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var source: Mesh = found.mesh
 		for i in source.get_surface_count():
-			var single := ArrayMesh.new()
-			single.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, source.surface_get_arrays(i))
+			var single := MeshData.from_arrays(MeshData.of(source, i))
 			list.append([source.surface_get_material(i).resource_name, single])
 	scene.free()
 	if list.is_empty():

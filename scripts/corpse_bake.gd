@@ -6,6 +6,7 @@ extends RefCounted
 
 # A rough piece keeps about this much of its triangles; the engine draws it in
 # place of the full one once an edge this long is under a pixel.
+const MeshData = preload("res://scripts/mesh_data.gd")
 const ROUGH_SHARE := 0.3
 const ROUGH_EDGE := 0.007
 # Smaller pieces are not worth simplifying: doing it costs more than drawing them.
@@ -107,11 +108,11 @@ static func warm(root: Node3D) -> void:
 			continue
 		for surface in mesh.get_surface_count():
 			if mesh.surface_get_array_index_len(surface) >= WORTH_SIMPLIFYING * 3 and not rough_cache.has([mesh, surface]):
-				var source := mesh.surface_get_arrays(surface)
+				var source := MeshData.of(mesh, surface)
 				rough_cache[[mesh, surface]] = simplified(source, source[Mesh.ARRAY_INDEX])
 
 static func ready_piece(mesh: Mesh, surface: int, colour: Color, mirrored: bool) -> Array:
-	var source := mesh.surface_get_arrays(surface)
+	var source := MeshData.of(mesh, surface)
 	var points: PackedVector3Array = source[Mesh.ARRAY_VERTEX]
 	var uvs := PackedVector2Array()
 	if source[Mesh.ARRAY_TEX_UV] != null:

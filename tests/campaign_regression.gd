@@ -967,6 +967,7 @@ func run_regression() -> void:
 	await check_feast_procession()
 	await check_feast_crowd()
 	check_old_town_ceilings()
+	check_baked_load_work()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -4940,6 +4941,38 @@ func check_feast_procession() -> void:
 	await get_tree().process_frame
 
 # Every room is roofed, and by sheets that only show from underneath.
+# What the export works out in advance must be what the game would have made.
+func check_baked_load_work() -> void:
+	var Baked = preload("res://scripts/baked.gd")
+	var Synth = preload("res://scripts/sound_synth.gd")
+	var Visual = preload("res://scripts/character_visual.gd")
+	var was_folder: String = Baked.folder
+	var was_active: bool = Baked.active
+	Baked.folder = "user://baked_check/"
+	var Kit = preload("res://scripts/surface_kit.gd")
+	check(preload("res://tools/bake.gd").write(["dry"], ["surface:brick"]) == 0, "the bake writes its files")
+	var levels: Dictionary = Baked.table.duplicate(true)
+	check(levels.size() > 100, "the bake covers the authored meshes")
+	Baked.forget()
+	Baked.active = true
+	var ready_made: AudioStreamWAV = Baked.sound("dry")
+	check(ready_made != null and ready_made.data == Synth.to_stream(Synth.build("dry")).data,
+		"a baked cue is the synthesized cue")
+	check(Baked.sound("no_such_cue") == null, "a cue that was not baked is left to the synth")
+	var pictures: Array = Baked.images("surface:brick")
+	var drawn: Array = Kit.draw("surface:brick")
+	check(pictures.size() == 2 and pictures[0].get_data() == drawn[0].get_data() and pictures[1].get_data() == drawn[1].get_data(),
+		"baked textures are the drawn textures, mipmaps and all")
+	# Load from the baked levels and note down what each mesh ended up with.
+	Baked.recording = true
+	Visual.load_authored_meshes()
+	Baked.recording = false
+	check(Baked.table_read and Baked.table == levels, "meshes loaded from the bake keep the same levels")
+	Visual.authored_meshes.clear()
+	Baked.folder = was_folder
+	Baked.active = was_active
+	Baked.forget()
+
 func check_old_town_ceilings() -> void:
 	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/old_town.json"))
 	var ceilings: Array = map.get("ceilings", [])

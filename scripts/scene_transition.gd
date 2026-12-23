@@ -4,6 +4,8 @@ const FADE_OUT := 0.18
 const FADE_IN := 0.26
 var busy := false
 var curtain: ColorRect
+# Loading blocks the picture for a moment; say so, or a black screen reads as a hang.
+var notice: Label
 
 func _ready() -> void:
 	layer = 100
@@ -14,6 +16,15 @@ func _ready() -> void:
 	curtain.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(curtain)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	notice = Label.new()
+	notice.text = "LOADING…"
+	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	notice.add_theme_font_size_override("font_size", 22)
+	notice.add_theme_color_override("font_color", Color(0.86, 0.92, 0.91))
+	curtain.add_child(notice)
+	notice.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	notice.hide()
 	curtain.hide()
 
 # Accept only one navigation request. The source stays alive on failure.
@@ -39,6 +50,7 @@ func fade_to(alpha: float, duration: float) -> void:
 
 func run_transition(scene_path: String, on_failure: Callable) -> void:
 	await fade_to(1.0, FADE_OUT)
+	notice.show()
 	# Allow the opaque curtain to reach a frame before synchronous loading.
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -58,6 +70,7 @@ func run_transition(scene_path: String, on_failure: Callable) -> void:
 	else:
 		if on_failure.is_valid():
 			on_failure.call(result)
+	notice.hide()
 	await fade_to(0.0, FADE_IN)
 	curtain.hide()
 	busy = false

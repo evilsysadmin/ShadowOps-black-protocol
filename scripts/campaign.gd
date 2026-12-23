@@ -78,7 +78,7 @@ func load_campaign() -> void:
 		return
 	for operation in reports:
 		var side_job: bool = operation in Operations.CONTRACTS
-		if (not side_job and operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay" and operation != "counting_room" and operation != "pier_nine" and operation != "salt_villa") or ((side_job or operation == MISSION_ID) and saved == "") or (operation in ["silent_archive", "night_relay", "counting_room", "pier_nine", "salt_villa"] and not archive) or (operation == "counting_room" and not reports.has("night_relay")) or (operation == "pier_nine" and not reports.has("counting_room")) or (operation == "salt_villa" and not reports.has("pier_nine")) or not valid_field_report(reports[operation]):
+		if (not side_job and operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay" and operation != "counting_room" and operation != "pier_nine" and operation != "salt_villa" and operation != "saints_eve") or ((side_job or operation == MISSION_ID) and saved == "") or (operation in ["silent_archive", "night_relay", "counting_room", "pier_nine", "salt_villa", "saints_eve"] and not archive) or (operation == "counting_room" and not reports.has("night_relay")) or (operation == "pier_nine" and not reports.has("counting_room")) or (operation == "salt_villa" and not reports.has("pier_nine")) or (operation == "saints_eve" and not reports.has("salt_villa")) or not valid_field_report(reports[operation]):
 			save_blocked = true
 			return
 	var agreement: Variant = config.get_value("contacts", "handler_agreement", "")
@@ -192,7 +192,7 @@ func load_campaign() -> void:
 	# Leave a source out and a perfectly honest save reads as tampered with.
 	var earnings := reward_for_completion(saved != "", reports.get(MISSION_ID, {}), maxf(1.0, Operations.pay_scale(MISSION_ID)))
 	earnings += reward_for_completion(archive, reports.get(Operations.ARCHIVE, {}), maxf(1.0, Operations.pay_scale(Operations.ARCHIVE)))
-	for operation in [Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA] + Operations.CONTRACTS:
+	for operation in [Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
 		earnings += reward_for_completion(reports.has(operation), reports.get(operation, {}), maxf(1.0, Operations.pay_scale(operation)))
 	earnings += maxi(0, Inventory.sales_total())
 	earnings += contract_reward_for(contract, archive, reports.get("silent_archive", {}))
@@ -384,7 +384,7 @@ const Operations = preload("res://scripts/operation_catalog.gd")
 var selected_operation := Operations.HOTEL
 
 func available_operations() -> Array[String]:
-	return Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY), field_reports.has(Operations.CASINO), field_reports.has(Operations.DOCKS))
+	return Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY), field_reports.has(Operations.CASINO), field_reports.has(Operations.DOCKS), field_reports.has(Operations.VILLA))
 
 func select_operation(operation: String) -> bool:
 	if not available_operations().has(operation):
@@ -407,6 +407,8 @@ func operation_completed(operation: String) -> bool:
 			return field_reports.has(Operations.DOCKS)
 		Operations.VILLA:
 			return field_reports.has(Operations.VILLA)
+		Operations.FEAST:
+			return field_reports.has(Operations.FEAST)
 		Operations.CONTRACT, Operations.WIRE, Operations.BRAKES:
 			return field_reports.has(operation)
 	return false
@@ -432,13 +434,13 @@ func reward_for_completion(completed: bool, report: Dictionary, scale := 1.0) ->
 # What rent and expenses took from the jobs completed so far.
 func living_costs() -> int:
 	var total := 0
-	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA] + Operations.CONTRACTS:
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
 		if operation_completed(operation):
 			total += Operations.expenses_for(operation)
 	return total
 
 func earned_credits() -> int:
-	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + operation_reward(Operations.VILLA) + Operations.CONTRACTS.reduce(func(total: int, job: String) -> int: return total + operation_reward(job), 0) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
+	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + operation_reward(Operations.VILLA) + operation_reward(Operations.FEAST) + Operations.CONTRACTS.reduce(func(total: int, job: String) -> int: return total + operation_reward(job), 0) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
 
 # Everything bought or paid for so far.
 func total_spent() -> int:
@@ -810,6 +812,15 @@ func record_villa(report: Dictionary) -> bool:
 	if operation_completed(Operations.VILLA):
 		return true
 	var reports := reports_with(Operations.VILLA, report)
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
+
+# Saint's Eve follows the villa: the ledger is what gives away the deeds.
+func record_feast(report: Dictionary) -> bool:
+	if save_blocked or not operation_completed(Operations.VILLA) or not valid_field_report(report):
+		return false
+	if operation_completed(Operations.FEAST):
+		return true
+	var reports := reports_with(Operations.FEAST, report)
 	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
 
 func record_relay(report: Dictionary, entry_route := "") -> bool:

@@ -958,9 +958,12 @@ func run_regression() -> void:
 	await check_docks_scene()
 	await check_docks_reachable()
 	check_villa_campaign()
+	check_feast_campaign()
 	check_late_pay_reloads()
 	await check_villa_scene()
 	await check_villa_reachable()
+	await check_feast_scene()
+	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
 	await check_bodies_hidden()
@@ -1575,7 +1578,7 @@ func check_footage() -> void:
 	check(Tape.pending() == 3, "the footage is saved")
 	check(Tape.clear() and Tape.pending() == 0 and not Tape.due(), "dealing with whoever came clears it")
 	# Every job has a recorder rack to wipe, once.
-	for level in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
+	for level in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town"]:
 		var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level))
 		var racks: Array = map["side_objectives"].filter(func(job): return job.get("effect", "") == "wipe_footage")
 		check(racks.size() == 1, "%s has one recorder rack to wipe" % level)
@@ -1622,11 +1625,11 @@ func check_pay_scale() -> void:
 	var messy := {"seconds": 90, "damage": 40, "shots": 6, "hits": 3, "alerted": true, "guard_down": true}
 	Ops.flat_pay = false
 	var probe := campaign_script.new()
-	var order: Array = [Ops.HOTEL, Ops.ARCHIVE, Ops.RELAY, Ops.CASINO, Ops.DOCKS, Ops.VILLA]
+	var order: Array = [Ops.HOTEL, Ops.ARCHIVE, Ops.RELAY, Ops.CASINO, Ops.DOCKS, Ops.VILLA, Ops.FEAST]
 	var pays: Array = []
 	for op in order:
 		pays.append(probe.reward_for_completion(true, clean, Ops.pay_scale(op)))
-	check(pays == [90, 108, 144, 180, 216, 252], "a clean job pays more than the last: the freelancer's name grows")
+	check(pays == [90, 108, 144, 180, 216, 252, 288], "a clean job pays more than the last: the freelancer's name grows")
 	check(probe.reward_for_completion(true, messy, Ops.pay_scale(Ops.HOTEL)) == 50 and probe.reward_for_completion(true, messy, Ops.pay_scale(Ops.DOCKS)) == 120, "a messy early job pays next to nothing")
 	check(Ops.expenses_for(Ops.HOTEL) == 20 and Ops.expenses_for(Ops.DOCKS) == 45, "rent and expenses are a fixed slice of each job")
 	for op in order:
@@ -1650,7 +1653,7 @@ func check_late_pay_reloads() -> void:
 	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
 	var rich := campaign_script.new()
-	check(rich.record_intel("retain", clean) and rich.record_archive(clean) and rich.record_relay(clean, "independent") and rich.record_casino(clean) and rich.record_docks(clean) and rich.record_villa(clean), "every job on the ladder is recorded")
+	check(rich.record_intel("retain", clean) and rich.record_archive(clean) and rich.record_relay(clean, "independent") and rich.record_casino(clean) and rich.record_docks(clean) and rich.record_villa(clean) and rich.record_feast(clean), "every job on the ladder is recorded")
 	var early := 3 * rich.reward_for_completion(true, clean)
 	var spent := 0
 	for id in weapons.CATALOG:
@@ -1871,7 +1874,7 @@ func check_entry_traces() -> void:
 	await get_tree().process_frame
 
 func check_windows() -> void:
-	for site in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
+	for site in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town"]:
 		var house: Node = load("res://scenes/%s.tscn" % site).instantiate()
 		add_child(house)
 		for i in 3:
@@ -2939,7 +2942,7 @@ func check_side_objectives() -> void:
 	check(busy.checklist.text.contains("Second"), "and opens again afterwards")
 	busy.queue_free()
 	layer.queue_free()
-	for level in ["hotel", "archive", "relay", "casino", "docks", "villa", "return_favour"]:
+	for level in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town", "return_favour"]:
 		var listed: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level)).get("side_objectives", []) if level != "return_favour" else []
 		await check_level_jobs(level, listed.size())
 
@@ -3175,7 +3178,7 @@ func check_surges(police: Node) -> void:
 	check(arms.snipe_chance(0.0, false) > 0.8 and arms.snipe_chance(4.0, true) < 0.2, "moving behind cover beats a marksman")
 
 func check_alarm() -> void:
-	for level in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
+	for level in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town"]:
 		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
 		add_child(scene)
 		var mission: Node = scene.get_node("Mission")
@@ -3416,12 +3419,12 @@ func check_body_drag(hotel: Node) -> void:
 	drag.release()
 	check(not drag.active(), "dropping the body lets go")
 	check(mission.get("drag") != null and not bool(agent.get("dragging")), "the mission owns the drag and the agent walks free by default")
-	for level_name in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
+	for level_name in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town"]:
 		var level_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
 		check(level_json.get("stashes", []).size() >= 2, level_name + " has cupboards for bodies")
 	check(mission.get("stash_entries").size() >= 2, "the hotel mission knows its cupboards")
 	# Every cupboard sits inside the level, where a person can stand in front of it.
-	for level_name in ["hotel", "archive", "relay", "casino", "docks", "villa"]:
+	for level_name in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town"]:
 		var level_scene: Node = load("res://scenes/%s.tscn" % level_name).instantiate()
 		add_child(level_scene)
 		await get_tree().physics_frame
@@ -3429,7 +3432,7 @@ func check_body_drag(hotel: Node) -> void:
 		var level_plan: CanvasLayer = level_agent.get("tactical_map")
 		level_plan.call("gather_footprints")
 		var sweeps: Array = level_plan.call("cctv_sweeps")
-		check(sweeps.size() == {"relay": 6, "casino": 6, "docks": 6, "villa": 6, "hotel": 5, "archive": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
+		check(sweeps.size() == {"relay": 6, "casino": 6, "docks": 6, "villa": 6, "hotel": 5, "archive": 6, "old_town": 6}.get(level_name, 0), "%s tactical map shows each of its cameras" % level_name)
 		for sweep in sweeps:
 			check(float(sweep["low"]) < float(sweep["high"]) and float(sweep["reach"]) > 5.0, "a camera sweep spans a real arc")
 		for cupboard in level_scene.find_child("Mission", true, false).get("stash_entries"):
@@ -4745,17 +4748,15 @@ func check_villa_scene() -> void:
 	villa.queue_free()
 	await get_tree().process_frame
 
-# The same flood-fill from the coast road: everything the job asks for can be walked to.
-func check_villa_reachable() -> void:
-	var villa: Node = preload("res://scenes/villa.tscn").instantiate()
-	add_child(villa)
-	await get_tree().physics_frame
-	var space := (villa as Node3D).get_world_3d().direct_space_state
+# Walks a body-sized capsule out from the way in, on a half-metre grid. Doors
+# are not walls: they open. Returns the test of whether a spot can be reached.
+func walked_from(level: Node3D, spawn: Vector3) -> Callable:
+	var space := level.get_world_3d().direct_space_state
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.32
 	shape.height = 1.7
 	var people: Array[RID] = []
-	for body in villa.find_children("*", "CharacterBody3D", true, false):
+	for body in level.find_children("*", "CharacterBody3D", true, false):
 		people.append((body as CharacterBody3D).get_rid())
 	var step := 0.5
 	var origin := Vector2(-57.0, -66.0)
@@ -4772,7 +4773,7 @@ func check_villa_reachable() -> void:
 			free[Vector2i(cx, cz)] = space.intersect_shape(query, 1).is_empty()
 	var cell_of := func(x: float, z: float) -> Vector2i:
 		return Vector2i(roundi((x - origin.x) / step), roundi((z - origin.y) / step))
-	var start: Vector2i = cell_of.call(villa.SPAWN.x, villa.SPAWN.z)
+	var start: Vector2i = cell_of.call(spawn.x, spawn.z)
 	var seen := {start: true}
 	var queue := [start]
 	while not queue.is_empty():
@@ -4782,8 +4783,16 @@ func check_villa_reachable() -> void:
 			if free.get(next, false) and not seen.has(next):
 				seen[next] = true
 				queue.append(next)
-	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/villa.json"))
-	var targets := {"the ledger drive": [villa.LEDGER_POINT.x, villa.LEDGER_POINT.z + 0.6, 3], "the boat": [villa.EXIT_POINT.x, villa.EXIT_POINT.z]}
+	return func(x: float, z: float, slack: int) -> bool:
+		var cell: Vector2i = cell_of.call(x, z)
+		for dx in range(-slack, slack + 1):
+			for dz in range(-slack, slack + 1):
+				if seen.has(cell + Vector2i(dx, dz)):
+					return true
+		return false
+
+func check_walkable_targets(level_name: String, map_path: String, walk: Callable, targets: Dictionary) -> void:
+	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(map_path))
 	for entry in map["supplies"]:
 		targets["supply " + str(entry)] = [entry[0], entry[2]]
 	for entry in map["stashes"]:
@@ -4794,14 +4803,66 @@ func check_villa_reachable() -> void:
 		for point in sentry["patrol"]:
 			targets["%s post %s" % [sentry["name"], str(point)]] = point
 	for name in targets:
-		var reached := false
-		var cell: Vector2i = cell_of.call(float(targets[name][0]), float(targets[name][1]))
 		var slack: int = targets[name][2] if targets[name].size() > 2 else 2
-		for dx in range(-slack, slack + 1):
-			for dz in range(-slack, slack + 1):
-				reached = reached or seen.has(cell + Vector2i(dx, dz))
-		check(reached, "villa: %s can be walked to from the road" % name)
+		check(walk.call(float(targets[name][0]), float(targets[name][1]), slack), "%s: %s can be walked to from the way in" % [level_name, name])
+
+# The same flood-fill from the coast road: everything the job asks for can be walked to.
+func check_villa_reachable() -> void:
+	var villa: Node = preload("res://scenes/villa.tscn").instantiate()
+	add_child(villa)
+	await get_tree().physics_frame
+	var walk := walked_from(villa, villa.SPAWN)
+	check_walkable_targets("villa", "res://data/maps/villa.json", walk, {"the ledger drive": [villa.LEDGER_POINT.x, villa.LEDGER_POINT.z + 0.6, 3], "the boat": [villa.EXIT_POINT.x, villa.EXIT_POINT.z]})
 	villa.queue_free()
+	await get_tree().process_frame
+
+func check_feast_campaign() -> void:
+	var Ops = preload("res://scripts/operation_catalog.gd")
+	check(not Ops.available_operations(true, true, true, true, true, false).has("saints_eve") and Ops.available_operations(true, true, true, true, true, true).has("saints_eve"), "Saint's Eve opens only after the villa")
+	check(Ops.scene_for("saints_eve") == "res://scenes/old_town.tscn" and Ops.map_for("saints_eve") == "res://data/maps/old_town.json" and Ops.title_for("saints_eve") == "SAINT'S EVE", "Saint's Eve has its scene, map and title")
+	check(Ops.item_name("saints_eve") == "DEEDS" and Ops.recover_prompt("saints_eve").contains("deeds"), "the job is about the deeds")
+	check(preload("res://scripts/mission.gd").intro_context("saints_eve", false, "", "", false).begins_with("SAN AURELIO"), "the feast intro names the town")
+
+func check_feast_scene() -> void:
+	var town: Node = preload("res://scenes/old_town.tscn").instantiate()
+	add_child(town)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check_light_budget(town, "old_town")
+	var agent := town.get_node_or_null("Agent") as CharacterBody3D
+	var mission := town.get_node_or_null("Mission")
+	check(agent != null and mission != null and mission.get("operation_id") == "saints_eve", "Saint's Eve has an agent and its own mission")
+	check(town.SPAWN.z > 55.0 and (mission.get("exit_point") as Vector3).z < -52.0, "the agent walks in by the south gate and leaves from the back lane")
+	var posted := 0
+	for member in get_tree().get_nodes_in_group("field_security"):
+		if town.is_ancestor_of(member):
+			posted += 1
+			check(float(member.get("pause_time")) > town.OPENING_GRACE - 0.5, "the town's guards hold their posts at the start: " + str(member.name))
+	check(posted >= 18, "the town is watched")
+	var doors: Node = mission.get("doors")
+	for lock in [["Notary's study", "notary"], ["Guard room", "guardroom"]]:
+		var door: Dictionary = doors.call("door_named", lock[0])
+		check(not door.is_empty() and bool(door["locked"]) and door["key"] == lock[1], lock[0] + " is locked")
+		var holders := get_tree().get_nodes_in_group("field_security").filter(func(node): return town.is_ancestor_of(node) and node.get("kind") == "heavy" and preload("res://scripts/body_loot.gd").items(node, 3).any(func(item): return item["kind"] == "key" and item["key"] == lock[1]))
+		check(holders.size() == 1, "one heavy carries the key to the " + lock[1])
+	var crowd := get_tree().get_nodes_in_group("civilians").filter(func(node): return town.is_ancestor_of(node))
+	check(crowd.size() >= 20, "the feast draws a crowd")
+	var PublicZones := preload("res://scripts/public_zones.gd")
+	check(PublicZones.holds(town, town.SPAWN) and PublicZones.holds(town, Vector3(0, 0, 12)) and PublicZones.holds(town, Vector3(-35, 0, 2)), "anyone may walk in the street, the square and the church")
+	check(not PublicZones.holds(town, Vector3(0, 0, -30)) and not PublicZones.holds(town, town.DEEDS_POINT) and not PublicZones.holds(town, Vector3(-46, 0, -9)), "not the palazzo, nor the sacristy")
+	var police: Node = mission.get("police")
+	var spots: Array = police.call("parking_spots", preload("res://scripts/nav_grid.gd").for_level(town), 2)
+	check(spots.size() == 2 and spots.all(func(spot): return spot["at"].z > 40.0), "police cars arrive outside the south gate")
+	town.queue_free()
+	await get_tree().process_frame
+
+func check_feast_reachable() -> void:
+	var town: Node = preload("res://scenes/old_town.tscn").instantiate()
+	add_child(town)
+	await get_tree().physics_frame
+	var walk := walked_from(town, town.SPAWN)
+	check_walkable_targets("old town", "res://data/maps/old_town.json", walk, {"the deeds": [town.DEEDS_POINT.x, town.DEEDS_POINT.z + 0.6, 3], "the car": [town.EXIT_POINT.x, town.EXIT_POINT.z]})
+	town.queue_free()
 	await get_tree().process_frame
 
 # The outdoor walls carry tube signs and lanterns that are real, shootable lamps.

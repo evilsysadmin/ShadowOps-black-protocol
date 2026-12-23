@@ -262,6 +262,8 @@ func _ready() -> void:
 		show_radio("AGENT / Somebody is in the flat. Bag first, then the fire escape.")
 	elif operation_id == Operations.VILLA:
 		show_radio("HANDLER / Varga's drive is in the study, behind the hall. His security chief carries the key, or work the lock. Your boat is at the jetty on the far side, so do not come back the way you went in.")
+	elif operation_id == Operations.FEAST:
+		show_radio("HANDLER / The whole town is in the square, so walk with it. Keep the gun away. The deeds are in the notary's safe at the back of the palazzo; his steward carries the key. A car waits in the lane behind.")
 	elif operation_id == Operations.DOCKS:
 		show_radio("HANDLER / The manifest is in the harbour master's office, in the admin block on the far side of the yard. The foreman carries the key; the records keyholder carries another. Or work the lock. Mind the cameras.")
 	elif Operations.is_quiet(operation_id):
@@ -350,6 +352,8 @@ static func intro_context(operation: String, is_favour: bool, intel_choice: Stri
 		context = "YOUR FLAT / 3 AM"
 	elif operation == Operations.VILLA:
 		context = "SALT VILLA / COAST ROAD"
+	elif operation == Operations.FEAST:
+		context = "SAN AURELIO / THE SOUTH GATE"
 	elif operation == Operations.DOCKS:
 		context = "PIER NINE / SOUTH GATE"
 	elif operation == Operations.CASINO:
@@ -697,7 +701,7 @@ func _physics_process(delta: float) -> void:
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
-			show_radio(Operations.QUIET[operation_id]["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
+			show_radio(Operations.QUIET[operation_id]["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Deeds in my coat. Out the back." if operation_id == Operations.FEAST else "AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
 			intel.hide()
 			exit.show()
 		else:
@@ -719,6 +723,9 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.COMPLETE
 			elif operation_id in Operations.CONTRACTS:
 				record_failed = not Campaign.record_contract(final_field_report, operation_id)
+				stage = Stage.COMPLETE
+			elif operation_id == Operations.FEAST:
+				record_failed = not Campaign.record_feast(final_field_report)
 				stage = Stage.COMPLETE
 			elif operation_id == Operations.VILLA:
 				record_failed = not Campaign.record_villa(final_field_report)

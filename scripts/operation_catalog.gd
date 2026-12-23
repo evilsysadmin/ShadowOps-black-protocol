@@ -6,6 +6,7 @@ const RELAY := "night_relay"
 const CASINO := "counting_room"
 const DOCKS := "pier_nine"
 const VILLA := "salt_villa"
+const FEAST := "saints_eve"
 # The reprisal: not part of the campaign ladder. It arrives when enough footage of the agent is out there.
 const NIGHT_VISIT := "night_visit"
 # A side contract on the Gilded Lily: not a rung of the ladder, open from the second job.
@@ -50,17 +51,17 @@ static func is_quiet(operation: String) -> bool:
 # A freelancer with no name is paid like one. The early commissions are cheap
 # work for clients who do not know him; the money comes with the reputation the
 # earlier jobs built, so each job pays more than the last.
-const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2, VILLA: 1.4, CONTRACT: 0.9, WIRE: 0.9, BRAKES: 1.1}
+const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2, VILLA: 1.4, FEAST: 1.6, CONTRACT: 0.9, WIRE: 0.9, BRAKES: 1.1}
 
 # Rent and expenses come out of each completed job's pay, once per operation
 # (a replay never costs or pays twice). A fixed slice, never more than two fifths
 # of the poorest pay for that job: the squeeze is felt but it is not a simulator.
-const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45, VILLA: 50, CONTRACT: 30, WIRE: 30, BRAKES: 35}
+const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45, VILLA: 50, FEAST: 55, CONTRACT: 30, WIRE: 30, BRAKES: 35}
 
 # How professional the other side is, 0 to 1. The first client's building is watched
 # by a rent-a-cop outfit: poor aim, thin rounds, kit held together with tape. Each
 # later target pays for better. Tests that count the flat rate see full grade.
-const GUARD_GRADE := {HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0, VILLA: 1.0, CONTRACT: 0.5, WIRE: 0.5, BRAKES: 0.75}
+const GUARD_GRADE := {HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0, VILLA: 1.0, FEAST: 1.0, CONTRACT: 0.5, WIRE: 0.5, BRAKES: 0.75}
 
 static func guard_grade(operation: String) -> float:
 	return 1.0 if flat_pay else float(GUARD_GRADE.get(operation, 1.0))
@@ -87,7 +88,7 @@ static var flat_pay := false
 static func pay_scale(operation: String) -> float:
 	return 1.0 if flat_pay else float(PAY_SCALE.get(operation, 1.0))
 
-static func available_operations(first_complete: bool, second_complete := false, third_complete := false, fourth_complete := false, fifth_complete := false) -> Array[String]:
+static func available_operations(first_complete: bool, second_complete := false, third_complete := false, fourth_complete := false, fifth_complete := false, sixth_complete := false) -> Array[String]:
 	var result: Array[String] = [HOTEL]
 	if first_complete:
 		# Ahead of the ladder, so the briefing still opens on the next rung.
@@ -101,6 +102,8 @@ static func available_operations(first_complete: bool, second_complete := false,
 					result.append(DOCKS)
 					if fifth_complete:
 						result.append(VILLA)
+						if sixth_complete:
+							result.append(FEAST)
 	return result
 
 static func title_for(operation: String) -> String:
@@ -110,6 +113,8 @@ static func title_for(operation: String) -> String:
 		return "LAST ORDERS"
 	if operation == NIGHT_VISIT:
 		return "THE NIGHT VISIT"
+	if operation == FEAST:
+		return "SAINT'S EVE"
 	if operation == VILLA:
 		return "SALT VILLA"
 	if operation == DOCKS:
@@ -127,6 +132,8 @@ static func description_for(operation: String, intel_choice: String, relay_route
 		return "Nico Ferrant collects for the Corvo family, and somebody he collected from has pooled what is left to see him stop. He spends the evening at the Gilded Lily: a drink at the ballroom bar, the VIP lounge, a cigarette out by the pool, a call in the back yard, then round again. His bodyguard goes where he goes and waits where he is told. Catch him at the right moment and walk out the way you came. Frighten him and he runs for his car."
 	if operation == NIGHT_VISIT:
 		return "Your face was on the tapes. Somebody has gone through the footage, found where you sleep and sent a crew to tidy up. They are already in the flat. Grab your go-bag from the kitchen corner and get out by the fire escape, or put the crew down. People who do this for a living carry better kit than any guard you have met."
+	if operation == FEAST:
+		return "Varga's ledger shows what the money was for: half the old town, bought on paper from people who do not know it yet. The notary signs at midnight, while the square follows the saint. The deeds are in his safe at the back of the Palazzo Ruvo. Walk in with the crowd by the south gate, gun out of sight, take the deeds and leave by the car in the lane behind the palazzo. The steward carries the study key."
 	if operation == VILLA:
 		return "The manifest names a buyer: Anselm Varga, who keeps his ledger on a drive in the study of his house above the sea. Tonight he has guests. Walk up the coast road to the party, take the drive and leave by the boathouse at the far end of the estate. The head of security carries the study key."
 	if operation == DOCKS:
@@ -176,11 +183,15 @@ static func item_name(operation: String) -> String:
 			return "MANIFEST"
 		VILLA:
 			return "LEDGER DRIVE"
+		FEAST:
+			return "DEEDS"
 	return "INTEL"
 
 static func recover_prompt(operation: String) -> String:
 	if is_quiet(operation):
 		return QUIET[operation]["prompt"]
+	if operation == FEAST:
+		return "[E] Take the sealed deeds"
 	if operation == VILLA:
 		return "[E] Take the ledger drive"
 	if operation == DOCKS:
@@ -205,6 +216,8 @@ static func recover_objective(operation: String) -> String:
 			return "OPERATION: PIER NINE | Take the manifest from the harbour master's office"
 		VILLA:
 			return "OPERATION: SALT VILLA | Take the ledger drive from Varga's study"
+		FEAST:
+			return "OPERATION: SAINT'S EVE | Take the deeds from the notary's safe"
 	return "OPERATION: UNEXPECTED GUEST | Recover the intel from the manager's office"
 
 static func secured_objective(operation: String) -> String:
@@ -225,6 +238,8 @@ static func secured_objective(operation: String) -> String:
 			return "MANIFEST SECURED | Back to the gate"
 		VILLA:
 			return "DRIVE SECURED | Reach the boat on the jetty"
+		FEAST:
+			return "DEEDS SECURED | To the car in the back lane"
 	return "INTEL SECURED | Return to the starting area"
 
 static func complete_objective(operation: String) -> String:
@@ -245,6 +260,8 @@ static func complete_objective(operation: String) -> String:
 			return "OPERATION COMPLETE | The manifest is yours"
 		VILLA:
 			return "OPERATION COMPLETE | Gone by sea with Varga's ledger"
+		FEAST:
+			return "OPERATION COMPLETE | The town keeps its houses"
 	return "OPERATION COMPLETE | Intel recovered and agent extracted"
 
 static func scene_for(operation: String) -> String:
@@ -267,6 +284,8 @@ static func scene_for(operation: String) -> String:
 			return "res://scenes/docks.tscn"
 		VILLA:
 			return "res://scenes/villa.tscn"
+		FEAST:
+			return "res://scenes/old_town.tscn"
 	return ""
 
 # The map file each operation is built from.
@@ -286,4 +305,6 @@ static func map_for(operation: String) -> String:
 			return "res://data/maps/docks.json"
 		VILLA:
 			return "res://data/maps/villa.json"
+		FEAST:
+			return "res://data/maps/old_town.json"
 	return "res://data/maps/hotel.json"

@@ -14,6 +14,7 @@ const Reputation = preload("res://scripts/reputation.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Score = preload("res://scripts/score.gd")
 const Windows = preload("res://scripts/windows.gd")
+const TraceWatch = preload("res://scripts/trace_watch.gd")
 const Earshot = preload("res://scripts/noise.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
@@ -173,6 +174,12 @@ func _ready() -> void:
 	lamp_watch.name = "LampWatch"
 	add_child(lamp_watch)
 	lamp_watch.watch.call_deferred(get_parent())
+	var trace_watch := TraceWatch.new()
+	trace_watch.name = "TraceWatch"
+	trace_watch.windows = windows
+	trace_watch.doors = doors
+	trace_watch.mission = self
+	add_child(trace_watch)
 	var routines := GuardRoutines.new()
 	routines.name = "Routines"
 	routines.doors = doors
@@ -1014,6 +1021,10 @@ func security_roster() -> Array[Node]:
 		if not member.is_queued_for_deletion():
 			result.append(member)
 	return result
+
+# A guard found a way in that had been left showing.
+func note_breach(kind: String) -> void:
+	incident_log.record(elapsed_seconds, "breach", kind, "Site security finds a %s that should be shut." % kind)
 
 func record_security_alert() -> void:
 	hide_operation_intro()

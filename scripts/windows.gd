@@ -2,13 +2,16 @@ extends Node3D
 # A second way in: sash windows, listed in a map file. The wall behind stays
 # solid; the agent climbs from one side to the other. Latched from the inside,
 # so from the yard the catch has to be forced first (hold E, standing still),
-# and from the room it simply opens. Guards and civilians never use them.
+# and from the room it simply opens. Guards and civilians never use them, but
+# they notice one left up (trace_watch.gd): climbing through while sneaking
+# takes longer and pulls it down behind you.
 
 const REACH_ACROSS := 1.25
 const REACH_ALONG := 0.9
 const LANDING := 0.9          # how far from the middle of the wall the agent ends up
 const FORCE_SECONDS := 2.0
 const CLIMB_SECONDS := 1.5
+const QUIET_SECONDS := 2.2
 const STILL := 0.6
 const WIDTH := 1.3
 const SILL := 1.0
@@ -31,7 +34,7 @@ func build(entry: Dictionary) -> Dictionary:
 		"root": root, "at": root.position, "label": str(entry["label"]),
 		# The direction through the wall, and which way along it is the open air.
 		"across": Vector3(1, 0, 0) if turned else Vector3(0, 0, 1), "outside": float(entry["outside"]),
-		"half": float(entry.get("half", 0.15)), "forced": false, "progress": 0.0,
+		"half": float(entry.get("half", 0.15)), "forced": false, "ajar": false, "progress": 0.0,
 		"shut": [], "open": [],
 	}
 	var frame := matte(Color(0.20, 0.15, 0.11), 0.0)
@@ -82,9 +85,9 @@ func slab(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> Mes
 
 func show_state(window: Dictionary) -> void:
 	for mesh: MeshInstance3D in window["shut"]:
-		mesh.visible = not bool(window["forced"])
+		mesh.visible = not bool(window["ajar"])
 	for mesh: MeshInstance3D in window["open"]:
-		mesh.visible = bool(window["forced"])
+		mesh.visible = bool(window["ajar"])
 
 # Which window the agent is standing at, or -1.
 func nearest(from: Vector3) -> int:
@@ -118,6 +121,7 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float) -> String:
 			window["progress"] = float(window["progress"]) + delta
 			if float(window["progress"]) >= FORCE_SECONDS:
 				window["forced"] = true
+				window["ajar"] = true
 				show_state(window)
 				player.call("play_cue", "latch")
 				return ""
@@ -127,11 +131,13 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float) -> String:
 	if asked:
 		var landing: Vector3 = Vector3(window["at"]) - across * side * LANDING
 		landing.y = player.global_position.y
-		if bool(player.call("vault", landing, CLIMB_SECONDS)):
+		var quiet := bool(player.get("crouched"))
+		if bool(player.call("vault", landing, QUIET_SECONDS if quiet else CLIMB_SECONDS)):
 			window["forced"] = true
+			window["ajar"] = not quiet
 			show_state(window)
 		return ""
-	return "[E] Climb through the window"
+	return "[E] Climb through and shut it behind you" if bool(player.get("crouched")) else "[E] Climb through the window  ·  sneak to shut it after"
 
 # For tests.
 func window_named(label: String) -> Dictionary:

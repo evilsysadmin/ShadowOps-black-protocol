@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const Disguise = preload("res://scripts/disguise.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 var patrol_points: Array[Vector3] = [Vector3(0.8, 0.0, -6.0), Vector3(0.8, 0.0, 2.0)]
@@ -73,6 +74,8 @@ var tactic := Tactic.RUN
 var tactic_time := 0.0
 var cover_point := Vector3.INF
 var peek_point := Vector3.INF
+# Close enough to the agent to wonder whose face is in that uniform.
+var doubting := false
 # No cover anywhere near: he gave ground and stands weapon up instead of kneeling in the open.
 var open_cover := false
 # Where the danger is, and whether the agent was actually seen there.
@@ -548,11 +551,26 @@ func on_edge() -> float:
 	return 1.0 + EDGE_BONUS if is_instance_valid(mission) and mission.get("alert_announced") == true else 1.0
 
 # A stranger strolling where anyone may is not worth a second look, until this
-# guard has heard an alarm: from then on he knows who he is looking for.
+# guard has heard an alarm: from then on he knows who he is looking for. A
+# uniform gets further, but not past a man close enough to see whose face is in it.
 func passes_as_public() -> bool:
-	if ever_alerted or on_edge() > 1.0 or state == GuardState.ALERT or state == GuardState.COVER:
+	doubting = false
+	if ever_alerted or state == GuardState.ALERT or state == GuardState.COVER:
 		return false
-	return player.has_method("blends_in") and bool(player.call("blends_in"))
+	var dressed := agent_disguised()
+	if on_edge() > 1.0 and not dressed:
+		return false
+	if not (player.has_method("blends_in") and bool(player.call("blends_in"))):
+		return false
+	if dressed and not bool(player.call("in_public_zone")):
+		var worn: Dictionary = player.get("disguise")
+		if gap_to_agent() < Disguise.recognise_range(rank, bool(worn.get("stained", false)), on_edge() > 1.0):
+			doubting = sees_player()
+			return false
+	return true
+
+func agent_disguised() -> bool:
+	return is_instance_valid(player) and player.has_method("disguised") and bool(player.call("disguised"))
 
 # A curious guard must identify the player; a recently alerted guard can reacquire immediately.
 func update_detection(delta: float, player_crouched: bool) -> void:
@@ -562,6 +580,8 @@ func update_detection(delta: float, player_crouched: bool) -> void:
 	var murk := Darkness.NOTICE if agent_shadowed() and not torch_on_agent() else 1.0
 	# With shots in his ears he is looking for whoever fired them.
 	var keyed_up := 2.5 if shots_heard > 0 else 1.0
+	if agent_disguised() and not ever_alerted:
+		murk *= Disguise.DOUBT
 	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * murk * float(profile["notice"]) * on_edge() * keyed_up * recognition(gap_to_agent()))
 	state = GuardState.SUSPICIOUS
 	search_from_alert = false
@@ -687,6 +707,8 @@ func open_to_takedown(from: Vector3) -> bool:
 func take_down(from: Vector3) -> bool:
 	if not open_to_takedown(from):
 		return false
+	# No blood on a man put down by hand: his clothes are worth more.
+	set_meta("clean_clothes", true)
 	Effects.puff(get_parent(), global_position)
 	fall(global_position - from)
 	return true

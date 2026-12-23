@@ -264,6 +264,10 @@ static func loot_spec(item: Dictionary, held_id: String, held_condition: float) 
 				"chips": [["L switches it on", GOOD], ["gives you away in the dark", BAD], ["%.1f kg" % Inventory.TORCH_WEIGHT, NEUTRAL]]}
 		"gear":
 			spec = gear_spec(str(item["gear"]), false, float(item.get("condition", 0.5)), float(item.get("bonus", 0.0)))
+		"uniform":
+			var bloody := bool(item["stained"])
+			spec = {"icon": ItemIcon.make("vest", FieldHud.ACCENT), "title": "His uniform", "sub": "Change into it  ·  T leaves it",
+				"chips": [["pass as one of them", GOOD], ["blood on it" if bloody else "clean", BAD if bloody else GOOD], ["seniors know faces", NEUTRAL]]}
 		"key":
 			spec = {"icon": ItemIcon.make("key", FieldHud.AMBER), "title": "Key  ·  %s" % str(item["label"]), "chips": [["opens a door on this job", NEUTRAL]]}
 	return spec

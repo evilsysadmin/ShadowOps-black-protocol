@@ -103,6 +103,8 @@ var head: Node3D
 var look := "agent"
 # Set before build(): a guard without the peaked cap, so a patrol is not four caps.
 var bareheaded := false
+# Set before build(): somebody else's clothes on this particular skin and hair.
+var own_colouring := false
 # glTF of the sidearm in hand; set before build().
 var weapon_model := DEFAULT_WEAPON_MODEL
 # Civilians never draw a weapon: skip its sixteen-odd parts entirely.
@@ -252,6 +254,9 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 		style["hair"] = style.get("hair", AUTHORED_HAIR)
 		if (style["skin"] as Color).r < 0.40:
 			style["hair"] = HAIRS[trait_of(persona, "hair", 2)]
+	if own_colouring:
+		style["skin"] = AUTHORED_SKIN
+		style["hair"] = AUTHORED_HAIR
 	var cloth := make_material(uniform)
 	var pants := make_material(trousers)
 	SurfaceKit.cloth(cloth)
@@ -1039,7 +1044,7 @@ func begin_collapse(local_travel := Vector2.ZERO, pose_seed := 0) -> void:
 		ragdoll = Ragdoll.drop(self, get_parent(), shove + Vector3(0, 0.25, 0))
 		# A guard's own spot follows his body, to be searched; the agent's camera
 		# must not jump when his comes to rest.
-		if look == "agent":
+		if look == "agent" or own_colouring:
 			ragdoll.set_meta("keep_host", true)
 
 # A stable, seeded resting pose: twisted torso, head lolled, arms flung out

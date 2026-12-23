@@ -174,6 +174,23 @@ func script_from(source: String) -> GDScript:
 	script.reload()
 	return script
 
+const DRESSED_SOURCE := """extends CharacterBody3D
+var disguise := {}
+var controls_enabled := true
+var crouched := false
+var health := 100
+func disguised() -> bool:
+	return not disguise.is_empty()
+func in_public_zone() -> bool:
+	return false
+func blends_in() -> bool:
+	return disguised()
+func eye_height() -> float:
+	return 1.6
+func play_cue(_name) -> void:
+	pass
+"""
+
 func make_arena() -> Node3D:
 	var arena := Node3D.new()
 	add_child(arena)
@@ -601,6 +618,21 @@ func check_arena() -> void:
 	check(rookie.call("zone_at", rookie.global_position + Vector3(0, 1.15, 0)) == preload("res://scripts/hit_zones.gd").Zone.HEAD, "a round at the top of a ducked man is a head shot")
 	drive(rookie, 14.0, func() -> bool: return int(rookie.get("state")) != Guard.GuardState.COVER)
 	check(int(rookie.get("state")) != Guard.GuardState.COVER, "but not for ever")
+
+	# A uniform gets the agent past them, but not under a senior man's nose.
+	var stranger := arena.get_node("Agent") as CharacterBody3D
+	var plain: Script = stranger.get_script()
+	stranger.set_script(script_from(DRESSED_SOURCE))
+	for case in [["rookie", 3.0, false, true], ["veteran", 3.0, false, false], ["veteran", 8.0, false, true], ["veteran", 8.0, true, false]]:
+		stranger.global_position = Vector3(8.0, 0.05, -6.0)
+		var passerby := add_guard(arena, "Watch%s%d%s" % [case[0], int(case[1]), case[2]], case[0], Vector3(8.0, 0.05, -6.0 + float(case[1])))
+		passerby.set("player", stranger)
+		stranger.set("disguise", {"kind": "patrol", "stained": case[2]})
+		check(passerby.passes_as_public() == case[3], "a %s %d m off, stained %s: passes %s" % [case[0], int(case[1]), case[2], case[3]])
+		stranger.set("disguise", {})
+		check(not passerby.passes_as_public(), "in his own clothes he is challenged where he may not be")
+		passerby.free()
+	stranger.set_script(plain)
 
 	# Juniors lean out for two rounds at a time.
 	for rank in ["rookie", "regular"]:

@@ -806,6 +806,11 @@ func fire() -> void:
 	var lamp := BreakableLamps.aimed(level, origin, aim_point + camera.project_ray_normal(center) * 0.2)
 	if not lamp.is_empty():
 		aim_point = lamp["point"]
+	# So is a torch somebody dropped.
+	var drops := level.get_node_or_null("Mission/Drops")
+	var torch: Dictionary = drops.call("torch_aimed", origin, aim_point + camera.project_ray_normal(center) * 0.3) if drops != null and lamp.is_empty() else {}
+	if not torch.is_empty():
+		aim_point = torch["point"]
 	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
 	# The round strays from the sights with range, movement and recoil.
 	var stray := spread_at(muzzle.distance_to(aim_point))
@@ -818,6 +823,8 @@ func fire() -> void:
 		# A wide round carries on to whatever is behind.
 		length = far
 		lamp = BreakableLamps.aimed(level, muzzle, muzzle + (aim_point - muzzle).normalized() * (muzzle.distance_to(aim_point) + 0.2))
+		if drops != null and lamp.is_empty():
+			torch = drops.call("torch_aimed", muzzle, muzzle + (aim_point - muzzle).normalized() * (muzzle.distance_to(aim_point) + 0.3))
 	# Resolve from the character as well, so the camera cannot fire through cover.
 	var shot := PhysicsRayQueryParameters3D.create(muzzle, muzzle + (aim_point - muzzle).normalized() * length)
 	shot.exclude = [agent.get_rid()]
@@ -859,5 +866,8 @@ func fire() -> void:
 	# Nothing in the way and within reach: the glass goes.
 	if not lamp.is_empty() and muzzle.distance_to(lamp["point"]) <= reach and (impact.is_empty() or muzzle.distance_to(impact.get("position")) >= muzzle.distance_to(lamp["point"]) - 0.2):
 		BreakableLamps.smash(level, lamp["entry"], lamp["point"])
+		agent.call("play_cue", "glass")
+	if not torch.is_empty() and muzzle.distance_to(torch["point"]) <= reach and (impact.is_empty() or muzzle.distance_to(impact.get("position")) >= muzzle.distance_to(torch["point"]) - 0.35):
+		drops.call("smash_torch", torch["thing"])
 		agent.call("play_cue", "glass")
 	feedback_time = 0.65

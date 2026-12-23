@@ -2914,6 +2914,18 @@ func check_bodies_and_torches(scene: Node3D) -> void:
 	var held := int(preload("res://scripts/inventory.gd").session.get("torches", 0))
 	drops.call("pick_up", before, agent)
 	check(int(preload("res://scripts/inventory.gd").session.get("torches", 0)) == held + 1 and not drops.call("lit_near", things.back()["at"]), "taking it pockets the torch and puts the light out")
+	# A round through one on the floor smashes it: dark, silent from then on, no loot.
+	var spare: Dictionary = drops.call("leave", {"kind": "torch"}, agent.global_position + Vector3(0, 0, -3.0))
+	var lens: Vector3 = (spare["node"] as Node3D).global_position
+	var from := lens + Vector3(0, 1.5, 2.5)
+	check(drops.call("torch_aimed", from + Vector3(1.0, 0, 0), lens * 2.0 - from + Vector3(1.0, 0, 0)).is_empty(), "a shot wide of a torch leaves it burning")
+	var camera: Camera3D = agent.get("camera")
+	var view := camera.global_transform
+	camera.look_at_from_position(from, lens)
+	agent.get("combat").call("fire")
+	camera.global_transform = view
+	check(spare["item"].get("broken", false) and not drops.call("lit_near", lens), "shooting a torch on the floor puts it out")
+	check((spare["node"] as Node3D).find_children("*", "SpotLight3D", true, false).all(func(light): return not light.visible) and drops.call("torch_aimed", from, lens * 2.0 - from).is_empty() and drops.call("nearest", lens) != (drops.get("things") as Array).find(spare), "a broken torch gives no light and is not worth picking up")
 	# In the pack, and it works.
 	var Pack := preload("res://scripts/pack.gd")
 	check(Pack.sync_for(agent)["placed"].any(func(item): return item["kind"] == "torch"), "the torch is in the pack")

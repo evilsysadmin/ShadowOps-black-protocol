@@ -299,6 +299,7 @@ func run_regression() -> void:
 	check(is_equal_approx(agent_script.camera_shoulder_offset(1.0, true, false, true), 0.46), "cover keeps shoulder tucked when aiming")
 	check(is_equal_approx(agent_script.camera_shoulder_offset(1.0, false, true, false), 0.50), "crouch shoulder near body")
 	check(is_equal_approx(agent_script.camera_shoulder_offset(-1.0, false, false, false), -0.62), "normal left shoulder preserved")
+	await check_borrowed_shoulder()
 	var operations := preload("res://scripts/operation_catalog.gd")
 	var handler := preload("res://scripts/handler_dialogue.gd")
 	check(handler.relationship("share") != handler.relationship("retain"), "handler remembers decision")
@@ -3896,6 +3897,40 @@ func check_civilians(hotel: Node) -> void:
 	agent.global_position = shot_at
 	guard.global_position = shot_from
 	await get_tree().process_frame
+
+# A wall in front of the camera's shoulder: aim from the other one.
+func check_borrowed_shoulder() -> void:
+	var yard := Node3D.new()
+	add_child(yard)
+	var agent: CharacterBody3D = preload("res://scripts/agent.gd").new()
+	agent.field_mode = true
+	agent.position = Vector3(400, 0.05, 400)
+	yard.add_child(agent)
+	agent.set_physics_process(false)
+	agent.set_process(false)
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.0, 3.0, 0.3)
+	shape.shape = box
+	wall.add_child(shape)
+	# Ahead and to the right of him, where the right shoulder looks.
+	wall.position = Vector3(400.9, 1.5, 398.6)
+	yard.add_child(wall)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	agent.aiming = true
+	check(not agent.shoulder_open(1.0) and agent.shoulder_open(-1.0), "the wall blocks one shoulder only")
+	agent.choose_shoulder(0.1)
+	check(agent.borrowed_shoulder and agent.shoulder > 0.0, "he aims over the other one without changing his choice")
+	wall.position.z = 420.0
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	agent.choose_shoulder(0.1)
+	check(agent.borrowed_shoulder, "not the instant it clears")
+	agent.choose_shoulder(0.5)
+	check(not agent.borrowed_shoulder, "and back once it stays clear")
+	yard.queue_free()
 
 func check_camera_and_review(relay: Node) -> void:
 	var camera: Node = relay.get_node_or_null("CCTV-1")

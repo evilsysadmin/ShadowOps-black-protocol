@@ -115,7 +115,8 @@ const SIGHT_ROUND_LOW := 12.0
 const DARK_FIGHT := 8.0
 const DARK_HUNT := 5.0
 const DARK_ROUND := 3.3
-const DARK_ROUND_LOW := 2.3
+# Low in the shadow he is harder to pick out, however hard they are looking.
+const DARK_LOW := 0.7
 # Recognition takes longer the further off he is: full speed within NEAR_LOOK,
 # down to FAR_SHARE of it at SIGHT_ROUND.
 const NEAR_LOOK := 5.5
@@ -935,7 +936,7 @@ func sees_player() -> bool:
 	if offset.length() > maxf(sight_range, GuardTorch.REACH):
 		return false
 	if agent_shadowed():
-		sight_range = DARK_FIGHT if fighting else DARK_HUNT if hunting else (DARK_ROUND_LOW if crouching else DARK_ROUND) * keen
+		sight_range = (DARK_FIGHT if fighting else DARK_HUNT if hunting else DARK_ROUND * keen) * (DARK_LOW if crouching else 1.0)
 	if torch != null and torch.covers(offset, facing):
 		sight_range = maxf(sight_range, GuardTorch.REACH)
 	if offset.length() > sight_range:
@@ -979,7 +980,8 @@ func challenge(delta: float) -> void:
 		facing = away.normalized()
 	velocity.x = 0.0
 	velocity.z = 0.0
-	suspicion = minf(1.0, suspicion + delta * SHAPE_NOTICE * float(profile["notice"]) * on_edge() * (2.5 if shots_heard > 0 else 1.0) * recognition(away.length()))
+	var low := DARK_LOW if bool(player.get("crouched")) else 1.0
+	suspicion = minf(1.0, suspicion + delta * SHAPE_NOTICE * low * float(profile["notice"]) * on_edge() * (2.5 if shots_heard > 0 else 1.0) * recognition(away.length()))
 	if suspicion >= 1.0:
 		enter_alert(true)
 	elif state == GuardState.PATROL:

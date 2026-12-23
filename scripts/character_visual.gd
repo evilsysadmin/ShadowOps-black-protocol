@@ -115,6 +115,9 @@ var own_colouring := false
 var weapon_model := DEFAULT_WEAPON_MODEL
 # Civilians never draw a weapon: skip its sixteen-odd parts entirely.
 var armed := true
+# Given up: both hands where they can be seen.
+var hands_up := false
+var surrender_blend := 0.0
 # Accessories shown on the weapon, set before build: a can at the muzzle, a longer magazine.
 const SUPPRESSOR_MODEL := "res://assets/weapons/suppressor.glb"
 var fit_suppressor := false
@@ -759,6 +762,14 @@ func gun_bulk() -> Vector3:
 	return LONG_ARM_BULK if long_arm() else GUN_BULK
 
 # Put a different weapon in the hand: rebuilds the held prop and the grips.
+# The gun is shot out of his hand, or taken off him.
+func lose_weapon() -> void:
+	armed = false
+	end_clear()
+	if is_instance_valid(pistol_node):
+		pistol_node.free()
+		pistol_node = null
+
 func change_weapon(model_path: String, grip: Vector3, blade: float, muzzle: Vector3, extension: String, suppressor: bool) -> void:
 	weapon_model = model_path
 	support_grip = grip
@@ -1455,6 +1466,11 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	carry_smoke(delta, blend)
 	carry_gesture(delta, blend)
 	reach_for_holster()
+	surrender_blend = lerpf(surrender_blend, 1.0 if hands_up else 0.0, blend)
+	if surrender_blend > 0.01:
+		for i in shoulders.size():
+			shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 2.3, surrender_blend)
+			elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.7, surrender_blend)
 	hold_with_support_hand()
 	if reloading or not drawn:
 		end_clear()

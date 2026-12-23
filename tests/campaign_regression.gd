@@ -2908,9 +2908,9 @@ func check_held_torch(scene: Node3D) -> void:
 	torch.global_position = guard.global_position + Vector3(0, 1.2, 0) + ahead * 0.45
 	var lens := torch.global_position
 	var from := lens + ahead * 3.0 + Vector3(0, 0.3, 0)
-	check(guard.call("torch_in_line", from, lens * 2.0 - from) == lens, "a shot through the lens finds the torch")
-	check(guard.call("torch_in_line", from + Vector3(0, 0.6, 0), lens * 2.0 - from + Vector3(0, 0.6, 0)) == Vector3.INF, "a shot over it does not")
-	check(guard.call("torch_in_line", lens - ahead * 3.0, lens + ahead) == Vector3.INF, "nor one from behind him, with his body in the way")
+	check(guard.call("shootable_in_line", from, lens * 2.0 - from).get("part") == "torch", "a shot through the lens finds the torch")
+	check(guard.call("shootable_in_line", from + Vector3(0, 0.9, 0), lens * 2.0 - from + Vector3(0, 0.9, 0)).is_empty(), "a shot over it does not")
+	check(guard.call("shootable_in_line", lens - ahead * 3.0, lens + ahead).is_empty(), "nor one from behind him, with his body in the way")
 	var whole: int = guard.get("health")
 	var camera: Camera3D = agent.get("camera")
 	var view := camera.global_transform
@@ -2923,7 +2923,36 @@ func check_held_torch(scene: Node3D) -> void:
 	check(torch.get("broken") and not torch.get("lit") and guard.get("health") == whole, "shooting the torch in his hand smashes it without wounding him")
 	check(float(guard.get("startled")) > 0.0 and float(guard.get("attack_timer")) > float(guard.get("startled")) and str(guard.get("speech").text) != "", "he jumps, shouts and cannot fire straight back")
 	torch.call("advance", 1.0, true, true, agent.global_position)
-	check(not torch.get("lit") and guard.call("torch_in_line", from, lens * 2.0 - from) == Vector3.INF, "and it never comes back on")
+	check(not torch.get("lit") and guard.call("shootable_in_line", from, lens * 2.0 - from).get("part") != "torch", "and it never comes back on")
+
+func check_disarm_and_radio(scene: Node3D) -> void:
+	var mission: Node = scene.get_node("Mission")
+	var agent := scene.get_node("Agent") as CharacterBody3D
+	var roster: Array = mission.call("security_roster")
+	var guard: CharacterBody3D = roster[roster.size() - 2]
+	var ahead: Vector3 = guard.get("facing")
+	var whole: int = guard.get("health")
+	var radio: Node3D = guard.get("radio_prop")
+	var front := radio.global_position + ahead * 2.0
+	check(guard.call("shootable_in_line", front, radio.global_position * 2.0 - front).get("part") == "radio", "the radio on his shoulder can be picked out")
+	guard.set("radio_clock", 0.5)
+	guard.call("shoot_off", "radio", guard.global_position + ahead * 6.0)
+	check(guard.get("radio_broken") and guard.get("radioed") and float(guard.get("radio_clock")) < 0.0 and not radio.visible and guard.get("health") == whole, "a broken radio calls nobody and draws no blood")
+	var drops: Node3D = mission.get("drops")
+	var before: int = (drops.get("things") as Array).size()
+	guard.set("rank", "rookie")
+	guard.set("kind", "patrol")
+	guard.call("shoot_off", "gun", guard.global_position + ahead * 4.0)
+	var things: Array = drops.get("things")
+	check(guard.get("disarmed") and things.size() == before + 1 and things.back()["item"]["kind"] == "weapon", "a gun shot out of his hand lands on the floor")
+	var body: Node3D = guard.get("body")
+	check(guard.get("surrendered") and body.get("hands_up") and body.get("pistol_node") == null and guard.get("health") == whole, "a rookie held at close range puts his hands up, unhurt and empty handed")
+	check(guard.call("open_to_takedown", guard.global_position + ahead * 0.8), "and can be put out from in front")
+	var loot: Array = preload("res://scripts/body_loot.gd").items(guard, 0)
+	check(loot[0]["kind"] == "weapon" and loot[0]["taken"], "his weapon is not on him to be looted twice")
+	guard.call("advance_disarmed", 7.0, false)
+	check(not guard.get("surrendered") and not body.get("hands_up"), "left alone, he runs for help")
+	guard.remove_meta("loot")
 
 func check_bodies_and_torches(scene: Node3D) -> void:
 	var mission: Node = scene.get_node("Mission")
@@ -3122,6 +3151,7 @@ func check_alarm() -> void:
 			await check_gunpoint(scene, agent)
 			await check_bodies_and_torches(scene)
 			check_held_torch(scene)
+			check_disarm_and_radio(scene)
 			check(not alarm.ringing and not alarm.siren.playing, "quiet until somebody calls it in")
 			mission.call("call_backup", mission.call("security_roster")[0], agent.global_position)
 			check(alarm.ringing and alarm.banner.visible and alarm.times_rung == 1, "a radio call sets the klaxon off")

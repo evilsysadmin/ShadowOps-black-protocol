@@ -256,6 +256,10 @@ func update_operation(index: int) -> void:
 # Where the agent comes in, which the briefing may show: the way in is known, what waits inside is not.
 func site_entry(operation: String) -> Vector3:
 	match operation:
+		Operations.WIRE:
+			return ArchiveLevel.ASSISTED_SPAWN if Campaign.intel_choice == "share" else ArchiveLevel.INDEPENDENT_SPAWN
+		Operations.BRAKES:
+			return DocksLevel.SPAWN
 		Operations.CONTRACT:
 			return CasinoLevel.SPAWN
 		Operations.VILLA:
@@ -290,6 +294,10 @@ func site_tips(operation: String) -> Array:
 
 func main_objective_point(operation: String) -> Vector3:
 	match operation:
+		Operations.WIRE:
+			return preload("res://scripts/open_line.gd").SPOT
+		Operations.BRAKES:
+			return preload("res://scripts/loose_wheel.gd").SPOT
 		Operations.ARCHIVE:
 			return ArchiveLevel.LEDGER_POINT
 		Operations.RELAY:

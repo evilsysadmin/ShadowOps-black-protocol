@@ -14,6 +14,7 @@ const Reputation = preload("res://scripts/reputation.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Score = preload("res://scripts/score.gd")
 const Windows = preload("res://scripts/windows.gd")
+const Earshot = preload("res://scripts/noise.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
@@ -101,6 +102,10 @@ var loot_notice_remaining := 0.0
 var score: Score
 var windows: Windows
 var failure_reason := "Agent incapacitated"
+# A quiet contract is done on the spot: how far along, and when it next clinks.
+const CLINK_EVERY := 1.6
+var work_done := 0.0
+var clink_in := 0.0
 
 func _ready() -> void:
 	player = get_parent().get_node("Agent") as CharacterBody3D
@@ -114,7 +119,7 @@ func _ready() -> void:
 	add_child(score)
 	campaign_replay = not favour_assignment and Campaign.operation_completed(operation_id)
 	boot_entries = LevelMap.boots(LevelMap.read(Operations.map_for(operation_id)))
-	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.90, 0.30, 0.24) if operation_id == Operations.CONTRACT else Color(0.28, 0.85, 0.78), false)
+	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.90, 0.30, 0.24) if operation_id in Operations.CONTRACTS else Color(0.28, 0.85, 0.78), false)
 	exit = marker(exit_point, "EXTRACTION", Color(0.93, 0.72, 0.31), true)
 	exit.hide()
 	var hud := CanvasLayer.new()
@@ -252,6 +257,8 @@ func _ready() -> void:
 		show_radio("HANDLER / Varga's drive is in the study, behind the hall. His security chief carries the key, or work the lock. Your boat is at the jetty on the far side, so do not come back the way you went in.")
 	elif operation_id == Operations.DOCKS:
 		show_radio("HANDLER / The manifest is in the harbour master's office, in the admin block on the far side of the yard. The foreman carries the key; the records keyholder carries another. Or work the lock. Mind the cameras.")
+	elif Operations.is_quiet(operation_id):
+		show_radio(Operations.QUIET[operation_id]["radio"])
 	elif operation_id == Operations.CONTRACT:
 		show_radio("AGENT / Ferrant. Pale suit, one bodyguard. He never stays anywhere long, and if he bolts it is for his car out front.")
 	elif operation_id == Operations.CASINO:
@@ -340,6 +347,8 @@ static func intro_context(operation: String, is_favour: bool, intel_choice: Stri
 		context = "PIER NINE / SOUTH GATE"
 	elif operation == Operations.CASINO:
 		context = "GILDED LILY / SERVICE ENTRANCE"
+	elif Operations.is_quiet(operation):
+		context = Operations.QUIET[operation]["context"]
 	elif operation == Operations.CONTRACT:
 		context = "GILDED LILY / A PAID JOB"
 	elif operation == Operations.ARCHIVE:
@@ -671,11 +680,17 @@ func _physics_process(delta: float) -> void:
 				var at_door: String = at_window if not at_window.is_empty() else doors.call("offer", player, asked, held, delta)
 				if not at_door.is_empty():
 					prompt.text = at_door
+	# A wire or a wheel is not picked up: E is held on the spot until it is done.
+	if reachable and stage == Stage.RECOVER and Operations.is_quiet(operation_id):
+		var holding := Input.is_physical_key_pressed(KEY_E) and pointer_captured()
+		interact_requested = work_quietly(delta, holding)
+		var share := roundi(100.0 * work_done / float(Operations.QUIET[operation_id]["seconds"]))
+		prompt.text = "%s… %d%%" % [Operations.QUIET[operation_id]["working"], share] if holding else Operations.recover_prompt(operation_id)
 	if interact_requested and reachable and pointer_captured():
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
-			show_radio("AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
+			show_radio(Operations.QUIET[operation_id]["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
 			intel.hide()
 			exit.show()
 		else:
@@ -695,8 +710,8 @@ func _physics_process(delta: float) -> void:
 				# Whoever came for the agent is dealt with, and what they had on tape goes with them.
 				record_failed = not Footage.clear()
 				stage = Stage.COMPLETE
-			elif operation_id == Operations.CONTRACT:
-				record_failed = not Campaign.record_contract(final_field_report)
+			elif operation_id in Operations.CONTRACTS:
+				record_failed = not Campaign.record_contract(final_field_report, operation_id)
 				stage = Stage.COMPLETE
 			elif operation_id == Operations.VILLA:
 				record_failed = not Campaign.record_villa(final_field_report)
@@ -933,6 +948,31 @@ func refresh_overlay() -> void:
 
 # --- contracts ---------------------------------------------------------------
 
+# One frame of work on a quiet contract; true on the frame it is finished. It
+# only counts standing still, it looks as bad as it is, and a noisy one is heard.
+func work_quietly(delta: float, holding: bool) -> bool:
+	var job: Dictionary = Operations.QUIET[operation_id]
+	var still: bool = Vector2(player.velocity.x, player.velocity.z).length() < Doors.PICK_STILL
+	if not holding or not still:
+		clink_in = 0.0
+		return false
+	player.call("act_openly", 0.3)
+	work_done = minf(work_done + delta, float(job["seconds"]))
+	if float(job["noise"]) > 0.0:
+		clink_in -= delta
+		if clink_in <= 0.0:
+			clink_in = CLINK_EVERY
+			Earshot.emit(get_parent(), player.global_position, float(job["noise"]))
+			player.call("play_cue", "latch", 0.6)
+	return work_done >= float(job["seconds"])
+
+# Once they know somebody has been, there is nothing left to sell.
+func blow_quiet_job() -> void:
+	if not Operations.is_quiet(operation_id) or (stage != Stage.RECOVER and stage != Stage.EXTRACT):
+		return
+	failure_reason = "They know someone was here"
+	agent_incapacitated()
+
 func contract_targets() -> Array[Node]:
 	var result: Array[Node] = []
 	for member in SceneGroups.under(get_parent(), ["targets"]):
@@ -983,6 +1023,7 @@ func record_security_alert() -> void:
 			security_label.show()
 			security_label.text = "SECURITY | Full alert recorded, guards on edge"
 			security_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.32))
+		blow_quiet_job.call_deferred()
 
 # Seconds a backup call keeps further calls from being made.
 const BACKUP_COOLDOWN := 25.0

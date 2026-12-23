@@ -49,7 +49,7 @@ func _ready() -> void:
 	var message := card(panel, FieldHud.ACCENT)
 	line(message, "HANDLER / SECURE MESSAGE", 15, FieldHud.ACCENT)
 	line(message, Handler.relationship(Campaign.intel_choice), 18, FieldHud.TEXT)
-	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.CONTRACT]:
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA] + Operations.CONTRACTS:
 		var completed := Campaign.operation_completed(operation)
 		var open := Campaign.available_operations().has(operation)
 		var tint := FieldHud.ACCENT if completed else (FieldHud.AMBER if open else FieldHud.MUTED)

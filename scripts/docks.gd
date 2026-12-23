@@ -12,6 +12,10 @@ const MANIFEST_POINT := Vector3(-46.0, 1.15, -39.9)
 # Guards hold their posts this long, so the gate is never watched on arrival.
 const OPENING_GRACE := 5.0
 
+# What job is on tonight, and where it points; a contract run in the same yard changes both.
+var job_id := "pier_nine"
+var objective_at := MANIFEST_POINT
+
 func _ready() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
@@ -55,8 +59,8 @@ func _ready() -> void:
 	var mission := Node3D.new()
 	mission.name = "Mission"
 	mission.set_script(preload("res://scripts/mission.gd"))
-	mission.set("operation_id", "pier_nine")
-	mission.set("intel_point", MANIFEST_POINT)
+	mission.set("operation_id", job_id)
+	mission.set("intel_point", objective_at)
 	mission.set("exit_point", Vector3(SPAWN.x, 0.65, SPAWN.z))
 	mission.set("side_entries", map.get("side_objectives", []))
 	mission.set("alarm_entries", map.get("alarm_panels", []))

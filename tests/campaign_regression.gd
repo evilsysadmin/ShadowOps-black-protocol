@@ -966,6 +966,7 @@ func run_regression() -> void:
 	await check_bodies_hidden()
 	check_score()
 	await check_windows()
+	await check_quiet_contracts()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if failures == 0:
 		print("CAMPAIGN REGRESSION PASSED")
@@ -1868,6 +1869,58 @@ func check_windows() -> void:
 			agent.call("advance_vault", 0.05)
 		check(not agent.call("vaulting") and (agent.global_position - at).dot(across) * outside > 0.8 and absf(agent.global_position.y) < 0.2, "%s: the agent comes down on the far side" % site)
 		house.queue_free()
+		await get_tree().physics_frame
+
+# The wire and the wheel: paid once each and kept across a reload; done by
+# holding E while standing still; lost the moment a full alert is raised.
+func check_quiet_contracts() -> void:
+	var Ops := preload("res://scripts/operation_catalog.gd")
+	var campaign_script := preload("res://scripts/campaign.gd")
+	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var probe := campaign_script.new()
+	check(not probe.record_contract(clean, Ops.WIRE), "no quiet work before the first job")
+	check(probe.record_intel("retain", clean), "first job done")
+	var expected := probe.earned_credits()
+	for job in [Ops.WIRE, Ops.BRAKES]:
+		check(Ops.available_operations(true).has(job) and not Ops.available_operations(false).has(job), "%s opens with the second job" % job)
+		expected += probe.reward_for_completion(true, clean, Ops.pay_scale(job))
+		check(probe.record_contract(clean, job) and probe.record_contract(clean, job) and probe.earned_credits() == expected, "%s pays once" % job)
+	check(not probe.record_contract(clean, Ops.VILLA), "a rung of the ladder cannot be claimed as a side job")
+	var again := campaign_script.new()
+	again.load_campaign()
+	check(not again.save_blocked and again.operation_completed(Ops.WIRE) and again.operation_completed(Ops.BRAKES) and again.earned_credits() == expected, "both survive a reload")
+	probe.free()
+	again.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var restore := campaign_script.new()
+	restore.record_intel("retain", clean)
+	restore.free()
+	Campaign.load_campaign()
+	for job in [Ops.WIRE, Ops.BRAKES]:
+		var site: Node = load(Ops.scene_for(job)).instantiate()
+		add_child(site)
+		for i in 3:
+			await get_tree().physics_frame
+		var agent := site.get_node("Agent") as CharacterBody3D
+		var mission := site.get_node("Mission")
+		var spot: Vector3 = mission.get("intel_point")
+		check(mission.get("operation_id") == job, "%s runs under its own name" % job)
+		var stand := Vector3(spot.x + (-0.9 if job == Ops.WIRE else 0.9), 0.05, spot.z)
+		agent.global_position = stand
+		agent.velocity = Vector3.ZERO
+		check(mission.call("can_reach", spot), "%s: the spot can be reached from the floor beside it" % job)
+		var seconds: float = Ops.QUIET[job]["seconds"]
+		check(not mission.call("work_quietly", 1.0, false) and is_zero_approx(mission.get("work_done")), "%s: nothing happens without holding E" % job)
+		agent.velocity = Vector3(2.0, 0.0, 0.0)
+		check(not mission.call("work_quietly", 1.0, true) and is_zero_approx(mission.get("work_done")), "%s: nor while walking" % job)
+		agent.velocity = Vector3.ZERO
+		check(not mission.call("work_quietly", seconds * 0.5, true) and float(mission.get("work_done")) > 0.0, "%s: half done is not done" % job)
+		check(mission.call("work_quietly", seconds, true), "%s: holding on finishes it" % job)
+		mission.call("record_security_alert")
+		await get_tree().process_frame
+		check(mission.get("stage") == mission.Stage.FAILED and str(mission.get("failure_reason")).contains("someone was here"), "%s: a full alert loses the job" % job)
+		site.queue_free()
 		await get_tree().physics_frame
 
 func check_contract_branches() -> void:

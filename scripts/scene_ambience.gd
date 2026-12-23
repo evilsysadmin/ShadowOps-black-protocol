@@ -11,13 +11,13 @@ static func profile_for(operation: String) -> String:
 	match operation:
 		"unexpected_guest":
 			return "hotel"
-		"silent_archive":
+		"silent_archive", "open_line":
 			return "archive"
 		"night_relay":
 			return "relay"
 		"counting_room", "last_orders":
 			return "casino"
-		"pier_nine":
+		"pier_nine", "loose_wheel":
 			return "docks"
 		"salt_villa":
 			return "villa"

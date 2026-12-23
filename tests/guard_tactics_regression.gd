@@ -601,6 +601,25 @@ func check_arena() -> void:
 	drive(rookie, 14.0, func() -> bool: return int(rookie.get("state")) != Guard.GuardState.COVER)
 	check(int(rookie.get("state")) != Guard.GuardState.COVER, "but not for ever")
 
+	# Juniors lean out for two rounds at a time.
+	for rank in ["rookie", "regular"]:
+		agent.global_position = Vector3(8.0, 0.05, -6.0)
+		var pair := add_guard(arena, "Pair" + rank, rank, Vector3(8.0, 0.05, 2.0))
+		pair.set("state", Guard.GuardState.COVER)
+		pair.cover_point = pair.global_position
+		pair.peek_point = pair.global_position
+		pair.threat = agent.global_position
+		pair.call("end_hold")
+		var rounds := 0
+		for i in int(4.0 / STEP):
+			pair.attack_timer -= STEP
+			pair.call("advance_cover", STEP, true)
+			if pair.tactic != Guard.Tactic.PEEK:
+				break
+			rounds = pair.shots_hit + pair.shots_missed
+		check(rounds == 2, "a %s fires twice each time he leans out (%d)" % [rank, rounds])
+		pair.free()
+
 	# A wounded man stays down instead of leaning out.
 	agent.global_position = Vector3(-3.2, 0.05, 6.0)
 	var hurt := add_guard(arena, "Hurt", "veteran", start)

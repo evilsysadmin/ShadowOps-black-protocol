@@ -7,6 +7,9 @@ const Darkness = preload("res://scripts/darkness.gd")
 const Guard = preload("res://scripts/guard.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 
+# Edge arrows drawn at most: in a firefight a ring of fifteen says nothing.
+const MAX_ARROWS := 3
+
 var agent: CharacterBody3D
 var pulse := 0.0
 
@@ -74,6 +77,12 @@ static func worst(guards: Array) -> Dictionary:
 			hunting = after_alert
 	return {"level": level, "state": state, "hunting": hunting}
 
+# The threats worth an arrow: most aware first, nearest breaking the tie.
+static func most_serious(readings: Array, limit := MAX_ARROWS) -> Array:
+	var ordered := readings.duplicate()
+	ordered.sort_custom(func(a, b): return a["value"] > b["value"] if not is_equal_approx(a["value"], b["value"]) else a["distance"] < b["distance"])
+	return ordered.slice(0, limit)
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -116,6 +125,7 @@ func _draw() -> void:
 		return
 	var centre := size * 0.5
 	var radius := Vector2(size.x * 0.22, size.y * 0.34)
+	var offscreen := []
 	for guard in guards:
 		var guard_state := int(guard.get("state"))
 		var value := awareness_of(guard_state, float(guard.get("suspicion")), int(guard.get("health")), guard.get("search_from_alert") == true)
@@ -126,6 +136,11 @@ func _draw() -> void:
 			var screen := camera.unproject_position(head)
 			if Rect2(Vector2(40, 40), size - Vector2(80, 80)).has_point(screen):
 				continue
+		offscreen.append({"value": value, "state": guard_state, "head": head, "distance": head.distance_to(agent.global_position)})
+	for reading_out in most_serious(offscreen):
+		var value: float = reading_out["value"]
+		var guard_state: int = reading_out["state"]
+		var head: Vector3 = reading_out["head"]
 		var angle := bearing(camera.global_transform.basis, head - camera.global_position)
 		var direction := Vector2(sin(angle), -cos(angle))
 		var side := Vector2(-direction.y, direction.x)

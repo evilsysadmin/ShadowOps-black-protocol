@@ -67,14 +67,14 @@ func setup(owner_mission: Node, agent: CharacterBody3D, hud: CanvasLayer) -> voi
 	mission = owner_mission
 	player = agent
 	banner = Label.new()
-	FieldHud.dress(banner, 18, Color(0.62, 0.76, 1.0), true)
+	FieldHud.dress(banner, 14, Color(0.62, 0.76, 1.0), true)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud.add_child(banner)
 	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	banner.offset_left = -260
-	banner.offset_right = 260
-	banner.offset_top = 234
-	banner.offset_bottom = 262
+	banner.offset_left = -230
+	banner.offset_right = 230
+	banner.offset_top = 52
+	banner.offset_bottom = 76
 	banner.hide()
 
 func level() -> Node3D:

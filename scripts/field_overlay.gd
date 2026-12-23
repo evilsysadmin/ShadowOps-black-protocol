@@ -3,6 +3,7 @@ extends Control
 # objective is, which guards are catching on, and from which side.
 
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const AwarenessHud = preload("res://scripts/awareness_hud.gd")
 
 # Mirrors of guard.gd values, read through get().
 const ALERT := 2
@@ -112,9 +113,23 @@ func _draw() -> void:
 	if not is_instance_valid(camera) or not camera.is_inside_tree():
 		return
 	draw_objective(camera)
+	var serious := serious_guards()
 	for guard in guards:
 		if is_instance_valid(guard):
-			draw_guard(camera, guard)
+			draw_guard(camera, guard, serious.has(guard.get_instance_id()))
+
+# The few guards who get a full marker; a whole garrison on alert gets dots.
+func serious_guards() -> Dictionary:
+	var readings := []
+	for guard in guards:
+		if not is_instance_valid(guard) or mood_of(guard).is_empty():
+			continue
+		var rank: float = {"alert": 3.0, "searching": 2.0, "curious": 1.0}[mood_of(guard)]
+		readings.append({"value": rank + (1.0 if bool(guard.get("watching")) else 0.0), "distance": player.global_position.distance_to((guard as Node3D).global_position), "id": guard.get_instance_id()})
+	var picked := {}
+	for reading in AwarenessHud.most_serious(readings):
+		picked[reading["id"]] = true
+	return picked
 
 func draw_objective(camera: Camera3D) -> void:
 	if not objective.is_finite():
@@ -126,7 +141,7 @@ func draw_objective(camera: Camera3D) -> void:
 	var metres := player.global_position.distance_to(objective)
 	text_at(at + Vector2(0, 24), "%s  %d m" % [objective_name, roundi(metres)], 13, objective_tint)
 
-func draw_guard(camera: Camera3D, guard: Node) -> void:
+func draw_guard(camera: Camera3D, guard: Node, full := true) -> void:
 	var mood := mood_of(guard)
 	if mood.is_empty():
 		search_spans.erase(guard.get_instance_id())
@@ -135,7 +150,7 @@ func draw_guard(camera: Camera3D, guard: Node) -> void:
 	var tint := FieldHud.CRITICAL if mood == "alert" else FieldHud.AMBER
 	var suspicion := clampf(float(guard.get("suspicion")), 0.0, 1.0)
 	# Somebody who has eyes on the agent is flagged around the crosshair.
-	if bool(guard.get("watching")):
+	if full and bool(guard.get("watching")):
 		var turn := bearing(camera.global_transform.basis, player.global_position, body.global_position) - PI * 0.5
 		var spread := 0.16 + 0.30 * suspicion
 		draw_arc(size * 0.5, ARC_RADIUS, turn - spread, turn + spread, 20, Color(0, 0, 0, 0.6), 9.0, true)
@@ -145,9 +160,15 @@ func draw_guard(camera: Camera3D, guard: Node) -> void:
 	var projected := camera.unproject_position(head)
 	var on_screen := not behind and Rect2(Vector2.ZERO, size).has_point(projected)
 	# Calm searches out of view stay out of the way.
-	if mood == "searching" and (not on_screen or walled.has(guard.get_instance_id())):
+	if mood == "searching" and walled.has(guard.get_instance_id()):
 		return
-	var at := projected if on_screen else edge_anchor(projected, behind, size, EDGE)
+	# Off screen is the edge arrows' job (awareness_hud.gd), which caps them.
+	if not on_screen:
+		return
+	var at := projected
+	if not full:
+		diamond(at, 5.0, tint, true)
+		return
 	diamond(at, 13.0, tint, mood == "alert")
 	match mood:
 		"curious":

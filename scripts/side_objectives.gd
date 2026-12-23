@@ -19,6 +19,15 @@ var checklist: Label
 # Shown short by default: the next few jobs and a count. O opens the whole list.
 const COMPACT_LINES := 3
 var expanded := false
+# While guards are on the agent only the count stays up.
+var fighting := false
+
+func set_fighting(value: bool) -> void:
+	if value == fighting:
+		return
+	fighting = value
+	if is_instance_valid(checklist):
+		refresh()
 
 func setup(entries: Array, hud: CanvasLayer) -> void:
 	for entry in entries:
@@ -210,7 +219,10 @@ func refresh() -> void:
 		lines.append("● ON TAPE: %d clip%s" % [tape.size(), "" if tape.size() == 1 else "s"])
 	var shown_jobs := 0
 	var hidden_jobs := 0
+	var folded := fighting and not expanded
 	for job in jobs:
+		if folded:
+			continue
 		if not expanded and (bool(job["done"]) or shown_jobs >= COMPACT_LINES):
 			if not bool(job["done"]):
 				hidden_jobs += 1
@@ -220,6 +232,8 @@ func refresh() -> void:
 	if not expanded and hidden_jobs > 0:
 		lines.append("+ %d more" % hidden_jobs)
 	var header := "OPTIONAL  %d/%d" % [done_count(), jobs.size()]
-	header += "  ·  O %s" % ("hides the list" if expanded else "shows all") if jobs.size() > COMPACT_LINES else ""
-	checklist.text = header + "\n" + "\n".join(lines)
+	header += "  ·  O %s" % ("hides the list" if expanded else "shows all") if folded or jobs.size() > COMPACT_LINES else ""
+	checklist.text = "\n".join([header] + lines)
+	# As tall as what it says: an empty panel is clutter too.
+	checklist.offset_bottom = checklist.offset_top
 	checklist.visible = not jobs.is_empty() or not tape.is_empty()

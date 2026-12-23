@@ -54,7 +54,7 @@ func _ready() -> void:
 		light.position = Vector3(0, 2.7, z)
 		light.light_color = Color(1.0, 0.78, 0.52)
 		light.light_energy = 1.9
-		light.shadow_enabled = z < 0.0
+		light.shadow_enabled = z < 0.0 and not GameSettings.light_graphics
 		light.omni_range = 7.0
 		add_child(light)
 	build_set()

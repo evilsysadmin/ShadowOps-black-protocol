@@ -70,7 +70,7 @@ func _ready() -> void:
 		lamp.position = Vector3(0, 3.2, z)
 		lamp.light_color = LIGHT
 		lamp.light_energy = 2.8
-		lamp.shadow_enabled = z == 0.0
+		lamp.shadow_enabled = z == 0.0 and not GameSettings.light_graphics
 		lamp.omni_range = 10.0
 		add_child(lamp)
 		block(Vector3(0, 3.53, z), Vector3(4, 0.08, 0.18), LIGHT, false, true)

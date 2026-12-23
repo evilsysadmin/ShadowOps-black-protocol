@@ -152,21 +152,124 @@ func build_station_lights() -> void:
 	add_child(accent)
 
 # Original generated floor texture: deterministic, no network or asset imports.
+# Old boards running the length of the room: uneven tones, butt ends with their
+# nails, knots, and the paler track where people walk.
 static func parquet_image() -> Image:
-	var image := Image.create(128, 160, false, Image.FORMAT_RGB8)
-	for y in range(160):
-		for x in range(128):
-			var row := floori(float(y) / 8.0)
-			var plank := floori(float(x + (row % 3) * 13) / 39.0)
-			var longitudinal := (x + (row % 3) * 13) % 39
-			var grain := float((y * 17 + floori(float(x) / 7.0) * 11 + row * 23) % 19) / 19.0
-			var tone := float((row * 13 + plank * 7) % 9) * 0.009
-			var wood := Color(0.30 + tone + grain * 0.035, 0.19 + tone * 0.7 + grain * 0.022, 0.115 + tone * 0.45)
-			if y % 8 == 0 or longitudinal == 0:
-				wood = wood.darkened(0.48)
-			image.set_pixel(x, y, wood)
+	var width := 128
+	var length := 256
+	var across := 9
+	var image := Image.create(width, length, false, Image.FORMAT_RGB8)
+	var random := RandomNumberGenerator.new()
+	random.seed = 58
+	var grain := FastNoiseLite.new()
+	grain.seed = 7
+	grain.frequency = 0.09
+	var left := 0
+	for board in range(across):
+		var right := width * (board + 1) / across
+		# Each board is two or three lengths, cut wherever the last one ran out.
+		var cuts: Array[int] = [random.randi_range(0, length - 1)]
+		cuts.append((cuts[0] + random.randi_range(70, 150)) % length)
+		var tones: Array[float] = [random.randf_range(-0.035, 0.035), random.randf_range(-0.035, 0.035)]
+		var knot := Vector2(random.randf_range(left + 3, right - 3), random.randf_range(0, length))
+		for y in range(length):
+			var piece := 0 if posmod(y - cuts[0], length) < posmod(cuts[1] - cuts[0], length) else 1
+			for x in range(left, right):
+				var streak := grain.get_noise_2d(x * 4.0 + piece * 31.0, y * 0.35 + board * 17.0)
+				var tone := tones[piece] + streak * 0.055
+				var wood := Color(0.255 + tone, 0.180 + tone * 0.78, 0.125 + tone * 0.55)
+				var from_knot := Vector2(x - knot.x, (y - knot.y) * 0.45).length()
+				if from_knot < 2.6:
+					wood = wood.darkened(0.42 * (1.0 - from_knot / 2.6))
+				if x == left:
+					wood = wood.darkened(0.62)
+				for cut in cuts:
+					var from_cut := absi(y - cut)
+					if from_cut == 0:
+						wood = wood.darkened(0.55)
+					elif from_cut == 3 and (x == left + 3 or x == right - 3):
+						wood = Color(0.07, 0.06, 0.06)
+				image.set_pixel(x, y, wood)
+		left = right
 	image.generate_mipmaps()
 	return image
+
+# Grime and the dark that gathers in corners, painted on: nothing here lights
+# or collides.
+func build_grime(parent: Node3D) -> void:
+	var grime := Node3D.new()
+	grime.name = "Grime"
+	parent.add_child(grime)
+	var fade := shade_material(corner_shade(), 0.62)
+	# Along the foot of each wall (floor and wall), under the ceiling and up the corners.
+	for side in [-1.0, 1.0]:
+		decal(grime, fade, Vector2(9.8, 0.55), Vector3(side * (3.9 - 0.275), 0.022, 0), Vector3(0, -side * PI * 0.5, 0), true)
+		decal(grime, fade, Vector2(7.8, 0.55), Vector3(0, 0.022, side * (4.9 - 0.275)), Vector3(0, PI if side > 0.0 else 0.0, 0), true)
+		for edge in [[0.33, 0.30, PI], [2.84, 0.62, 0.0]]:
+			decal(grime, fade, Vector2(9.8, edge[1]), Vector3(side * 3.868, edge[0], 0), Vector3(0, -side * PI * 0.5, edge[2]))
+			decal(grime, fade, Vector2(7.8, edge[1]), Vector3(0, edge[0], side * 4.868), Vector3(0, PI if side > 0.0 else 0.0, edge[2]))
+		for end in [-1.0, 1.0]:
+			decal(grime, fade, Vector2(3.1, 0.5), Vector3(side * 3.865, 1.55, end * (4.9 - 0.25)), Vector3(0, -side * PI * 0.5, side * end * PI * 0.5))
+			decal(grime, fade, Vector2(3.1, 0.5), Vector3(side * (3.9 - 0.25), 1.55, end * 4.865), Vector3(0, PI if end > 0.0 else 0.0, -side * end * PI * 0.5))
+	# Damp and old marks, where the pipes sweat and by the sink.
+	var random := RandomNumberGenerator.new()
+	random.seed = 91
+	for mark in [[-1, 2.45, -3.6, 1.6], [-1, 0.55, -3.1, 1.3], [-1, 1.9, 3.9, 1.2], [1, 2.4, -3.9, 1.7], [1, 0.5, 3.0, 1.4], [1, 2.3, 4.1, 1.1], [0, 2.3, -1.4, 1.1], [0, 0.5, 1.6, 1.0]]:
+		var blot := shade_material(stain(random.randi()), random.randf_range(0.30, 0.5), Color(0.10, 0.08, 0.04))
+		if mark[0] == 0:
+			decal(grime, blot, Vector2(mark[3], mark[3] * 0.8), Vector3(mark[2], mark[1], -4.866), Vector3.ZERO)
+		else:
+			decal(grime, blot, Vector2(mark[3], mark[3] * 0.8), Vector3(mark[0] * 3.862, mark[1], mark[2]), Vector3(0, -mark[0] * PI * 0.5, 0))
+	# The floor: scuffs in front of the desk, the sink and the lockers.
+	for spot in [[0.0, -2.6, 1.5], [-2.6, 3.8, 1.2], [1.7, 0.2, 1.3], [0.5, 4.1, 1.0]]:
+		decal(grime, shade_material(stain(random.randi()), 0.34), Vector2(spot[2], spot[2]), Vector3(spot[0], 0.026, spot[1]), Vector3(0, random.randf() * TAU, 0), true)
+
+# Dark at the bottom edge, gone by the top.
+static func corner_shade() -> Image:
+	var image := Image.create(4, 64, false, Image.FORMAT_RGBA8)
+	for y in range(64):
+		var near := float(y) / 63.0
+		for x in range(4):
+			image.set_pixel(x, y, Color(1, 1, 1, near * near))
+	return image
+
+# A blotch with a ragged edge and a darker tide line.
+static func stain(seed_value: int) -> Image:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 0.045
+	var image := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	for y in range(96):
+		for x in range(96):
+			var out := Vector2(x - 47.5, y - 47.5).length() / 47.5
+			var body := clampf((0.78 - out + noise.get_noise_2d(x, y) * 0.55) * 3.2, 0.0, 1.0)
+			var tide := 1.0 - clampf(absf(body - 0.45) * 3.0, 0.0, 1.0)
+			image.set_pixel(x, y, Color(1, 1, 1, clampf(body * (0.6 + noise.get_noise_2d(x * 3.0, y * 3.0) * 0.5) + tide * 0.35, 0.0, 1.0)))
+	image.generate_mipmaps()
+	return image
+
+func shade_material(image: Image, strength: float, tint := Color.BLACK) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	material.albedo_texture = ImageTexture.create_from_image(image)
+	material.albedo_color = Color(tint.r, tint.g, tint.b, strength)
+	material.texture_repeat = false
+	return material
+
+# A flat card, facing +z before "turn"; "flat" lays it on the floor, its lower
+# edge towards where "turn" leaves -z.
+func decal(parent: Node3D, material: Material, size: Vector2, at: Vector3, turn: Vector3, flat := false) -> void:
+	var card := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = size
+	card.mesh = quad
+	card.material_override = material
+	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	card.position = at
+	card.basis = Basis(Vector3.UP, turn.y) * (Basis(Vector3.RIGHT, -PI * 0.5) if flat else Basis(Vector3.BACK, turn.z))
+	parent.add_child(card)
 
 func build_nocturnal_details() -> void:
 	# Presentation-only: no new StaticBody3D or physics shapes.
@@ -181,14 +284,15 @@ func build_nocturnal_details() -> void:
 	var wood_material := StandardMaterial3D.new()
 	wood_material.albedo_texture = ImageTexture.create_from_image(parquet_image())
 	# Laid three times over, so a board is the size of a board.
-	wood_material.uv1_scale = Vector3(3.0, 3.0, 1.0)
-	wood_material.albedo_color = Color(0.82, 0.80, 0.80)
+	wood_material.uv1_scale = Vector3(2.0, 1.4, 1.0)
+	wood_material.albedo_color = Color(0.88, 0.86, 0.86)
 	wood_material.roughness = 0.62
 	wood_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	floor_visual.material_override = wood_material
 	floor_visual.position.y = 0.001
 	floor_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	art_details.add_child(floor_visual)
+	build_grime(art_details)
 	var moon := OmniLight3D.new()
 	moon.name = "WindowBlueFill"
 	moon.position = Vector3(-3.30, 2.25, 1.4)
@@ -299,7 +403,7 @@ func block_material(tint: Color) -> StandardMaterial3D:
 	if tint == WOOD:
 		surface = "wood_planks"
 	elif tint == WALL:
-		surface = "brick"
+		surface = "limewash"
 	# The ceiling stays flat paint: any grain reads as cloud overhead.
 	if tint != CEILING:
 		SurfaceKit.finish(mat, surface)

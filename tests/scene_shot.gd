@@ -1,7 +1,7 @@
 extends Node
 # Engine screenshots of a level from where the player would stand, for judging
 # visuals. Driven by scripts/scene-shot.sh; never part of the smoke run.
-#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)   SHOT_TORCH=1   SHOT_OWNED=id,id (hideout upgrades bought)   SHOT_ROCKETS=1 (fireworks overhead)   SHOT_HELP=1 (the F1 key list)   SHOT_MARCH=seconds (the procession that far round)   Scenes with no agent (menus) are shot as they open.
+#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)   SHOT_TORCH=1   SHOT_OWNED=id,id (hideout upgrades bought)   SHOT_ROCKETS=1 (fireworks overhead)   SHOT_HELP=1 (the F1 key list)   SHOT_MARCH=seconds (the procession that far round)   SHOT_TOUCH=1 (phone controls, at phone shape; SHOT_MORE=1 the drawer, SHOT_PACK=1 the pack)   Scenes with no agent (menus) are shot as they open.
 
 func _ready() -> void:
 	call_deferred("run")
@@ -16,7 +16,12 @@ func run() -> void:
 	for spec in OS.get_environment("SHOTS").split(";"):
 		var fields := spec.split("|")
 		var scene: Node = load("res://scenes/%s.tscn" % fields[0]).instantiate()
-		add_child(scene)
+		var touch := OS.get_environment("SHOT_TOUCH") == "1"
+		if touch:
+			get_tree().root.add_child(scene)
+			get_tree().current_scene = scene
+		else:
+			add_child(scene)
 		for i in range(6):
 			await get_tree().process_frame
 		# A menu has nobody to place: shoot it as it opens.
@@ -39,7 +44,7 @@ func run() -> void:
 			preload("res://scripts/inventory.gd").session["torches"] = 1
 			agent.set("controls_enabled", true)
 			agent.call("toggle_torch")
-		agent.set("controls_enabled", false)
+		agent.set("controls_enabled", touch)
 		if OS.get_environment("SHOT_OPEN") == "1":
 			var doors := scene.find_child("Doors", true, false)
 			if doors != null:
@@ -50,7 +55,11 @@ func run() -> void:
 				node.free()
 		for i in range(30):
 			await get_tree().process_frame
-		if OS.get_environment("SHOT_HUD") != "1":
+		if OS.get_environment("SHOT_MORE") == "1":
+			TouchControls.more = true
+		if OS.get_environment("SHOT_PACK") == "1":
+			agent.get("field_inventory").call("toggle")
+		if OS.get_environment("SHOT_HUD") != "1" and not touch:
 			hide_ui(scene)
 		for i in range(6):
 			await get_tree().process_frame

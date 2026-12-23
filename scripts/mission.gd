@@ -301,6 +301,10 @@ func build_guard_net(hud: CanvasLayer) -> void:
 	net_label.offset_right = 344
 	net_label.offset_bottom = -92
 	net_label.offset_top = -92
+	if TouchControls.active:
+		# The stick lives in that corner.
+		net_label.offset_bottom = -340
+		net_label.offset_top = -340
 	net_label.hide()
 
 func advance_guard_net(delta: float) -> void:
@@ -512,6 +516,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		loot_everything()
 	elif loot_body != null and pointer_captured() and event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9:
 		loot_slot(event.physical_keycode - KEY_1)
+
+# The keys that currently do something on the debrief, for touch screens.
+func touch_choices() -> Array:
+	if incident_panel.visible:
+		return [["Close report", KEY_I], ["Safehouse", KEY_R]]
+	var result: Array = []
+	if stage == Stage.DEBRIEF:
+		if favour_assignment:
+			result = [["1 · Honour", KEY_1], ["2 · Divert", KEY_2], ["3 · Retain", KEY_3], ["Leave", KEY_R]]
+		else:
+			result = [["1 · Share file", KEY_1], ["2 · Retain file", KEY_2]]
+	elif stage == Stage.COMPLETE or stage == Stage.FAILED:
+		if stage == Stage.COMPLETE and not favour_assignment and Campaign.has_skill_point():
+			result = [["3 · Resilience", KEY_3], ["4 · Infiltration", KEY_4], ["5 · Mobility", KEY_5]]
+		if stage == Stage.FAILED:
+			result.append(["Try again", KEY_T])
+		result.append(["Safehouse", KEY_R])
+	if not result.is_empty() and report_label.visible and report_label.text.contains("[I]"):
+		result.append(["Enemy report", KEY_I])
+	return result
 
 func open_loot(body: Node3D, index: int) -> void:
 	if player.get("field_inventory") != null:
@@ -816,7 +840,7 @@ func agent_incapacitated() -> void:
 var assume_pointer_captured := false
 
 func pointer_captured() -> bool:
-	return assume_pointer_captured or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	return assume_pointer_captured or TouchControls.engaged()
 
 func can_reach(target: Vector3) -> bool:
 	var origin := player.global_position + Vector3(0, float(player.call("eye_height")), 0)

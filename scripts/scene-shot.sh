@@ -13,4 +13,7 @@ export XDG_DATA_HOME="$scratch/data" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE
 export BLACK_PROTOCOL_SMOKE_ROOT="$scratch"
 mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$out"
 export SHOT_OUT="$(realpath "$out")" SHOTS="$1"
-LIBGL_ALWAYS_SOFTWARE=1 timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' "$engine" --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 --path . res://tests/scene_shot.tscn 2>&1 | grep -iE "error|problem" || true
+size=1280x720; extra=()
+# A phone held sideways is wider than the desktop window.
+if [ "${SHOT_TOUCH:-}" = 1 ]; then size=1560x720; extra=(-- --touch); fi
+LIBGL_ALWAYS_SOFTWARE=1 timeout 300 xvfb-run -a -s "-screen 0 ${size}x24" "$engine" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --path . res://tests/scene_shot.tscn "${extra[@]}" 2>&1 | grep -iE "error|problem" || true

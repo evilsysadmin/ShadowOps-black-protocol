@@ -9,6 +9,7 @@ run/main_scene="res://scenes/safehouse.tscn"
 Campaign="*res://scripts/campaign.gd"
 GameSettings="*res://scripts/game_settings.gd"
 SceneTransition="*res://scripts/scene_transition.gd"
+TouchControls="*res://scripts/touch_controls.gd"
 
 [display]
 window/size/viewport_width=1280

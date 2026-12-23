@@ -69,4 +69,10 @@ if ! grep -Fxq "MISSION FLOW REGRESSION PASSED" "$log"; then
   echo "Mission flow regression did not finish successfully." >&2
   exit 1
 fi
-echo "Local Godot import, startup, campaign, transition and mission flow regression passed."
+find "$scratch" \( -name campaign.cfg -o -name inventory.cfg \) -delete
+run_checked --headless --path . res://tests/touch_regression.tscn --quit-after 1500 -- --touch
+if ! grep -Fxq "TOUCH REGRESSION PASSED" "$log"; then
+  echo "Touch regression did not finish successfully." >&2
+  exit 1
+fi
+echo "Local Godot import, startup, campaign, transition, mission flow and touch regressions passed."

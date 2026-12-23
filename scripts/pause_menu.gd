@@ -48,10 +48,10 @@ func _ready() -> void:
 	heading.add_theme_color_override("font_color", FieldHud.TEXT)
 	panel.add_child(heading)
 	var details := Label.new()
-	details.text = "Simulation suspended. ESC to resume."
+	details.text = "Simulation suspended." if TouchControls.active else "Simulation suspended. ESC to resume."
 	details.add_theme_color_override("font_color", FieldHud.MUTED)
 	panel.add_child(details)
-	if bool(agent.get("field_mode")):
+	if bool(agent.get("field_mode")) and not TouchControls.active:
 		panel.add_child(HSeparator.new())
 		var keys := GridContainer.new()
 		keys.name = "PauseControls"

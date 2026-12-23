@@ -35,6 +35,8 @@ var badges: Dictionary = {}      # item key -> number key that uses it
 var judge: Callable = Callable() # (source, target) -> bool: would this drop work?
 var drag: Dictionary = {}        # {"source": Dictionary, "turned": bool, "offset": Vector2}
 var hover_key := ""
+# The thing last pressed: a touch screen has no pointer to rest on it.
+var picked: Dictionary = {}
 var cursor := Vector2.ZERO
 var icons: Dictionary = {}       # item key -> icon control
 var ghost_icon: Control
@@ -207,6 +209,8 @@ func _gui_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			var found := pick_at(event.position)
 			if not found.is_empty():
+				picked = found
+				hovered.emit(found["item"])
 				var origin := item_rect(found["item"]).position if str(found["where"]) == "grid" else (slot_rect(str(found["slot"])).position if str(found["where"]) == "slot" else tray_rect(overflow.find(found["item"])).position)
 				drag = {"source": found, "turned": bool(found["item"].get("turned", false)), "offset": event.position - origin}
 				if icons.has(str(found["item"]["key"])):
@@ -263,7 +267,7 @@ func _draw() -> void:
 	var floor_area := drop_rect()
 	draw_rect(floor_area, Color(0.12, 0.09, 0.07, 0.9))
 	draw_rect(floor_area, Color(0.60, 0.45, 0.28), false, 1.0)
-	draw_string(font, floor_area.position + Vector2(8, 17), "DROP  ·  drag here, or hover and press Del", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.82, 0.68, 0.46))
+	draw_string(font, floor_area.position + Vector2(8, 17), "DROP  ·  drag here, or tap it and press DROP" if TouchControls.active else "DROP  ·  drag here, or hover and press Del", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.82, 0.68, 0.46))
 	if dragging():
 		draw_drag(font)
 

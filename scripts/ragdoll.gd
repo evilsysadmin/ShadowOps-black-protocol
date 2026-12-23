@@ -146,7 +146,7 @@ static func advance(root: Node3D, delta: float) -> bool:
 		# the body ended up; the bodies stay put in the world.
 		var host := root.get_parent() as Node3D
 		var hips := root.get_node_or_null("hips") as Node3D
-		if host != null and hips != null:
+		if host != null and hips != null and not root.has_meta("keep_host"):
 			var shift := Vector3(hips.global_position.x - host.global_position.x, 0.0, hips.global_position.z - host.global_position.z)
 			host.global_position += shift
 			root.global_position -= shift

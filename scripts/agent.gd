@@ -48,6 +48,12 @@ var pending_pitch := 0.0
 var model: VisualRig
 var camera: Camera3D
 var shoulder := 1.0
+# Shot down: the body drops and the camera leaves the shoulder to look at it.
+var fallen := false
+var field_hud: CanvasLayer
+var death_clock := 0.0
+var death_yaw := 0.0
+var death_focus := Vector3.ZERO
 var controls_enabled := true
 var field_mode := true
 const EventAudio = preload("res://scripts/event_audio.gd")
@@ -183,6 +189,7 @@ func _ready() -> void:
 	screen_grade = ScreenGrade.new()
 	add_child(screen_grade)
 	var hud := CanvasLayer.new()
+	field_hud = hud
 	add_child(hud)
 	var label := Label.new()
 	label.position = Vector2(24, 18)
@@ -386,8 +393,52 @@ func place_view(origin: Vector3) -> void:
 	var pitch := clampf(pivot.rotation.x + pending_pitch, PITCH_MIN, PITCH_MAX)
 	view.global_transform = Transform3D(yaw * Basis(Vector3.RIGHT, pitch), origin + yaw * pivot.position)
 
-func _process(_delta: float) -> void:
-	place_view(get_global_transform_interpolated().origin)
+func _process(delta: float) -> void:
+	if fallen:
+		death_view(delta)
+	else:
+		place_view(get_global_transform_interpolated().origin)
+
+# Where the body is: the hips once it is falling, else about waist height.
+func body_spot() -> Vector3:
+	var hips: Node3D = null
+	if model.ragdoll != null and is_instance_valid(model.ragdoll):
+		hips = model.ragdoll.get_node_or_null("hips") as Node3D
+	return hips.global_position if hips != null else global_position + Vector3(0, 0.5, 0)
+
+# Back and up, turning slowly round him. The spring arm keeps it out of walls.
+func death_view(delta: float) -> void:
+	death_clock += delta
+	death_focus = death_focus.lerp(body_spot(), 1.0 - exp(-4.0 * delta))
+	var ease := smoothstep(0.0, 1.8, death_clock)
+	var turn := Basis(Vector3.UP, death_yaw + death_clock * 0.16) * Basis(Vector3.RIGHT, lerpf(-0.2, -0.7, ease))
+	view.global_transform = Transform3D(turn, death_focus + Vector3(0, 0.3, 0))
+	boom.spring_length = lerpf(boom.spring_length, 3.4, 1.0 - exp(-3.0 * delta))
+	camera.fov = lerpf(camera.fov, 62.0, 1.0 - exp(-3.0 * delta))
+
+# The round that ends it, travelling along "incoming_world".
+func go_down(incoming_world: Vector3) -> void:
+	if fallen:
+		return
+	fallen = true
+	aiming = false
+	velocity = Vector3.ZERO
+	death_clock = 0.0
+	death_yaw = global_rotation.y + 0.6
+	death_focus = global_position + Vector3(0, 1.2, 0)
+	# His own capsule would fling the falling limbs off him.
+	collision_layer = 0
+	advance_torch()
+	# The dead read no gauges.
+	field_hud.hide()
+	if combat != null:
+		combat.get_node("CombatHud").hide()
+	# No edge highlight on a body.
+	for mesh in model.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_overlay = null
+	var travel := model.global_transform.basis.inverse() * incoming_world
+	model.begin_collapse(Vector2(travel.x, travel.z), int(absf(global_position.x * 13.0 + global_position.z * 7.0)))
+	get_parent().get_node("Mission").call("agent_incapacitated")
 
 func _physics_process(delta: float) -> void:
 	apply_pending_look()
@@ -396,6 +447,9 @@ func _physics_process(delta: float) -> void:
 	var fear := ScreenGrade.distress_for(health, maximum_health) if field_mode and health > 0 else 0.0
 	distress = move_toward(distress, fear, delta * 1.5)
 	screen_grade.set_distress(distress)
+	if fallen:
+		model.advance_collapse(delta)
+		return
 	var axes := Vector2.ZERO
 	aiming = raise_weapon(field_mode and controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 	if controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -773,12 +827,10 @@ func receive_damage(amount: int, incoming_world := Vector3.ZERO, zone := HitZone
 	if zone == HitZones.Zone.HEAD:
 		# No armour covers the head: one round there ends the job.
 		health = 0
-		var travel := model.global_transform.basis.inverse() * incoming_world
-		model.trigger_impact(Vector2(travel.x, travel.z))
 		play_cue("damage")
 		damage_flash = 0.30
 		refresh_health()
-		get_parent().get_node("Mission").call("agent_incapacitated")
+		go_down(incoming_world)
 		return
 	if zone == HitZones.Zone.LEG:
 		leg_wounds = mini(HitZones.MAX_LEG_WOUNDS, leg_wounds + 1)
@@ -797,7 +849,7 @@ func receive_damage(amount: int, incoming_world := Vector3.ZERO, zone := HitZone
 	damage_flash = 0.30
 	refresh_health()
 	if health == 0:
-		get_parent().get_node("Mission").call("agent_incapacitated")
+		go_down(incoming_world)
 
 # Put on the next carried piece that is not already on. Wearing it is how the
 # agent learns what it was worth.

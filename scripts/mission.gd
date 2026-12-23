@@ -795,6 +795,31 @@ func compose_objective() -> void:
 			decision_label.text = "COMPROMISED\n\n[T] Try again      [R] Return to safehouse"
 			decision_label.show()
 			prompt.text = ""
+			stage_failure()
+
+# Seconds he is left to be seen falling before the words come up.
+const FAILURE_PAUSE := 1.4
+
+# Low on the screen and late, so the fall is what is watched.
+func stage_failure() -> void:
+	overlay.hide()
+	radio_label.hide()
+	for banner in [alarm.get("banner") if is_instance_valid(alarm) else null, police.get("banner") if is_instance_valid(police) else null]:
+		if banner != null:
+			banner.hide()
+	if decision_label.offset_top > 0.0:
+		return
+	decision_label.offset_left = -280
+	decision_label.offset_right = 280
+	decision_label.offset_top = 120
+	decision_label.offset_bottom = 250
+	decision_label.add_theme_font_size_override("font_size", 26)
+	decision_label.modulate.a = 0.0
+	failure_veil.color.a = 0.22
+	failure_veil.modulate.a = 0.0
+	var fade := create_tween().set_parallel(true)
+	fade.tween_property(failure_veil, "modulate:a", 1.0, 0.8)
+	fade.tween_property(decision_label, "modulate:a", 1.0, 0.5).set_delay(FAILURE_PAUSE)
 
 # The guard the agent could drop from where they stand, if any.
 func takedown_target() -> Node3D:

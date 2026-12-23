@@ -9,6 +9,7 @@ on:
       - 'scenes/**'
       - 'data/**'
       - 'assets/**'
+      - 'tools/web_smoke/**'
   push:
     branches: [main]
     paths:
@@ -19,13 +20,14 @@ on:
       - 'scenes/**'
       - 'data/**'
       - 'assets/**'
+      - 'tools/web_smoke/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   export:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       GODOT_RELEASE: '4.7.2-stable'
       GODOT_EDITOR_SHA256: 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4'
@@ -66,6 +68,35 @@ jobs:
           for name in index.html index.js index.wasm index.pck; do
             test -s "$out/$name"
           done
-          echo "Web export produced the four required files. Browser gameplay and protected hosting are not yet verified." >> "$GITHUB_STEP_SUMMARY"
-      # Intentionally no artifact upload: the source repository is public.
-      # No deploy, Pages, R2, secrets, or cloud write permissions.
+          echo "BLACK_PROTOCOL_WEB_OUT=$out" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Boot the export in Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix tools/web_smoke --ignore-scripts --no-audit --no-fund
+          ./tools/web_smoke/node_modules/.bin/playwright install --with-deps chromium
+          node tools/web_smoke/boot.mjs "$BLACK_PROTOCOL_WEB_OUT" "$RUNNER_TEMP/web-boot"
+          echo "Chromium booted the export: no errors and a non-blank first frame. Gameplay and protected hosting are not verified here." >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish boot screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: black-protocol-web-boot
+          path: ${{ runner.temp }}/web-boot/
+          if-no-files-found: warn
+          retention-days: 7
+      # Only an explicit export on main produces a candidate Infra can admit
+      # (shadowops-infra private R2 profile). Push and PR runs upload nothing
+      # playable. The repository is public, so keep retention short.
+      - name: Upload SHA-bound Web candidate for Infra admission
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: blackprotocol-staging-${{ github.sha }}
+          path: ${{ env.BLACK_PROTOCOL_WEB_OUT }}/
+          if-no-files-found: error
+          retention-days: 5
+      # No deploy, Pages, R2, secrets, or cloud write permissions here.

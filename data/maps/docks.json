@@ -589,6 +589,7 @@
 			"phase": 5.0
 		}
 	],
+	"windows": [{"at": [-40.0, -36.0], "turn": 90, "outside": 1, "half": 0.15, "label": "Harbourmaster window"}],
 	"doors": [
 		{
 			"at": [

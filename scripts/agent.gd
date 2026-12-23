@@ -75,6 +75,12 @@ var tactical_map: CanvasLayer
 var dragging := false
 # Seconds left in which something just done (a takedown, a rifled pocket) gives him away.
 var openly_remaining := 0.0
+# Climbing through a window: a set path, with no say from the keys until over.
+const VAULT_RISE := 0.95
+var vault_elapsed := -1.0
+var vault_length := 1.0
+var vault_from := Vector3.ZERO
+var vault_to := Vector3.ZERO
 # H puts the weapon away or brings it out; raising the sights always brings it out.
 var weapon_drawn := false
 var aiming := false
@@ -506,6 +512,9 @@ func _physics_process(delta: float) -> void:
 	if fallen:
 		model.advance_collapse(delta)
 		return
+	if vaulting():
+		advance_vault(delta)
+		return
 	var axes := Vector2.ZERO
 	aiming = raise_weapon(field_mode and controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 	if controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -873,6 +882,41 @@ func raise_weapon(wanted: bool) -> bool:
 		weapon_drawn = true
 	model.drawn = weapon_drawn and (not dragging or wanted)
 	return wanted and (str(combat.get("weapon_id")) == Weapons.UNARMED or model.gun_ready())
+
+func vaulting() -> bool:
+	return vault_elapsed >= 0.0
+
+func vault(to: Vector3, seconds: float) -> bool:
+	if vaulting() or fallen or dragging:
+		return false
+	if cover_active:
+		leave_cover()
+	vault_from = global_position
+	vault_to = to
+	vault_length = maxf(seconds, 0.1)
+	vault_elapsed = 0.0
+	velocity = Vector3.ZERO
+	aiming = false
+	act_openly(seconds)
+	play_cue("step1", 0.6)
+	return true
+
+func advance_vault(delta: float) -> void:
+	if not vaulting():
+		return
+	vault_elapsed += delta
+	var along := clampf(vault_elapsed / vault_length, 0.0, 1.0)
+	global_position = vault_from.lerp(vault_to, smoothstep(0.0, 1.0, along)) + Vector3(0, sin(PI * along) * VAULT_RISE, 0)
+	var heading := transform.basis.inverse() * (vault_to - vault_from)
+	model.rotation.y = lerp_angle(model.rotation.y, atan2(-heading.x, -heading.z), 1.0 - exp(-14.0 * delta))
+	act_openly(0.3)
+	model.animate_pose(delta, 0.0, true, false, false, Vector2.ZERO, false, Vector2.ZERO, 0.0)
+	place_view(global_position)
+	if along >= 1.0:
+		global_position = vault_to
+		velocity = Vector3.ZERO
+		vault_elapsed = -1.0
+		play_cue("step0", 0.8)
 
 # Do something no passer-by would: for that long a public place is no cover.
 func act_openly(seconds := 1.5) -> void:

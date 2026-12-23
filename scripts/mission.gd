@@ -13,6 +13,7 @@ const PoliceResponse = preload("res://scripts/police_response.gd")
 const Reputation = preload("res://scripts/reputation.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Score = preload("res://scripts/score.gd")
+const Windows = preload("res://scripts/windows.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
@@ -98,6 +99,7 @@ var loot_panel: PanelContainer
 var loot_notice := ""
 var loot_notice_remaining := 0.0
 var score: Score
+var windows: Windows
 var failure_reason := "Agent incapacitated"
 
 func _ready() -> void:
@@ -155,6 +157,12 @@ func _ready() -> void:
 	add_child(doors)
 	doors.set("player", player)
 	doors.call("setup", door_entries)
+	windows = Windows.new()
+	windows.name = "Windows"
+	add_child(windows)
+	# A side job on the same ground has no map of its own and no windows.
+	if not favour_assignment:
+		windows.setup(LevelMap.read(Operations.map_for(operation_id)).get("windows", []))
 	# Once the level has lit itself.
 	var lamp_watch := LampWatch.new()
 	lamp_watch.name = "LampWatch"
@@ -658,7 +666,9 @@ func _physics_process(delta: float) -> void:
 			elif not aid.is_empty():
 				prompt.text = aid
 			else:
-				var at_door: String = doors.call("offer", player, asked, Input.is_physical_key_pressed(KEY_E) and pointer_captured(), delta)
+				var held := Input.is_physical_key_pressed(KEY_E) and pointer_captured()
+				var at_window := windows.offer(player, asked, held, delta)
+				var at_door: String = at_window if not at_window.is_empty() else doors.call("offer", player, asked, held, delta)
 				if not at_door.is_empty():
 					prompt.text = at_door
 	if interact_requested and reachable and pointer_captured():

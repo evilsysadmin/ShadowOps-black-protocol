@@ -1,7 +1,7 @@
 extends Node
 # Engine screenshots of a level from where the player would stand, for judging
 # visuals. Driven by scripts/scene-shot.sh; never part of the smoke run.
-#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)   SHOT_TORCH=1   SHOT_OWNED=id,id (hideout upgrades bought)
+#   SHOTS="scene|x,y,z|yaw_degrees|name;scene|..."   SHOT_OUT=<dir>   SHOT_OPEN=1 (doors open)   SHOT_HUD=1 (keep the HUD)   SHOT_NOOCC=1 (no occluders)   SHOT_TORCH=1   SHOT_OWNED=id,id (hideout upgrades bought)   SHOT_ROCKETS=1 (fireworks overhead)
 
 func _ready() -> void:
 	call_deferred("run")
@@ -44,6 +44,11 @@ func run() -> void:
 			hide_ui(scene)
 		for i in range(6):
 			await get_tree().process_frame
+		var rockets := scene.get_node_or_null("Fireworks")
+		if rockets != null and OS.get_environment("SHOT_ROCKETS") == "1":
+			rockets.call("open_fire")
+			for i in range(30):
+				rockets.call("step", 0.06)
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, fields[3]])
 		scene.queue_free()

@@ -1,4 +1,5 @@
 extends StaticBody3D
+const Earshot = preload("res://scripts/noise.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 # Unarmed bystander. Watches the agent, panics at a drawn weapon or gunfire and,
 # after a short hesitation, raises the alarm. Never counts as field security.
@@ -134,7 +135,8 @@ func _physics_process(delta: float) -> void:
 	var shots := int(combat.get("shots_fired")) if is_instance_valid(combat) else 0
 	if shots > heard_shots:
 		heard_shots = shots
-		if global_position.distance_to(player.global_position) <= HEARING_RANGE:
+		var earshot: float = Earshot.NEAR if Earshot.drowned(get_parent()) else HEARING_RANGE
+		if global_position.distance_to(player.global_position) <= earshot:
 			if not knows_agent:
 				danger = player.global_position
 			panic()

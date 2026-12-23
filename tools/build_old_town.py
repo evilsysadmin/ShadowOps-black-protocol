@@ -849,6 +849,8 @@ def job(label, action, at, seconds, **extra):
 map_data = {
     "tiles": "res://data/tiles/old_town.json",
     "rain": False,
+    # Over the rooftops, seen from the street and the square.
+    "fireworks": [[-16.0, 15.0, -56.0], [9.0, 17.0, -62.0], [0.0, 14.0, -50.0], [22.0, 15.0, -54.0], [-40.0, 18.0, -14.0]],
     "spawn": [0.0, 0.05, 61.0],
     "public": [[-56, 22, 56, 64], [-28, -20, 28, 22], [-52, -14, -28, 18], [28, -4, 43, 18], [-30, 18, -24, 22], [28, 18, 56, 24]],
     "private": [[-52, -14, -42, -4], [-56, 24, -46, 40], [46, 24, 56, 40]],

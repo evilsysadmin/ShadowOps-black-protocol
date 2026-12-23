@@ -15,6 +15,14 @@ const CARRY := 4.5
 # Below this figure a weapon is not taken for gunfire at all.
 const SHOT_FROM := 9.0
 
+# Fireworks drown everything short of a blast, except for whoever is right there.
+const DROWNED_BELOW := 30.0
+const NEAR := 4.0
+
+static func drowned(level: Node) -> bool:
+	var rockets := level.get_node_or_null("Fireworks") if level != null else null
+	return rockets != null and bool(rockets.call("covering"))
+
 # The distance to quote for a weapon: how far off it is known for what it is.
 static func heard_at(loudness: float) -> int:
 	return int(loudness * REPORT) if loudness >= SHOT_FROM else int(loudness)
@@ -22,10 +30,13 @@ static func heard_at(loudness: float) -> int:
 # gunfire: guards who hear it take cover and call it in instead of walking over.
 static func emit(level: Node, at: Vector3, radius: float, gunfire := false) -> int:
 	var heard := 0
+	var masked := radius < DROWNED_BELOW and drowned(level)
 	for member in level.get_children():
 		if member is Node3D and member.is_in_group("field_security"):
 			var offset := (member as Node3D).global_position - at
 			var away := Vector2(offset.x, offset.z).length()
+			if masked and away > NEAR:
+				continue
 			var answered := false
 			if not gunfire:
 				answered = away <= radius and bool(member.call("hear_noise", at))

@@ -16,12 +16,34 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg", "fire_field_mg", "fire_marksman_rifle", "fire_rocket_launcher",
 		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
-		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion"]
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
 	match key:
+		"firework":
+			# A dull bang high up, then the crackle falling from it.
+			var b := blank(1.4)
+			thump(b, 0.0, 0.5, 0.9, 0.14, 130.0, 40.0)
+			noise(b, rng, 0.0, 0.5, 0.6, 0.12, 1600.0, 90.0)
+			for i in 26:
+				var at := 0.18 + rng.randf() * 0.9
+				noise(b, rng, at, 0.02, 0.35 * (1.3 - at), 0.005, 9000.0, 2600.0)
+			echo(b, 0.11, 0.3)
+			return finish(b, 0.8)
+		"firework_rise":
+			# Three rockets whistling up, one after another.
+			var b := blank(2.4)
+			for i in 3:
+				var first := int((0.45 * i) * RATE)
+				var turn := 0.0
+				for k in int(1.2 * RATE):
+					var t := float(k) / RATE
+					turn += TAU * lerpf(700.0 + 90.0 * i, 2100.0 + 90.0 * i, t / 1.2) / RATE
+					b[first + k] += sin(turn) * 0.22 * sin(PI * t / 1.2)
+				noise(b, rng, 0.45 * i, 1.2, 0.08, 0.8, 6000.0, 2000.0)
+			return finish(b, 0.45)
 		"explosion":
 			# A hard crack, a long low body and debris coming down after.
 			var b := blank(1.5)

@@ -963,6 +963,7 @@ func run_regression() -> void:
 	await check_villa_scene()
 	await check_villa_reachable()
 	await check_feast_scene()
+	await check_feast_fireworks()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -4853,6 +4854,45 @@ func check_feast_scene() -> void:
 	var police: Node = mission.get("police")
 	var spots: Array = police.call("parking_spots", preload("res://scripts/nav_grid.gd").for_level(town), 2)
 	check(spots.size() == 2 and spots.all(func(spot): return spot["at"].z > 40.0), "police cars arrive outside the south gate")
+	town.queue_free()
+	await get_tree().process_frame
+
+func check_feast_fireworks() -> void:
+	var Earshot := preload("res://scripts/noise.gd")
+	var town: Node = preload("res://scenes/old_town.tscn").instantiate()
+	add_child(town)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var rockets := town.get_node("Fireworks")
+	var agent := town.get_node("Agent") as CharacterBody3D
+	check(not rockets.covering(), "the night starts quiet")
+	rockets.step(rockets.FIRST + 0.1)
+	check(not rockets.covering() and rockets.phase == rockets.Phase.RISE, "whistles give a moment's warning")
+	rockets.step(rockets.RISE + 0.1)
+	check(rockets.covering(), "then the sky bursts")
+	rockets.step(1.0)
+	rockets.step(rockets.BARRAGE)
+	check(not rockets.covering(), "and falls quiet again")
+	rockets.step(rockets.EVERY + 0.1)
+	rockets.step(rockets.RISE + 0.1)
+	check(rockets.covering(), "until the next barrage")
+	for member in get_tree().get_nodes_in_group("field_security"):
+		if town.is_ancestor_of(member):
+			member.set_physics_process(false)
+	var sentry := town.get_node("GuardStreet") as CharacterBody3D
+	var shot := sentry.global_position + Vector3(8.0, 0.0, 0.0)
+	rockets.phase = rockets.Phase.BARRAGE
+	check(Earshot.emit(town, shot, Earshot.GUNSHOT, true) == 0, "a shot under the fireworks goes unnoticed")
+	check(Earshot.emit(town, sentry.global_position + Vector3(2.0, 0.0, 0.0), Earshot.GUNSHOT, true) > 0, "except by a man right beside it")
+	check(Earshot.emit(town, shot, 34.0, true) > 0, "a grenade is no firework")
+	var bystander := town.get_node("Stroller") as Node3D
+	agent.global_position = bystander.global_position + Vector3(7.0, 0.0, 0.0)
+	var combat: Node = agent.get("combat")
+	combat.set("shots_fired", int(combat.get("shots_fired")) + 1)
+	bystander.call("_physics_process", 0.02)
+	check(int(bystander.get("heard_shots")) == int(combat.get("shots_fired")) and int(bystander.get("mood")) == 0, "a bystander takes the shot for a rocket")
+	rockets.phase = rockets.Phase.QUIET
+	check(Earshot.emit(town, shot, Earshot.GUNSHOT, true) > 0, "in the quiet the same shot is heard")
 	town.queue_free()
 	await get_tree().process_frame
 

@@ -695,6 +695,7 @@ func change_weapon(model_path: String, grip: Vector3, blade: float, muzzle: Vect
 	weapon_muzzle = muzzle
 	fit_extension = extension
 	fit_suppressor = suppressor
+	end_clear()
 	if is_instance_valid(pistol_node):
 		pistol_node.free()
 		pistol_node = null
@@ -895,6 +896,80 @@ func trigger_act(kind: String) -> void:
 	if ACT_SECONDS.has(kind) and not collapsing:
 		act_kind = kind
 		act_time = 0.0
+
+# --- A stoppage -----------------------------------------------------------
+# A slap to the foot of the magazine, then the slide drawn back and let fly.
+const CLEAR_AT := Vector3(0.22, 0.45, -0.34)
+# Muzzle forward and a touch up and inward, the top rolled toward the free hand.
+const CLEAR_AIM := Vector3(-0.28, 0.16, -0.95)
+const CLEAR_CANT := 0.75
+const SLIDE_TRAVEL := 0.045
+# What travels with the hand: a pistol's slide and all that rides on it, or the
+# handle of a longer gun.
+const SLIDE_PARTS := ["Slide", "Extractor", "FrontSerration", "SightFront", "SightRear", "Dot"]
+const HANDLE_PARTS := ["Handle", "Bolt", "Latch"]
+var clear_clock := -1.0
+var clear_seconds := 1.0
+# [node, where it rests]
+var clear_parts: Array = []
+
+func trigger_clear(seconds: float) -> void:
+	end_clear()
+	if collapsing or not is_instance_valid(pistol_node) or shoulders.size() < 2:
+		return
+	clear_clock = 0.0
+	clear_seconds = seconds
+	var prefixes: Array = HANDLE_PARTS if long_arm() else SLIDE_PARTS
+	for child in pistol_node.get_children():
+		var part_name := String(child.name)
+		if child is MeshInstance3D and part_name != "SlideStop" and prefixes.any(func(prefix): return part_name.begins_with(prefix)):
+			clear_parts.append([child, (child as Node3D).position])
+
+func end_clear() -> void:
+	clear_clock = -1.0
+	for part in clear_parts:
+		if is_instance_valid(part[0]):
+			part[0].position = part[1]
+	clear_parts.clear()
+
+# x: how much the arms have left the aim. y: hand from magazine (0) to slide (1).
+# z: how far the slide is drawn. w: the slap.
+static func clear_curve(done: float) -> Vector4:
+	var t := clampf(done, 0.0, 1.0)
+	return Vector4(smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.80, 1.0, t)), smoothstep(0.24, 0.42, t),
+		smoothstep(0.43, 0.59, t) * (1.0 - smoothstep(0.62, 0.66, t)), sin(clampf((t - 0.10) / 0.14, 0.0, 1.0) * PI))
+
+func clear_jam(delta: float) -> void:
+	if clear_clock < 0.0:
+		return
+	clear_clock += delta
+	if clear_clock >= clear_seconds or collapsing or not is_instance_valid(pistol_node):
+		end_clear()
+		return
+	var act := clear_curve(clear_clock / clear_seconds)
+	for part in clear_parts:
+		part[0].position = part[1] + Vector3(0, 0, SLIDE_TRAVEL * act.z)
+	held_prop.visible = true
+	# The gun comes in beside the chest, rolled over to show the free hand its slide.
+	solve_arm(1, CLEAR_AT, Vector3(0.7, -0.7, 0.1), act.x)
+	var forward := CLEAR_AIM.normalized()
+	var top := Vector3(-sin(CLEAR_CANT), cos(CLEAR_CANT), 0.0)
+	top = (top - forward * top.dot(forward)).normalized()
+	var wanted := Basis((-forward).cross(-top), -forward, -top)
+	var local := (shoulders[1].basis * elbows[1].basis).orthonormalized().inverse() * wanted
+	held_prop.basis = Basis(held_prop.basis.get_rotation_quaternion().slerp(local.get_rotation_quaternion(), act.x))
+	head.rotation.x -= 0.24 * act.x
+	head.rotation.y -= 0.20 * act.x
+	var grip := Vector3(0.0, -0.13, 0.04)
+	var slide := Vector3(-0.02, 0.03, 0.05)
+	for part in clear_parts:
+		var mesh := part[0] as MeshInstance3D
+		if String(mesh.name) in ["Slide", "Handle", "Bolt", "Latch"]:
+			var bounds: AABB = Transform3D(mesh.basis, part[1]) * mesh.mesh.get_aabb()
+			slide = Vector3(bounds.position.x, bounds.get_center().y, bounds.end.z - 0.02)
+	var hand := grip.lerp(slide, act.y) + Vector3(0, 0.035 * act.w - 0.04 * (1.0 - act.y) * (1.0 - act.w), SLIDE_TRAVEL * act.z)
+	var chain := shoulders[1].transform * elbows[1].transform * held_prop.transform * pistol_node.transform
+	solve_arm(0, chain * hand, Vector3(-0.6, -0.75, 0.0), act.x)
 
 func trigger_startle() -> void:
 	startle = 1.0
@@ -1309,6 +1384,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	carry_smoke(delta, blend)
 	reach_for_holster()
 	hold_with_support_hand()
+	if reloading or not drawn:
+		end_clear()
+	clear_jam(delta)
 
 # The left arm holds the torch level; with the sights up it goes to the gun as
 # usual and the torch rides along under it.

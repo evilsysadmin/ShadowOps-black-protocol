@@ -214,6 +214,15 @@ func request_shot() -> void:
 func request_reload() -> void:
 	reload_requested = true
 
+# The stoppage is worked out by hand: the agent's arms, then the sound of the slide.
+const RACK_AT := 0.43
+var rack_in := -1.0
+
+func start_clearing() -> void:
+	rack_in = Gear.JAM_RECOVERY * RACK_AT
+	if is_instance_valid(agent.get("model")):
+		agent.get("model").call("trigger_clear", Gear.JAM_RECOVERY)
+
 func reload_progress() -> float:
 	if reload_remaining <= 0.0:
 		return 0.0
@@ -308,6 +317,10 @@ func _physics_process(delta: float) -> void:
 	reticle.text = "×" if hit_flash > 0.0 else "+"
 	reticle.modulate = Color(1.0, 0.70, 0.32) if hit_flash > 0.0 else Color.WHITE
 	cooldown = maxf(0.0, cooldown - delta)
+	if rack_in > 0.0:
+		rack_in -= delta
+		if rack_in <= 0.0 and reload_remaining <= 0.0 and agent.get("weapon_drawn") == true:
+			agent.call("play_cue", "reload_done")
 	bloom = move_toward(bloom, 0.0, delta * Weapons.SETTLE)
 	feedback_time = maxf(0.0, feedback_time - delta)
 	if feedback_time <= 0.0:
@@ -375,6 +388,7 @@ func _physics_process(delta: float) -> void:
 				feedback.text = "JAM — CLEARING"
 				feedback_time = Gear.JAM_RECOVERY
 				cooldown = Gear.JAM_RECOVERY
+				start_clearing()
 			else:
 				shots_fired += 1
 				fired_by_grade[round_grade] = int(fired_by_grade.get(round_grade, 0)) + 1
@@ -413,6 +427,7 @@ func fire_heavy() -> void:
 		feedback.text = "JAM — CLEARING"
 		feedback_time = Gear.JAM_RECOVERY
 		cooldown = Gear.JAM_RECOVERY
+		start_clearing()
 		return
 	shots_fired += 1
 	Inventory.wear()

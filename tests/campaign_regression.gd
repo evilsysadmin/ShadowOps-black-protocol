@@ -541,6 +541,21 @@ func run_regression() -> void:
 			combat.call("_physics_process", 0.016)
 			check(int(combat.get("jams")) == 1 and int(combat.get("rounds")) == kept_rounds - 1 and int(combat.get("shots_fired")) == kept_shots, "a jam wastes the round and fires nothing")
 			check(is_equal_approx(float(combat.get("cooldown")), 0.9) and (combat.get("feedback") as Label).text.begins_with("JAM"), "a jam locks the weapon while it is cleared")
+			var rig: Node = agent.get("model")
+			check(float(rig.get("clear_clock")) == 0.0, "a jam starts the agent working the slide")
+			var parts: Array = rig.get("clear_parts")
+			check(not parts.is_empty(), "the gun has a slide for the hand to draw")
+			if not parts.is_empty():
+				var slide: Node3D = parts[0][0]
+				var rest: Vector3 = parts[0][1]
+				var was_drawn: Variant = rig.get("drawn")
+				rig.set("drawn", true)
+				rig.call("animate_pose", 0.9 * 0.57, 0.0, false, true)
+				check(slide.position.z > rest.z + 0.02, "the slide is drawn back")
+				rig.call("animate_pose", 0.9 * 0.5, 0.0, false, true)
+				check(slide.position.is_equal_approx(rest) and float(rig.get("clear_clock")) < 0.0, "the slide runs forward when the stoppage is cleared")
+				rig.set("drawn", was_drawn)
+				rig.call("animate_pose", 0.016, 0.0, false, false)
 			combat.set("forced_draw", -1.0)
 			combat.set("jams", 0)
 			combat.set("rounds", kept_rounds)

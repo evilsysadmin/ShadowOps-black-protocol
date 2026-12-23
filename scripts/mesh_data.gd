@@ -11,7 +11,9 @@ static func keep(mesh: Mesh, surface: int, arrays: Array) -> void:
 static func of(mesh: Mesh, surface := 0) -> Array:
 	var key := "arrays%d" % surface
 	if not mesh.has_meta(key):
-		mesh.set_meta(key, mesh.surface_get_arrays(surface))
+		# Built-in shapes can work theirs out again without asking the card.
+		var shape := mesh as PrimitiveMesh
+		mesh.set_meta(key, shape.get_mesh_arrays() if shape != null else mesh.surface_get_arrays(surface))
 	return mesh.get_meta(key)
 
 static func from_arrays(arrays: Array) -> ArrayMesh:
@@ -28,8 +30,11 @@ static func commit(tool: SurfaceTool) -> ArrayMesh:
 
 # The first surface of several meshes as one, each moved into place: what
 # SurfaceTool.append_from does, without reading anything back.
-# `parts` is [[mesh, transform], ...].
+# `parts` is [[mesh, transform], ...]; a third element paints that part, as a
+# vertex colour.
 static func merged(parts: Array) -> Array:
+	# A shape that came out with no faces at all has nothing to add.
+	parts = parts.filter(func(part: Array) -> bool: return (part[0] as Mesh).get_surface_count() > 0)
 	var sources: Array = []
 	var has_uv := false
 	var has_colour := false
@@ -38,7 +43,7 @@ static func merged(parts: Array) -> Array:
 		var arrays := of(part[0])
 		sources.append(arrays)
 		has_uv = has_uv or arrays[Mesh.ARRAY_TEX_UV] != null
-		has_colour = has_colour or arrays[Mesh.ARRAY_COLOR] != null
+		has_colour = has_colour or part.size() > 2 or arrays[Mesh.ARRAY_COLOR] != null
 		has_tangent = has_tangent and arrays[Mesh.ARRAY_TANGENT] != null
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -62,12 +67,16 @@ static func merged(parts: Array) -> Array:
 			from.resize(count)
 			uvs.append_array(from)
 		if has_colour:
+			var tint: Color = parts[n][2] if parts[n].size() > 2 else Color.WHITE
 			var from := PackedColorArray()
 			if arrays[Mesh.ARRAY_COLOR] != null:
-				from = arrays[Mesh.ARRAY_COLOR]
+				from = (arrays[Mesh.ARRAY_COLOR] as PackedColorArray).duplicate()
+				if tint != Color.WHITE:
+					for v in from.size():
+						from[v] *= tint
 			else:
 				from.resize(count)
-				from.fill(Color.WHITE)
+				from.fill(tint)
 			colours.append_array(from)
 		if has_tangent:
 			var from: PackedFloat32Array = (arrays[Mesh.ARRAY_TANGENT] as PackedFloat32Array).duplicate()

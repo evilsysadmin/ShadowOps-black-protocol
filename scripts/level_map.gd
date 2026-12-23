@@ -26,6 +26,13 @@ const DOOR_HEIGHT := 3.0
 # Small boxes sharing a material are fused per square of floor this wide: fewer
 # draw calls, while each result stays local enough for the per-mesh light limit.
 const CHUNK := 6.0
+# Clutter up to this size is grouped over squares twice as wide: it covers few
+# pixels, so the extra lamps reaching it cost little and the draws saved are many.
+const CLUTTER := 2.0
+# On light graphics, render-only clutter further off than this is not drawn: a
+# browser cannot tell what is hidden behind walls, so it would draw all of it,
+# and at this range in the dark it is a few pixels.
+const CLUTTER_SIGHT := 32.0
 const LAMP_FADE_BEGIN := 34.0
 const LAMP_FADE_LENGTH := 10.0
 
@@ -259,8 +266,16 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		node = label
 		attach(node, position, parent)
 	else:
-		node = prop(part)
-		attach(node, position, parent)
+		var shape := prop(part)
+		# Plain props (stains, drums, leaves) are fused like the small boxes.
+		if part.has("tag") or part.has("name") or part.has("group"):
+			node = shape
+			attach(node, position, parent)
+		else:
+			node = Node3D.new()
+			attach(node, position, parent)
+			node.add_child(shape)
+			fusable.append(shape)
 	if part.has("name"):
 		node.name = part["name"]
 	if part.has("tag"):
@@ -527,29 +542,66 @@ func fuse_children(layer: Node3D) -> void:
 			fusable.append(mesh)
 	fuse()
 
-# Merges the meshes collected in "fusable" by layer, material, shadow and square.
+# Materials that differ only in colour can share one, with the colour painted on
+# the vertices instead: a place with hundreds of colours has a few dozen finishes,
+# and each finish is one draw per square of floor.
+var finish_cache := {}
+
+# The shared material for this one's finish, or nothing if it must stay itself.
+func finish_of(material: Material) -> StandardMaterial3D:
+	var plain := material as StandardMaterial3D
+	if plain == null or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or plain.emission_enabled 			or plain.vertex_color_use_as_albedo or plain.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		return null
+	# Gloss is rounded off: nobody can tell 0.60 from 0.68 at night, and each
+	# difference would cost a draw on every square it appears in.
+	var finish := [snappedf(plain.roughness, 0.3), snappedf(plain.metallic, 0.5), plain.albedo_texture,
+		plain.normal_enabled, plain.normal_texture, snappedf(plain.normal_scale, 0.25), plain.uv1_triplanar,
+		plain.uv1_world_triplanar, plain.uv1_scale, plain.cull_mode]
+	if not finish_cache.has(finish):
+		var shared := plain.duplicate() as StandardMaterial3D
+		shared.albedo_color = Color.WHITE
+		shared.vertex_color_use_as_albedo = true
+		shared.vertex_color_is_srgb = true
+		finish_cache[finish] = shared
+	return finish_cache[finish]
+
+# Merges the meshes collected in "fusable" by layer, finish, shadow and square.
 # Colliders stay where they are; only what is drawn changes.
 func fuse() -> void:
 	var groups := {}
 	for mesh in fusable:
 		var root := mesh.get_parent() as Node3D
 		var layer := root.get_parent() as Node3D
-		var square := Vector2i((Vector2(root.position.x, root.position.z) / CHUNK).floor())
-		var key := [layer, mesh.material_override, mesh.cast_shadow, square]
+		var size := mesh.get_aabb().size
+		var cell := CHUNK * 2.0 if maxf(size.x, size.z) <= CLUTTER else CHUNK
+		# Solid blocks are the building itself: hiding one would open a hole.
+		var spare := not root is StaticBody3D and maxf(size.x, maxf(size.y, size.z)) <= CLUTTER
+		var square := Vector2i((Vector2(root.position.x, root.position.z) / cell).floor())
+		var finish := finish_of(mesh.material_override)
+		var key := [layer, finish if finish != null else mesh.material_override, mesh.cast_shadow, cell, square, spare]
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(mesh)
 	for key in groups:
 		var members: Array = groups[key]
 		if members.size() < 2:
+			if key[5]:
+				limit_sight(members[0], 0.0)
 			continue
+		var painted := finish_of((members[0] as MeshInstance3D).material_override) != null
 		var parts: Array = members.map(func(mesh: MeshInstance3D) -> Array:
-			return [mesh.mesh, (mesh.get_parent() as Node3D).transform * mesh.transform])
+			var part := [mesh.mesh, (mesh.get_parent() as Node3D).transform * mesh.transform]
+			if painted:
+				part.append((mesh.material_override as StandardMaterial3D).albedo_color)
+			return part)
 		var fused := MeshInstance3D.new()
 		fused.mesh = MeshData.from_arrays(MeshData.merged(parts))
 		fused.material_override = key[1]
 		fused.cast_shadow = key[2]
 		(key[0] as Node3D).add_child(fused)
+		if key[5]:
+			# Measured from the middle of the group, so allow for its width.
+			limit_sight(fused, float(key[3]) * 0.7)
 		for mesh: MeshInstance3D in members:
 			var root := mesh.get_parent() as Node3D
 			root.remove_child(mesh)
@@ -559,6 +611,10 @@ func fuse() -> void:
 				root.get_parent().remove_child(root)
 				root.free()
 	fusable.clear()
+
+func limit_sight(mesh: MeshInstance3D, slack: float) -> void:
+	if GameSettings.light_graphics:
+		mesh.visibility_range_end = CLUTTER_SIGHT + slack
 
 # A palette entry is [r, g, b] or {"rgb": [...], "roughness": x, "metallic": y}.
 func color(key: String) -> Color:

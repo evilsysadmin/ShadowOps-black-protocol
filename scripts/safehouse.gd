@@ -6,7 +6,6 @@ const SurfaceKit = preload("res://scripts/surface_kit.gd")
 # Scene-local immutable resources shared by identical decorative and solid blocks.
 var box_mesh_cache: Dictionary = {}
 var opaque_material_cache: Dictionary = {}
-var emissive_material_cache: Dictionary = {}
 
 const TERMINAL := Vector3(0, 1.25, -3.0)
 const DOSSIER := Vector3(2.65, 1.25, -3.6)
@@ -14,18 +13,19 @@ const ARMORY := Vector3(-2.65, 1.25, -3.6)
 const LOCKERS := Vector3(2.95, 1.25, 1.0)
 const BED := Vector3(-2.2, 1.25, 1.5)
 const Hideout = preload("res://scripts/hideout.gd")
-const WALL := Color(0.19, 0.22, 0.25)
-# Same paint as the walls but smooth: the plaster texture stretched across a 10 m slab reads as smears.
+const LevelMap = preload("res://scripts/level_map.gd")
+const SET_MAP := "res://data/maps/safehouse.json"
+const PLATE := Color(0.06, 0.09, 0.10)
+const TAPE := Color(0.45, 0.42, 0.30)
+const WALL := Color(0.34, 0.34, 0.33)
+# Flat paint: the joists across it give it its scale.
 const CEILING := Color(0.185, 0.215, 0.245)
 const WOOD := Color(0.29, 0.19, 0.13)
-const METAL := Color(0.13, 0.17, 0.19)
 const BRASS := Color(0.60, 0.43, 0.23)
 const TEAL := Color(0.24, 0.70, 0.64)
 const AMBER := Color(0.92, 0.65, 0.29)
-const NIGHT_GLASS := Color(0.035, 0.075, 0.12)
 const INK := Color(0.055, 0.075, 0.085)
 const PAPER := Color(0.72, 0.69, 0.57)
-var art_details: Node3D
 var station_lights: Array[MeshInstance3D] = []
 var active_station_index := -2
 var player: CharacterBody3D
@@ -47,47 +47,21 @@ func _ready() -> void:
 	for side in [-1.0, 1.0]:
 		block(Vector3(side * 4, 1.6, 0), Vector3(0.2, 3.2, 10), WALL)
 		block(Vector3(0, 1.6, side * 5), Vector3(8, 3.2, 0.2), WALL)
-	block(Vector3(0, 0.52, -3.65), Vector3(2.5, 1.04, 0.95), METAL)
-	block(Vector3(0, 1.08, -3.65), Vector3(2.65, 0.10, 1.05), WOOD)
-	block(Vector3(0, 1.38, -3.75), Vector3(0.85, 0.5, 0.12), METAL, false)
-	block(Vector3(0, 1.38, -3.68), Vector3(0.75, 0.4, 0.02), Color(0.18, 0.65, 0.62), false, true)
-	block(Vector3(-2.9, 0.36, 1.5), Vector3(1.1, 0.72, 2.4), Color(0.18, 0.27, 0.28))
-	block(Vector3(-3.38, 0.86, 1.5), Vector3(0.22, 0.7, 2.4), Color(0.18, 0.27, 0.28))
-	block(Vector3(2.95, 0.95, -1.4), Vector3(1.1, 1.9, 1.6), METAL)
-	block(Vector3(2.95, 0.95, 1.0), Vector3(1.1, 1.9, 1.6), METAL)
-	block(Vector3(0, 0.02, 0), Vector3(2.8, 0.03, 4.0), Color(0.11, 0.19, 0.20), false)
 	for z in [-2.5, 2.5]:
 		var light := OmniLight3D.new()
-		light.position = Vector3(0, 2.85, z)
+		light.position = Vector3(0, 2.7, z)
 		light.light_color = Color(1.0, 0.78, 0.52)
 		light.light_energy = 1.9
 		light.shadow_enabled = z < 0.0
 		light.omni_range = 7.0
 		add_child(light)
-		block(Vector3(0, 3.04, z), Vector3(2.0, 0.08, 0.15), Color(1.0, 0.78, 0.52), false, true)
-	block(Vector3(2.65, 0.52, -4.25), Vector3(1.55, 1.04, 0.8), METAL)
-	block(Vector3(2.65, 1.18, -4.32), Vector3(1.35, 0.26, 0.10), Color(0.18, 0.55, 0.52), false, true)
-	block(Vector3(-2.65, 0.52, -4.25), Vector3(1.55, 1.04, 0.8), METAL)
-	block(Vector3(-2.65, 1.16, -4.25), Vector3(1.4, 0.2, 0.55), Color(0.36, 0.40, 0.35), false)
-	var armory_sign := Label3D.new()
-	armory_sign.text = "ARMORY" if Hideout.has("armory_bench") else "EMPTY CORNER"
-	armory_sign.position = Vector3(-2.65, 2.05, -4.72)
-	armory_sign.font_size = 36
-	armory_sign.pixel_size = 0.004
-	add_child(armory_sign)
-	var dossier_sign := Label3D.new()
-	dossier_sign.text = "FIELD RECORDS" if Hideout.has("records_board") else "BARE WALL"
-	dossier_sign.position = Vector3(2.65, 2.05, -4.72)
-	dossier_sign.font_size = 36
-	dossier_sign.pixel_size = 0.004
-	add_child(dossier_sign)
-	var sign_label := Label3D.new()
-	sign_label.text = "OPERATIONS"
-	sign_label.position = Vector3(0, 2.25, -4.75)
-	sign_label.font_size = 54
-	sign_label.pixel_size = 0.006
-	add_child(sign_label)
-	build_visual_details()
+	build_set()
+	# What a station is called: stencilled on a plate once it exists, scrawled on
+	# a taped-up note while it is still only a plan.
+	wall_sign("ARMORY" if Hideout.has("armory_bench") else "EMPTY CORNER", -2.65, 2.28, Hideout.has("armory_bench"))
+	wall_sign("FIELD RECORDS" if Hideout.has("records_board") else "BARE WALL", 2.65, 2.28, Hideout.has("records_board"))
+	wall_sign("OPERATIONS", 0.0, 2.84, true)
+	build_station_lights()
 	build_nocturnal_details()
 	var ambience := preload("res://scripts/scene_ambience.gd").new()
 	ambience.name = "SceneAmbience"
@@ -113,64 +87,63 @@ func _ready() -> void:
 	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(prompt)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	prompt.offset_left = -260
-	prompt.offset_right = 260
+	prompt.offset_left = -420
+	prompt.offset_right = 420
 	prompt.offset_top = -70
 	prompt.offset_bottom = -20
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_font_size_override("font_size", 22)
 
-func build_visual_details() -> void:
-	# Render-only details, attached to the existing walls and furniture.
+# Furniture and clutter are level data (tools/build_safehouse.py). Entries tagged
+# "when" or "unless" follow what has been bought for the hideout.
+func build_set() -> void:
+	var map := LevelMap.read(SET_MAP)
+	var shown: Array = []
+	for entry in map.get("place", []):
+		if entry.has("when") and not Hideout.has(entry["when"]):
+			continue
+		if entry.has("unless") and Hideout.has(entry["unless"]):
+			continue
+		shown.append(entry)
+	map["place"] = shown
+	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "SafehouseSet")
+
+func wall_sign(text: String, x: float, y: float, fixed: bool) -> void:
+	var width := 0.11 * float(text.length()) + 0.14
+	block(Vector3(x, y, -4.885), Vector3(width, 0.22, 0.02), PLATE if fixed else PAPER, false)
 	for side in [-1.0, 1.0]:
-		block(Vector3(side * 3.87, 0.18, 0), Vector3(0.04, 0.25, 9.7), WOOD, false)
-		block(Vector3(side * 3.86, 2.65, 0), Vector3(0.04, 0.08, 9.7), BRASS, false)
-		block(Vector3(side * 1.34, 0.04, 0), Vector3(0.045, 0.01, 3.92), BRASS, false)
-	for z in [-1.4, 1.0]:
-		for offset in [-0.37, 0.37]:
-			block(Vector3(2.39, 0.97, z + offset), Vector3(0.035, 1.65, 0.69), WALL, false)
-			block(Vector3(2.36, 0.97, z + offset + 0.21), Vector3(0.04, 0.22, 0.035), BRASS, false)
-	# The lockers' ends face the room: vent slats and a number plate, so the
-	# view from the doorway is not a flat slab.
-	for z in [-0.58, 1.82]:
-		for i in range(6):
-			block(Vector3(2.95, 1.50 + i * 0.065, z), Vector3(0.72, 0.022, 0.03), Color(0.045, 0.055, 0.060), false)
-		block(Vector3(2.95, 1.10, z), Vector3(0.30, 0.12, 0.03), BRASS, false)
-		block(Vector3(2.95, 0.07, z), Vector3(1.0, 0.12, 0.03), Color(0.045, 0.055, 0.060), false)
-	# A pinboard over the lockers: cards and one red thread, no real data.
-	block(Vector3(3.86, 2.52, 0), Vector3(0.04, 0.86, 2.3), BRASS, false)
-	block(Vector3(3.84, 2.52, 0), Vector3(0.04, 0.78, 2.22), Color(0.30, 0.22, 0.16), false)
-	var cards := [[-0.8, 2.72, 0.30, 0.22], [-0.35, 2.60, 0.26, 0.30], [0.12, 2.74, 0.34, 0.20], [0.62, 2.56, 0.24, 0.28], [-0.55, 2.38, 0.30, 0.18], [0.35, 2.36, 0.28, 0.20]]
-	for card in cards:
-		block(Vector3(3.82, card[1], card[0]), Vector3(0.03, card[3], card[2]), Color(0.78, 0.76, 0.68), false)
-	block(Vector3(3.80, 2.54, -0.20), Vector3(0.02, 0.012, 1.05), Color(0.70, 0.12, 0.10), false)
-	for z in [0.82, 1.5, 2.18]:
-		block(Vector3(-2.85, 0.76, z), Vector3(0.83, 0.10, 0.59), Color(0.22, 0.34, 0.34), false)
-	# Operations board: abstract charts, not fictional campaign statistics.
-	block(Vector3(0, 2.72, -4.84), Vector3(2.65, 0.50, 0.08), METAL, false)
-	for x in [-0.84, 0.0, 0.84]:
-		block(Vector3(x, 2.72, -4.78), Vector3(0.73, 0.37, 0.025), Color(0.10, 0.26, 0.27), false, true)
-		for y in [2.62, 2.72, 2.82]:
-			block(Vector3(x, y, -4.76), Vector3(0.52, 0.018, 0.01), TEAL, false, true)
+		var corner := Vector3(x + side * (width * 0.5 - 0.05), y + 0.075 * (1.0 if fixed else 1.45), -4.872)
+		block(corner, Vector3(0.025, 0.025, 0.008) if fixed else Vector3(0.11, 0.06, 0.006), BRASS if fixed else TAPE, false)
+	var label := Label3D.new()
+	label.text = text
+	label.position = Vector3(x, y, -4.868)
+	label.font_size = 30
+	label.pixel_size = 0.0045
+	label.outline_size = 0
+	label.double_sided = false
+	label.modulate = PAPER if fixed else INK
+	add_child(label)
+
+func build_station_lights() -> void:
 	for x in [-2.65, 0.0, 2.65]:
-		block(Vector3(x, 1.40, -4.83), Vector3(1.40, 0.055, 0.03), BRASS, false)
 		var marker := MeshInstance3D.new()
 		var shape := BoxMesh.new()
-		shape.size = Vector3(0.40, 0.045, 0.035)
+		shape.size = Vector3(0.18, 0.022, 0.016)
 		marker.mesh = shape
 		var material := StandardMaterial3D.new()
 		material.albedo_color = TEAL
 		material.emission_enabled = true
 		material.emission = TEAL
 		marker.material_override = material
-		marker.position = Vector3(x, 1.48, -4.80)
+		# A little lamp under each station's name.
+		marker.position = Vector3(x, 2.13 if x != 0.0 else 2.705, -4.875)
 		add_child(marker)
 		station_lights.append(marker)
 	var accent := OmniLight3D.new()
 	accent.name = "OperationsAccent"
 	accent.position = Vector3(0, 2.15, -3.9)
 	accent.light_color = TEAL
-	accent.light_energy = 0.7
+	accent.light_energy = 0.45
 	accent.omni_range = 3.5
 	add_child(accent)
 
@@ -191,12 +164,9 @@ static func parquet_image() -> Image:
 	image.generate_mipmaps()
 	return image
 
-func detail(at: Vector3, dimensions: Vector3, tint: Color, glow := false) -> void:
-	block(at, dimensions, tint, false, glow, art_details)
-
 func build_nocturnal_details() -> void:
 	# Presentation-only: no new StaticBody3D or physics shapes.
-	art_details = Node3D.new()
+	var art_details := Node3D.new()
 	art_details.name = "NocturnalDetails"
 	add_child(art_details)
 	var floor_visual := MeshInstance3D.new()
@@ -206,29 +176,15 @@ func build_nocturnal_details() -> void:
 	floor_visual.mesh = plane
 	var wood_material := StandardMaterial3D.new()
 	wood_material.albedo_texture = ImageTexture.create_from_image(parquet_image())
-	wood_material.roughness = 0.85
-	wood_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# Laid three times over, so a board is the size of a board.
+	wood_material.uv1_scale = Vector3(3.0, 3.0, 1.0)
+	wood_material.albedo_color = Color(0.82, 0.80, 0.80)
+	wood_material.roughness = 0.62
+	wood_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	floor_visual.material_override = wood_material
-	floor_visual.position.y = 0.003
+	floor_visual.position.y = 0.001
 	floor_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	art_details.add_child(floor_visual)
-	# Rug inlay and seams. Preserve the existing flat walkable floor.
-	for side in [-1.0, 1.0]:
-		detail(Vector3(0, 0.039, side * 1.91), Vector3(2.6, 0.006, 0.025), BRASS)
-		detail(Vector3(side * 1.23, 0.039, 0), Vector3(0.02, 0.006, 3.80), Color(0.27, 0.35, 0.33))
-	# Shallow architectural illusion, not an actual opening in the wall.
-	detail(Vector3(-3.865, 2.18, 1.40), Vector3(0.035, 1.25, 2.88), NIGHT_GLASS, true)
-	for i in range(7):
-		var height := 0.29 + float((i * 13) % 5) * 0.115
-		var z := 0.23 + float(i) * 0.39
-		detail(Vector3(-3.827, 1.57 + height * 0.5, z), Vector3(0.025, height, 0.32), INK)
-		for j in range(2):
-			if height > 0.37 + float(j) * 0.17:
-				detail(Vector3(-3.81, 1.73 + float(j) * 0.17, z - 0.06), Vector3(0.008, 0.045, 0.045), AMBER, true)
-	for z in [-0.08, 1.4, 2.88]:
-		detail(Vector3(-3.775, 2.18, z), Vector3(0.10, 1.35, 0.07), METAL)
-	for y in [1.50, 2.18, 2.86]:
-		detail(Vector3(-3.775, y, 1.4), Vector3(0.10, 0.07, 3.03), METAL)
 	var moon := OmniLight3D.new()
 	moon.name = "WindowBlueFill"
 	moon.position = Vector3(-3.30, 2.25, 1.4)
@@ -236,33 +192,13 @@ func build_nocturnal_details() -> void:
 	moon.light_energy = 0.92
 	moon.omni_range = 4.6
 	art_details.add_child(moon)
-	# A working desk: keyboard, paper folder, monitor detail and warm lamp.
-	detail(Vector3(0, 1.145, -3.35), Vector3(0.57, 0.03, 0.19), INK)
-	for i in range(8):
-		for j in range(3):
-			detail(Vector3(-0.23 + float(i) * 0.065, 1.164, -3.40 + float(j) * 0.049), Vector3(0.042, 0.007, 0.030), WALL)
-	for i in range(4):
-		detail(Vector3(-0.16, 1.26 + float(i) * 0.067, -3.664), Vector3(0.27 - float(i % 2) * 0.07, 0.018, 0.007), NIGHT_GLASS)
-	detail(Vector3(0.19, 1.39, -3.664), Vector3(0.18, 0.19, 0.007), NIGHT_GLASS)
-	detail(Vector3(-0.92, 1.145, -3.48), Vector3(0.36, 0.025, 0.27), PAPER)
-	detail(Vector3(-0.92, 1.161, -3.46), Vector3(0.24, 0.007, 0.17), Color(0.36, 0.30, 0.22))
-	detail(Vector3(0.98, 1.15, -3.85), Vector3(0.29, 0.04, 0.24), BRASS)
-	detail(Vector3(0.98, 1.37, -3.90), Vector3(0.045, 0.43, 0.045), METAL)
-	detail(Vector3(0.98, 1.59, -3.82), Vector3(0.32, 0.10, 0.24), METAL)
-	detail(Vector3(0.98, 1.535, -3.82), Vector3(0.27, 0.018, 0.19), AMBER, true)
 	var desk_light := OmniLight3D.new()
 	desk_light.name = "DeskLamp"
-	desk_light.position = Vector3(0.98, 1.48, -3.80)
+	desk_light.position = Vector3(0.95, 1.46, -3.80)
 	desk_light.light_color = Color(1.0, 0.75, 0.42)
-	desk_light.light_energy = 0.65
+	desk_light.light_energy = 0.8
 	desk_light.omni_range = 1.8
 	art_details.add_child(desk_light)
-	# Records and armory have recognizable silhouettes at a glance.
-	for i in range(5):
-		detail(Vector3(2.55 + float(i) * 0.14, 1.98, -1.60), Vector3(0.11, 0.16 + float(i % 3) * 0.035, 0.31), PAPER if i % 2 == 0 else INK)
-	for x in [-3.02, -2.29]:
-		detail(Vector3(x, 1.27, -4.25), Vector3(0.075, 0.026, 0.53), INK)
-	detail(Vector3(-2.65, 1.17, -3.962), Vector3(0.31, 0.075, 0.065), BRASS)
 
 func update_station_lights(active: int) -> void:
 	if active_station_index == active:
@@ -327,20 +263,17 @@ func _physics_process(_delta: float) -> void:
 func navigation_failed(_result: int) -> void:
 	prompt.text = "Unable to open station. Try again."
 
-func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow := false, parent: Node3D = null) -> void:
+func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true) -> void:
 	var root := Node3D.new()
 	if solid:
 		root = StaticBody3D.new()
 	root.position = at
-	if parent == null:
-		add_child(root)
-	else:
-		parent.add_child(root)
+	add_child(root)
 	var mesh := MeshInstance3D.new()
 	if not box_mesh_cache.has(dimensions):
 		box_mesh_cache[dimensions] = MeshKit.beveled_box(dimensions)
 	mesh.mesh = box_mesh_cache[dimensions]
-	mesh.material_override = block_material(tint, glow)
+	mesh.material_override = block_material(tint)
 	if not solid:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mesh)
@@ -351,25 +284,20 @@ func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow :=
 		collider.shape = bounds
 		root.add_child(collider)
 
-func block_material(tint: Color, glow: bool) -> StandardMaterial3D:
-	var materials := emissive_material_cache if glow else opaque_material_cache
-	if materials.has(tint):
-		return materials[tint] as StandardMaterial3D
+func block_material(tint: Color) -> StandardMaterial3D:
+	if opaque_material_cache.has(tint):
+		return opaque_material_cache[tint] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = tint
-	mat.roughness = 0.85 if tint == WOOD else 0.6
-	mat.metallic = 0.25 if tint == METAL or tint == BRASS else 0.0
-	if glow:
-		mat.emission_enabled = true
-		mat.emission = tint
-	else:
-		var surface := ""
-		if tint == WOOD:
-			surface = "wood_planks"
-		elif tint == WALL:
-			surface = "plaster"
-		elif tint == METAL:
-			surface = "metal"
+	mat.roughness = 0.85 if tint == WOOD or tint == WALL else 0.6
+	mat.metallic = 0.25 if tint == BRASS else 0.0
+	var surface := ""
+	if tint == WOOD:
+		surface = "wood_planks"
+	elif tint == WALL:
+		surface = "brick"
+	# The ceiling stays flat paint: any grain reads as cloud overhead.
+	if tint != CEILING:
 		SurfaceKit.finish(mat, surface)
-	materials[tint] = mat
+	opaque_material_cache[tint] = mat
 	return mat

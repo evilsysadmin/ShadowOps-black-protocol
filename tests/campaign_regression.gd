@@ -1393,6 +1393,10 @@ func check_hideout() -> void:
 	check(campaign_probe_spent() == spent_before + 90 + 70, "hideout spending comes out of the same credits")
 	check(not Hide.hears_guard_net() and Hide.buy("radio_scanner", 500) and Hide.hears_guard_net(), "the guards' radio is closed to you until the hideout has a scanner")
 	Hide.owned.erase("radio_scanner")
+	for entry in preload("res://scripts/level_map.gd").read("res://data/maps/safehouse.json").get("place", []):
+		for key in ["when", "unless"]:
+			if entry.has(key) and not Hide.CATALOG.has(entry[key]):
+				check(false, "safehouse set dressing names an unknown upgrade: %s" % entry[key])
 	# A safehouse built now shows only what is owned.
 	var house: Node = preload("res://scenes/safehouse.tscn").instantiate()
 	add_child(house)

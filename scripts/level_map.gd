@@ -29,6 +29,12 @@ const CHUNK := 6.0
 # Clutter up to this size is grouped over squares twice as wide: it covers few
 # pixels, so the extra lamps reaching it cost little and the draws saved are many.
 const CLUTTER := 2.0
+# On light graphics, render-only trim goes further: it is grouped over the wider
+# squares whatever its size, and long thin mouldings join in. A browser pays for
+# every draw, and a strip of moulding meets hardly more lamps fused than alone.
+# Solid blocks keep the small squares: they fill the picture, lamp by lamp.
+const TRIM_LONG := 10.0
+const TRIM_THIN := 1.0
 # On light graphics, render-only clutter further off than this is not drawn: a
 # browser cannot tell what is hidden behind walls, so it would draw all of it,
 # and at this range in the dark it is a few pixels.
@@ -381,7 +387,8 @@ func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mesh)
 		# Animated or addressed boxes stay on their own; so do large ones.
-		if not part.has("tag") and not part.has("name") and maxf(dimensions.x, dimensions.z) <= CHUNK:
+		var trim := GameSettings.light_graphics and not solid and maxf(dimensions.x, dimensions.z) <= TRIM_LONG and minf(dimensions.x, dimensions.z) <= TRIM_THIN
+		if not part.has("tag") and not part.has("name") and (trim or maxf(dimensions.x, dimensions.z) <= CHUNK):
 			fusable.append(mesh)
 	if solid:
 		var collider := CollisionShape3D.new()
@@ -580,7 +587,8 @@ func fuse() -> void:
 		var root := mesh.get_parent() as Node3D
 		var layer := root.get_parent() as Node3D
 		var size := mesh.get_aabb().size
-		var cell := CHUNK * 2.0 if maxf(size.x, size.z) <= CLUTTER else CHUNK
+		var trim := GameSettings.light_graphics and not root is StaticBody3D
+		var cell := CHUNK * 2.0 if trim or maxf(size.x, size.z) <= CLUTTER else CHUNK
 		# Solid blocks are the building itself: hiding one would open a hole.
 		var spare := not root is StaticBody3D and maxf(size.x, maxf(size.y, size.z)) <= CLUTTER
 		var square := Vector2i((Vector2(root.position.x, root.position.z) / cell).floor())

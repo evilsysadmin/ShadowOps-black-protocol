@@ -37,8 +37,10 @@ twin across x = 0), `shadows` (lamps). On parts: `color`, `glow`, `art`
 (render-only, under the art layer), `group`, `tag`, `name`, `tilt_x`, `hidden`.
 
 Boxes no wider than 6 m that share a material are fused per 6 m square of floor
-before drawing; colliders are untouched. A box with a `tag` or `name` is never
-fused, so give one to anything the game moves or looks up.
+before drawing; colliders are untouched. On light graphics, render-only parts
+are fused per 12 m square, and thin strips up to 10 m long join them. A box with
+a `tag` or `name` is never fused, so give one to anything the game moves or looks
+up.
 
 An unknown tile or colour is reported as an error, and the regression suite
 validates every file in `data/maps`.
@@ -120,5 +122,5 @@ Character meshes carry LODs (`CharacterVisual.with_lods`, meshoptimizer through
 triangles; the Compatibility renderer honours them. Keep new authored or merged
 character meshes going through it. Prop cylinders are built lean in `level_map.gd`
 (12 to 32 sides, one ring) rather than with the engine default of 64 sides, and lamps
-fade out beyond 34 m from the camera. Fused chunks stay at 6 m: wider ones push meshes
-past the 16-light limit that the smoke test checks.
+fade out beyond 34 m from the camera. Fused solids stay at 6 m: wider ones push meshes
+past the 16-light limit that the smoke test checks, on full and light graphics.

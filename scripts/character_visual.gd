@@ -143,6 +143,7 @@ const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/char
 # Set before build() on a guard: what he is, which decides what he wears; and his
 # rank, which only shows on the patrol's chest.
 const CorpseBake = preload("res://scripts/corpse_bake.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 var role := "patrol"
 var rank := ""
 # Joints of the two bodies (see tools/human_body.py): guards and civilians are
@@ -286,7 +287,7 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 		fabric.rim = 0.45
 		fabric.rim_tint = 0.5
 		if look == "guard":
-			fabric.emission_enabled = true
+			Kinds.light_up(fabric)
 			fabric.emission = Color.BLACK
 			flash_fabrics.append(fabric)
 	var leather := make_material(Color(0.055, 0.065, 0.07))
@@ -682,7 +683,7 @@ var finishes := {}
 
 static func finish_of(material: Material) -> Variant:
 	var plain := material as StandardMaterial3D
-	if plain == null or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or plain.vertex_color_is_srgb:
+	if plain == null or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or Kinds.painted(plain):
 		return material
 	return FINISH.map(func(property: String) -> Variant: return plain.get(property))
 
@@ -690,8 +691,7 @@ func painted_finish(source: StandardMaterial3D, finish: Variant) -> StandardMate
 	if not finishes.has(finish):
 		var painted := source.duplicate() as StandardMaterial3D
 		painted.albedo_color = Color.WHITE
-		painted.vertex_color_use_as_albedo = true
-		painted.vertex_color_is_srgb = true
+		Kinds.paint(painted, true)
 		finishes[finish] = painted
 		if source in flash_fabrics:
 			flash_fabrics.append(painted)
@@ -713,15 +713,14 @@ static var flat_material: StandardMaterial3D
 
 static func flat_finish() -> StandardMaterial3D:
 	if flat_material == null:
-		flat_material = StandardMaterial3D.new()
-		flat_material.vertex_color_use_as_albedo = true
-		flat_material.vertex_color_is_srgb = true
+		flat_material = Kinds.standard()
+		Kinds.paint(flat_material, true)
 		flat_material.roughness = 0.75
 	return flat_material
 
 static func flattens(material: Material) -> bool:
 	var plain := material as StandardMaterial3D
-	if plain == null or plain == flat_material or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or plain.emission_enabled 			or plain.metallic > 0.3 or plain.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+	if plain == null or plain == flat_material or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or Kinds.glows(plain) 			or plain.metallic > 0.3 or plain.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 		return false
 	return not (SurfaceKit.cache.has("camouflage") and plain.albedo_texture == SurfaceKit.cache["camouflage"][0])
 
@@ -784,7 +783,7 @@ func merge_authored(host: Node3D, may_flatten := true) -> void:
 			elif tinted:
 				var own := mesh.get_active_material(0) as StandardMaterial3D
 				paint = own.albedo_color
-				signature += "%d:" % int(own.vertex_color_use_as_albedo)
+				signature += "%d:" % int(Kinds.tinted(own))
 			signature += "%d@%s%s;" % [mesh.mesh.get_instance_id(), mesh.transform, paint]
 		if not merged_cache.has(signature):
 			var parts: Array = members.map(func(mesh: MeshInstance3D) -> Array:
@@ -792,7 +791,7 @@ func merge_authored(host: Node3D, may_flatten := true) -> void:
 					return [mesh.mesh, mesh.transform, paint_of(mesh)]
 				if tinted:
 					var own := mesh.get_active_material(0) as StandardMaterial3D
-					return [mesh.mesh, mesh.transform, own.albedo_color, own.vertex_color_use_as_albedo]
+					return [mesh.mesh, mesh.transform, own.albedo_color, Kinds.tinted(own)]
 				return [mesh.mesh, mesh.transform])
 			merged_cache[signature] = merged_with_lods(parts)
 		var merged := MeshInstance3D.new()
@@ -915,7 +914,7 @@ static var steel_finish: StandardMaterial3D
 static func finish_part(mesh: MeshInstance3D, part_name: String) -> void:
 	if part_name.begins_with("Slide"):
 		if steel_finish == null:
-			steel_finish = StandardMaterial3D.new()
+			steel_finish = Kinds.standard()
 			steel_finish.albedo_color = Color(0.3, 0.32, 0.36)
 			steel_finish.metallic = 0.4
 			steel_finish.metallic_specular = 0.7
@@ -1661,7 +1660,7 @@ func carry_torch(blend: float) -> void:
 		shell.bottom_radius = 0.027
 		shell.height = 0.18
 		shell.radial_segments = 10
-		var metal := StandardMaterial3D.new()
+		var metal := Kinds.standard()
 		metal.albedo_color = Color(0.09, 0.095, 0.11)
 		metal.metallic = 0.6
 		metal.roughness = 0.4
@@ -1731,7 +1730,7 @@ func build_gesture_prop(kind: String) -> Node3D:
 	root.position = Vector3(0, -PALM_REACH - 0.02, -0.02)
 	elbows[1].add_child(root)
 	var mesh := MeshInstance3D.new()
-	var material := StandardMaterial3D.new()
+	var material := Kinds.standard()
 	if kind == "drink":
 		var glass := CylinderMesh.new()
 		glass.top_radius = 0.034
@@ -1779,7 +1778,7 @@ func build_cigarette() -> void:
 		stick.height = piece[0]
 		stick.radial_segments = 6
 		stick.rings = 1
-		var paper := StandardMaterial3D.new()
+		var paper := Kinds.standard()
 		paper.albedo_color = piece[2]
 		if piece[3]:
 			# The ember carries in the dark, further than the man does.
@@ -1798,7 +1797,7 @@ func build_cigarette() -> void:
 		cigarette.add_child(mesh)
 	var puff := QuadMesh.new()
 	puff.size = Vector2(0.11, 0.11)
-	var haze := StandardMaterial3D.new()
+	var haze := Kinds.flat()
 	var fade := GradientTexture2D.new()
 	fade.gradient = Gradient.new()
 	fade.gradient.colors = PackedColorArray([Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.0)])
@@ -1811,7 +1810,7 @@ func build_cigarette() -> void:
 	haze.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	haze.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	haze.billboard_keep_scale = true
-	haze.vertex_color_use_as_albedo = true
+	Kinds.paint(haze)
 	puff.material = haze
 	fumes = CPUParticles3D.new()
 	fumes.mesh = puff
@@ -2005,12 +2004,12 @@ func joint(parent: Node3D, at: Vector3) -> Node3D:
 	return node
 
 func make_material(tint: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
+	var mat := Kinds.standard()
 	mat.albedo_color = tint
 	mat.roughness = 0.83
 	# The authored pieces carry baked occlusion in their vertex colours (folds,
 	# sockets, under the chin); procedural pieces have none and read as white.
-	mat.vertex_color_use_as_albedo = true
+	Kinds.paint(mat)
 	return mat
 
 # A plate with softly rounded edges.

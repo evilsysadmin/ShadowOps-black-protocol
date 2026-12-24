@@ -12,6 +12,7 @@ const SoundSynth = preload("res://scripts/sound_synth.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 enum Call { NONE, DIALLING, ON_SITE }
 
@@ -413,7 +414,7 @@ func build_materials() -> void:
 	blue_glow = pool_paint(Color(0.12, 0.32, 1.0))
 
 func paint(colour: Color, rough := 0.35, metal := 0.2) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
+	var material := Kinds.standard()
 	material.albedo_color = colour
 	material.roughness = rough
 	material.metallic = metal
@@ -435,7 +436,7 @@ func pool_paint(colour: Color) -> StandardMaterial3D:
 	disc.fill = GradientTexture2D.FILL_RADIAL
 	disc.fill_from = Vector2(0.5, 0.5)
 	disc.fill_to = Vector2(1.0, 0.5)
-	var material := StandardMaterial3D.new()
+	var material := Kinds.flat()
 	material.albedo_texture = disc
 	material.albedo_color = Color(1, 1, 1, 0.0)
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

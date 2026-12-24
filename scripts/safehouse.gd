@@ -16,6 +16,7 @@ const BED := Vector3(-2.2, 1.25, 1.5)
 const Hideout = preload("res://scripts/hideout.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Reputation = preload("res://scripts/reputation.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 const SET_MAP := "res://data/maps/safehouse.json"
 const PLATE := Color(0.06, 0.09, 0.10)
 const TAPE := Color(0.45, 0.42, 0.30)
@@ -136,7 +137,7 @@ func build_station_lights() -> void:
 		var shape := BoxMesh.new()
 		shape.size = Vector3(0.18, 0.022, 0.016)
 		marker.mesh = shape
-		var material := StandardMaterial3D.new()
+		var material := Kinds.standard()
 		material.albedo_color = TEAL
 		material.emission_enabled = true
 		material.emission = TEAL
@@ -251,7 +252,7 @@ static func stain(seed_value: int) -> Image:
 	return image
 
 func shade_material(image: Image, strength: float, tint := Color.BLACK) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
+	var material := Kinds.flat()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
@@ -283,7 +284,7 @@ func build_nocturnal_details() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(7.78, 9.78)
 	floor_visual.mesh = plane
-	var wood_material := StandardMaterial3D.new()
+	var wood_material := Kinds.standard()
 	wood_material.albedo_texture = ImageTexture.create_from_image(parquet_image())
 	# Laid three times over, so a board is the size of a board.
 	wood_material.uv1_scale = Vector3(2.0, 1.4, 1.0)
@@ -397,7 +398,7 @@ func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true) -> void
 func block_material(tint: Color) -> StandardMaterial3D:
 	if opaque_material_cache.has(tint):
 		return opaque_material_cache[tint] as StandardMaterial3D
-	var mat := StandardMaterial3D.new()
+	var mat := Kinds.standard()
 	mat.albedo_color = tint
 	mat.roughness = 0.85 if tint == WOOD or tint == WALL else 0.6
 	mat.metallic = 0.25 if tint == BRASS else 0.0

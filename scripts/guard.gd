@@ -205,6 +205,7 @@ const TAKEDOWN_REACH := 1.3
 const ATTACK_INTERVAL := 1.2
 const ATTACK_DAMAGE := 15
 const GuardFire = preload("res://scripts/guard_fire.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 # The red line a guard paints on the agent just before firing.
 var aim_line: MeshInstance3D
 var rng := RandomNumberGenerator.new()
@@ -304,7 +305,7 @@ func _ready() -> void:
 	aim_line = MeshInstance3D.new()
 	var line_mesh := BoxMesh.new()
 	line_mesh.size = Vector3(0.012, 0.012, 1.0)
-	var line_material := StandardMaterial3D.new()
+	var line_material := Kinds.flat()
 	line_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	line_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	line_material.disable_fog = true
@@ -909,10 +910,10 @@ func clip_radio() -> void:
 	radio_prop.name = "Radio"
 	body.torso.add_child(radio_prop)
 	radio_prop.position = Vector3(-0.15, 0.47, -0.145)
-	var shell := StandardMaterial3D.new()
+	var shell := Kinds.standard()
 	shell.albedo_color = Color(0.11, 0.12, 0.13)
 	shell.roughness = 0.45
-	var glow := StandardMaterial3D.new()
+	var glow := Kinds.flat()
 	glow.albedo_color = Color(0.2, 1.0, 0.35)
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	# The case and aerial are one draw.

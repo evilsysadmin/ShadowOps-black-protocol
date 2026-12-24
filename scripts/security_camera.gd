@@ -4,6 +4,7 @@ extends StaticBody3D
 
 const Footage = preload("res://scripts/footage.gd")
 const Darkness = preload("res://scripts/darkness.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 const RANGE := 9.0
 const HALF_ANGLE := 0.45
@@ -43,7 +44,7 @@ func _ready() -> void:
 	var box := BoxMesh.new()
 	box.size = size
 	mesh.mesh = box
-	var material := StandardMaterial3D.new()
+	var material := Kinds.standard()
 	material.albedo_color = Color(0.62, 0.66, 0.68)
 	mesh.material_override = material
 	add_child(mesh)

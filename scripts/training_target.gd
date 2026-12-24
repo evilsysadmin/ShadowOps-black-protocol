@@ -1,6 +1,7 @@
 extends StaticBody3D
 
 const MeshKit = preload("res://scripts/mesh_kit.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 var health := 3
 var panel: Node3D
@@ -28,7 +29,7 @@ func _ready() -> void:
 	update_visual()
 
 func flat(colour: Color, rough := 0.8) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
+	var mat := Kinds.standard()
 	mat.albedo_color = colour
 	mat.roughness = rough
 	return mat

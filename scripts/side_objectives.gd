@@ -3,6 +3,7 @@ extends Node3D
 # to it for a moment, so doing all of them means picking the moment.
 
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 const REACH := 1.9
 const STILL := 0.6
@@ -59,7 +60,7 @@ func build_glint(at: Vector3) -> Node3D:
 	var box := BoxMesh.new()
 	box.size = Vector3(0.22, 0.05, 0.16)
 	chip.mesh = box
-	var glow := StandardMaterial3D.new()
+	var glow := Kinds.standard()
 	glow.albedo_color = FieldHud.AMBER
 	glow.emission_enabled = true
 	glow.emission = FieldHud.AMBER
@@ -162,12 +163,12 @@ func build_cabinet(at: Vector3, face: Vector3) -> void:
 	add_child(root)
 	root.position = at - face * 0.07 + Vector3(0, -0.08, 0)
 	root.rotation.y = atan2(face.x, face.z)
-	var paint := StandardMaterial3D.new()
+	var paint := Kinds.standard()
 	paint.albedo_color = Color(0.27, 0.30, 0.30)
 	paint.roughness = 0.6
-	var dark := StandardMaterial3D.new()
+	var dark := Kinds.standard()
 	dark.albedo_color = Color(0.09, 0.10, 0.10)
-	var warning := StandardMaterial3D.new()
+	var warning := Kinds.standard()
 	warning.albedo_color = Color(0.86, 0.66, 0.10)
 	for piece in [[Vector3(0.52, 0.66, 0.14), Vector3.ZERO, paint], [Vector3(0.44, 0.56, 0.02), Vector3(0, 0, 0.075), dark],
 			[Vector3(0.40, 0.52, 0.02), Vector3(0, 0, 0.088), paint], [Vector3(0.14, 0.10, 0.01), Vector3(0, 0.12, 0.101), warning],

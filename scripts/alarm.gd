@@ -4,6 +4,7 @@ extends Node3D
 
 const SoundSynth = preload("res://scripts/sound_synth.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 const RING_SECONDS := 60.0
 const FLASH_HZ := 1.6
@@ -112,7 +113,7 @@ func flash() -> void:
 	banner.modulate.a = 0.55 + 0.45 * beat
 
 func build_materials() -> void:
-	lamp = StandardMaterial3D.new()
+	lamp = Kinds.standard()
 	lamp.albedo_color = Color(0.8, 0.06, 0.03)
 	lamp.emission_enabled = true
 	lamp.emission = Color(1.0, 0.12, 0.05)
@@ -126,7 +127,7 @@ func build_materials() -> void:
 	disc.fill = GradientTexture2D.FILL_RADIAL
 	disc.fill_from = Vector2(0.5, 0.5)
 	disc.fill_to = Vector2(1.0, 0.5)
-	halo = StandardMaterial3D.new()
+	halo = Kinds.flat()
 	halo.albedo_texture = disc
 	halo.albedo_color = Color(1, 1, 1, 0.0)
 	halo.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -136,7 +137,7 @@ func build_materials() -> void:
 	halo.disable_fog = true
 
 func paint(colour: Color, rough := 0.55) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
+	var material := Kinds.standard()
 	material.albedo_color = colour
 	material.roughness = rough
 	return material

@@ -5,6 +5,7 @@ const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const RoamingRain = preload("res://scripts/roaming_rain.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 const MAP_PATH := "res://data/maps/archive.json"
 
 # Scene-local immutable resources shared by identical decorative and solid blocks.
@@ -178,7 +179,7 @@ func build_restricted_facility_art() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(13.72, 17.72)
 	floor_visual.mesh = plane
-	var concrete := StandardMaterial3D.new()
+	var concrete := Kinds.standard()
 	concrete.albedo_texture = ImageTexture.create_from_image(concrete_image())
 	concrete.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	concrete.roughness = 0.94
@@ -275,7 +276,7 @@ func block_material(tint: Color, glow: bool) -> StandardMaterial3D:
 	var materials := emissive_material_cache if glow else opaque_material_cache
 	if materials.has(tint):
 		return materials[tint] as StandardMaterial3D
-	var mat := StandardMaterial3D.new()
+	var mat := Kinds.standard()
 	mat.albedo_color = tint
 	mat.roughness = 0.92 if tint == PAPER or tint == FOLDER else 0.72
 	mat.metallic = 0.2 if tint == STEEL or tint == BRONZE else 0.0

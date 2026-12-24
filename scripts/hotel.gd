@@ -5,6 +5,7 @@ extends Node3D
 const LevelMap = preload("res://scripts/level_map.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const RoamingRain = preload("res://scripts/roaming_rain.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 const MAP_PATH := "res://data/maps/hotel.json"
 const RAIN_BOTTOM := 1.53
 const RAIN_TOP := 3.32
@@ -59,7 +60,7 @@ static func street_rain() -> CPUParticles3D:
 	rain.visibility_aabb = AABB(Vector3(-17, -10, -17), Vector3(34, 12, 34))
 	var drop := QuadMesh.new()
 	drop.size = Vector2(0.006, 0.3)
-	var streak := StandardMaterial3D.new()
+	var streak := Kinds.flat()
 	streak.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	streak.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	streak.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
@@ -154,7 +155,7 @@ func build_floor_inlay(layer: Node3D, spec: Dictionary) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(spec["size"][0], spec["size"][1])
 	floor_visual.mesh = plane
-	var marble := StandardMaterial3D.new()
+	var marble := Kinds.standard()
 	marble.albedo_texture = ImageTexture.create_from_image(marble_image())
 	marble.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	marble.roughness = 0.36

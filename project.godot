@@ -10,6 +10,7 @@ Campaign="*res://scripts/campaign.gd"
 GameSettings="*res://scripts/game_settings.gd"
 SceneTransition="*res://scripts/scene_transition.gd"
 TouchControls="*res://scripts/touch_controls.gd"
+MaterialKinds="*res://scripts/material_kinds.gd"
 
 [display]
 window/size/viewport_width=1280

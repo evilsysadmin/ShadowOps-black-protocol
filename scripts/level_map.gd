@@ -20,6 +20,7 @@ const ContainerDressing = preload("res://scripts/container_dressing.gd")
 const CarDressing = preload("res://scripts/car_dressing.gd")
 const WallDressing = preload("res://scripts/wall_dressing.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 const SHAPES := ["box", "wall", "lamp", "sign", "neon", "cylinder", "leaf", "foliage", "lathe", "loft", "soft", "drape"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
@@ -349,7 +350,7 @@ func prop(part: Dictionary) -> MeshInstance3D:
 		# Leaves are flat cards, lit from either side.
 		var leaves := material(part["color"]).duplicate() as StandardMaterial3D
 		leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
-		leaves.vertex_color_use_as_albedo = true
+		Kinds.paint(leaves)
 		leaves.normal_enabled = false
 		leaves.albedo_texture = null
 		mesh.material_override = leaves
@@ -564,7 +565,7 @@ var finish_cache := {}
 # The shared material for this one's finish, or nothing if it must stay itself.
 func finish_of(material: Material) -> StandardMaterial3D:
 	var plain := material as StandardMaterial3D
-	if plain == null or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or plain.emission_enabled 			or plain.vertex_color_use_as_albedo or plain.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+	if plain == null or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or Kinds.glows(plain) 			or Kinds.tinted(plain) or plain.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 		return null
 	# Gloss is rounded off: nobody can tell 0.60 from 0.68 at night, and each
 	# difference would cost a draw on every square it appears in.
@@ -574,8 +575,7 @@ func finish_of(material: Material) -> StandardMaterial3D:
 	if not finish_cache.has(finish):
 		var shared := plain.duplicate() as StandardMaterial3D
 		shared.albedo_color = Color.WHITE
-		shared.vertex_color_use_as_albedo = true
-		shared.vertex_color_is_srgb = true
+		Kinds.paint(shared, true)
 		finish_cache[finish] = shared
 	return finish_cache[finish]
 
@@ -663,7 +663,7 @@ func light_pool(at: Vector3, reach: float, energy: float, tint: Color, parent: N
 		pool_meshes[radius] = quad
 	var key := tint.to_html()
 	if not pool_materials.has(key):
-		var glow := StandardMaterial3D.new()
+		var glow := Kinds.flat()
 		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		glow.disable_fog = true
@@ -703,7 +703,7 @@ func material(key: String, glow := false) -> StandardMaterial3D:
 		return cache[key] as StandardMaterial3D
 	var entry: Variant = palette.get(key)
 	var tuned: Dictionary = entry if entry is Dictionary else {}
-	var mat := StandardMaterial3D.new()
+	var mat := Kinds.standard()
 	mat.albedo_color = color(key)
 	mat.roughness = tuned.get("roughness", 0.68)
 	mat.metallic = tuned.get("metallic", 0.0)
@@ -713,6 +713,7 @@ func material(key: String, glow := false) -> StandardMaterial3D:
 		mat.emission_energy_multiplier = 0.8
 	else:
 		SurfaceKit.finish(mat, SurfaceKit.surface_for(key, entry))
+	Kinds.settle(mat)
 	cache[key] = mat
 	return mat
 
@@ -728,10 +729,10 @@ func build_contact_shade() -> void:
 		if not squares.has(key):
 			squares[key] = []
 		squares[key].append(rect)
-	var shade := StandardMaterial3D.new()
+	var shade := Kinds.flat()
 	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shade.vertex_color_use_as_albedo = true
+	Kinds.paint(shade)
 	shade.cull_mode = BaseMaterial3D.CULL_DISABLED
 	shade.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	for key in squares:

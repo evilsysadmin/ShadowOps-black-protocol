@@ -9,6 +9,7 @@ const Effects = preload("res://scripts/effects.gd")
 const Blast = preload("res://scripts/blast.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 # The marksman: how long his sight rests on the agent before he fires.
 const SNIPE_TIME := 1.8
@@ -52,7 +53,7 @@ func setup(owner_guard: CharacterBody3D, what: String, rounds := 1) -> void:
 		laser = MeshInstance3D.new()
 		var line := BoxMesh.new()
 		line.size = Vector3(0.022, 0.022, 1.0)
-		var paint := StandardMaterial3D.new()
+		var paint := Kinds.flat()
 		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD

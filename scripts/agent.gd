@@ -139,6 +139,7 @@ const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.12
 
 const CorpseBake = preload("res://scripts/corpse_bake.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 func _ready() -> void:
 	# Closed doors sit on physics layer 8, which only the agent collides with.
@@ -1169,7 +1170,7 @@ func build_lure_marker() -> void:
 	ring.inner_radius = 0.26
 	ring.outer_radius = 0.36
 	lure_marker.mesh = ring
-	var material := StandardMaterial3D.new()
+	var material := Kinds.flat()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_color = Color(0.45, 0.92, 0.78)
 	lure_marker.material_override = material

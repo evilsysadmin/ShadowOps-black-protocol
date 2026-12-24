@@ -1,4 +1,5 @@
 extends RefCounted
+const Kinds = preload("res://scripts/material_kinds.gd")
 # Small one-shot particle effects. Purely visual: nothing here touches gameplay,
 # and every effect frees itself.
 
@@ -35,10 +36,10 @@ static func burst(level: Node, at: Vector3, tint: Color, amount: int, speed: flo
 	mesh.height = size * 2.0
 	mesh.radial_segments = 6
 	mesh.rings = 3
-	var material := StandardMaterial3D.new()
+	var material := Kinds.flat()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.vertex_color_use_as_albedo = true
+	Kinds.paint(material)
 	if glow:
 		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		material.disable_fog = true
@@ -95,7 +96,7 @@ static func tracer(level: Node, from: Vector3, to: Vector3, tint := Color(1.0, 0
 	streak.add_to_group("tracer")
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.03, 0.03, 1.0)
-	var material := StandardMaterial3D.new()
+	var material := Kinds.flat()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	material.disable_fog = true

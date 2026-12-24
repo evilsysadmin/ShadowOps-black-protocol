@@ -10,6 +10,7 @@ const Gear = preload("res://scripts/gear.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
 const ItemIcon = preload("res://scripts/item_icon.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 var agent: CharacterBody3D
 var reticle: Label
@@ -173,7 +174,7 @@ func _ready() -> void:
 	sphere.radius = 0.045
 	sphere.height = 0.09
 	impact_mark.mesh = sphere
-	var mat := StandardMaterial3D.new()
+	var mat := Kinds.flat()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(1.0, 0.76, 0.36)
 	impact_mark.material_override = mat

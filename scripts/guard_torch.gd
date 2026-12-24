@@ -1,4 +1,5 @@
 extends Node3D
+const Kinds = preload("res://scripts/material_kinds.gd")
 # A guard's hand torch. He switches it on where no lamp reaches and while he is
 # searching; whoever stands in the beam is seen, crouched or not.
 
@@ -44,7 +45,7 @@ func _init() -> void:
 	bulb.height = 0.056
 	bulb.radial_segments = 8
 	bulb.rings = 4
-	var glow := StandardMaterial3D.new()
+	var glow := Kinds.flat()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.albedo_color = Color(1.0, 0.96, 0.84)
 	bulb.material = glow

@@ -4,6 +4,7 @@ extends Node3D
 # or running feet from the noise overhead (see noise.gd). Eyes work as ever.
 
 const SoundSynth = preload("res://scripts/sound_synth.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 enum Phase { QUIET, RISE, BARRAGE }
 
@@ -59,9 +60,9 @@ func build_sparks() -> void:
 	dot.height = 0.34
 	dot.radial_segments = 6
 	dot.rings = 3
-	var glow := StandardMaterial3D.new()
+	var glow := Kinds.flat()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.vertex_color_use_as_albedo = true
+	Kinds.paint(glow)
 	glow.disable_fog = true
 	dot.material = glow
 	var many := MultiMesh.new()

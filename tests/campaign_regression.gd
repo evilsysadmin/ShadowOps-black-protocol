@@ -977,6 +977,8 @@ func run_regression() -> void:
 	check_light_tick_rate()
 	await check_sight_culling()
 	await check_fused_doors()
+	check_trim_fusing()
+	await check_light_graphics_budgets()
 	await check_shader_warmup()
 	await check_feast_reachable()
 	check_contract_campaign()
@@ -5033,6 +5035,46 @@ func check_fusing_by_finish() -> void:
 		ranged += 1 if mesh.visibility_range_end > 0.0 else 0
 	check(ranged == 1, "only the loose clutter has a limit of sight")
 	holder.free()
+	GameSettings.light_graphics = was_light
+
+# On light graphics, mouldings share a draw over wider squares; walls do not, and
+# full graphics is left as it was.
+func check_trim_fusing() -> void:
+	var was_light: bool = GameSettings.light_graphics
+	var mouldings := [[9.0, 0.2, 0.2], [9.0, 0.2, 0.2]].map(func(size): return {"box": size, "color": "grey", "solid": false})
+	var walls := [[5.0, 3.0, 0.3], [5.0, 3.0, 0.3]].map(func(size): return {"box": size, "color": "grey"})
+	for light in [false, true]:
+		GameSettings.light_graphics = light
+		var holder := Node3D.new()
+		add_child(holder)
+		var places := []
+		for index in 2:
+			places.append(mouldings[index].merged({"at": [1.0, 2.0, 1.0 + index * 7.0]}))
+			places.append(walls[index].merged({"at": [3.0, 1.5, 1.0 + index * 7.0]}))
+		preload("res://scripts/level_map.gd").new().build(holder, {"place": places}, {"palette": {"grey": [0.5, 0.5, 0.5]}}, "Art")
+		var long := 0
+		var short := 0
+		for mesh: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+			var size := mesh.mesh.get_aabb().size
+			long += 1 if is_equal_approx(size.x, 9.0) else 0
+			short += 1 if is_equal_approx(size.x, 5.0) else 0
+		check(long == (1 if light else 2), "long mouldings fuse on light graphics only (%d, light %s)" % [long, light])
+		check(short == 2, "walls stay in their own squares (%d)" % short)
+		holder.free()
+	GameSettings.light_graphics = was_light
+
+# A browser starts on light graphics, which fuses wider: no piece may end up
+# reached by more lamps than the renderer can give it.
+func check_light_graphics_budgets() -> void:
+	var was_light: bool = GameSettings.light_graphics
+	GameSettings.light_graphics = true
+	for level in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town", "night_visit"]:
+		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
+		add_child(scene)
+		scene.process_mode = Node.PROCESS_MODE_DISABLED
+		await get_tree().process_frame
+		check_light_budget(scene, level + " on light graphics")
+		scene.free()
 	GameSettings.light_graphics = was_light
 
 func check_old_town_ceilings() -> void:

@@ -105,6 +105,9 @@ there `scripts/sight_culling.gd` does it from the same boxes: squares of floor t
 line from the camera or the agent's head reaches are not drawn. It skips people,
 cameras, rain and anything with a cull margin; a new script that moves its node across
 a level belongs in `SightCulling.ALIVE`. Set `SightCulling.forced` to try it natively.
+People are judged one by one by the same test (guards, civilians and contract
+targets, found by their groups, so reinforcements too): only their solid meshes are
+left out, never a torch beam or a speech bubble.
 
 A browser also builds each shader the first time something uses it, stopping the
 picture while it does. `scripts/shader_warmup.gd` draws the whole site under the

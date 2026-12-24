@@ -8,7 +8,10 @@ extends Node
 # a physics space of their own, so nothing in the game can touch or be hit by it.
 #
 # Only drawing changes, and only in the renderer: `visible`, layers and colliders stay
-# as the game set them. Anything added after the level has loaded is always drawn.
+# as the game set them. Scenery added after the level has loaded is always drawn.
+#
+# People walk about, so they are judged one by one, whenever they arrived: a figure
+# is some two dozen draws, and most of a level's people are behind a wall.
 
 # Lets a native run try it: tests/sight_culling and the screenshot comparisons.
 static var forced := false
@@ -32,6 +35,13 @@ const SPACING := 2.2
 const PRESSED := 0.45
 # Anything wider than this is part of the shell of the level and always drawn.
 const TOO_WIDE := 10.0
+# The room a person is given: wide enough for a body lying down, and for a step
+# out from behind a corner before the next look.
+const PERSON := AABB(Vector3(-1.2, 0.0, -1.2), Vector3(2.4, 2.2, 2.4))
+const PEOPLE := ["field_security", "civilians", "targets"]
+const PERSON_BUDGET_USEC := 1500
+# How often someone's meshes are listed again: they pick things up.
+const WARDROBE_MS := 1000
 
 class Cell:
 	var box: AABB
@@ -45,7 +55,12 @@ class Cell:
 	var from := PackedVector3Array()
 	var settled_at := 0
 
+class Person extends Cell:
+	var listed_at := -WARDROBE_MS
+
 var walls: Array = []
+var folk := {}
+var turn := 0
 var level: Node3D
 var cells: Array[Cell] = []
 var space: RID
@@ -205,24 +220,18 @@ func _process(_delta: float) -> void:
 			return
 		gather()
 		update(camera, 1 << 30)
+		update_people(camera, 1 << 30)
 		return
 	update(camera, BUDGET_USEC)
+	update_people(camera, PERSON_BUDGET_USEC)
 
 # Goes on from where it stopped, until the time runs out or every square was looked at.
 # What is out of the picture is left drawable (the engine skips it anyway), so a
 # quick turn of the camera never shows a hole.
 func update(camera: Camera3D, budget_usec: int) -> void:
-	var eyes := PackedVector3Array([camera.global_position])
-	var agent := level.get_node_or_null("Agent") as Node3D
-	if agent != null:
-		eyes.append(agent.global_position + Vector3.UP * 1.6)
-	var planes := camera.get_frustum()
 	var state := PhysicsServer3D.space_get_direct_state(space)
-	around.transform = Transform3D(Basis.IDENTITY, eyes[0])
-	var pressed: Array[RID] = []
-	for touch in state.intersect_shape(around, 16):
-		pressed.append(touch["rid"])
-	query.exclude = pressed
+	var eyes := look_from(camera, state)
+	var planes := camera.get_frustum()
 	var now := Time.get_ticks_msec()
 	var until := Time.get_ticks_usec() + budget_usec
 	rays = 0
@@ -250,6 +259,79 @@ func update(camera: Camera3D, budget_usec: int) -> void:
 		else:
 			release_movers(cell)
 			settle(cell, eyes, now)
+
+# The camera and the agent's head; walls the camera is pressed against hide nothing.
+func look_from(camera: Camera3D, state: PhysicsDirectSpaceState3D) -> PackedVector3Array:
+	var eyes := PackedVector3Array([camera.global_position])
+	var agent := level.get_node_or_null("Agent") as Node3D
+	if agent != null:
+		eyes.append(agent.global_position + Vector3.UP * 1.6)
+	around.transform = Transform3D(Basis.IDENTITY, eyes[0])
+	var pressed: Array[RID] = []
+	for touch in state.intersect_shape(around, 16):
+		pressed.append(touch["rid"])
+	query.exclude = pressed
+	return eyes
+
+# Goes round the people in the level, a few each frame.
+func update_people(camera: Camera3D, budget_usec: int) -> void:
+	var crowd: Array[Node3D] = []
+	for group in PEOPLE:
+		for node in get_tree().get_nodes_in_group(group):
+			if node is Node3D and level.is_ancestor_of(node):
+				crowd.append(node)
+	if crowd.is_empty():
+		return
+	var state := PhysicsServer3D.space_get_direct_state(space)
+	var eyes := look_from(camera, state)
+	var planes := camera.get_frustum()
+	var now := Time.get_ticks_msec()
+	var until := Time.get_ticks_usec() + budget_usec
+	for step in range(crowd.size()):
+		if step % 4 == 0 and Time.get_ticks_usec() >= until:
+			return
+		turn = (turn + 1) % crowd.size()
+		judge(crowd[turn], eyes, planes, state, now)
+
+func judge(body: Node3D, eyes: PackedVector3Array, planes: Array[Plane], state: PhysicsDirectSpaceState3D, now: int) -> void:
+	var person: Person = folk.get(body.get_instance_id())
+	if person == null:
+		person = Person.new()
+		person.seen_at = now
+		folk[body.get_instance_id()] = person
+	person.box = AABB(body.global_position + PERSON.position, PERSON.size)
+	if now - person.listed_at >= WARDROBE_MS:
+		list_meshes(person, body)
+		person.listed_at = now
+		if person.hidden:
+			draw(person, false)
+	var shown := true
+	if in_view(person.box, planes):
+		person.samples = person_samples(body.global_position)
+		person.last_clear %= person.samples.size()
+		if in_sight(person, eyes, state):
+			person.seen_at = now
+		else:
+			shown = now - person.seen_at < LINGER_MS
+	if shown == person.hidden:
+		draw(person, shown)
+
+static func person_samples(at: Vector3) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for height in [1.9, 1.0]:
+		for offset in [Vector2.ZERO, Vector2(0.6, 0.0), Vector2(-0.6, 0.0), Vector2(0.0, 0.6), Vector2(0.0, -0.6)]:
+			points.append(at + Vector3(offset.x, height, offset.y))
+	return points
+
+# Only what is solid: a torch beam or a speech bubble may show round a corner.
+static func list_meshes(person: Person, body: Node3D) -> void:
+	person.members.clear()
+	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or mesh.mesh.get_surface_count() == 0 or mesh.extra_cull_margin > 0.0:
+			continue
+		var finish := mesh.get_active_material(0) as StandardMaterial3D
+		if finish != null and finish.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not finish.no_depth_test:
+			person.members.append(mesh)
 
 static func settle(cell: Cell, eyes: PackedVector3Array, now: int) -> void:
 	cell.from = eyes
@@ -316,6 +398,9 @@ func reveal_all() -> void:
 		if cell.hidden:
 			draw(cell, true)
 		cell.from.clear()
+	for person: Person in folk.values():
+		if person.hidden:
+			draw(person, true)
 
 func draw(cell: Cell, shown: bool) -> void:
 	cell.hidden = not shown
@@ -339,5 +424,12 @@ func hidden_squares() -> int:
 	var count := 0
 	for cell in cells:
 		if cell.hidden:
+			count += 1
+	return count
+
+func hidden_people() -> int:
+	var count := 0
+	for person: Person in folk.values():
+		if person.hidden:
 			count += 1
 	return count

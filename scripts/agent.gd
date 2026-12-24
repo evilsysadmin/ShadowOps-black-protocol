@@ -138,6 +138,8 @@ var distress := 0.0
 const STAND_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.12
 
+const CorpseBake = preload("res://scripts/corpse_bake.gd")
+
 func _ready() -> void:
 	# Closed doors sit on physics layer 8, which only the agent collides with.
 	collision_mask |= 128
@@ -352,6 +354,9 @@ func build_model() -> void:
 	else:
 		model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
 	add_contour()
+	# Or the first time he goes down costs a long frame.
+	if field_mode:
+		CorpseBake.warm(model)
 
 # The same man, in the cut and colours of the one he took them from.
 func dress_as_them() -> void:

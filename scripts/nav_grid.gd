@@ -126,19 +126,31 @@ func clear_line(from: Vector3, to: Vector3) -> bool:
 # The closest free cell, preferring one on the same side of any wall.
 func free_cell(point: Vector3) -> Vector2i:
 	var centre := Vector2i(roundi(point.x / CELL), roundi(point.z / CELL))
-	var best := NONE
-	var best_score := INF
+	var cells: Array[Vector2i] = []
+	var gaps := PackedFloat32Array()
 	for x in range(-4, 5):
 		for y in range(-4, 5):
 			var cell := centre + Vector2i(x, y)
 			if not grid.is_in_boundsv(cell) or grid.is_point_solid(cell):
 				continue
-			var at := Vector3(cell.x * CELL, point.y, cell.y * CELL)
-			var score := at.distance_squared_to(point) + (0.0 if clear_line(point, at) else 100.0)
-			if score < best_score:
-				best = cell
-				best_score = score
-	return best
+			cells.append(cell)
+			gaps.append(Vector2(cell.x * CELL - point.x, cell.y * CELL - point.z).length_squared())
+	# Nearest first, so the straight-line check, the dear part, is usually made once
+	# rather than for all eighty-one.
+	var nearest := NONE
+	while not cells.is_empty():
+		var best := 0
+		for i in range(1, gaps.size()):
+			if gaps[i] < gaps[best]:
+				best = i
+		var cell := cells[best]
+		if clear_line(point, Vector3(cell.x * CELL, point.y, cell.y * CELL)):
+			return cell
+		if nearest == NONE:
+			nearest = cell
+		cells.remove_at(best)
+		gaps.remove_at(best)
+	return nearest
 
 # Corner points from "from" to "to". A clear straight line is just [to].
 func route(from: Vector3, to: Vector3) -> Array[Vector3]:

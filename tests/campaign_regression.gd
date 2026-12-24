@@ -5154,6 +5154,9 @@ func check_figure_draws(scene: Node3D) -> void:
 	check(rig.find_children("AuthoredMerged*", "MeshInstance3D", true, false).all(func(m: MeshInstance3D) -> bool: return m.material_override != visual.flat_material),
 		"the agent keeps his finishes, weave and all")
 	var guard: Node = scene.get_node("Mission").call("security_roster")[0]
+	var far_versions: Array = guard.get("body").find_children("AuthoredMerged*", "MeshInstance3D", true, false).filter(
+		func(m: MeshInstance3D) -> bool: return not (m.mesh.get_meta("levels0", {}) as Dictionary).is_empty())
+	check(not far_versions.is_empty(), "merged pieces keep their far-away versions")
 	var body: Node3D = guard.get("body")
 	var guard_pieces: Array = drawn.call(body)
 	check(guard_pieces.size() <= 20, "a guard is drawn in few pieces (%d)" % guard_pieces.size())
@@ -5556,6 +5559,25 @@ func check_shader_warmup() -> void:
 	check(hotel.get_child_count() == children, "stand-ins leave the site after the warm-up")
 	check(hotel.get_node("Mission").call("security_roster").size() == roster, "no stand-in is left on the security roster")
 	check(unseen(hotel) == hidden, "what was hidden is hidden again")
+	# Light graphics draws one of each kind instead of looking down on every
+	# square: far fewer frames, and still nothing left out.
+	var was_light: bool = GameSettings.light_graphics
+	GameSettings.light_graphics = true
+	var drawn := Engine.get_process_frames()
+	shares.clear()
+	await ShaderWarmup.run(hotel, func(share: float) -> void: shares.append(share))
+	var took := Engine.get_process_frames() - drawn
+	# The warm-up node itself leaves at the end of the frame.
+	await get_tree().process_frame
+	check(took <= 12 and shares.size() == 8, "light graphics warms up in a few frames (%d)" % took)
+	var warm := ShaderWarmup.new()
+	warm.level = hotel
+	var kinds: Dictionary = warm.samples()
+	warm.free()
+	check(kinds.size() > 10 and kinds.size() < 150, "the site comes down to a few kinds of thing (%d)" % kinds.size())
+	check(kinds.keys().all(func(kind: String) -> bool: return ShaderWarmup.signature(kinds[kind]) == kind), "each sample stands for its own kind")
+	check(get_viewport().get_camera_3d() == camera and hotel.get_child_count() == children and unseen(hotel) == hidden, "the stage is cleared away afterwards")
+	GameSettings.light_graphics = was_light
 	get_tree().paused = false
 	hotel.queue_free()
 	await get_tree().process_frame

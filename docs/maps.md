@@ -106,6 +106,12 @@ line from the camera or the agent's head reaches are not drawn. It skips people,
 cameras, rain and anything with a cull margin; a new script that moves its node across
 a level belongs in `SightCulling.ALIVE`. Set `SightCulling.forced` to try it natively.
 
+A browser also builds each shader the first time something uses it, stopping the
+picture while it does. `scripts/shader_warmup.gd` draws the whole site under the
+loading curtain instead: every square of floor, lit four ways, with hidden things
+shown and stand-ins for the effects, vehicles and responders that arrive later. A new
+kind of effect or visitor that is created during a job belongs in `add_stand_ins`.
+
 Character meshes carry LODs (`CharacterVisual.with_lods`, meshoptimizer through
 `ImporterMesh.generate_lods`), so figures far from the camera cost a fraction of the
 triangles; the Compatibility renderer honours them. Keep new authored or merged

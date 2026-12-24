@@ -310,6 +310,13 @@ func in_sight(cell: Cell, eyes: PackedVector3Array, state: PhysicsDirectSpaceSta
 				return true
 	return false
 
+# Puts everything back on screen, to be judged again from where the eyes are then.
+func reveal_all() -> void:
+	for cell in cells:
+		if cell.hidden:
+			draw(cell, true)
+		cell.from.clear()
+
 func draw(cell: Cell, shown: bool) -> void:
 	cell.hidden = not shown
 	for member in cell.members:

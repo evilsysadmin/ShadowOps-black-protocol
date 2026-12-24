@@ -109,7 +109,6 @@ static func tracer(level: Node, from: Vector3, to: Vector3, tint := Color(1.0, 0
 	var up := Vector3.UP if absf(direction.y) < 0.95 else Vector3.RIGHT
 	streak.global_transform = Transform3D(Basis.looking_at(direction, up).scaled(Vector3(1, 1, from.distance_to(to))), (from + to) * 0.5)
 	var timer := level.get_tree().create_timer(life)
-	timer.timeout.connect(func() -> void:
-		if is_instance_valid(streak):
-			streak.queue_free())
+	# Bound to the streak itself, so it is dropped if the streak is gone first.
+	timer.timeout.connect(streak.queue_free)
 	return streak

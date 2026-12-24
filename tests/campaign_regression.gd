@@ -975,6 +975,7 @@ func run_regression() -> void:
 	check_flat_figures()
 	check_light_tick_rate()
 	await check_sight_culling()
+	await check_shader_warmup()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -5327,3 +5328,32 @@ func check_sight_culling() -> void:
 	hotel.queue_free()
 	SightCulling.forced = false
 	await get_tree().process_frame
+
+func check_shader_warmup() -> void:
+	var hotel: Node3D = load("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	for i in range(3):
+		await get_tree().physics_frame
+	get_tree().paused = true
+	var camera := get_viewport().get_camera_3d()
+	var children := hotel.get_child_count()
+	var roster: int = hotel.get_node("Mission").call("security_roster").size()
+	var hidden := unseen(hotel)
+	var shares: Array[float] = []
+	await ShaderWarmup.run(hotel, func(share: float) -> void: shares.append(share))
+	await get_tree().process_frame
+	check(shares.size() > 4 and shares[0] == 0.0 and shares[-1] < 1.0, "the loading bar is told how far the drawing has got")
+	check(get_viewport().get_camera_3d() == camera, "the game's own camera is back after the warm-up")
+	check(hotel.get_child_count() == children, "stand-ins leave the site after the warm-up")
+	check(hotel.get_node("Mission").call("security_roster").size() == roster, "no stand-in is left on the security roster")
+	check(unseen(hotel) == hidden, "what was hidden is hidden again")
+	get_tree().paused = false
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func unseen(root: Node) -> int:
+	var total := 0
+	for node in root.find_children("*", "Node3D", true, false):
+		if not (node as Node3D).visible:
+			total += 1
+	return total

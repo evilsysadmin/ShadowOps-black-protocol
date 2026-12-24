@@ -216,7 +216,7 @@ func refresh() -> void:
 	var lines: Array[String] = []
 	var tape: Array = get_parent().get("footage") if get_parent() != null and get_parent().get("footage") != null else []
 	if not tape.is_empty():
-		lines.append("● ON TAPE: %d clip%s" % [tape.size(), "" if tape.size() == 1 else "s"])
+		lines.append("• ON TAPE: %d clip%s" % [tape.size(), "" if tape.size() == 1 else "s"])
 	var shown_jobs := 0
 	var hidden_jobs := 0
 	var folded := fighting and not expanded
@@ -228,7 +228,7 @@ func refresh() -> void:
 				hidden_jobs += 1
 			continue
 		shown_jobs += 1
-		lines.append(("✓ " if job["done"] else "○ ") + str(job["label"]))
+		lines.append(("× " if job["done"] else "• ") + str(job["label"]))
 	if not expanded and hidden_jobs > 0:
 		lines.append("+ %d more" % hidden_jobs)
 	var header := "OPTIONAL  %d/%d" % [done_count(), jobs.size()]

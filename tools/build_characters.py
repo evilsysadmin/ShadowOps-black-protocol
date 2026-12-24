@@ -584,15 +584,55 @@ def fatigues():
     return chest, shades
 
 
+def plate_blank(chest):
+    """The chest as a plate lies on it: a plate is stiff, so it bridges the
+    hollows from one side of the chest to the other instead of following them."""
+    blank = chest.copy()
+    blank.data = chest.data.copy()
+    bpy.context.scene.collection.objects.link(blank)
+    heights = [0.16 + 0.01 * i for i in range(40)]
+    across = [-0.11 + 0.01 * i for i in range(23)]
+    reaches = {}
+    for front in (True, False):
+        pick = min if front else max
+        deepest = [pick(surface_z(chest, x, y, front) for x in across) for y in heights]
+        # Evened out up and down as well, or the fullest row shows as a ridge.
+        reaches[front] = [sum(deepest[max(i - 3, 0):i + 4]) / len(deepest[max(i - 3, 0):i + 4]) for i in range(len(deepest))]
+    for v in blank.data.vertices:
+        x, y, z = v.co.x, v.co.z, -v.co.y
+        if not heights[0] <= y <= heights[-1]:
+            continue
+        front = z < 0.0
+        at = (y - heights[0]) / 0.01
+        low = min(int(at), len(heights) - 2)
+        flat = reaches[front][low] + (reaches[front][low + 1] - reaches[front][low]) * (at - low)
+        # Stiff across the middle, wrapping back to the body toward the sides.
+        w = min(max((0.175 - abs(x)) / 0.06, 0.0), 1.0)
+        out = min(z, flat) if front else max(z, flat)
+        v.co.y = -(z + (out - z) * w)
+    blank.data.update()
+    return blank
+
+
 def plate_carrier(chest):
     # Front and back plates take their curve from the chest, corners cut at the top.
+    blank = plate_blank(chest)
     plates = []
+    webbing = []
     for front in (-1, 1):
         outline = [((0, 0.205, 0), (0, 1, 0)), ((0, 0.520, 0), (0, -1, 0)),
                    ((-0.158, 0, 0), (1, 0, 0)), ((0.158, 0, 0), (-1, 0, 0)),
                    ((0, 0, front * 0.045), (0, 0, front)),
                    ((0.158, 0.430, 0), (-1, -0.9, 0)), ((-0.158, 0.430, 0), (1, -0.9, 0))]
-        plates.append(shell("CarrierPlate%d" % (front + 1), chest, "armor", outline, 0.010, 0.022))
+        plates.append(shell("CarrierPlate%d" % (front + 1), blank, "armor", outline, 0.010, 0.022))
+        # Rows of webbing, what every pouch hangs from.
+        for low in (0.232, 0.282, 0.332):
+            webbing.append(shell("Webbing", blank, "pouch",
+                                [((0, low, 0), (0, 1, 0)), ((0, low + 0.018, 0), (0, -1, 0)),
+                                 ((-0.128, 0, 0), (1, 0, 0)), ((0.128, 0, 0), (-1, 0, 0)),
+                                 ((0, 0, front * 0.060), (0, 0, front))], 0.032, 0.005))
+    bpy.data.objects.remove(blank)
+    merge("CarrierWebbing", webbing)
     cummerbund = shell("CarrierBand", chest, "armor",
                        [((0, 0.170, 0), (0, 1, 0)), ((0, 0.305, 0), (0, -1, 0))], 0.008, 0.012)
     straps = []

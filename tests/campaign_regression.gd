@@ -978,6 +978,7 @@ func run_regression() -> void:
 	await check_sight_culling()
 	await check_fused_doors()
 	check_trim_fusing()
+	check_weapon_grips()
 	await check_hud_stays_clear()
 	await check_light_graphics_budgets()
 	await check_shader_warmup()
@@ -5106,6 +5107,39 @@ func check_light_graphics_budgets() -> void:
 			check_figure_draws(scene)
 		scene.free()
 	GameSettings.light_graphics = was_light
+
+# A grip leans back toward the shooter, and a magazine seated in it follows it.
+func check_weapon_grips() -> void:
+	var visual := preload("res://scripts/character_visual.gd")
+	var rig: Node3D = visual.new()
+	for model in ["pistol", "pistol_suppressed", "pistol_kyonshang", "smg_compact"]:
+		var gun := Node3D.new()
+		rig.call("add_weapon_parts", gun, visual.load_weapon_parts("res://assets/weapons/%s.glb" % model))
+		var grip := weapon_lean(gun.get_node("Grip"))
+		check(grip > deg_to_rad(7.0), "%s grip leans back (%.1f degrees)" % [model, rad_to_deg(grip)])
+		if gun.has_node("Magazine"):
+			check((gun.get_node("Grip") as Node3D).transform.basis.is_equal_approx((gun.get_node("Magazine") as Node3D).transform.basis),
+				"%s magazine sits in line with its grip" % model)
+		gun.free()
+	rig.free()
+
+# How far a part's lower end lies behind its upper one, as an angle.
+func weapon_lean(part: MeshInstance3D) -> float:
+	var points: PackedVector3Array = part.transform * (preload("res://scripts/mesh_data.gd").of(part.mesh)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+	var box: AABB = part.transform * part.mesh.get_aabb()
+	var high := Vector3.ZERO
+	var low := Vector3.ZERO
+	var highs := 0
+	var lows := 0
+	for point in points:
+		if point.y > box.position.y + box.size.y * 0.75:
+			high += point
+			highs += 1
+		elif point.y < box.position.y + box.size.y * 0.25:
+			low += point
+			lows += 1
+	var run := low / lows - high / highs
+	return atan2(run.z, -run.y)
 
 # Every piece of a figure is a draw, and the agent's are drawn twice.
 func check_figure_draws(scene: Node3D) -> void:

@@ -376,7 +376,7 @@ const KIT_LIMBS := {"TacArm": "shoulder", "Pauldron": "shoulder", "TacSleeve": "
 func kit_list(style: Dictionary) -> Array:
 	var face: int = style["face"]
 	var kit: Array = ["TacChest", "TacPelvis", "TacCollar", "Head%d" % face, "Sclera%d" % face, "Iris%d" % face,
-		"Carrier", "TacRadio", "BattleBelt", "DropHolsterR"]
+		"Carrier", "CarrierWebbing", "TacRadio", "BattleBelt", "DropHolsterR"]
 	for stem in ["TacArm", "TacSleeve", "Glove", "GloveCuff", "Cargo", "CargoPocket", "CargoFlap", "Greave",
 		"KneeCap", "KneeStrap", "JumpBoot", "JumpSole", "Lace0", "Lace1", "Lace2"]:
 		kit.append(stem + "*")
@@ -907,15 +907,13 @@ func add_weapon_parts(host: Node3D, parts: Array) -> void:
 		mesh.visibility_range_end = DETAIL_RANGE
 		host.add_child(mesh)
 
-# Slides read as blued steel against a matte polymer frame, and the grip leans back
-# the way a real handgun's does: a flat grey slab over a plumb block looks like a toy.
-const STEEL_PARTS := ["Slide", "Barrel", "SightFront", "SightRear", "SightRearL", "SightRearR"]
-const RAKED_PARTS := ["Grip", "Baseplate", "GuardBottom", "Tape0", "Tape1", "Tape2", "Tape3", "Tape4", "Tape5"]
-const GRIP_RAKE := deg_to_rad(9.0)
+# Slides read as blued steel against a matte polymer frame: a flat grey slab
+# looks like a toy. Each model's grip is already leaned back as it was built
+# (tools/build_weapons.py), so no part is turned here.
 static var steel_finish: StandardMaterial3D
 
 static func finish_part(mesh: MeshInstance3D, part_name: String) -> void:
-	if part_name in STEEL_PARTS and part_name.begins_with("Slide"):
+	if part_name.begins_with("Slide"):
 		if steel_finish == null:
 			steel_finish = StandardMaterial3D.new()
 			steel_finish.albedo_color = Color(0.3, 0.32, 0.36)
@@ -923,8 +921,6 @@ static func finish_part(mesh: MeshInstance3D, part_name: String) -> void:
 			steel_finish.metallic_specular = 0.7
 			steel_finish.roughness = 0.38
 		mesh.material_override = steel_finish
-	if part_name in RAKED_PARTS:
-		mesh.transform = mesh.transform * Transform3D(Basis(Vector3.RIGHT, GRIP_RAKE), Vector3.ZERO)
 
 static func load_weapon_parts(path: String) -> Array:
 	if weapon_parts.has(path):

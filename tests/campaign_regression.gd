@@ -4957,6 +4957,7 @@ func check_feast_procession() -> void:
 # Every room is roofed, and by sheets that only show from underneath.
 # What the export works out in advance must be what the game would have made.
 func check_baked_load_work() -> void:
+	check(ProjectSettings.get_setting("rendering/driver/depth_prepass/enable.web", true) == false, "the browser draws the scene once, not twice")
 	var Baked = preload("res://scripts/baked.gd")
 	var Synth = preload("res://scripts/sound_synth.gd")
 	var Visual = preload("res://scripts/character_visual.gd")

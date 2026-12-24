@@ -5339,6 +5339,7 @@ func check_people_culling(culling: SightCulling, camera: Camera3D, hotel: Node3D
 	# Nobody is dropped the moment they go out of sight.
 	for person: SightCulling.Person in culling.folk.values():
 		person.seen_at = -SightCulling.LINGER_MS
+		person.due = 0
 	culling.update_people(camera, 1 << 30)
 	check(culling.hidden_people() > 0, "people behind walls are left out")
 	var hidden: Array = guards.filter(func(node: Node) -> bool: return culling.folk[node.get_instance_id()].hidden)
@@ -5352,6 +5353,12 @@ func check_people_culling(culling: SightCulling, camera: Camera3D, hotel: Node3D
 	culling.update_people(camera, 1 << 30)
 	check(not person.hidden, "and drawn again once in the open")
 	guard.global_position = home
+	# A verdict holds a moment, so a full round just after another looks at nobody.
+	culling.update_people(camera, 1 << 30)
+	culling.rays = 0
+	culling.update(camera, 1 << 30)
+	culling.update(camera, 1 << 30)
+	check(culling.rays == 0, "a still view is not traced again and again")
 	culling.reveal_all()
 	check(culling.hidden_people() == 0, "everyone can be put back")
 

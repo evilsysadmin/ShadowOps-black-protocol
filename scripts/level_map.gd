@@ -55,6 +55,7 @@ const OCCLUDER_CELL := 24.0
 const OCCLUDER_MIN_WALL := Vector3(0.0, 2.0, 2.5)
 const OCCLUDER_MIN_SLAB := 4.0
 var occluders := {}
+var occluder_boxes: Array = []
 const SHADE_MARGIN := 0.6
 const SHADE_ALPHA := 0.40
 const SHADE_MIN_HEIGHT := 0.3
@@ -399,6 +400,7 @@ func occludes(part: Dictionary, size: Vector3) -> bool:
 	return wall or slab
 
 func collect_occluder(centre: Vector3, size: Vector3) -> void:
+	occluder_boxes.append([centre, size])
 	var cell := Vector2i((Vector2(centre.x, centre.z) / OCCLUDER_CELL).floor())
 	if not occluders.has(cell):
 		occluders[cell] = [PackedVector3Array(), PackedInt32Array()]
@@ -437,6 +439,10 @@ func build_occluders() -> void:
 		instance.tree_exiting.connect(occluder_exiting.bind(instance))
 		host.add_child(instance)
 	occluders.clear()
+	# Where the engine cannot cull by these, the level does it itself.
+	if SightCulling.needed() and not occluder_boxes.is_empty():
+		SightCulling.attach(host, occluder_boxes)
+	occluder_boxes = []
 
 # A turned shape (see MeshKit.lathe), render-only, fused like a small box.
 var lathe_cache := {}

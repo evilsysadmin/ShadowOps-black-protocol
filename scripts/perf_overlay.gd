@@ -1,6 +1,6 @@
 extends CanvasLayer
 # F3 shows what the frame costs, so a slow machine can report numbers: frames per
-# second, milliseconds of drawing-side and physics-side work, draw calls and
+# second, the worst recent processor frame and physics tick, draw calls and
 # triangles. Read from the engine's own counters; costs nothing while hidden.
 
 const REFRESH := 0.5
@@ -37,7 +37,9 @@ func _process(delta: float) -> void:
 
 static func report() -> String:
 	var tick := 1000.0 / float(Engine.physics_ticks_per_second)
-	return "%d FPS  ·  frame %.1f ms\nscripts %.1f ms  ·  physics %.1f ms (tick %.1f)\ndraw calls %d  ·  objects %d  ·  triangles %dk\nlight graphics: %s  ·  F3 hides" % [
+	# The engine reports the worst of the last second, and its frame figure
+	# includes handing the drawing over, not just the scripts.
+	return "%d FPS  ·  frame %.1f ms\nworst cpu frame %.1f ms  ·  worst physics tick %.1f of %.1f ms\ndraw calls %d  ·  objects %d  ·  triangles %dk\nlight graphics: %s  ·  F3 hides" % [
 		Engine.get_frames_per_second(), 1000.0 / maxf(1.0, float(Engine.get_frames_per_second())),
 		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, tick,

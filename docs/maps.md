@@ -100,6 +100,12 @@ into `Occluders_*` nodes by `level_map.gd`, so the renderer skips rooms behind w
 hotel from the spawn went from about 4,500 to 2,300 draw calls. A box that must not
 hide things (glass, a door that opens) needs `"hidden"`, `"tag"`, `"name"` or `"group"`.
 
+The browser has no occlusion culling (Godot's web templates are built without it), so
+there `scripts/sight_culling.gd` does it from the same boxes: squares of floor that no
+line from the camera or the agent's head reaches are not drawn. It skips people,
+cameras, rain and anything with a cull margin; a new script that moves its node across
+a level belongs in `SightCulling.ALIVE`. Set `SightCulling.forced` to try it natively.
+
 Character meshes carry LODs (`CharacterVisual.with_lods`, meshoptimizer through
 `ImporterMesh.generate_lods`), so figures far from the camera cost a fraction of the
 triangles; the Compatibility renderer honours them. Keep new authored or merged

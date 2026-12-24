@@ -384,7 +384,7 @@ func build_operation_intro(hud: CanvasLayer) -> void:
 	intro_card = PanelContainer.new()
 	intro_card.name = "OperationTitle"
 	intro_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	intro_card.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.78))
+	intro_card.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.92))
 	hud.add_child(intro_card)
 	# Upper third: clear of the agent standing at screen centre, the health
 	# bar and the controls hint in the corners.

@@ -978,6 +978,7 @@ func run_regression() -> void:
 	await check_sight_culling()
 	await check_fused_doors()
 	check_trim_fusing()
+	await check_hud_stays_clear()
 	await check_light_graphics_budgets()
 	await check_shader_warmup()
 	await check_feast_reachable()
@@ -5036,6 +5037,31 @@ func check_fusing_by_finish() -> void:
 	check(ranged == 1, "only the loose clutter has a limit of sight")
 	holder.free()
 	GameSettings.light_graphics = was_light
+
+# A bystander's words must not fill the screen, nor the objective mark sit on
+# the exposure meter.
+func check_hud_stays_clear() -> void:
+	var overlay_script := preload("res://scripts/field_overlay.gd")
+	var area := Vector2(1280, 720)
+	for case in [[Vector2(640, 700), false], [Vector2(20, 900), false], [Vector2(640, 300), true]]:
+		var at: Vector2 = overlay_script.objective_anchor(case[0], case[1], area)
+		check(at.y <= area.y - overlay_script.FOOT_ROOM, "the objective mark stays above the meter (%s)" % at)
+	check(overlay_script.objective_anchor(Vector2(500, 200), false, area) == Vector2(500, 200), "a mark in view is left where it is")
+	var scene: Node3D = load("res://scenes/casino.tscn").instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	var agent: CharacterBody3D = scene.get_node("Agent")
+	var bystander: Node3D = preload("res://scripts/scene_groups.gd").under(scene, ["civilians"])[0]
+	var talk: Label3D = bystander.get("speech")
+	talk.text = "Evening."
+	var camera: Camera3D = agent.get("camera")
+	agent.set_physics_process(false)
+	agent.set_process(false)
+	(agent.get("view") as Node3D).global_position = talk.global_position + Vector3(0, 0, 1.5)
+	var overlay: Node = scene.find_children("*", "Control", true, false).filter(func(node): return node.get_script() == overlay_script)[0]
+	overlay.call("_process", 0.016)
+	check(camera.global_position.distance_to(talk.global_position) < 6.0 and talk.pixel_size < 0.003, "words spoken close by shrink (%s)" % talk.pixel_size)
+	scene.free()
 
 # On light graphics, mouldings share a draw over wider squares; walls do not, and
 # full graphics is left as it was.

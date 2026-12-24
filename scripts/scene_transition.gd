@@ -7,6 +7,8 @@ var curtain: ColorRect
 # Loading blocks the picture for a moment; say so, or a black screen reads as a hang.
 var notice: Label
 var bar: ProgressBar
+# What the last load cost, part by part, for the F3 panel and the console.
+var last_load := ""
 # The bar's share taken by reading the scene in; drawing it once fills the rest.
 const LOADED := 0.3
 
@@ -78,6 +80,7 @@ func run_transition(scene_path: String, on_failure: Callable) -> void:
 	# Allow the opaque curtain to reach a frame before synchronous loading.
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var began := Time.get_ticks_msec()
 	var before := get_tree().current_scene
 	var result := get_tree().change_scene_to_file(scene_path)
 	if result == OK:
@@ -89,6 +92,7 @@ func run_transition(scene_path: String, on_failure: Callable) -> void:
 			if now != before and is_instance_valid(now) and now.is_node_ready():
 				break
 		bar.value = LOADED * 0.7
+		var built := Time.get_ticks_msec()
 		# A level leaves work for its first physics ticks (the guards' map of the
 		# place takes a second or two in a browser). Run them under the curtain,
 		# not as a freeze in the first moment of play.
@@ -97,6 +101,7 @@ func run_transition(scene_path: String, on_failure: Callable) -> void:
 			await get_tree().physics_frame
 		await get_tree().process_frame
 		get_tree().paused = true
+		var ticked := Time.get_ticks_msec()
 		# A job's shaders are built now, not one by one while it is being played.
 		var site := get_tree().current_scene as Node3D
 		if ShaderWarmup.needed() and site != null and site.get_node_or_null("Mission") != null:
@@ -105,6 +110,10 @@ func run_transition(scene_path: String, on_failure: Callable) -> void:
 		# Destination _ready has completed; keep it covered for a frame.
 		await get_tree().process_frame
 		await get_tree().process_frame
+		var done := Time.get_ticks_msec()
+		last_load = "last load %.1f s: level %.1f  ·  first ticks %.1f  ·  shaders %.1f" % [
+			(done - began) / 1000.0, (built - began) / 1000.0, (ticked - built) / 1000.0, (done - ticked) / 1000.0]
+		print(last_load)
 	else:
 		if on_failure.is_valid():
 			on_failure.call(result)

@@ -86,6 +86,9 @@ func _process(delta: float) -> void:
 		return
 	elapsed = 0.0
 	label.text = report() + "\n" + history(Time.get_ticks_usec())
+	var loading := get_node_or_null("/root/SceneTransition")
+	if loading != null and str(loading.get("last_load")) != "":
+		label.text += "\n" + str(loading.get("last_load"))
 
 # Notes the frame that has just gone by.
 func measure(now: int) -> void:

@@ -682,6 +682,35 @@ func request_distraction(at := Vector3.INF) -> bool:
 		update_status()
 	return true
 
+# Lines for a noise nearby, and for working out that somebody is making them.
+const LURE_LINES := {
+	"rookie": ["W-what was that?", "Someone there?"],
+	"veteran": ["Noise. Checking.", "Heard that."],
+	"sergeant": ["I'll look into that.", "Stay sharp. Checking."],
+	"": ["Hm? What was that?", "What was that noise?"],
+}
+const SEEN_THROUGH := ["That was thrown... from over there!", "Nice try. You're back that way!", "Again? Who's throwing things?"]
+# Noises of this kind he has gone to look at.
+var lures_heard := 0
+
+# How many times he goes where the thing landed before he works out where it
+# came from: a green man twice, anyone who has been around once.
+func lure_patience() -> int:
+	return 2 if rank in ["", "rookie", "regular"] and kind not in ["police", "swat", "soldier", "gunner", "sniper", "rocketeer", "juggernaut"] else 1
+
+func free_to_investigate() -> bool:
+	return health > 0 and not watching and state in [GuardState.PATROL, GuardState.SUSPICIOUS]
+
+# Something thrown from "origin" has landed at "at" within his hearing.
+func fall_for_lure(at: Vector3, origin: Vector3) -> bool:
+	var wise := lures_heard >= lure_patience()
+	if not free_to_investigate() or not request_distraction(origin if wise else at):
+		return false
+	var lines: Array = SEEN_THROUGH if wise else LURE_LINES.get(rank, LURE_LINES[""])
+	say(lines[(String(name).hash() + lures_heard) % lines.size()], 2.4)
+	lures_heard += 1
+	return true
+
 # Walks over to look. Not a sighting: it never raises the alarm by itself, and
 # suspicion is left alone so noise cannot reset a guard who is making you out.
 func hear_noise(at: Vector3) -> bool:

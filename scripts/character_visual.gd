@@ -75,7 +75,7 @@ var impact_direction := Vector2.ZERO
 # A short gesture on top of the walk: "reach" to take something, "lunge" to
 # take a guard down. Startle is the jolt of being found; scan is how much a
 # searching guard sweeps their head about.
-const ACT_SECONDS := {"reach": 0.9, "lunge": 0.65}
+const ACT_SECONDS := {"reach": 0.9, "lunge": 0.65, "toss": 0.5}
 var act_kind := ""
 var act_time := 0.0
 var startle := 0.0

@@ -110,6 +110,7 @@ var lure_marker_remaining := 0.0
 var sprint_noise_remaining := 0.0
 const SPRINT_NOISE_EVERY := 0.25
 const Earshot = preload("res://scripts/noise.gd")
+const ThrownLure = preload("res://scripts/thrown_lure.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
 const Effects = preload("res://scripts/effects.gd")
 var distraction_label: Label
@@ -1192,7 +1193,7 @@ func advance_lure_marker(delta: float) -> void:
 		var spot := aimed_floor_point()
 		lure_marker.global_position = spot + Vector3(0, 0.05, 0)
 		# Green when somebody would hear it land, amber when nobody is near.
-		var heard := lure_listeners(spot).any(func(guard: Node3D) -> bool: return int(guard.get("health")) > 0)
+		var heard := free_listener(spot) != null
 		tint_lure_marker(Color(0.45, 0.95, 0.72) if heard else Color(1.0, 0.72, 0.30))
 	lure_marker.visible = previewing or lure_marker_remaining > 0.0
 
@@ -1233,23 +1234,39 @@ func lure_listeners(at: Vector3) -> Array[Node3D]:
 	listeners.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
 	return listeners
 
-# The nearest unoccupied guard within earshot of the landing spot goes to look.
+# The nearest of them who has nothing better to do.
+func free_listener(at: Vector3) -> Node3D:
+	for guard in lure_listeners(at):
+		if bool(guard.call("free_to_investigate")):
+			return guard
+	return null
+
+# Thrown only when somebody is there to hear it; he hears it when it lands.
 func throw_lure(at: Vector3) -> bool:
 	act_openly()
 	if not field_mode or not controls_enabled or distraction_charges <= 0:
 		return false
-	for guard in lure_listeners(at):
-		if bool(guard.call("request_distraction", at)):
-			distraction_charges -= 1
-			show_distraction_feedback(true)
-			play_cue("distraction")
-			if is_instance_valid(lure_marker):
-				tint_lure_marker(Color(0.45, 0.95, 0.72))
-				lure_marker.global_position = at + Vector3(0, 0.05, 0)
-				lure_marker_remaining = 2.0
-			return true
-	show_distraction_feedback(false)
-	return false
+	if free_listener(at) == null:
+		show_distraction_feedback(false)
+		return false
+	distraction_charges -= 1
+	show_distraction_feedback(true)
+	if is_instance_valid(model):
+		model.trigger_act("toss")
+	if is_instance_valid(lure_marker):
+		tint_lure_marker(Color(0.45, 0.95, 0.72))
+		lure_marker.global_position = at + Vector3(0, 0.05, 0)
+		lure_marker_remaining = 2.0
+	var hand := global_position + Vector3(0, eye_height() - 0.2, 0)
+	ThrownLure.throw(get_parent(), hand, at, lure_landed.bind(global_position))
+	return true
+
+# "origin" is where it was thrown from, which a man fooled before looks toward.
+func lure_landed(at: Vector3, origin: Vector3) -> void:
+	play_cue("distraction", clampf(1.2 - global_position.distance_to(at) / 20.0, 0.35, 1.0))
+	var guard := free_listener(at)
+	if guard != null:
+		guard.call("fall_for_lure", at, origin)
 
 # Running carries; walking and crouching do not.
 func advance_sprint_noise(delta: float, speed: float) -> void:

@@ -986,6 +986,7 @@ func run_regression() -> void:
 	check_weapon_grips()
 	await check_hud_stays_clear()
 	await check_light_graphics_budgets()
+	await check_thrown_lures()
 	await check_shader_warmup()
 	await check_feast_reachable()
 	check_contract_campaign()
@@ -2355,12 +2356,14 @@ func check_relay_scene() -> void:
 		guard.call("advance_search", 5.0, (guard as Node3D).position)
 		check(bool(agent.call("throw_lure", spot)), "lure accepted by patrol")
 		check(gadget_label.text.contains("heard"), "successful throw feedback")
+		land_lures()
 		check(bool(guard.get("search_moving")) and Vector3(guard.get("last_seen_position")).is_equal_approx(spot), "guard walks to where the lure landed")
 		agent.call("advance_distraction_feedback", 2.0)
 		check(gadget_label.text.contains("2 available"), "success feedback expires")
 		for i in range(2):
 			guard.call("advance_search", 60.0, (guard as Node3D).position)
 			agent.call("throw_lure", spot)
+			land_lures()
 		guard.call("advance_search", 60.0, (guard as Node3D).position)
 		check(not bool(agent.call("throw_lure", spot)) and int(agent.get("distraction_charges")) == 0, "three lures per deployment")
 		check(not bool(guard.get("ever_alerted")), "investigation is not confirmed alert")
@@ -5575,6 +5578,45 @@ func check_evened_materials(level: Node3D) -> void:
 	check(spoiled.is_empty(), "no ignored vertex colour starts to show (%s)" % ", ".join(spoiled.slice(0, 3)))
 	check(shade_painted, "the shade under props is still painted on its vertices")
 	check(plain == 0 and seen.size() <= 16, "surfaces share few kinds of material (%d kinds, %d left plain)" % [seen.size(), plain])
+
+# Brings down whatever is in the air, so a test need not wait for its flight.
+func land_lures() -> void:
+	for thing: Node in get_tree().get_nodes_in_group("thrown_lures"):
+		thing.call("land")
+
+# A thrown thing is heard when it lands, not when it leaves the hand, and a man
+# fooled often enough looks toward where it came from.
+func check_thrown_lures() -> void:
+	var hotel: Node3D = load("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	for i in range(3):
+		await get_tree().physics_frame
+	var agent := hotel.get_node("Agent")
+	var guard: Node3D = hotel.get_node("Mission").call("security_roster")[0]
+	for other: Node in hotel.get_node("Mission").call("security_roster"):
+		other.set_physics_process(false)
+	agent.set_physics_process(false)
+	var spot := guard.global_position + Vector3(2, 0, 0)
+	var charges: int = agent.get("distraction_charges")
+	check(agent.call("throw_lure", spot), "a lure is thrown when somebody is there to hear it")
+	check(agent.get("distraction_charges") == charges - 1 and hotel.has_node("ThrownLure"), "it costs a charge and flies")
+	check(guard.call("free_to_investigate"), "nobody hears it before it lands")
+	for i in range(60):
+		await get_tree().physics_frame
+	check(not hotel.has_node("ThrownLure") and not guard.call("free_to_investigate"), "he goes to look once it lands")
+	check((guard.get("last_seen_position") as Vector3).distance_to(spot) < 0.1, "where it landed")
+	check(guard.get("speech").visible, "and says so")
+	var far := guard.global_position + Vector3(60, 0, 0)
+	check(not agent.call("throw_lure", far) and agent.get("distraction_charges") == charges - 1, "nothing is thrown where nobody would hear it")
+	var origin := guard.global_position + Vector3(0, 0, 6)
+	for round in range(3):
+		guard.set("state", guard.GuardState.PATROL)
+		guard.set("lures_heard", round)
+		check(guard.call("fall_for_lure", spot, origin), "a free guard answers a noise")
+		var wise: bool = round >= int(guard.call("lure_patience"))
+		check((guard.get("last_seen_position") as Vector3).is_equal_approx(origin if wise else spot), "a guard fooled before looks where it came from (%d)" % round)
+	hotel.queue_free()
+	await get_tree().process_frame
 
 func check_shader_warmup() -> void:
 	var hotel: Node3D = load("res://scenes/hotel.tscn").instantiate()

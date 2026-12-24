@@ -184,12 +184,21 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float) -> String:
 				return ""
 			return "Picking the lock… %d%%" % roundi(100.0 * float(door["picking"]) / PICK_SECONDS)
 		door["picking"] = maxf(0.0, float(door["picking"]) - delta * 2.0)
-		return "%s: locked  ·  find the key, or hold [E] to pick it" % str(door["label"])
+		var whose := "a guard carries the key" if carried(str(door["key"])) else "find the key"
+		return "%s: locked  ·  %s, or hold [E] to pick it" % [str(door["label"]), whose]
 	if asked:
 		door["by_player"] = not bool(door["by_player"]) if float(door["open"]) > 0.5 or bool(door["by_player"]) else true
 		player.call("play_cue", "step0", 0.5)
 		return ""
 	return "[E] %s the %s" % ["Close" if float(door["open"]) > 0.5 else "Open", str(door["label"]).to_lower()]
+
+# Whether somebody on the site has this key on him.
+func carried(id: String) -> bool:
+	for member in get_tree().get_nodes_in_group("field_security"):
+		for key in member.get_meta("keys", []):
+			if str(key["id"]) == id:
+				return true
+	return false
 
 func unlock(door: Dictionary, player: Node3D, cue: String) -> void:
 	door["locked"] = false

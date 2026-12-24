@@ -5325,10 +5325,34 @@ func check_sight_culling() -> void:
 						walkers += 1
 					node = node.get_parent()
 		check(near_hidden == 0, "nothing near the camera is left out")
-		check(walkers == 0, "people, cameras and rain are never left out")
+		check(walkers == 0, "people, cameras and rain are never left out with the scenery")
+		check_people_culling(culling, camera, hotel)
 	hotel.queue_free()
 	SightCulling.forced = false
 	await get_tree().process_frame
+
+# Someone behind walls is not drawn; the same person in front of the camera is.
+func check_people_culling(culling: SightCulling, camera: Camera3D, hotel: Node3D) -> void:
+	var guards: Array = get_tree().get_nodes_in_group("field_security").filter(func(node: Node) -> bool: return hotel.is_ancestor_of(node))
+	culling.update_people(camera, 1 << 30)
+	# Nobody is dropped the moment they go out of sight.
+	for person: SightCulling.Person in culling.folk.values():
+		person.seen_at = -SightCulling.LINGER_MS
+	culling.update_people(camera, 1 << 30)
+	check(culling.hidden_people() > 0, "people behind walls are left out")
+	var hidden: Array = guards.filter(func(node: Node) -> bool: return culling.folk[node.get_instance_id()].hidden)
+	if hidden.is_empty():
+		return
+	var guard := hidden[0] as Node3D
+	var person: SightCulling.Person = culling.folk[guard.get_instance_id()]
+	check(not person.members.is_empty() and (person.members[0] as Node3D).visible, "only the drawing changes")
+	var home := guard.global_position
+	guard.global_position = camera.global_position - camera.global_basis.z * 4.0
+	culling.update_people(camera, 1 << 30)
+	check(not person.hidden, "and drawn again once in the open")
+	guard.global_position = home
+	culling.reveal_all()
+	check(culling.hidden_people() == 0, "everyone can be put back")
 
 func check_shader_warmup() -> void:
 	var hotel: Node3D = load("res://scenes/hotel.tscn").instantiate()

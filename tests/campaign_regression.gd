@@ -976,6 +976,7 @@ func run_regression() -> void:
 	check_flat_figures()
 	check_light_tick_rate()
 	await check_sight_culling()
+	await check_fused_doors()
 	await check_shader_warmup()
 	await check_feast_reachable()
 	check_contract_campaign()
@@ -5353,6 +5354,32 @@ func check_people_culling(culling: SightCulling, camera: Camera3D, hotel: Node3D
 	guard.global_position = home
 	culling.reveal_all()
 	check(culling.hidden_people() == 0, "everyone can be put back")
+
+# A door's many pieces are drawn as a few, and it is still the same door.
+func check_fused_doors() -> void:
+	var hotel: Node3D = load("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	await get_tree().process_frame
+	var doors: Array = hotel.get_node("Mission/Doors").get("doors")
+	var most := 0
+	var narrow := 0
+	for door in doors:
+		var body := (door["slider"] as Node3D).get_child(0)
+		var leaf := AABB()
+		var drawn := 0
+		for child in body.get_children():
+			var mesh := child as MeshInstance3D
+			if mesh == null:
+				continue
+			drawn += 1
+			leaf = leaf.merge(mesh.transform * mesh.get_aabb()) if leaf.has_volume() else mesh.transform * mesh.get_aabb()
+		most = maxi(most, drawn)
+		if leaf.size.x < float(door["width"]) - 0.02 or leaf.size.y < 2.9:
+			narrow += 1
+	check(not doors.is_empty() and most <= 12, "a door is a handful of draws: " + str(most))
+	check(narrow == 0, "and every leaf still fills its opening")
+	hotel.queue_free()
+	await get_tree().process_frame
 
 func check_shader_warmup() -> void:
 	var hotel: Node3D = load("res://scenes/hotel.tscn").instantiate()

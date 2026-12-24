@@ -2980,9 +2980,11 @@ func check_side_objectives() -> void:
 	add_child(busy)
 	busy.call("setup", [{"label": "First", "action": "Do", "at": [0, 0, 0], "seconds": 1}, {"label": "Second", "action": "Do", "at": [1, 0, 0], "seconds": 1}], layer)
 	busy.call("set_fighting", true)
-	check(busy.checklist.text == "OPTIONAL  0/2  ·  O shows all", "the optional list folds to its count in a fight")
+	check(busy.checklist.text == "OPTIONAL  0/2  ·  [O] shows all", "the optional list folds to its count in a fight")
 	busy.call("set_fighting", false)
 	check(busy.checklist.text.contains("Second"), "and opens again afterwards")
+	busy.call("_process", 20.0)
+	check(busy.checklist.text == "OPTIONAL  0/2  ·  [O] shows all", "once read, the list folds out of the way")
 	busy.queue_free()
 	layer.queue_free()
 	for level in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town", "return_favour"]:
@@ -5073,6 +5075,9 @@ func check_hud_stays_clear() -> void:
 		var at: Vector2 = overlay_script.objective_anchor(case[0], case[1], area)
 		check(at.y <= area.y - overlay_script.FOOT_ROOM, "the objective mark stays above the meter (%s)" % at)
 	check(overlay_script.objective_anchor(Vector2(500, 200), false, area) == Vector2(500, 200), "a mark in view is left where it is")
+	check(overlay_script.turn_way(deg_to_rad(120.0), true, Vector2.DOWN) == Vector2.RIGHT, "behind and to the right points right")
+	check(overlay_script.turn_way(deg_to_rad(-120.0), true, Vector2.DOWN) == Vector2.LEFT, "behind and to the left points left")
+	check(overlay_script.turn_way(PI, true, Vector2.DOWN) == Vector2.DOWN, "dead astern points back")
 	var scene: Node3D = load("res://scenes/casino.tscn").instantiate()
 	add_child(scene)
 	await get_tree().process_frame

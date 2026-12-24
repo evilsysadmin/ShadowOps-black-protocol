@@ -152,9 +152,32 @@ func draw_objective(camera: Camera3D) -> void:
 	var behind := camera.is_position_behind(objective)
 	var projected := camera.unproject_position(objective + Vector3(0, 0.75, 0))
 	var at := objective_anchor(projected, behind, size)
-	diamond(at, 8.0, objective_tint, true)
 	var metres := player.global_position.distance_to(objective)
-	text_at(at + Vector2(0, 24), "%s  %d m" % [objective_name, roundi(metres)], 13, objective_tint)
+	var line := "%s  %d m" % [objective_name, roundi(metres)]
+	# In view it is a diamond on the spot; out of view, an arrow for which way to turn.
+	if not behind and Rect2(Vector2.ZERO, size).has_point(projected):
+		diamond(at, 8.0, objective_tint, true)
+	else:
+		arrow(at, turn_way(bearing(camera.global_transform.basis, player.global_position, objective), behind, at - size * 0.5), objective_tint)
+		if behind:
+			line += "  ·  BEHIND"
+	text_at(at + Vector2(0, 28), line, 13, objective_tint)
+
+# Which way an arrow points for something out of view: toward the side to turn to
+# when it is behind, straight down only when it is dead astern.
+static func turn_way(angle: float, behind: bool, outward: Vector2) -> Vector2:
+	if not behind:
+		return outward.normalized()
+	if absf(angle) > deg_to_rad(165.0):
+		return Vector2.DOWN
+	return Vector2.RIGHT if angle > 0.0 else Vector2.LEFT
+
+func arrow(at: Vector2, way: Vector2, tint: Color) -> void:
+	var side := way.orthogonal() * 10.0
+	var points := PackedVector2Array([at + way * 13.0, at - way * 7.0 + side, at - way * 7.0 - side])
+	draw_colored_polygon(points, tint)
+	points.append(points[0])
+	draw_polyline(points, Color(0, 0, 0, 0.8), 2.0, true)
 
 func draw_guard(camera: Camera3D, guard: Node, full := true) -> void:
 	var mood := mood_of(guard)

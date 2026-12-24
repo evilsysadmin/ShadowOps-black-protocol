@@ -22,6 +22,12 @@ const COMPACT_LINES := 3
 # A phone keeps the gun and its count under this list, so it stays shorter there.
 const TOUCH_LINES := 1
 var expanded := false
+# The list is read once on arrival and again after a job; the rest of the time it
+# is only in the way, so it folds to its count. Touch screens keep their one line,
+# having no key to open it again.
+const READ_SECONDS := 14.0
+const AFTER_JOB_SECONDS := 6.0
+var reading := READ_SECONDS
 # While guards are on the agent only the count stays up.
 var fighting := false
 
@@ -78,6 +84,12 @@ func build_glint(at: Vector3) -> Node3D:
 	root.add_child(mark)
 	return root
 
+func _process(delta: float) -> void:
+	if reading > 0.0:
+		reading -= delta
+		if reading <= 0.0:
+			refresh()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_O and is_instance_valid(checklist) and checklist.visible:
 		expanded = not expanded
@@ -124,6 +136,7 @@ func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 	progress = 0.0
 	player.call("play_cue", "objective")
 	apply_effect(job["effect"], player, job["at"])
+	reading = AFTER_JOB_SECONDS
 	refresh()
 	return ""
 
@@ -222,7 +235,7 @@ func refresh() -> void:
 		lines.append("• ON TAPE: %d clip%s" % [tape.size(), "" if tape.size() == 1 else "s"])
 	var shown_jobs := 0
 	var hidden_jobs := 0
-	var folded := fighting and not expanded
+	var folded := not expanded and (fighting or (reading <= 0.0 and not TouchControls.active))
 	var limit := TOUCH_LINES if TouchControls.active else COMPACT_LINES
 	for job in jobs:
 		if folded:
@@ -236,7 +249,7 @@ func refresh() -> void:
 	if not expanded and hidden_jobs > 0:
 		lines.append("+ %d more" % hidden_jobs)
 	var header := "OPTIONAL  %d/%d" % [done_count(), jobs.size()]
-	header += "  ·  O %s" % ("hides the list" if expanded else "shows all") if (folded or jobs.size() > limit) and not TouchControls.active else ""
+	header += "  ·  [O] %s" % ("hides the list" if expanded else "shows all") if (folded or jobs.size() > limit) and not TouchControls.active else ""
 	checklist.text = "\n".join([header] + lines)
 	# As tall as what it says: an empty panel is clutter too.
 	checklist.offset_bottom = checklist.offset_top

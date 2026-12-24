@@ -50,6 +50,7 @@ const GuardVoice = preload("res://scripts/guard_voice.gd")
 const GuardCover = preload("res://scripts/guard_cover.gd")
 const CorpseBake = preload("res://scripts/corpse_bake.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
+const MeshData = preload("res://scripts/mesh_data.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const Effects = preload("res://scripts/effects.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
@@ -914,14 +915,22 @@ func clip_radio() -> void:
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color(0.2, 1.0, 0.35)
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for piece in [[Vector3(0.056, 0.105, 0.036), Vector3.ZERO, shell], [Vector3(0.010, 0.085, 0.010), Vector3(-0.016, 0.092, 0.0), shell], [Vector3(0.012, 0.012, 0.006), Vector3(0.012, 0.028, -0.020), glow]]:
-		var mesh := BoxMesh.new()
-		mesh.size = piece[0]
+	# The case and aerial are one draw.
+	var case_box := BoxMesh.new()
+	case_box.size = Vector3(0.056, 0.105, 0.036)
+	var aerial := BoxMesh.new()
+	aerial.size = Vector3(0.010, 0.085, 0.010)
+	var lamp := BoxMesh.new()
+	lamp.size = Vector3(0.012, 0.012, 0.006)
+	var cased := MeshData.from_arrays(MeshData.merged([[case_box, Transform3D.IDENTITY], [aerial, Transform3D(Basis.IDENTITY, Vector3(-0.016, 0.092, 0.0))]]))
+	for piece in [[cased, Vector3.ZERO, shell], [lamp, Vector3(0.012, 0.028, -0.020), glow]]:
 		var part := MeshInstance3D.new()
-		part.mesh = mesh
+		part.mesh = piece[0]
 		part.position = piece[1]
 		part.material_override = piece[2]
 		radio_prop.add_child(part)
+	# Too small to see from across a room.
+	(radio_prop.get_child(1) as MeshInstance3D).visibility_range_end = VisualRig.DETAIL_RANGE
 
 # A torch in his hand stays on where it lands, and can be picked up.
 func drop_torch() -> void:

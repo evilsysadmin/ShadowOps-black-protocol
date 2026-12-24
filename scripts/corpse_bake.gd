@@ -72,7 +72,7 @@ static func bake(root: Node3D) -> void:
 		arrays[Mesh.ARRAY_VERTEX] = group[0]
 		arrays[Mesh.ARRAY_NORMAL] = group[1]
 		arrays[Mesh.ARRAY_TEX_UV] = group[2]
-		if material == matt:
+		if material == matt or (material as StandardMaterial3D).vertex_color_is_srgb:
 			arrays[Mesh.ARRAY_COLOR] = group[3]
 		arrays[Mesh.ARRAY_INDEX] = group[4]
 		var lods := {}

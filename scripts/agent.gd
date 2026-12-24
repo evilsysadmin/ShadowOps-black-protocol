@@ -353,6 +353,7 @@ func build_model() -> void:
 		dress_as_them()
 	else:
 		model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
+	model.merge_still_parts()
 	add_contour()
 	# Or the first time he goes down costs a long frame.
 	if field_mode:

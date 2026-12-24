@@ -42,7 +42,15 @@ const SAFE_DISTANCE := 55.0
 # No way out: looking again costs a whole-map search, so not straight away.
 const CORNERED_WAIT := 7.0
 # One search per physics frame, or a whole room planning at once stutters.
+const CorpseBake = preload("res://scripts/corpse_bake.gd")
 static var planned_frame := -1
+# Time spent looking for ways out on the current tick, shared by everybody.
+const SEARCH_BUDGET_USEC := 3000
+static var search_frame := -1
+static var search_spent := 0
+# Where this one's own search has got to.
+var searched := 0
+var ways_tried := 0
 const TURN_RATE := 9.0
 const SCREAM_EVERY := Vector2(1.5, 2.6)
 const SCREAMS := ["AAAH!", "Help!", "NOOO!", "He's got a gun!", "Run! RUN!", "Oh my God!", "Call security!", "Call the police!", "Somebody help!"]
@@ -117,6 +125,7 @@ func _ready() -> void:
 	body.merge_parts = true
 	body.build(uniform, trousers)
 	body.rotation.y = home_yaw
+	CorpseBake.warm(body)
 	speech = Label3D.new()
 	speech.position.y = 2.05
 	speech.font_size = 36
@@ -275,28 +284,66 @@ func witness() -> void:
 
 # The furthest place from the danger that can actually be walked to.
 func plan_escape(threat: Vector3) -> Array[Vector3]:
+	searched = 0
+	ways_tried = 0
+	var found: Array[Vector3] = []
+	while not search_escape(threat, found):
+		pass
+	return found
+
+# Looks for that place one route at a time, since each can take milliseconds and
+# a room full of people all want one at once. True when the search is over, with
+# the way out, if there is one, in "found".
+func search_escape(threat: Vector3, found: Array[Vector3]) -> bool:
 	var navigator := NavGrid.for_level(get_parent())
 	var away := global_position - threat
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.1 else Vector3.BACK
-	var tried := 0
 	var now := Vector2(global_position.x - threat.x, global_position.z - threat.z).length()
-	for distance in ESCAPE_DISTANCES:
-		for angle in ESCAPE_BEARINGS:
-			var target: Vector3 = global_position + away.rotated(Vector3.UP, float(angle) * flee_side) * float(distance)
-			# Not a way out if it ends no further from the danger.
-			if Vector2(target.x - threat.x, target.z - threat.z).length() < now + 4.0:
-				continue
-			var cell: Vector2i = navigator.call("free_cell", target)
-			if cell == NavGrid.NONE:
-				continue
-			var path: Array[Vector3] = navigator.call("way", global_position, target)
-			tried += 1
-			if not path.is_empty() and not passes_by(path, threat, now):
-				return path
-			if tried >= 4:
-				return []
-	return []
+	while searched < ESCAPE_DISTANCES.size() * ESCAPE_BEARINGS.size():
+		var distance := float(ESCAPE_DISTANCES[searched / ESCAPE_BEARINGS.size()])
+		var angle := float(ESCAPE_BEARINGS[searched % ESCAPE_BEARINGS.size()])
+		searched += 1
+		var target := global_position + away.rotated(Vector3.UP, angle * flee_side) * distance
+		# Not a way out if it ends no further from the danger.
+		if Vector2(target.x - threat.x, target.z - threat.z).length() < now + 4.0:
+			continue
+		if navigator.call("free_cell", target) == NavGrid.NONE:
+			continue
+		var path: Array[Vector3] = navigator.call("way", global_position, target)
+		ways_tried += 1
+		if not path.is_empty() and not passes_by(path, threat, now):
+			found.assign(path)
+		elif ways_tried < 4:
+			return false
+		break
+	searched = 0
+	ways_tried = 0
+	return true
+
+# One turn at the search, if there is still time for one on this tick.
+func plan_on(threat: Vector3) -> void:
+	var frame := Engine.get_physics_frames()
+	if frame != search_frame:
+		search_frame = frame
+		search_spent = 0
+	if search_spent >= SEARCH_BUDGET_USEC:
+		return
+	var began := Time.get_ticks_usec()
+	var found: Array[Vector3] = []
+	# Somebody with somewhere of their own to go says so in plan_escape.
+	var done := true
+	if has_own_way_out():
+		found = plan_escape(threat)
+	else:
+		done = search_escape(threat, found)
+	search_spent += Time.get_ticks_usec() - began
+	if done:
+		escape = found
+		plan_clock = REPLAN_EVERY if not escape.is_empty() else CORNERED_WAIT
+
+func has_own_way_out() -> bool:
+	return false
 
 # Whether a way out would take them back past the danger.
 func passes_by(path: Array[Vector3], threat: Vector3, now: float) -> bool:
@@ -316,10 +363,8 @@ func flee(delta: float) -> void:
 	var threat := threat_spot()
 	var gap := Vector2(global_position.x - threat.x, global_position.z - threat.z).length()
 	plan_clock -= delta
-	if escape.is_empty() and plan_clock <= 0.0 and (not escaped or gap < SAFE_DISTANCE) and Engine.get_physics_frames() != planned_frame:
-		planned_frame = Engine.get_physics_frames()
-		escape = plan_escape(threat)
-		plan_clock = REPLAN_EVERY if not escape.is_empty() else CORNERED_WAIT
+	if escape.is_empty() and plan_clock <= 0.0 and (not escaped or gap < SAFE_DISTANCE):
+		plan_on(threat)
 	while not escape.is_empty() and Vector2(escape[0].x - global_position.x, escape[0].z - global_position.z).length() < 0.2:
 		escape.remove_at(0)
 		escaped = escape.is_empty()

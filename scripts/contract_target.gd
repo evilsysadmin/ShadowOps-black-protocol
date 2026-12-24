@@ -131,6 +131,9 @@ func pose(delta: float) -> void:
 	var talking := arrived and at_stop < 5.0
 	speech.text = str((routine[stop] as Dictionary).get("line", "")) if talking else ""
 
+func has_own_way_out() -> bool:
+	return car.is_finite()
+
 # Frightened, there is one place he wants to be.
 func plan_escape(threat: Vector3) -> Array[Vector3]:
 	if car.is_finite():

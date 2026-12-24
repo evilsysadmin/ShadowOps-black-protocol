@@ -974,6 +974,7 @@ func run_regression() -> void:
 	check_fusing_by_finish()
 	check_flat_figures()
 	check_light_tick_rate()
+	await check_sight_culling()
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
@@ -5293,3 +5294,36 @@ func check_light_tick_rate() -> void:
 	check(Engine.physics_ticks_per_second == 60, "full graphics keeps sixty ticks")
 	GameSettings.light_graphics = was_light
 	GameSettings.apply_graphics()
+
+# The browser cannot occlusion-cull, so the level leaves out what its walls hide.
+func check_sight_culling() -> void:
+	var row := [[Vector3(0, 1, 0), Vector3(2, 2, 0.5)], [Vector3(2, 1, 0), Vector3(2, 2, 0.5)], [Vector3(9, 1, 0), Vector3(2, 2, 0.5)]]
+	check(SightCulling.joined(row).size() == 2, "wall tiles that meet are one wall")
+	SightCulling.forced = true
+	var hotel: Node3D = load("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	for i in range(5):
+		await get_tree().process_frame
+	var culling := hotel.find_child("SightCulling", true, false) as SightCulling
+	check(culling != null and not culling.cells.is_empty(), "a level culls for itself where the engine cannot")
+	if culling != null:
+		culling.set_process(false)
+		var camera := get_viewport().get_camera_3d()
+		culling.update(camera, 1 << 30)
+		check(culling.hidden_squares() > 0, "walls hide squares from the arrival")
+		var near_hidden := 0
+		var walkers := 0
+		for cell: SightCulling.Cell in culling.cells:
+			if cell.hidden and cell.box.grow(SightCulling.NEAR).has_point(camera.global_position):
+				near_hidden += 1
+			for member in cell.members:
+				var node: Node = member
+				while node != null and node != hotel:
+					if SightCulling.is_alive(node):
+						walkers += 1
+					node = node.get_parent()
+		check(near_hidden == 0, "nothing near the camera is left out")
+		check(walkers == 0, "people, cameras and rain are never left out")
+	hotel.queue_free()
+	SightCulling.forced = false
+	await get_tree().process_frame

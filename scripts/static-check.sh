@@ -10,4 +10,10 @@ while IFS= read -r -d '' file; do
     failed=1
   fi
 done < <(find scripts tests -type f -name '*.gd' -print0)
+# The web page (export_presets.cfg, head_include) stubs the engine's default shader
+# variants, which only lightmapped surfaces draw with. Drop that stub before baking light.
+if grep -rn --include="*.gd" --include="*.tscn" "LightmapGI" scripts scenes; then
+  echo "LightmapGI needs the shader stub in export_presets.cfg removed first"
+  failed=1
+fi
 exit "$failed"

@@ -159,7 +159,7 @@ void fragment() {
 	// Stretched so the ragged edge always closes inside the quad.
 	float out_from_middle = length(UV * 2.0 - 1.0) * 1.3 + (ragged - 0.5) * 1.0;
 	// A stain fades out; water stops at an edge.
-	float body = 1.0 - smoothstep(mix(0.25, 0.70, wet), mix(0.90, 0.80, wet), out_from_middle);
+	float body = 1.0 - smoothstep(mix(0.25, 0.45, wet), 0.90, out_from_middle);
 	ALBEDO = vec3(0.012, 0.014, 0.018);
 	ROUGHNESS = mix(0.95, 0.07, wet);
 	SPECULAR = mix(0.1, 0.7, wet);
@@ -182,7 +182,7 @@ void fragment() {
 	night += vec3(0.9, 0.6, 0.25) * lit;
 	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
 	float shore = smoothstep(0.55, 0.72, out_from_middle) * body;
-	EMISSION = (night * (0.30 + 0.70 * glance) + vec3(0.10, 0.13, 0.20) * (ring * 0.6 + shore * 0.35)) * wet;
+	EMISSION = (night * (0.30 + 0.70 * glance) + vec3(0.10, 0.13, 0.20) * (ring * 0.6 + shore * 0.08)) * wet;
 	ALPHA = body * mix(0.26, 0.78, wet);
 }
 """

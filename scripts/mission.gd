@@ -462,8 +462,17 @@ func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node
 	root.add_child(label)
 	return root
 
+# The corner stacks downwards: the objective, the F1 reminder, then the alert line.
+# The reminder is the agent's, so it is moved out of the way from here.
 func place_security_label() -> void:
-	security_label.position.y = objective.position.y + objective.size.y + 6.0
+	var top := objective.position.y + objective.size.y + 6.0
+	var agent := get_parent().get_node_or_null("Agent")
+	var hud: CanvasLayer = agent.get("field_hud") if agent != null else null
+	var hint: Label = hud.get_node_or_null("ControlsHint") if hud != null else null
+	if hint != null and hint.visible:
+		hint.position.y = top
+		top += hint.get_combined_minimum_size().y + 4.0
+	security_label.position.y = top
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:

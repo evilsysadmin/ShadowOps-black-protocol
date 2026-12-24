@@ -116,6 +116,10 @@ func run() -> void:
 	check(offered.size() == 2 and offered[0]["label"] == "Drag body" and offered[1]["key"] == KEY_G, "both offers on a prompt get a button")
 	check(TouchControls.offers("Door: locked  ·  find the key, or hold [E] to pick it")[0]["label"] == "Hold to pick it", "a hold says so")
 
+	var list: Control = mission.get("side").get("checklist")
+	var gun: Control = agent.get("combat").get("weapon_label")
+	check(list.visible and not list.get_global_rect().intersects(gun.get_global_rect()), "the optional list stays clear of the gun and its count")
+
 	check(mission.call("touch_choices").is_empty(), "no decisions while playing")
 	await tap("pause")
 	check(get_tree().paused, "pause button pauses")

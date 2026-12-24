@@ -794,7 +794,7 @@ func merge_authored(host: Node3D, may_flatten := true) -> void:
 					var own := mesh.get_active_material(0) as StandardMaterial3D
 					return [mesh.mesh, mesh.transform, own.albedo_color, own.vertex_color_use_as_albedo]
 				return [mesh.mesh, mesh.transform])
-			merged_cache[signature] = with_lods(MeshData.from_arrays(MeshData.merged(parts)))
+			merged_cache[signature] = merged_with_lods(parts)
 		var merged := MeshInstance3D.new()
 		merged.name = "AuthoredMerged%d" % host.get_child_count()
 		merged.set_meta("parts", members.map(func(m): return str(m.name).trim_prefix("Authored")))
@@ -982,7 +982,61 @@ static func with_lods(source: Resource, part := "") -> ArrayMesh:
 	var made := importer.get_mesh()
 	for surface in importer.get_surface_count():
 		MeshData.keep(made, surface, importer.get_surface_arrays(surface))
+		var levels := {}
+		for level in importer.get_surface_lod_count(surface):
+			levels[importer.get_surface_lod_size(surface, level)] = importer.get_surface_lod_indices(surface, level)
+		made.set_meta("levels%d" % surface, levels)
 	return made
+
+# How many far-away versions a merged piece gets.
+const MERGED_LEVELS := 4
+
+# A merged piece's far-away versions are put together from those its pieces
+# already have: working them out again for every outfit was most of the wait
+# the first time a level was loaded.
+static func merged_with_lods(parts: Array) -> ArrayMesh:
+	parts = parts.filter(func(part: Array) -> bool: return (part[0] as Mesh).get_surface_count() > 0)
+	var arrays := MeshData.merged(parts)
+	var sizes := {}
+	for part in parts:
+		for size: float in (part[0] as Mesh).get_meta("levels0", {}):
+			sizes[size] = true
+	var steps: Array = sizes.keys()
+	steps.sort()
+	if steps.size() > MERGED_LEVELS:
+		var spread := []
+		for i in MERGED_LEVELS:
+			spread.append(steps[roundi(float(i) * (steps.size() - 1) / (MERGED_LEVELS - 1))])
+		steps = spread
+	var levels := {}
+	for step: float in steps:
+		var indices := PackedInt32Array()
+		var base := 0
+		for part in parts:
+			var source := MeshData.of(part[0])
+			var count := (source[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			# This piece's coarsest version no rougher than the step, or all of it.
+			var own := PackedInt32Array()
+			var best := 0.0
+			var known: Dictionary = (part[0] as Mesh).get_meta("levels0", {})
+			for size: float in known:
+				if size <= step and size > best:
+					best = size
+					own = known[size]
+			if own.is_empty():
+				own = source[Mesh.ARRAY_INDEX] if source[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(count))
+			var at := indices.size()
+			indices.resize(at + own.size())
+			for i in own.size():
+				indices[at + i] = base + own[i]
+			base += count
+		if indices.size() < (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size():
+			levels[step] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], levels)
+	MeshData.keep(mesh, 0, arrays)
+	mesh.set_meta("levels0", levels)
+	return mesh
 
 static var merged_cache: Dictionary = {}
 

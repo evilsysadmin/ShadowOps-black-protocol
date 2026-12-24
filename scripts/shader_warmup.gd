@@ -2,8 +2,12 @@ class_name ShaderWarmup
 extends Node
 # A browser builds each shader the first time something uses it, and stops the
 # picture while it does: a new corner, the first shot or the police arriving each
-# cost a hitch. This draws the whole site once while the loading curtain is up:
-# every place, everything still hidden, and stand-ins for what turns up later.
+# cost a hitch. This draws what the site needs while the loading curtain is up,
+# including everything still hidden and stand-ins for what turns up later.
+# A shader depends on the kind of material and of mesh, not on where they stand,
+# so on light graphics one of each is drawn on a stage high above the site. Lamps
+# that cast shadows add shaders of their own, so full graphics still looks down
+# on every place.
 
 const Police = preload("res://scripts/police_response.gd")
 const Effects = preload("res://scripts/effects.gd")
@@ -14,8 +18,22 @@ const TILE := 24.0
 const HEIGHT := 18.0
 const MAX_TILES := 24
 const STAND_INS := ["police", "swat", "soldier", "gunner", "sniper", "juggernaut", "rocketeer"]
+# Far enough up that no lamp of the site reaches, and the site is out of sight.
+const STAGE := Vector3(0, 200, 0)
+# What of a material changes the shader built for it; colours and numbers do not.
+const FEATURES := ["transparency", "blend_mode", "cull_mode", "depth_draw_mode", "no_depth_test", "shading_mode",
+	"diffuse_mode", "specular_mode", "disable_ambient_light", "disable_receive_shadows", "vertex_color_use_as_albedo",
+	"vertex_color_is_srgb", "emission_enabled", "emission_operator", "normal_enabled", "rim_enabled", "clearcoat_enabled",
+	"anisotropy_enabled", "ao_enabled", "refraction_enabled", "detail_enabled", "heightmap_enabled",
+	"subsurf_scatter_enabled", "backlight_enabled", "uv1_triplanar", "uv1_world_triplanar", "uv2_triplanar",
+	"texture_filter", "texture_repeat", "billboard_mode", "billboard_keep_scale", "grow", "fixed_size",
+	"use_point_size", "use_particle_trails", "proximity_fade_enabled", "distance_fade_mode", "alpha_antialiasing_mode"]
+const TEXTURES := ["albedo_texture", "normal_texture", "emission_texture", "roughness_texture", "metallic_texture"]
 
 static var forced := false
+# One material of each kind seen, held so that its shader is not thrown away
+# with the level and built again on the next job.
+static var kept := {}
 
 var level: Node3D
 # Told the share of the drawing that is done, 0 to 1.
@@ -40,7 +58,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 func draw_everything() -> void:
-	var tiles := squares()
+	var tiles: Array[Vector2] = []
+	if GameSettings.light_graphics:
+		tiles.append(Vector2(STAGE.x, STAGE.z))
+	else:
+		tiles = squares()
 	if tiles.is_empty():
 		return
 	var tree := get_tree()
@@ -53,6 +75,12 @@ func draw_everything() -> void:
 		culler.call("reveal_all")
 	add_stand_ins()
 	reveal(level)
+	var above := HEIGHT
+	var stage: Node3D
+	if GameSettings.light_graphics:
+		stage = set_stage(samples())
+		above += STAGE.y
+		camera.far = HEIGHT + 20.0
 	# A surface needs a different shader under a lamp, under a torch and under
 	# both than it does as the site is lit, so each square is drawn four times.
 	var lamp := OmniLight3D.new()
@@ -65,19 +93,24 @@ func draw_everything() -> void:
 	add_child(lamp)
 	add_child(torch)
 	var passes := [[false, false], [true, false], [false, true], [true, true]]
-	var total := tiles.size() * passes.size()
+	# On the stage a second frame, in case the first one only sends the meshes.
+	var frames := 2 if stage != null else 1
+	var total := tiles.size() * passes.size() * frames
 	for lit in passes:
 		lamp.visible = lit[0]
 		torch.visible = lit[1]
 		for tile in tiles:
-			if progress.is_valid():
-				progress.call(float(frames_drawn) / total)
-			camera.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(tile.x, HEIGHT, tile.y))
+			camera.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(tile.x, above, tile.y))
 			camera.reset_physics_interpolation()
-			lamp.global_position = Vector3(tile.x - 2.0, 4.0, tile.y)
-			torch.global_transform = Transform3D(camera.global_transform.basis, Vector3(tile.x + 2.0, 10.0, tile.y))
-			await tree.process_frame
-			frames_drawn += 1
+			lamp.global_position = Vector3(tile.x - 2.0, above - HEIGHT + 4.0, tile.y)
+			torch.global_transform = Transform3D(camera.global_transform.basis, Vector3(tile.x + 2.0, above - HEIGHT + 10.0, tile.y))
+			for frame in frames:
+				if progress.is_valid():
+					progress.call(float(frames_drawn) / total)
+				await tree.process_frame
+				frames_drawn += 1
+	if stage != null:
+		stage.queue_free()
 	for node in revealed:
 		if is_instance_valid(node):
 			node.visible = false
@@ -89,6 +122,107 @@ func draw_everything() -> void:
 	if is_instance_valid(before):
 		before.make_current()
 	await tree.process_frame
+
+# The first thing on the site of each kind that needs a shader of its own.
+func samples() -> Dictionary:
+	var found := {}
+	for node in level.find_children("*", "GeometryInstance3D", true, false):
+		var kind := signature(node as GeometryInstance3D)
+		if kind != "" and not found.has(kind):
+			found[kind] = node
+	return found
+
+static func signature(node: GeometryInstance3D) -> String:
+	var parts: Array = [node.get_class(), look_of(node.material_override), look_of(node.material_overlay)]
+	var mesh: Mesh = null
+	if node is MeshInstance3D:
+		mesh = (node as MeshInstance3D).mesh
+		if mesh == null:
+			return ""
+	elif node is MultiMeshInstance3D:
+		var many := (node as MultiMeshInstance3D).multimesh
+		if many == null or many.mesh == null:
+			return ""
+		mesh = many.mesh
+		parts.append_array([many.use_colors, many.use_custom_data])
+	elif node is CPUParticles3D:
+		mesh = (node as CPUParticles3D).mesh
+	elif node is Label3D:
+		var label := node as Label3D
+		parts.append_array([label.billboard, label.no_depth_test, label.shaded, label.double_sided, label.fixed_size, label.alpha_cut])
+	if mesh != null:
+		for surface in mesh.get_surface_count():
+			var format: Variant = (mesh as ArrayMesh).surface_get_format(surface) if mesh is ArrayMesh else mesh.get_class()
+			var material: Material = mesh.surface_get_material(surface)
+			if node is MeshInstance3D:
+				material = (node as MeshInstance3D).get_active_material(surface)
+			parts.append_array([format, look_of(material)])
+	return str(parts)
+
+static func look_of(material: Material) -> String:
+	if material == null:
+		return "-"
+	var kind := material.get_class()
+	if material is ShaderMaterial:
+		var shader := (material as ShaderMaterial).shader
+		kind += str(shader.get_instance_id()) if shader != null else ""
+	elif material is BaseMaterial3D:
+		for property: String in FEATURES:
+			kind += ",%s" % str(material.get(property))
+		for property: String in TEXTURES:
+			kind += "1" if material.get(property) != null else "0"
+	if material.next_pass != null:
+		kind += "+" + look_of(material.next_pass)
+	if not kept.has(kind):
+		kept[kind] = material
+	return kind
+
+# A copy of each sample, shrunk to its place in a grid.
+func set_stage(found: Dictionary) -> Node3D:
+	var stage := Node3D.new()
+	stage.name = "Stage"
+	add_child(stage)
+	var columns := maxi(1, ceili(sqrt(float(found.size()))))
+	var cell := TILE / columns
+	var place := 0
+	for source: GeometryInstance3D in found.values():
+		var copy := copy_of(source)
+		copy.visible = true
+		copy.visibility_range_begin = 0.0
+		copy.visibility_range_end = 0.0
+		copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		stage.add_child(copy)
+		var bounds := copy.get_aabb()
+		var size := minf(1.0, cell * 0.8 / maxf(bounds.get_longest_axis_size(), 0.001))
+		var spot := STAGE + Vector3((place % columns + 0.5) * cell - TILE * 0.5, 0.0, (place / columns + 0.5) * cell - TILE * 0.5)
+		copy.global_transform = Transform3D(Basis.from_scale(Vector3.ONE * size), spot - bounds.get_center() * size)
+		copy.reset_physics_interpolation()
+		place += 1
+	return stage
+
+static func copy_of(source: GeometryInstance3D) -> GeometryInstance3D:
+	if source is MeshInstance3D:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = (source as MeshInstance3D).mesh
+		for surface in mesh.mesh.get_surface_count():
+			mesh.set_surface_override_material(surface, (source as MeshInstance3D).get_surface_override_material(surface))
+		mesh.material_override = source.material_override
+		mesh.material_overlay = source.material_overlay
+		return mesh
+	if source is MultiMeshInstance3D:
+		var many := MultiMeshInstance3D.new()
+		many.multimesh = (source as MultiMeshInstance3D).multimesh
+		many.material_override = source.material_override
+		many.material_overlay = source.material_overlay
+		return many
+	# Without its script or groups: it is only here to be drawn.
+	var other := source.duplicate(0) as GeometryInstance3D
+	if other is CPUParticles3D:
+		# Particles stand still in a paused tree and would not be drawn at all.
+		other.process_mode = Node.PROCESS_MODE_ALWAYS
+		(other as CPUParticles3D).preprocess = (other as CPUParticles3D).lifetime
+		(other as CPUParticles3D).emitting = true
+	return other
 
 # The middle of every square of ground that has something on it.
 func squares() -> Array[Vector2]:

@@ -908,6 +908,7 @@ func run_regression() -> void:
 		check(GameSettings.save_effects_volume(0.8) and is_equal_approx(GameSettings.ambient_volume, 1.0), "effects save preserves ambient")
 		check(not GameSettings.save_audio_volumes(NAN, 0.5), "nonfinite audio setting rejected")
 		check(preload("res://scripts/perf_overlay.gd").report().contains("draw calls"), "F3 performance report reads the engine counters")
+		check_stutter_history()
 		check(not GameSettings.light_graphics and get_tree().root.msaa_3d == Viewport.MSAA_2X, "graphics start at full quality")
 		check(GameSettings.save_light_graphics(true) and GameSettings.light_graphics and get_tree().root.msaa_3d == Viewport.MSAA_DISABLED, "light graphics switch off edge smoothing at once")
 		check(is_equal_approx(get_tree().root.scaling_3d_scale, GameSettings.LIGHT_SCALE), "light graphics draw the 3D view smaller")
@@ -5357,3 +5358,21 @@ func unseen(root: Node) -> int:
 		if not (node as Node3D).visible:
 			total += 1
 	return total
+
+func check_stutter_history() -> void:
+	var overlay: CanvasLayer = preload("res://scripts/perf_overlay.gd").new()
+	var spent := func(second: float) -> Dictionary:
+		return {"at": int(second * 1000000.0), "scripts": 20.0, "physics": 30.0, "ticks": 4, "shaders": 0}
+	check(overlay.history(0).contains("nothing yet"), "no frames, nothing to report")
+	overlay.note(16.0, spent.call(100.0))
+	overlay.note(340.0, spent.call(101.0))
+	overlay.note(16.0, spent.call(102.0))
+	overlay.note(9000.0, spent.call(103.0))
+	var told: String = overlay.history(105000000)
+	check(told.contains("worst frame 340 ms, 4 s ago"), "the longest frame is remembered: " + told)
+	check(told.contains("1 frames over 50 ms") and told.contains("physics 30 (4 ticks)") and told.contains("rest 290 ms"), "and where its time went: " + told)
+	check(told.contains("lowest second 3 FPS"), "the slowest second is kept: " + told)
+	overlay.note(16.0, spent.call(140.0))
+	check(overlay.history(140000000).contains("worst frame 16 ms"), "old stutters are forgotten after half a minute")
+	overlay.starter.free()
+	overlay.free()

@@ -31,7 +31,11 @@ static func commit(tool: SurfaceTool) -> ArrayMesh:
 # The first surface of several meshes as one, each moved into place: what
 # SurfaceTool.append_from does, without reading anything back.
 # `parts` is [[mesh, transform], ...]; a third element paints that part, as a
-# vertex colour.
+# vertex colour. A fourth says the paint is a material's colour moved onto the
+# vertices, for a material with vertex_color_is_srgb, and whether that material
+# showed the colours already there: that shading is light, not paint, so the two
+# are mixed as light and stored as paint. If it did not show them, they are
+# painted over.
 static func merged(parts: Array) -> Array:
 	# A shape that came out with no faces at all has nothing to add.
 	parts = parts.filter(func(part: Array) -> bool: return (part[0] as Mesh).get_surface_count() > 0)
@@ -69,9 +73,13 @@ static func merged(parts: Array) -> Array:
 		if has_colour:
 			var tint: Color = parts[n][2] if parts[n].size() > 2 else Color.WHITE
 			var from := PackedColorArray()
-			if arrays[Mesh.ARRAY_COLOR] != null:
+			if arrays[Mesh.ARRAY_COLOR] != null and (parts[n].size() < 4 or parts[n][3]):
 				from = (arrays[Mesh.ARRAY_COLOR] as PackedColorArray).duplicate()
-				if tint != Color.WHITE:
+				if parts[n].size() > 3:
+					var lit := tint.srgb_to_linear()
+					for v in from.size():
+						from[v] = (from[v] * lit).linear_to_srgb()
+				elif tint != Color.WHITE:
 					for v in from.size():
 						from[v] *= tint
 			else:

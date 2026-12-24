@@ -5102,8 +5102,35 @@ func check_light_graphics_budgets() -> void:
 		await get_tree().physics_frame
 		check_light_budget(scene, level + " on light graphics")
 		check_rounds_have_room(scene, level)
+		if level == "hotel":
+			check_figure_draws(scene)
 		scene.free()
 	GameSettings.light_graphics = was_light
+
+# Every piece of a figure is a draw, and the agent's are drawn twice.
+func check_figure_draws(scene: Node3D) -> void:
+	var drawn := func(rig: Node) -> Array:
+		return rig.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.is_visible_in_tree() and m.mesh != null)
+	var rig: Node3D = scene.get_node("Agent").get("model")
+	var agent_pieces: Array = drawn.call(rig)
+	check(agent_pieces.size() <= 23, "the agent is drawn in few pieces (%d)" % agent_pieces.size())
+	check(agent_pieces.all(func(m: MeshInstance3D) -> bool: return m.material_overlay != null), "merged pieces keep the agent's edge light")
+	var visual := preload("res://scripts/character_visual.gd")
+	check(visual.has_part(rig, "Tie") and visual.has_part(rig, "Chest"), "the agent still knows what he wears")
+	check(rig.find_children("AuthoredMerged*", "MeshInstance3D", true, false).all(func(m: MeshInstance3D) -> bool: return m.material_override != visual.flat_material),
+		"the agent keeps his finishes, weave and all")
+	var guard: Node = scene.get_node("Mission").call("security_roster")[0]
+	var body: Node3D = guard.get("body")
+	var guard_pieces: Array = drawn.call(body)
+	check(guard_pieces.size() <= 20, "a guard is drawn in few pieces (%d)" % guard_pieces.size())
+	# Camouflage of two colours on one joint is one painted draw, and it must
+	# still flash when he is hit.
+	var painted: Array = guard_pieces.filter(func(m: MeshInstance3D) -> bool:
+		var finish := m.material_override as StandardMaterial3D
+		return finish != null and finish != visual.flat_material and finish.vertex_color_is_srgb)
+	check(not painted.is_empty(), "a guard's camouflage is painted onto one draw")
+	check(painted.all(func(m: MeshInstance3D) -> bool:
+		return not (m.material_override as StandardMaterial3D).emission_enabled or m.material_override in body.get("flash_fabrics")), "painted cloth still flashes on a hit")
 
 # A patrol or stroll point inside a desk or a parked car is one nobody reaches.
 func check_rounds_have_room(scene: Node3D, level: String) -> void:

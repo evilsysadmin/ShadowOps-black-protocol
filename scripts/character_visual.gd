@@ -647,19 +647,55 @@ func fitted(part: String, side := "") -> String:
 	return hers if look in WOMEN and load_authored_meshes().has(hers) else part + side
 
 func merge_all() -> void:
+	if merge_parts:
+		for host in joint_hosts():
+			merge_authored(host)
+
+# Set by the scenery's people (guards, civilians), who are drawn by the dozen: the
+# figure keeps its joints, only its pieces are merged. Portraits keep named pieces.
+var merge_parts := false
+
+# The player's own figure keeps the pieces that move by themselves (his jacket's
+# hem, his face); of the rest, those with one finish are one draw. He is always on
+# screen and close, so unlike the crowd he keeps his cloth's weave. He is drawn
+# twice over, for his edge light, so every piece saved counts double.
+func merge_still_parts() -> void:
+	for host in joint_hosts():
+		merge_authored(host, false)
+
+func joint_hosts() -> Array[Node3D]:
 	var hosts: Array[Node3D] = [torso, head]
 	hosts.append_array(shoulders)
 	hosts.append_array(elbows)
 	hosts.append_array(thighs)
 	hosts.append_array(knees)
 	hosts.append_array(ankles)
-	if merge_parts:
-		for host in hosts:
-			merge_authored(host)
+	return hosts
 
-# Set by the scenery's people (guards, civilians), who are drawn by the dozen: the
-# figure keeps its joints, only its pieces are merged. Portraits keep named pieces.
-var merge_parts := false
+# What a surface is like, colour aside. Pieces that match are one draw that looks
+# the same, with each one's colour painted on its vertices.
+const FINISH := ["albedo_texture", "normal_enabled", "normal_texture", "normal_scale", "roughness", "metallic",
+	"metallic_specular", "rim_enabled", "rim", "rim_tint", "emission_enabled", "emission", "transparency",
+	"shading_mode", "cull_mode", "uv1_scale", "uv1_triplanar"]
+# Per figure: a guard's cloth flashes when he is hit, and only his.
+var finishes := {}
+
+static func finish_of(material: Material) -> Variant:
+	var plain := material as StandardMaterial3D
+	if plain == null or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or plain.vertex_color_is_srgb:
+		return material
+	return FINISH.map(func(property: String) -> Variant: return plain.get(property))
+
+func painted_finish(source: StandardMaterial3D, finish: Variant) -> StandardMaterial3D:
+	if not finishes.has(finish):
+		var painted := source.duplicate() as StandardMaterial3D
+		painted.albedo_color = Color.WHITE
+		painted.vertex_color_use_as_albedo = true
+		painted.vertex_color_is_srgb = true
+		finishes[finish] = painted
+		if source in flash_fabrics:
+			flash_fabrics.append(painted)
+	return finishes[finish]
 
 # True when the rig wears the piece, merged into a group or standing alone.
 static func has_part(root: Node, part: String) -> bool:
@@ -712,21 +748,23 @@ static func unmerge(root: Node3D) -> void:
 		host.remove_child(merged)
 		merged.queue_free()
 
-# A figure is some forty authored pieces; the ones that ride the same joint, take
-# the same material and fade at the same range are one draw call. Only the draw
+# A figure is some forty authored pieces; the ones that ride the same joint, have
+# the same finish and fade at the same range are one draw call. Only the draw
 # changes: the joints still move them.
-func merge_authored(host: Node3D) -> void:
+func merge_authored(host: Node3D, may_flatten := true) -> void:
 	var groups := {}
 	for child in host.get_children():
 		var mesh := child as MeshInstance3D
 		if mesh == null or not str(mesh.name).begins_with("Authored") or str(mesh.name).begins_with("AuthoredMerged") or mesh.mesh == null or mesh.get_active_material(0) == null:
 			continue
+		if mesh.mesh.get_surface_count() != 1 or mesh in hem_pieces or mesh in face_pieces:
+			continue
 		var look_of: Material = mesh.get_active_material(0)
-		var key := [look_of, mesh.cast_shadow, mesh.visibility_range_end]
-		if GameSettings.light_graphics and flattens(look_of):
+		var key := [finish_of(look_of), mesh.cast_shadow, mesh.visibility_range_end]
+		if GameSettings.light_graphics:
 			# Small details ride along with their joint: fewer draws beats
 			# hiding them a few metres sooner.
-			key = [flat_finish(), 0, 0.0]
+			key = [flat_finish() if may_flatten and flattens(look_of) else finish_of(look_of), 0, 0.0]
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(mesh)
@@ -734,13 +772,28 @@ func merge_authored(host: Node3D) -> void:
 		var members: Array = groups[key]
 		if members.size() < 2:
 			continue
-		var painted: bool = key[0] == flat_material
-		var signature := ""
+		var flat: bool = key[0] is Material and key[0] == flat_material
+		var first: Material = members[0].get_active_material(0)
+		# Several colours of one finish: each is painted onto its own piece.
+		var tinted: bool = not flat and members.any(func(m: MeshInstance3D) -> bool: return m.get_active_material(0) != first)
+		var signature := "tinted:" if tinted else ""
 		for mesh: MeshInstance3D in members:
-			signature += "%d@%s%s;" % [mesh.mesh.get_instance_id(), mesh.transform, paint_of(mesh) if painted else Color.BLACK]
+			var paint := Color.BLACK
+			if flat:
+				paint = paint_of(mesh)
+			elif tinted:
+				var own := mesh.get_active_material(0) as StandardMaterial3D
+				paint = own.albedo_color
+				signature += "%d:" % int(own.vertex_color_use_as_albedo)
+			signature += "%d@%s%s;" % [mesh.mesh.get_instance_id(), mesh.transform, paint]
 		if not merged_cache.has(signature):
 			var parts: Array = members.map(func(mesh: MeshInstance3D) -> Array:
-				return [mesh.mesh, mesh.transform, paint_of(mesh)] if painted else [mesh.mesh, mesh.transform])
+				if flat:
+					return [mesh.mesh, mesh.transform, paint_of(mesh)]
+				if tinted:
+					var own := mesh.get_active_material(0) as StandardMaterial3D
+					return [mesh.mesh, mesh.transform, own.albedo_color, own.vertex_color_use_as_albedo]
+				return [mesh.mesh, mesh.transform])
 			merged_cache[signature] = with_lods(MeshData.from_arrays(MeshData.merged(parts)))
 		var merged := MeshInstance3D.new()
 		merged.name = "AuthoredMerged%d" % host.get_child_count()
@@ -749,10 +802,10 @@ func merge_authored(host: Node3D) -> void:
 		merged.set_meta("pieces_of", members.map(func(m: MeshInstance3D) -> Array:
 			return [m.name, m.mesh, m.transform, m.material_override, m.cast_shadow, m.visibility_range_end]))
 		merged.mesh = merged_cache[signature]
-		merged.material_override = key[0]
+		merged.material_override = key[0] if flat else (painted_finish(first, key[0]) if tinted else first)
 		merged.cast_shadow = key[1]
 		merged.visibility_range_end = key[2]
-		if painted:
+		if flat or GameSettings.light_graphics:
 			var casts: bool = members.any(func(m: MeshInstance3D) -> bool: return m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 			merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var always: bool = members.any(func(m: MeshInstance3D) -> bool: return m.visibility_range_end <= 0.0)

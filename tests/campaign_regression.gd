@@ -5071,11 +5071,32 @@ func check_light_graphics_budgets() -> void:
 	for level in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town", "night_visit"]:
 		var scene: Node3D = load("res://scenes/%s.tscn" % level).instantiate()
 		add_child(scene)
-		scene.process_mode = Node.PROCESS_MODE_DISABLED
-		await get_tree().process_frame
+		(scene.get_node("Agent") as Node).set_physics_process(false)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
 		check_light_budget(scene, level + " on light graphics")
+		check_rounds_have_room(scene, level)
 		scene.free()
 	GameSettings.light_graphics = was_light
+
+# A patrol or stroll point inside a desk or a parked car is one nobody reaches.
+func check_rounds_have_room(scene: Node3D, level: String) -> void:
+	var map: Dictionary = preload("res://scripts/level_map.gd").read("res://data/maps/%s.json" % level)
+	var people: Array[RID] = []
+	for group in ["field_security", "civilians", "targets"]:
+		for member in preload("res://scripts/scene_groups.gd").under(scene, [group]):
+			people.append((member as CollisionObject3D).get_rid())
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.34
+	capsule.height = 1.5
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule
+	query.exclude = people
+	for entry in map.get("guards", []) + map.get("civilians", []):
+		for point in entry.get("patrol", entry.get("stroll", [])):
+			query.transform = Transform3D(Basis.IDENTITY, Vector3(point[0], float(entry["at"][1]) + 0.95, point[1]))
+			var blocked := scene.get_world_3d().direct_space_state.intersect_shape(query, 4).any(func(hit): return hit["collider"] is StaticBody3D)
+			check(not blocked, "%s: %s has room to stand at %s" % [level, entry["name"], point])
 
 func check_old_town_ceilings() -> void:
 	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/old_town.json"))

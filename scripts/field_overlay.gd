@@ -12,6 +12,7 @@ const COVER := 5
 
 const EDGE := 46.0
 const MARK_HEIGHT := 2.55
+const SceneGroups := preload("res://scripts/scene_groups.gd")
 const ARC_RADIUS := 156.0
 const OBJECTIVE_HIDDEN := Vector3.INF
 
@@ -56,6 +57,12 @@ func _process(_delta: float) -> void:
 			var talk: Label3D = guard.get("speech")
 			if is_instance_valid(talk) and talk.visible:
 				tidy_label(talk, 0.0038)
+	# Bystanders talk too, and they are the ones he walks right up to.
+	if is_instance_valid(player):
+		for bystander in SceneGroups.under(player.get_parent(), ["civilians"]):
+			var talk: Label3D = bystander.get("speech")
+			if is_instance_valid(talk) and not talk.text.is_empty():
+				tidy_label(talk, 0.004)
 	queue_redraw()
 
 # A floating tag shrinks as the camera comes close (it was covering the HUD) and
@@ -72,6 +79,14 @@ func tidy_label(label: Label3D, base: float) -> void:
 	var gap := camera.global_position.distance_to(label.global_position)
 	label.pixel_size = base * clampf(gap / TAG_NEAR, 0.45, 1.0)
 	label.modulate.a = clampf(1.0 - (gap - TAG_FADE_FROM) / (TAG_FADE_TO - TAG_FADE_FROM), 0.0, 1.0)
+
+# The exposure meter sits along the bottom; the objective mark stays above it.
+const FOOT_ROOM := 118.0
+
+static func objective_anchor(screen: Vector2, behind: bool, area: Vector2) -> Vector2:
+	var at := edge_anchor(screen, behind, area, EDGE)
+	at.y = minf(at.y, area.y - FOOT_ROOM)
+	return at
 
 # Where an off-screen point's marker sits: on the border, toward the point.
 static func edge_anchor(screen: Vector2, behind: bool, area: Vector2, margin: float) -> Vector2:
@@ -136,7 +151,7 @@ func draw_objective(camera: Camera3D) -> void:
 		return
 	var behind := camera.is_position_behind(objective)
 	var projected := camera.unproject_position(objective + Vector3(0, 0.75, 0))
-	var at := edge_anchor(projected, behind, size, EDGE)
+	var at := objective_anchor(projected, behind, size)
 	diamond(at, 8.0, objective_tint, true)
 	var metres := player.global_position.distance_to(objective)
 	text_at(at + Vector2(0, 24), "%s  %d m" % [objective_name, roundi(metres)], 13, objective_tint)

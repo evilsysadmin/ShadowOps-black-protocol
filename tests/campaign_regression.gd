@@ -699,6 +699,22 @@ func run_regression() -> void:
 		check(absf(running_hips.position.x) <= 0.034, "lateral weight transfer remains bounded")
 		var running_elbows: Array = visual.get("elbows")
 		check((running_elbows[0] as Node3D).rotation.x > 0.60, "sprint has bent elbows")
+		# Over a whole stride both arms have to travel, gun or no gun.
+		for drawn in [false, true]:
+			visual.set("drawn", drawn)
+			visual.call("animate_pose", 0.5, 5.6, false, false, false, Vector2.UP)
+			for side in 2:
+				var low := INF
+				var high := -INF
+				for step in 16:
+					visual.set("phase", TAU * step / 16.0)
+					visual.call("animate_pose", 0.0001, 5.6, false, false, false, Vector2.UP)
+					var at: float = (visual.get("shoulders")[side] as Node3D).rotation.x
+					low = minf(low, at)
+					high = maxf(high, at)
+				check(high - low > (1.0 if drawn and side == 1 else 1.6), "sprinting arm %d pumps (%.2f rad)" % [side, high - low])
+		visual.set("drawn", false)
+		visual.call("animate_pose", 0.5, 5.6, false, false, false, Vector2.UP)
 		visual.call("animate_pose", 1.0, 5.6, false, true, false, Vector2.UP)
 		check(float(visual.get("run_blend")) < 0.01, "aiming suppresses sprint pose")
 		var running_shoulders: Array = visual.get("shoulders")

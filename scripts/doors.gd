@@ -7,6 +7,7 @@ extends Node3D
 const Inventory = preload("res://scripts/inventory.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const MeshData = preload("res://scripts/mesh_data.gd")
 
 const LAYER_BIT := 128          # physics layer 8: only the agent collides with it
 const HEIGHT := 3.0
@@ -49,6 +50,8 @@ func build(entry: Dictionary) -> Dictionary:
 	var style := door_style(entry, width, leaf_color)
 	dress_leaf(body, width, style, leaf_color, trim_color)
 	dress_casing(root, width, style, leaf_color, trim_color)
+	fuse(body)
+	fuse(root)
 	# The lock plate: red while locked, green once it is not.
 	var plate := MeshInstance3D.new()
 	var plate_box := BoxMesh.new()
@@ -238,6 +241,41 @@ func rod(parent: Node3D, radius: float, length: float, at: Vector3, material: Ma
 		mesh.rotation.z = PI * 0.5
 	mesh.material_override = material
 	parent.add_child(mesh)
+
+# A leaf is a score of rails, panels and hinges that all move together: those of
+# one material running the same way are drawn as one. The grain is laid by where a
+# corner sits in its mesh, so each group is given its own origin: left on a shared
+# one it would run straight from stile to panel and the joinery would vanish.
+const GRAIN_STEP := Vector3(0.37, 0.61, 0.23)
+
+func fuse(holder: Node3D) -> void:
+	var groups := {}
+	for child in holder.get_children():
+		var mesh := child as MeshInstance3D
+		if mesh == null:
+			continue
+		var size := (mesh.transform * mesh.get_aabb()).size
+		var key := [mesh.material_override, size.y > size.x]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(mesh)
+	var index := 0
+	for key in groups:
+		var members: Array = groups[key]
+		if members.size() < 2:
+			continue
+		index += 1
+		var origin := GRAIN_STEP * float(index)
+		var parts: Array = members.map(func(mesh: MeshInstance3D) -> Array:
+			return [mesh.mesh, Transform3D(mesh.transform.basis, mesh.transform.origin - origin)])
+		var fused := MeshInstance3D.new()
+		fused.mesh = MeshData.from_arrays(MeshData.merged(parts))
+		fused.material_override = key[0]
+		fused.position = origin
+		holder.add_child(fused)
+		for mesh: MeshInstance3D in members:
+			holder.remove_child(mesh)
+			mesh.free()
 
 # The frame round the opening: two jambs and a head, standing a little proud of the
 # wall on both faces so the door reads as a door and not as a darker patch of wall.

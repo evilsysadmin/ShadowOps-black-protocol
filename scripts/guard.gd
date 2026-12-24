@@ -1380,6 +1380,8 @@ func update_status() -> void:
 	if status == null:
 		return
 	status.visible = gap_to_agent() < TAG_SEEN or not is_inside_tree() or (torch != null and torch.lit) or not Darkness.covers(get_parent(), global_position)
+	if not status.visible:
+		return
 	if health == 0:
 		status.text = "DOWN"
 		status.modulate = Color(0.55, 0.65, 0.65)

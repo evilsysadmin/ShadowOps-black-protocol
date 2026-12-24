@@ -111,6 +111,11 @@ func check_authored_agent() -> void:
 	phase_before = far_rig.phase
 	far_rig.animate_pose(1.0 / 60.0, 3.0, false, false)
 	check(not is_equal_approx(far_rig.phase, phase_before), "a near figure animates every tick")
+	far_rig.global_position = Vector3(0, 0, 12)
+	phase_before = far_rig.phase
+	for i in range(3):
+		far_rig.animate_pose(1.0 / 60.0, 3.0, false, false)
+	check(is_equal_approx(far_rig.phase, phase_before), "one behind the camera skips pose updates too")
 	far_rig.free()
 	camera.free()
 

@@ -1410,18 +1410,31 @@ static func reload_acting(progress: float) -> Vector4:
 	var second := sin(clampf((p - 0.32) / 0.58, 0.0, 1.0) * PI)
 	return Vector4(0.32 * envelope, 0.42 * first + 0.17 * envelope, 0.55 * second + 0.12 * envelope, 0.18 * envelope)
 
-# A figure far from the camera is a few pixels tall: its joints are rewritten a
-# quarter as often, with the time it missed, which no one can see at that range.
+# A figure far from the camera is a few pixels tall, and one well off to the side
+# or behind it is not in the picture: the joints of either are rewritten a quarter
+# as often, with the time it missed, which no one can see.
 const FAR_POSE := 35.0
+# Always posed this close, whichever way the camera faces.
+const NEAR_POSE := 6.0
+# Cosine of the angle off the view's centre line past which nothing is on screen:
+# 80 degrees, well outside the corner of a wide picture.
+const OFF_SCREEN := 0.17
 const FAR_POSE_EVERY := 4
 var far_skipped := 0
 var far_delta := 0.0
+
+func in_plain_sight(camera: Camera3D) -> bool:
+	var offset := global_position + Vector3(0, 1.0, 0) - camera.global_position
+	var away := offset.length_squared()
+	if away >= FAR_POSE * FAR_POSE:
+		return false
+	return away < NEAR_POSE * NEAR_POSE or offset.normalized().dot(-camera.global_transform.basis.z) > OFF_SCREEN
 
 func pose_can_wait(delta: float) -> bool:
 	if collapsing or not is_inside_tree():
 		return false
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or global_position.distance_squared_to(camera.global_position) < FAR_POSE * FAR_POSE:
+	if camera == null or in_plain_sight(camera):
 		far_skipped = 0
 		far_delta = 0.0
 		return false

@@ -98,29 +98,41 @@ static func gap(door: Dictionary, from: Vector3) -> float:
 	offset.y = 0.0
 	return offset.length()
 
-func someone_near(door: Dictionary, radius: float, living_only: bool) -> bool:
+# Where everyone who can work a door is, gathered once a tick: asked of the tree
+# door by door, it was the same few dozen people over and over.
+func whereabouts() -> Dictionary:
+	var living: Array[Vector3] = []
+	var fallen: Array[Vector3] = []
+	var fleeing: Array[Vector3] = []
 	for member in get_tree().get_nodes_in_group("field_security"):
-		if not member is Node3D:
-			continue
-		if living_only and int(member.get("health")) <= 0:
-			continue
-		if gap(door, (member as Node3D).global_position) <= radius:
-			return true
-	# A contract's target has his own keys to the house.
+		if not member is Node3D: continue
+		if int(member.get("health")) > 0:
+			living.append((member as Node3D).global_position)
+		else:
+			fallen.append((member as Node3D).global_position)
 	for man in get_tree().get_nodes_in_group("targets"):
-		if int(man.get("health")) > 0 and gap(door, (man as Node3D).global_position) <= radius:
-			return true
-	# Someone running for it pushes through any door that is not locked.
-	if living_only and not bool(door["locked"]):
-		for person in get_tree().get_nodes_in_group("civilians"):
-			if person.get("fleeing") == true and gap(door, (person as Node3D).global_position) <= radius:
-				return true
+		if int(man.get("health")) > 0:
+			living.append((man as Node3D).global_position)
+	for person in get_tree().get_nodes_in_group("civilians"):
+		if person.get("fleeing") == true:
+			fleeing.append((person as Node3D).global_position)
+	return {"living": living, "fallen": fallen, "fleeing": fleeing}
+
+# "living_only" asks who can open it; otherwise who it must not shut on.
+func someone_near(door: Dictionary, radius: float, living_only: bool, present: Dictionary) -> bool:
+	for at: Vector3 in present["living"]:
+		if gap(door, at) <= radius: return true
+	if living_only and bool(door["locked"]):
+		return false
+	for at: Vector3 in present["fleeing" if living_only else "fallen"]:
+		if gap(door, at) <= radius: return true
 	return false
 
 func _physics_process(delta: float) -> void:
+	var present := whereabouts()
 	for door in doors:
-		var wanted := bool(door["by_player"]) or someone_near(door, GUARD_OPEN, true)
-		if not wanted and (someone_near(door, HOLD_OPEN, false) or (is_instance_valid(player) and gap(door, player.global_position) <= HOLD_OPEN)):
+		var wanted := bool(door["by_player"]) or someone_near(door, GUARD_OPEN, true, present)
+		if not wanted and (someone_near(door, HOLD_OPEN, false, present) or (is_instance_valid(player) and gap(door, player.global_position) <= HOLD_OPEN)):
 			wanted = float(door["open"]) > 0.0
 		var target := 1.0 if wanted else 0.0
 		door["open"] = move_toward(float(door["open"]), target, delta * SPEED)

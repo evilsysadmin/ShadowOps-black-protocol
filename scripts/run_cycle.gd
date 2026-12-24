@@ -16,16 +16,21 @@ const SWING_ANKLE := [-0.34, -0.30, -0.08]
 # Lean of the trunk and its turn against the hips, radians.
 const LEAN := 0.22
 const LEAN_PULSE := 0.025
-const TWIST := 0.18
+const TWIST := 0.24
 # Rise and fall of the hips: lowest over the planted foot, highest in the air.
 const SINK := 0.038
 # Upper arm from vertical in the world, and the elbow that goes with it.
-const ARM_MIDDLE := -0.14
-const ARM_SWING := 0.56
+const ARM_MIDDLE := -0.12
+const ARM_SWING := 0.95
 const ARM_LEAD := 0.32
-const ELBOW_MIDDLE := 1.48
-const ELBOW_SWING := 0.22
-const ELBOW_OUT := 0.12
+const ELBOW_MIDDLE := 1.42
+const ELBOW_SWING := 0.42
+const ELBOW_OUT := 0.24
+# The arm with a gun in it pumps less, and keeps its elbow open enough that the
+# muzzle never swings up at the sky.
+const GUN_SWING := 0.62
+const GUN_ELBOW := 0.62
+const GUN_ELBOW_SWING := 0.16
 # Height the heel has risen to when the toes leave the floor.
 const PUSH_LIFT := 0.14
 

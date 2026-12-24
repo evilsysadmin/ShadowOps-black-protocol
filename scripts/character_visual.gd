@@ -1619,7 +1619,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		carry = lerpf(carry, RunCycle.ARM_MIDDLE + RunCycle.ARM_SWING * pump + lean, sprinting)
 		# A hand holding a gun low keeps it close and swings it far less.
 		var holding := drawn_blend if i == 1 else 0.0
-		carry = lerpf(carry, lerpf(0.20 + swing * 0.18, -0.12 + swing * 0.34, run_blend) + 0.55 * stance, holding)
+		var gun_carry := lerpf(0.20 + swing * 0.18, -0.12 + swing * 0.34, run_blend) + 0.55 * stance
+		gun_carry = lerpf(gun_carry, RunCycle.ARM_MIDDLE + RunCycle.GUN_SWING * pump + lean, sprinting)
+		carry = lerpf(carry, gun_carry, holding)
 		# The two-hand solve may twist the support shoulder; the firing arm turns back onto the target.
 		shoulders[i].rotation.y = (WEAVER_BLADE + blade_extra) * aim_blend if i == 1 else 0.0
 		shoulders[i].rotation.x = lerpf(carry, (1.40 if i == 1 else 0.95) + 0.45 * stance, aim_blend) + 0.12 * brake
@@ -1628,12 +1630,14 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		shoulders[i].rotation.z += (0.12 if i == 0 else -0.12) * maxf(0.0, swing) * run_blend * free_upper * (1.0 - brace)
 		# Elbows ride wide behind and come in toward the chest in front.
 		var away := (-1.0 if i == 0 else 1.0) * RunCycle.ELBOW_OUT * (1.0 - 0.7 * maxf(0.0, pump))
-		shoulders[i].rotation.z = lerpf(shoulders[i].rotation.z, away, sprinting * free_upper * (1.0 - brace) * (1.0 - holding))
+		shoulders[i].rotation.z = lerpf(shoulders[i].rotation.z, away, sprinting * free_upper * (1.0 - brace) * (1.0 - 0.5 * holding))
 		var walking_elbow := lerpf(0.12, 0.95, airborne * gait_weight) + maxf(0.0, swing) * 0.35
 		var bent_elbow := lerpf(walking_elbow, 1.30 + swing * 0.10, run_blend)
 		bent_elbow = lerpf(bent_elbow, RunCycle.ELBOW_MIDDLE + RunCycle.ELBOW_SWING * pump, sprinting)
 		# A gun carried on the run points ahead and down, not at the ceiling.
-		bent_elbow = lerpf(bent_elbow, lerpf(0.45, 0.85 + swing * 0.08, run_blend), holding)
+		var gun_elbow := lerpf(0.45, 0.85 + swing * 0.08, run_blend)
+		gun_elbow = lerpf(gun_elbow, RunCycle.GUN_ELBOW + RunCycle.GUN_ELBOW_SWING * pump, sprinting)
+		bent_elbow = lerpf(bent_elbow, gun_elbow, holding)
 		elbows[i].rotation.x = lerpf(bent_elbow + 0.75 * stance, 0.15 if i == 1 else 0.90, aim_blend)
 		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.32 + reload_act.x
 		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * 0.38 + (reload_act.y if i == 0 else reload_act.z)

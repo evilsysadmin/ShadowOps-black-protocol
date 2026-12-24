@@ -27,6 +27,9 @@ const BUDGET_USEC := 2000
 const SHIFT := 0.3
 # Or once this old, in case something in it has been moved meanwhile.
 const STALE_MS := 1200
+# What is drawn is in no hurry to be questioned: at worst it is drawn a while
+# longer. What is left out is looked at again as soon as an eye moves.
+const AGAIN_MS := 250
 # Walls are taken this much thinner on every side, so a line that grazes one passes.
 const SHRINK := 0.12
 const SPACING := 2.2
@@ -42,6 +45,14 @@ const PEOPLE := ["field_security", "civilians", "targets"]
 const PERSON_BUDGET_USEC := 1500
 # How often someone's meshes are listed again: they pick things up.
 const WARDROBE_MS := 1000
+# How long a verdict on a person holds: the box round them allows for it.
+const PERSON_DRAWN_MS := 250
+const PERSON_HIDDEN_MS := 120
+# How often the level is asked who is in it.
+const ROLL_CALL_MS := 500
+# Heights and reach of the points tried on a person, a different set each look: a
+# narrow gap one set misses another finds, well within the time they linger.
+const LOOKS := [[[1.75, 1.0], 0.6], [[1.55, 0.5], 0.3], [[1.9, 1.3], 0.9]]
 
 class Cell:
 	var box: AABB
@@ -54,13 +65,17 @@ class Cell:
 	# Where the eyes were when this was last settled.
 	var from := PackedVector3Array()
 	var settled_at := 0
+	var due := 0
 
 class Person extends Cell:
 	var listed_at := -WARDROBE_MS
+	var looks := 0
 
 var walls: Array = []
 var folk := {}
 var turn := 0
+var crowd: Array[Node3D] = []
+var called_at := -ROLL_CALL_MS
 var level: Node3D
 var cells: Array[Cell] = []
 var space: RID
@@ -240,12 +255,17 @@ func update(camera: Camera3D, budget_usec: int) -> void:
 			return
 		var cell := cells[cursor]
 		cursor = (cursor + 1) % cells.size()
+		# The two cheap answers first: a level has hundreds of squares.
+		if cell.hidden:
+			if settled(cell, eyes) and now - cell.settled_at < STALE_MS:
+				continue
+		elif now < cell.due:
+			continue
+		cell.due = now + AGAIN_MS
 		if not in_view(cell.box, planes):
 			if cell.hidden:
 				draw(cell, true)
 			cell.from.clear()
-			continue
-		if settled(cell, eyes) and now - cell.settled_at < STALE_MS:
 			continue
 		if in_sight(cell, eyes, state):
 			cell.seen_at = now
@@ -275,23 +295,26 @@ func look_from(camera: Camera3D, state: PhysicsDirectSpaceState3D) -> PackedVect
 
 # Goes round the people in the level, a few each frame.
 func update_people(camera: Camera3D, budget_usec: int) -> void:
-	var crowd: Array[Node3D] = []
-	for group in PEOPLE:
-		for node in get_tree().get_nodes_in_group(group):
-			if node is Node3D and level.is_ancestor_of(node):
-				crowd.append(node)
+	var now := Time.get_ticks_msec()
+	if now - called_at >= ROLL_CALL_MS:
+		called_at = now
+		crowd.clear()
+		for group in PEOPLE:
+			for node in get_tree().get_nodes_in_group(group):
+				if node is Node3D and level.is_ancestor_of(node):
+					crowd.append(node)
 	if crowd.is_empty():
 		return
 	var state := PhysicsServer3D.space_get_direct_state(space)
 	var eyes := look_from(camera, state)
 	var planes := camera.get_frustum()
-	var now := Time.get_ticks_msec()
 	var until := Time.get_ticks_usec() + budget_usec
 	for step in range(crowd.size()):
 		if step % 4 == 0 and Time.get_ticks_usec() >= until:
 			return
 		turn = (turn + 1) % crowd.size()
-		judge(crowd[turn], eyes, planes, state, now)
+		if is_instance_valid(crowd[turn]):
+			judge(crowd[turn], eyes, planes, state, now)
 
 func judge(body: Node3D, eyes: PackedVector3Array, planes: Array[Plane], state: PhysicsDirectSpaceState3D, now: int) -> void:
 	var person: Person = folk.get(body.get_instance_id())
@@ -299,6 +322,9 @@ func judge(body: Node3D, eyes: PackedVector3Array, planes: Array[Plane], state: 
 		person = Person.new()
 		person.seen_at = now
 		folk[body.get_instance_id()] = person
+	# A verdict holds a while; a hidden one only while nothing has moved far.
+	if now < person.due and (not person.hidden or (settled(person, eyes) and person.box.position.distance_squared_to(body.global_position + PERSON.position) < SHIFT * SHIFT)):
+		return
 	person.box = AABB(body.global_position + PERSON.position, PERSON.size)
 	if now - person.listed_at >= WARDROBE_MS:
 		list_meshes(person, body)
@@ -307,7 +333,8 @@ func judge(body: Node3D, eyes: PackedVector3Array, planes: Array[Plane], state: 
 			draw(person, false)
 	var shown := true
 	if in_view(person.box, planes):
-		person.samples = person_samples(body.global_position)
+		person.samples = person_samples(body.global_position, person.looks)
+		person.looks += 1
 		person.last_clear %= person.samples.size()
 		if in_sight(person, eyes, state):
 			person.seen_at = now
@@ -315,12 +342,16 @@ func judge(body: Node3D, eyes: PackedVector3Array, planes: Array[Plane], state: 
 			shown = now - person.seen_at < LINGER_MS
 	if shown == person.hidden:
 		draw(person, shown)
+	person.from = eyes
+	person.due = now + (PERSON_DRAWN_MS if shown else PERSON_HIDDEN_MS)
 
-static func person_samples(at: Vector3) -> PackedVector3Array:
+static func person_samples(at: Vector3, look: int) -> PackedVector3Array:
 	var points := PackedVector3Array()
-	for height in [1.9, 1.0]:
-		for offset in [Vector2.ZERO, Vector2(0.6, 0.0), Vector2(-0.6, 0.0), Vector2(0.0, 0.6), Vector2(0.0, -0.6)]:
-			points.append(at + Vector3(offset.x, height, offset.y))
+	var heights: Array = LOOKS[look % LOOKS.size()][0]
+	var reach: float = LOOKS[look % LOOKS.size()][1]
+	for height: float in heights:
+		for offset in [Vector2.ZERO, Vector2(1.0, 0.0), Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0)]:
+			points.append(at + Vector3(offset.x * reach, height, offset.y * reach))
 	return points
 
 # Only what is solid: a torch beam or a speech bubble may show round a corner.
@@ -398,9 +429,11 @@ func reveal_all() -> void:
 		if cell.hidden:
 			draw(cell, true)
 		cell.from.clear()
+		cell.due = 0
 	for person: Person in folk.values():
 		if person.hidden:
 			draw(person, true)
+		person.due = 0
 
 func draw(cell: Cell, shown: bool) -> void:
 	cell.hidden = not shown

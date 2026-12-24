@@ -18,6 +18,8 @@ var progress := 0.0
 var checklist: Label
 # Shown short by default: the next few jobs and a count. O opens the whole list.
 const COMPACT_LINES := 3
+# A phone keeps the gun and its count under this list, so it stays shorter there.
+const TOUCH_LINES := 1
 var expanded := false
 # While guards are on the agent only the count stays up.
 var fighting := false
@@ -220,10 +222,11 @@ func refresh() -> void:
 	var shown_jobs := 0
 	var hidden_jobs := 0
 	var folded := fighting and not expanded
+	var limit := TOUCH_LINES if TouchControls.active else COMPACT_LINES
 	for job in jobs:
 		if folded:
 			continue
-		if not expanded and (bool(job["done"]) or shown_jobs >= COMPACT_LINES):
+		if not expanded and (bool(job["done"]) or shown_jobs >= limit):
 			if not bool(job["done"]):
 				hidden_jobs += 1
 			continue
@@ -232,7 +235,7 @@ func refresh() -> void:
 	if not expanded and hidden_jobs > 0:
 		lines.append("+ %d more" % hidden_jobs)
 	var header := "OPTIONAL  %d/%d" % [done_count(), jobs.size()]
-	header += "  ·  O %s" % ("hides the list" if expanded else "shows all") if (folded or jobs.size() > COMPACT_LINES) and not TouchControls.active else ""
+	header += "  ·  O %s" % ("hides the list" if expanded else "shows all") if (folded or jobs.size() > limit) and not TouchControls.active else ""
 	checklist.text = "\n".join([header] + lines)
 	# As tall as what it says: an empty panel is clutter too.
 	checklist.offset_bottom = checklist.offset_top

@@ -44,6 +44,15 @@ func _ready() -> void:
 	for member in get_tree().get_nodes_in_group("field_security"):
 		member.set_physics_process(false)
 	check(int(mission.get("stage")) == 0, "the job starts at the recovery stage")
+	# The corner of the HUD once the site is on alert: nothing written over anything.
+	var line: Label = mission.get("security_label")
+	var hint: Label = agent.get("field_hud").get_node("ControlsHint")
+	line.show()
+	line.text = "SECURITY | Full alert recorded, guards on edge"
+	mission.call("place_security_label")
+	await settle(2)
+	check(not line.get_global_rect().intersects(hint.get_global_rect()) and not line.get_global_rect().intersects(mission.get("objective").get_global_rect()), "the alert line, the F1 reminder and the objective do not overlap")
+	line.hide()
 	# The optional security panel: stand at it and hold still, and the cameras go dark.
 	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))
 	check(cameras.size() == 6 and cameras.all(func(node): return int(node.get("health")) > 0), "all six cameras start live")

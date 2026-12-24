@@ -5164,10 +5164,10 @@ func check_figure_draws(scene: Node3D) -> void:
 	# still flash when he is hit.
 	var painted: Array = guard_pieces.filter(func(m: MeshInstance3D) -> bool:
 		var finish := m.material_override as StandardMaterial3D
-		return finish != null and finish != visual.flat_material and finish.vertex_color_is_srgb)
+		return finish != null and finish != visual.flat_material and visual.Kinds.painted(finish))
 	check(not painted.is_empty(), "a guard's camouflage is painted onto one draw")
 	check(painted.all(func(m: MeshInstance3D) -> bool:
-		return not (m.material_override as StandardMaterial3D).emission_enabled or m.material_override in body.get("flash_fabrics")), "painted cloth still flashes on a hit")
+		return not visual.Kinds.glows(m.material_override as StandardMaterial3D) or m.material_override in body.get("flash_fabrics")), "painted cloth still flashes on a hit")
 
 # A patrol or stroll point inside a desk or a parked car is one nobody reaches.
 func check_rounds_have_room(scene: Node3D, level: String) -> void:
@@ -5541,6 +5541,35 @@ func check_fused_doors() -> void:
 	hotel.queue_free()
 	await get_tree().process_frame
 
+# Settings switched on to leave the browser fewer shaders to build must change
+# nothing on screen: no vertex colour that was ignored may start to show, and
+# what is meant to be painted stays painted.
+func check_evened_materials(level: Node3D) -> void:
+	const Kinds = preload("res://scripts/material_kinds.gd")
+	var seen := {}
+	var spoiled: Array[String] = []
+	var plain := 0
+	var shade_painted := true
+	for node: MeshInstance3D in level.find_children("*", "MeshInstance3D", true, false):
+		for surface in node.mesh.get_surface_count() if node.mesh != null else 0:
+			var material := node.get_active_material(surface) as BaseMaterial3D
+			if material == null:
+				continue
+			seen[ShaderWarmup.look_of(material)] = true
+			plain += 0 if material.vertex_color_use_as_albedo else 1
+			if String(node.name).begins_with("ContactShade"):
+				shade_painted = shade_painted and Kinds.tinted(material)
+			if not material.has_meta(Kinds.TINT) or not node.mesh is ArrayMesh or not Kinds.has_colours(node.mesh, surface):
+				continue
+			var colours: PackedColorArray = preload("res://scripts/mesh_data.gd").of(node.mesh, surface)[Mesh.ARRAY_COLOR]
+			for colour in colours:
+				if not colour.is_equal_approx(Color.WHITE):
+					spoiled.append(str(node.get_path()))
+					break
+	check(spoiled.is_empty(), "no ignored vertex colour starts to show (%s)" % ", ".join(spoiled.slice(0, 3)))
+	check(shade_painted, "the shade under props is still painted on its vertices")
+	check(plain == 0 and seen.size() <= 16, "surfaces share few kinds of material (%d kinds, %d left plain)" % [seen.size(), plain])
+
 func check_shader_warmup() -> void:
 	var hotel: Node3D = load("res://scenes/hotel.tscn").instantiate()
 	add_child(hotel)
@@ -5551,6 +5580,7 @@ func check_shader_warmup() -> void:
 	var children := hotel.get_child_count()
 	var roster: int = hotel.get_node("Mission").call("security_roster").size()
 	var hidden := unseen(hotel)
+	check_evened_materials(hotel)
 	var shares: Array[float] = []
 	await ShaderWarmup.run(hotel, func(share: float) -> void: shares.append(share))
 	await get_tree().process_frame

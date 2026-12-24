@@ -8,6 +8,7 @@ const Inventory = preload("res://scripts/inventory.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const MeshData = preload("res://scripts/mesh_data.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 const LAYER_BIT := 128          # physics layer 8: only the agent collides with it
 const HEIGHT := 3.0
@@ -58,7 +59,7 @@ func build(entry: Dictionary) -> Dictionary:
 	plate_box.size = Vector3(0.09, 0.09, THICKNESS + 0.04)
 	plate.mesh = plate_box
 	plate.position = Vector3(-width * 0.40, 1.34, 0.0)
-	var lamp_material := StandardMaterial3D.new()
+	var lamp_material := Kinds.standard()
 	lamp_material.emission_enabled = true
 	plate.material_override = lamp_material
 	var locked := str(entry.get("lock", "")) == "key"
@@ -78,7 +79,7 @@ static func tint(value: Variant, fallback: Color) -> Color:
 	return fallback
 
 func plain(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
+	var material := Kinds.standard()
 	material.albedo_color = color
 	material.roughness = roughness
 	material.metallic = metallic

@@ -4,6 +4,7 @@ extends Node3D
 
 const Effects = preload("res://scripts/effects.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 const REACH := 1.5
 const HEAL := 40
@@ -20,10 +21,10 @@ func build_kit(at: Vector3) -> Node3D:
 	root.name = "FirstAidKit"
 	root.position = at + Vector3(0, 0.09, 0)
 	add_child(root)
-	var shell := StandardMaterial3D.new()
+	var shell := Kinds.standard()
 	shell.albedo_color = Color(0.86, 0.88, 0.86)
 	shell.roughness = 0.6
-	var cross := StandardMaterial3D.new()
+	var cross := Kinds.standard()
 	cross.albedo_color = Color(0.78, 0.10, 0.10)
 	cross.emission_enabled = true
 	cross.emission = Color(0.78, 0.10, 0.10)

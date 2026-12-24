@@ -24,6 +24,7 @@ const LIT_TORCHES := 4
 const TORCH_HIT := 0.22
 const Earshot = preload("res://scripts/noise.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 var torch_clock := 0.0
 
 func _process(delta: float) -> void:
@@ -133,7 +134,7 @@ func build(item: Dictionary, at: Vector3) -> Node3D:
 			tint = Color(0.82, 0.30, 0.28)
 			size = Vector3(0.16, 0.05, 0.12)
 	if size != Vector3.ZERO:
-		var mat := StandardMaterial3D.new()
+		var mat := Kinds.standard()
 		mat.albedo_color = tint
 		mat.roughness = 0.7
 		var box := MeshInstance3D.new()
@@ -157,7 +158,7 @@ func build(item: Dictionary, at: Vector3) -> Node3D:
 # Still burning on the floor, beam along it.
 func lay_torch(root: Node3D, yaw: float) -> void:
 	root.rotation.y = yaw
-	var metal := StandardMaterial3D.new()
+	var metal := Kinds.standard()
 	metal.albedo_color = Color(0.09, 0.095, 0.11)
 	metal.metallic = 0.6
 	metal.roughness = 0.4
@@ -171,7 +172,7 @@ func lay_torch(root: Node3D, yaw: float) -> void:
 	barrel.rotation.x = -PI / 2.0
 	barrel.position.y = 0.02
 	root.add_child(barrel)
-	var glow := StandardMaterial3D.new()
+	var glow := Kinds.flat()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.albedo_color = Color(1.0, 0.96, 0.84)
 	var bulb := SphereMesh.new()
@@ -224,7 +225,7 @@ func torch_aimed(from: Vector3, to: Vector3) -> Dictionary:
 func smash_torch(thing: Dictionary) -> void:
 	thing["item"]["taken"] = true
 	thing["item"]["broken"] = true
-	var dark := StandardMaterial3D.new()
+	var dark := Kinds.standard()
 	dark.albedo_color = Color(0.05, 0.05, 0.055)
 	dark.roughness = 0.3
 	for node in (thing["node"] as Node3D).get_children():

@@ -6,6 +6,7 @@ extends Node3D
 const Blast = preload("res://scripts/blast.gd")
 const Effects = preload("res://scripts/effects.gd")
 const Earshot = preload("res://scripts/noise.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 enum Kind { GRENADE, ROCKET }
 
@@ -41,7 +42,7 @@ static func send(level: Node3D, what: Kind, start: Vector3, target: Vector3, bla
 
 func _ready() -> void:
 	add_to_group("ordnance")
-	var metal := StandardMaterial3D.new()
+	var metal := Kinds.standard()
 	metal.albedo_color = Color(0.12, 0.16, 0.10)
 	metal.emission_enabled = true
 	metal.emission = Color(1.0, 0.25, 0.1)
@@ -64,7 +65,7 @@ func _ready() -> void:
 	shell.global_position = from
 	if kind == Kind.ROCKET and from.distance_to(to) > 0.1:
 		shell.look_at(to, Vector3.UP)
-	var paint := StandardMaterial3D.new()
+	var paint := Kinds.flat()
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD

@@ -1,4 +1,5 @@
 extends Node3D
+const Kinds = preload("res://scripts/material_kinds.gd")
 # A second way in: sash windows, listed in a map file. The wall behind stays
 # solid; the agent climbs from one side to the other. Latched from the inside,
 # so from the yard the catch has to be forced first (hold E, standing still),
@@ -63,7 +64,7 @@ func build(entry: Dictionary) -> Dictionary:
 	return window
 
 func matte(color: Color, glow: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
+	var material := Kinds.standard()
 	material.albedo_color = color
 	material.roughness = 0.7
 	if glow > 0.0:

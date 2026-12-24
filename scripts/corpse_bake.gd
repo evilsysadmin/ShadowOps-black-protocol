@@ -7,6 +7,7 @@ extends RefCounted
 # A rough piece keeps about this much of its triangles; the engine draws it in
 # place of the full one once an edge this long is under a pixel.
 const MeshData = preload("res://scripts/mesh_data.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 const ROUGH_SHARE := 0.3
 const ROUGH_EDGE := 0.007
 # Smaller pieces are not worth simplifying: doing it costs more than drawing them.
@@ -19,9 +20,8 @@ static var rough_cache := {}
 
 static func bake(root: Node3D) -> void:
 	if matt == null:
-		matt = StandardMaterial3D.new()
-		matt.vertex_color_use_as_albedo = true
-		matt.vertex_color_is_srgb = true
+		matt = Kinds.standard()
+		Kinds.paint(matt, true)
 		matt.roughness = 0.82
 	var into := root.global_transform.affine_inverse()
 	# Material -> [vertices, normals, uvs, colours, indices, rough indices]
@@ -41,12 +41,12 @@ static func bake(root: Node3D) -> void:
 		var mirrored := place.basis.determinant() < 0.0
 		for surface in piece.mesh.get_surface_count():
 			var material := piece.get_active_material(surface) as StandardMaterial3D
-			var plain := material.albedo_texture == null and material.normal_texture == null and material.metallic < 0.05 and not material.emission_enabled and material.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED
+			var plain := material.albedo_texture == null and material.normal_texture == null and material.metallic < 0.05 and not Kinds.glows(material) and material.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED
 			var key: Material = matt if plain else material
 			if not groups.has(key):
 				groups[key] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedColorArray(), PackedInt32Array(), PackedInt32Array()]
 			var group: Array = groups[key]
-			var painted: bool = material.vertex_color_is_srgb and material.vertex_color_use_as_albedo
+			var painted: bool = Kinds.painted(material) and Kinds.tinted(material)
 			var ready: Array = ready_piece(piece.mesh, surface, material.albedo_color if plain else Color.WHITE, mirrored, painted)
 			var base: int = group[0].size()
 			group[0].append_array(place * (ready[0] as PackedVector3Array))
@@ -72,7 +72,7 @@ static func bake(root: Node3D) -> void:
 		arrays[Mesh.ARRAY_VERTEX] = group[0]
 		arrays[Mesh.ARRAY_NORMAL] = group[1]
 		arrays[Mesh.ARRAY_TEX_UV] = group[2]
-		if material == matt or (material as StandardMaterial3D).vertex_color_is_srgb:
+		if material == matt or Kinds.painted(material as StandardMaterial3D):
 			arrays[Mesh.ARRAY_COLOR] = group[3]
 		arrays[Mesh.ARRAY_INDEX] = group[4]
 		var lods := {}

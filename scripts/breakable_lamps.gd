@@ -4,6 +4,7 @@ extends RefCounted
 
 const Earshot = preload("res://scripts/noise.gd")
 const Effects = preload("res://scripts/effects.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 
 # How far a glowing piece may sit from a light and still be its fixture, and the
 # largest piece that counts: a lit window is not a bulb.
@@ -63,7 +64,7 @@ static func smash(level: Node3D, entry: Dictionary, at: Vector3) -> void:
 		(lamp as OmniLight3D).omni_range = 0.001
 	if is_instance_valid(entry["pool"]):
 		(entry["pool"] as Node).queue_free()
-	var dead := StandardMaterial3D.new()
+	var dead := Kinds.standard()
 	dead.albedo_color = Color(0.05, 0.05, 0.055)
 	dead.roughness = 0.3
 	for box: AABB in entry["boxes"]:

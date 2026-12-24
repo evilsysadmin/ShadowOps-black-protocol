@@ -5,6 +5,7 @@ const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const RoamingRain = preload("res://scripts/roaming_rain.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 const MAP_PATH := "res://data/maps/relay.json"
 
 # Scene-local immutable resources shared by identical decorative and solid blocks.
@@ -192,7 +193,7 @@ func build_live_infrastructure() -> void:
 	relay_art.name = "LiveInfrastructure"
 	add_child(relay_art)
 	for i in range(3):
-		var mat := StandardMaterial3D.new()
+		var mat := Kinds.standard()
 		mat.albedo_color = ACTIVITY.darkened(0.48)
 		mat.emission_enabled = true
 		mat.emission = ACTIVITY
@@ -289,7 +290,7 @@ func block_material(tint: Color, glow: bool) -> StandardMaterial3D:
 	var materials := emissive_material_cache if glow else opaque_material_cache
 	if materials.has(tint):
 		return materials[tint] as StandardMaterial3D
-	var mat := StandardMaterial3D.new()
+	var mat := Kinds.standard()
 	mat.albedo_color = tint
 	mat.roughness = 0.82 if tint == FLOOR else 0.48
 	mat.metallic = 0.25 if tint == RACK or tint == TRIM else 0.0

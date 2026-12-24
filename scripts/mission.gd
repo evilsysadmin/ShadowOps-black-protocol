@@ -50,6 +50,7 @@ var incident_log := IncidentLog.new()
 const Hideout = preload("res://scripts/hideout.gd")
 const GuardNet = preload("res://scripts/guard_net.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 var guard_net := GuardNet.new()
 var net_label: Label
 var net_heard := 0
@@ -445,7 +446,7 @@ func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node
 	geometry.size = Vector3(1.45, 0.035, 1.45) if floor_marker else Vector3(0.22, 0.06, 0.16)
 	mesh.mesh = geometry
 	mesh.position.y = -0.62 if floor_marker else 0.0
-	var mat := StandardMaterial3D.new()
+	var mat := Kinds.standard()
 	mat.albedo_color = tint
 	mat.emission_enabled = true
 	mat.emission = tint

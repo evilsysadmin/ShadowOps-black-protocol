@@ -3,6 +3,7 @@ extends RefCounted
 ## (assets/vehicles, built by tools/import_cars.py). The tile's colour paints it.
 
 const MeshData = preload("res://scripts/mesh_data.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 const FOLDER := "res://assets/vehicles/"
 const MODELS := {
 	"sedan": "saloon", "sedan_b": "hatch", "sedan_c": "saloon", "sedan_d": "suv", "sedan_e": "hatch",
@@ -49,7 +50,7 @@ static func pieces(name: String) -> Array:
 static func finish(name: String, colour: Color, roughness: float, metallic: float) -> StandardMaterial3D:
 	var key := [name, colour, roughness, metallic]
 	if not finishes.has(key):
-		var made := StandardMaterial3D.new()
+		var made := Kinds.standard()
 		made.albedo_color = colour
 		made.roughness = roughness
 		made.metallic = metallic

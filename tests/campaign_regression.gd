@@ -1959,6 +1959,14 @@ func check_side_job_scenes() -> void:
 						here = way.back()
 				check(str(mission.get("objective").text).contains(job["mark"]), "the objective names him")
 				check_stops(level, str(site))
+				# Where he stands is nobody else's post.
+				for stop in mark.get("routine"):
+					var near := INF
+					for guard in mission.call("security_roster"):
+						if guard != mark.get("escort"):
+							for post in guard.get("patrol_points"):
+								near = minf(near, Vector2(post.x - stop["at"].x, post.z - stop["at"].z).length())
+					check(near >= 0.8, "the mark on %s does not stand on a guard's post (%.2f at %s)" % [site, near, stop["at"]])
 				if kind == "tail":
 					check_tail(level)
 				else:

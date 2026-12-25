@@ -253,6 +253,16 @@ func _ready() -> void:
 	check(bool(mission.call("can_reach", mission.get("exit_point"))), "the service door extraction can be reached")
 	await press_interact(mission)
 	check(int(mission.get("stage")) == 2, "extracting completes the job")
+	var facts: Dictionary = mission.call("debrief_facts")
+	check(mission.call("debrief_open") and int(facts["rating"]) >= 0 and (facts["path"] as PackedVector2Array).size() > 0, "the end screen opens with a rating and the way he went")
+	check((facts["taken"] as Vector2).is_finite() and mission.call("touch_choices")[0][1] == KEY_SPACE, "it marks the objective and can be put away by touch")
+	var put_away := InputEventKey.new()
+	put_away.physical_keycode = KEY_SPACE
+	put_away.pressed = true
+	mission.call("_unhandled_input", put_away)
+	check(not mission.call("debrief_open") and mission.get("decision_label").visible, "Space leaves the written report")
+	mission.call("refresh_objective")
+	check(not mission.call("debrief_open"), "it does not come back")
 	check(not bool(mission.get("record_failed")), "the record was written")
 	check(Campaign.operation_completed("counting_room"), "the casino is on the campaign record")
 	check(preload("res://scripts/inventory.gd").weapons.size() == 1, "getting out keeps the looted weapon for good")

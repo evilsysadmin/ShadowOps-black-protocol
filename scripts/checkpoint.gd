@@ -76,6 +76,7 @@ static func take(mission: Node) -> void:
 		"footage": copy(mission.get("footage")),
 		"log": log.get("entries").duplicate(true), "seen": log.get("seen").duplicate(),
 		"heat": Reputation.heat, "withheld": Reputation.withheld,
+		"trace": mission.get("trace").snapshot(),
 	}
 
 # Everyone whose fate is worth remembering: the site's security and the marks.
@@ -149,6 +150,7 @@ static func apply(mission: Node) -> void:
 	var log: RefCounted = mission.get("incident_log")
 	log.get("entries").assign(kept["log"].duplicate(true))
 	log.set("seen", kept["seen"].duplicate())
+	mission.get("trace").restore(kept["trace"])
 	mission.set("elapsed_seconds", kept["elapsed"])
 	mission.set("alert_announced", kept["announced"])
 	if kept["announced"]:

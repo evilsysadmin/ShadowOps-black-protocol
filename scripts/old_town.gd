@@ -22,6 +22,9 @@ const ARRIVAL_POINT := Vector3(0.0, 1.2, 58.0)
 const OPENING_GRACE := 5.0
 
 var level := LevelMap.new()
+# Set by a side job run on this ground (see job_site.gd); empty for the story.
+var job_id := ""
+var objective_at := Vector3.INF
 
 func _ready() -> void:
 	build_environment()
@@ -67,9 +70,10 @@ func spawn_people(map: Dictionary) -> void:
 	var mission := Node3D.new()
 	mission.name = "Mission"
 	mission.set_script(Mission)
-	mission.operation_id = Operations.FEAST
-	mission.intel_point = DEEDS_POINT
-	mission.exit_point = EXIT_POINT
+	mission.operation_id = Operations.FEAST if job_id.is_empty() else job_id
+	mission.intel_point = DEEDS_POINT if job_id.is_empty() else objective_at
+	# A side job leaves the way it came.
+	mission.exit_point = EXIT_POINT if job_id.is_empty() else Vector3(SPAWN.x, 0.9, SPAWN.z)
 	mission.arrival_point = ARRIVAL_POINT
 	mission.side_entries = map.get("side_objectives", [])
 	mission.alarm_entries = map.get("alarm_panels", [])
@@ -101,7 +105,9 @@ func spawn_people(map: Dictionary) -> void:
 	car.font = Typography.HEADING
 	car.pixel_size = 0.006
 	car.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	car.visible = job_id.is_empty()
 	add_child(car)
+	populate()
 	level.fuse_children(self)
 	hang_ceilings(map.get("ceilings", []))
 	var procession := Node3D.new()
@@ -155,3 +161,7 @@ func hang_ceilings(entries: Array) -> void:
 				piece.position = Vector3(from.x + sheet.size.x * (i + 0.5), float(entry[4]), from.y + sheet.size.y * (j + 0.5))
 				piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				sheets.add_child(piece)
+
+# Who else is here tonight, besides the house.
+func populate() -> void:
+	pass

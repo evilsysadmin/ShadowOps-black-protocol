@@ -271,6 +271,12 @@ func site_entry(operation: String) -> Vector3:
 				return CasinoLevel.SPAWN
 			"docks":
 				return DocksLevel.SPAWN
+			"villa":
+				return VillaLevel.SPAWN
+			"old_town":
+				return FeastLevel.SPAWN
+			"relay":
+				return RelayLevel.spawn_for("")
 		return ArchiveLevel.ASSISTED_SPAWN if Campaign.intel_choice == "share" else ArchiveLevel.INDEPENDENT_SPAWN
 	match operation:
 		Operations.WIRE:

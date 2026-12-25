@@ -50,7 +50,7 @@ const QUIET := {
 
 # Work done on the spot by holding E.
 static func is_quiet(operation: String) -> bool:
-	return QUIET.has(operation) or (Jobs.is_job(operation) and Jobs.offer(operation)["kind"] != "hit")
+	return QUIET.has(operation) or (Jobs.is_job(operation) and Jobs.offer(operation)["kind"] not in ["hit", "tail"])
 
 static func quiet_of(operation: String) -> Dictionary:
 	return Jobs.offer(operation) if Jobs.is_job(operation) else QUIET[operation]

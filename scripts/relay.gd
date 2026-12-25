@@ -19,6 +19,9 @@ const RACK := Color(0.12, 0.16, 0.19)
 const LIGHT := Color(0.65, 0.82, 0.75)
 const DRIVE_POINT := Vector3(0, 1.15, -8.0)
 @export var favour_assignment := false
+# Set by a side job run on this ground (see job_site.gd); empty for the story.
+var job_id := ""
+var objective_at := Vector3.INF
 const FAVOUR_PACKAGE := Vector3(0, 1.15, 5.5)
 const AMBER := Color(0.92, 0.58, 0.23)
 const PANEL := Color(0.075, 0.10, 0.12)
@@ -77,7 +80,7 @@ func _ready() -> void:
 		block(Vector3(0, 3.53, z), Vector3(4, 0.08, 0.18), LIGHT, false, true)
 	build_visual_details()
 	build_live_infrastructure()
-	var route := Campaign.relay_recorded_route if favour_assignment else Campaign.relay_route()
+	var route := "" if not job_id.is_empty() else (Campaign.relay_recorded_route if favour_assignment else Campaign.relay_route())
 	var spawn := spawn_for(route)
 	signage("RELAY CONTROL", Vector3(0, 2.3, -9.7))
 	signage("WEST ACCESS" if route == "handler" else ("EAST ACCESS" if route == "rook" else "SOUTH ACCESS"), spawn + Vector3(0, 2.1, 0), 4.5)
@@ -89,9 +92,9 @@ func _ready() -> void:
 	var mission := Node3D.new()
 	mission.name = "Mission"
 	mission.set_script(preload("res://scripts/mission.gd"))
-	mission.set("operation_id", "night_relay")
+	mission.set("operation_id", "night_relay" if job_id.is_empty() else job_id)
 	mission.set("favour_assignment", favour_assignment)
-	mission.set("intel_point", FAVOUR_PACKAGE if favour_assignment else DRIVE_POINT)
+	mission.set("intel_point", objective_at if not job_id.is_empty() else (FAVOUR_PACKAGE if favour_assignment else DRIVE_POINT))
 	mission.set("exit_point", Vector3(spawn.x, 0.65, spawn.z))
 	# The favour is someone else's errand: nothing optional on the side.
 	mission.set("side_entries", [] if favour_assignment else map.get("side_objectives", []))
@@ -119,11 +122,16 @@ func _ready() -> void:
 	LevelMap.cameras(self, map)
 	for entry in map["guards"]:
 		add_child(LevelMap.guard(entry))
+	populate()
 	# Decorative boxes share materials, so they draw in a few batches.
 	var fuser := LevelMap.new()
 	fuser.fuse_children(self)
 	fuser.fuse_children(relay_art)
 	build_camera()
+
+# Who else is here tonight, besides the station.
+func populate() -> void:
+	pass
 
 # The hotel's rain, moved over the yard.
 static func yard_rain() -> CPUParticles3D:

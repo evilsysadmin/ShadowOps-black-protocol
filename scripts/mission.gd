@@ -780,6 +780,11 @@ func _physics_process(delta: float) -> void:
 				var at_door: String = at_window if not at_window.is_empty() else doors.call("offer", player, asked, held, delta, kick)
 				if not at_door.is_empty():
 					prompt.text = at_door
+				else:
+					# Nothing else in reach: E may be the camera.
+					var camera := get_parent().get_node_or_null("Surveillance")
+					if camera != null:
+						prompt.text = camera.call("offer", asked)
 	# A wire or a wheel is not picked up: E is held on the spot until it is done.
 	if reachable and stage == Stage.RECOVER and Operations.is_quiet(operation_id):
 		var holding := Input.is_physical_key_pressed(KEY_E) and pointer_captured()
@@ -1188,20 +1193,32 @@ func follow_contract() -> void:
 	if mark == null or stage != Stage.RECOVER:
 		return
 	if int(mark.get("health")) <= 0:
-		stage = Stage.EXTRACT
-		trace.mark_objective(player.global_position)
-		player.call("play_cue", "objective")
-		show_radio(("AGENT / Shocking luck for %s. Walk, do not run." if mark.has_meta("accident") else "AGENT / %s is done. Walk, do not run.") % mark_name())
-		intel.hide()
-		exit.show()
-		refresh_objective()
-		save_checkpoint()
+		if get_parent().has_node("Surveillance"):
+			failure_reason = "They wanted him breathing"
+			agent_incapacitated()
+			return
+		mark_done(("AGENT / Shocking luck for %s. Walk, do not run." if mark.has_meta("accident") else "AGENT / %s is done. Walk, do not run.") % mark_name())
 		return
 	intel_point = mark.global_position + Vector3(0, 2.35, 0)
 	intel.global_position = intel_point
+	# The overlay marks him; the thing-on-a-desk marker would sit on top of it.
+	intel.hide()
 
 func mark_name() -> String:
 	return str(Jobs.offer(operation_id)["mark"]) if Jobs.is_job(operation_id) else "Ferrant"
+
+# The work on the mark is over, whichever it was: all that is left is the way out.
+func mark_done(line: String) -> void:
+	if stage != Stage.RECOVER:
+		return
+	stage = Stage.EXTRACT
+	trace.mark_objective(player.global_position)
+	player.call("play_cue", "objective")
+	show_radio(line)
+	intel.hide()
+	exit.show()
+	refresh_objective()
+	save_checkpoint()
 
 # Paid on top when the mark's death passes for bad luck and nobody was wise to
 # anyone being there.

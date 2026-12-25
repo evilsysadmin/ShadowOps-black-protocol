@@ -54,7 +54,10 @@ func render_icon(id: String) -> void:
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = part["mesh"]
 		mesh.transform = part["transform"]
-		mesh.material_override = metal
+		# The lettering and the grip panels keep their own tone, or they vanish.
+		var part_name := str(part["name"])
+		if not (part_name.begins_with("Mark") or part_name.begins_with("DotMark") or part_name.begins_with("Panel") or part_name.begins_with("Badge")):
+			mesh.material_override = metal
 		root.add_child(mesh)
 		var bounds: AABB = part["transform"] * part["mesh"].get_aabb()
 		box = bounds if first else box.merge(bounds)

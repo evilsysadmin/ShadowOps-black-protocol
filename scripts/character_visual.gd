@@ -139,6 +139,8 @@ const DEFAULT_WEAPON_MODEL := "res://assets/weapons/pistol.glb"
 const PISTOL_HOLD := Vector3(0.0, 0.045, -0.020)
 const LONG_ARM_MODELS := ["mg_field.glb", "rifle_marksman.glb", "launcher_rocket.glb"]
 const LONG_ARM_BULK := Vector3(1.25, 1.1, 1.1)
+# Held like a handgun, but cocked by a handle: there is no slide to draw back.
+const HANDLE_MODELS := ["smg_compact.glb"]
 const AUTHORED_FILES := ["res://assets/characters/agent.glb", "res://assets/characters/wardrobe.glb",
 	"res://assets/characters/tactical.glb"]
 # Set before build() on a guard: what he is, which decides what he wears; and his
@@ -1180,7 +1182,7 @@ func trigger_clear(seconds: float) -> void:
 		return
 	clear_clock = 0.0
 	clear_seconds = seconds
-	var prefixes: Array = HANDLE_PARTS if long_arm() else SLIDE_PARTS
+	var prefixes: Array = HANDLE_PARTS if long_arm() or weapon_model.get_file() in HANDLE_MODELS else SLIDE_PARTS
 	for child in pistol_node.get_children():
 		var part_name := String(child.name)
 		if child is MeshInstance3D and part_name != "SlideStop" and prefixes.any(func(prefix): return part_name.begins_with(prefix)):

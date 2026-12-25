@@ -46,6 +46,8 @@ func _ready() -> void:
 static func street_rain() -> CPUParticles3D:
 	var rain := CPUParticles3D.new()
 	rain.name = "StreetRain"
+	# It is carried along with the agent every rendered frame (roaming_rain.gd).
+	rain.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	rain.position = Vector3(0, 8.0, 19.6)
 	rain.amount = 900
 	rain.lifetime = 0.62

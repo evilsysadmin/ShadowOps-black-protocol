@@ -25,6 +25,7 @@ const HANDLER_CONTRACT_REWARD := 30
 const ROOK_CONTRACT_REWARD := 35
 var equipment_owned: Array[String] = []
 const Weapons = preload("res://scripts/weapons.gd")
+const Jobs = preload("res://scripts/job_board.gd")
 const Brokers = preload("res://scripts/brokers.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const Hideout = preload("res://scripts/hideout.gd")
@@ -196,6 +197,7 @@ func load_campaign() -> void:
 	for operation in [Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
 		earnings += reward_for_completion(reports.has(operation), reports.get(operation, {}), maxf(1.0, Operations.pay_scale(operation)))
 	earnings += maxi(0, Inventory.sales_total())
+	earnings += Jobs.earned()
 	earnings += contract_reward_for(contract, archive, reports.get("silent_archive", {}))
 	earnings += handler_reward_for(official_contract, archive, reports.get("silent_archive", {}))
 	if favour_state == "diverted":
@@ -385,7 +387,13 @@ const Operations = preload("res://scripts/operation_catalog.gd")
 var selected_operation := Operations.HOTEL
 
 func available_operations() -> Array[String]:
-	return Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY), field_reports.has(Operations.CASINO), field_reports.has(Operations.DOCKS), field_reports.has(Operations.VILLA))
+	var result := Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY), field_reports.has(Operations.CASINO), field_reports.has(Operations.DOCKS), field_reports.has(Operations.VILLA))
+	if not intel_choice.is_empty():
+		# The board sits ahead of the story, like the other side work.
+		var offers := Jobs.listing(jobs_done())
+		for index in offers.size():
+			result.insert(1 + index, offers[index])
+	return result
 
 func select_operation(operation: String) -> bool:
 	if not available_operations().has(operation):
@@ -395,6 +403,8 @@ func select_operation(operation: String) -> bool:
 
 # Earned credits are derived from canonical completions, never from replay counts.
 func operation_completed(operation: String) -> bool:
+	if Jobs.is_job(operation):
+		return Jobs.is_settled(operation)
 	match operation:
 		Operations.HOTEL:
 			return not intel_choice.is_empty()
@@ -438,10 +448,10 @@ func living_costs() -> int:
 	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
 		if operation_completed(operation):
 			total += Operations.expenses_for(operation)
-	return total
+	return total + Jobs.spent_on_living()
 
 func earned_credits() -> int:
-	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + operation_reward(Operations.VILLA) + operation_reward(Operations.FEAST) + Operations.CONTRACTS.reduce(func(total: int, job: String) -> int: return total + operation_reward(job), 0) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
+	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + operation_reward(Operations.VILLA) + operation_reward(Operations.FEAST) + Operations.CONTRACTS.reduce(func(total: int, job: String) -> int: return total + operation_reward(job), 0) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0) + Jobs.earned()
 
 # Everything bought or paid for so far.
 func total_spent() -> int:
@@ -532,7 +542,7 @@ func jobs_done() -> int:
 	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
 		if operation_completed(operation):
 			done += 1
-	return done
+	return done + Jobs.count()
 
 # A broker deals only with a name he has heard enough of; restricted weapons
 # also need an independent supplier.
@@ -805,6 +815,12 @@ func record_contract(report: Dictionary, operation := Operations.CONTRACT) -> bo
 		return true
 	var reports := reports_with(operation, report)
 	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
+
+# A job off the board is paid once, at what it was offered for.
+func record_job(report: Dictionary, operation: String) -> bool:
+	if save_blocked or intel_choice.is_empty() or not valid_field_report(report) or not Jobs.is_job(operation):
+		return false
+	return Jobs.settle(operation, reward_for_completion(true, report, Operations.pay_scale(operation)), Operations.expenses_for(operation))
 
 # Pier Nine follows the casino: no sponsor, no route, one clean record.
 func record_docks(report: Dictionary) -> bool:

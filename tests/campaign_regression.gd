@@ -1014,6 +1014,8 @@ func run_regression() -> void:
 	await check_feast_reachable()
 	check_contract_campaign()
 	await check_contract_scene()
+	check_side_job_board()
+	await check_side_job_scenes()
 	await check_bodies_hidden()
 	check_score()
 	await check_windows()
@@ -1822,6 +1824,126 @@ func check_contract_scene() -> void:
 	house.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+# Work drawn off the board: three kinds at a time, paid once, then redrawn.
+func check_side_job_board() -> void:
+	var Ops := preload("res://scripts/operation_catalog.gd")
+	var Jobs := preload("res://scripts/job_board.gd")
+	var campaign_script := preload("res://scripts/campaign.gd")
+	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://jobs.cfg"))
+	Jobs.load_saved()
+	for seed_value in range(1, 60):
+		Jobs.seed_value = seed_value
+		Jobs.drawn = {}
+		for tier in 3:
+			var kinds := {}
+			for slot in Jobs.SLOTS:
+				var id := "job_%d_%d_%d" % [seed_value % 4, tier, slot]
+				var job := Jobs.offer(id)
+				kinds[job["kind"]] = true
+				check(tier > 0 or job["site"] != "docks", "an unknown agent is not sent to the pier")
+				check(Ops.title_for(id) == job["title"] and Ops.map_for(id) == job["map"] and ResourceLoader.exists(Ops.scene_for(id)), "a drawn job has its words, map and scene")
+				check(Ops.is_quiet(id) == (job["kind"] != "hit") and Ops.must_stay_unseen(id) == (job["kind"] != "hit"), "only a mark may be taken loudly")
+				check(float(job["scale"]) > 0.3 and float(job["scale"]) < 1.8, "pay stays in proportion")
+			check(kinds.size() == Jobs.SLOTS, "three different kinds of work on a board")
+	Jobs.seed_value = 7
+	Jobs.drawn = {}
+	check(Jobs.tier_for(0) == 0 and Jobs.tier_for(2) == 1 and Jobs.tier_for(9) == 2, "better work follows a bigger name")
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var probe := campaign_script.new()
+	var first := Jobs.listing(0)
+	check(not probe.record_job(clean, first[0]) and not probe.available_operations().has(first[0]), "nobody hires an agent with no work behind him")
+	check(probe.record_intel("retain", clean), "first job done")
+	var offered: Array[String] = probe.available_operations()
+	var board := Jobs.listing(probe.jobs_done())
+	check(board.all(func(id): return offered.has(id)) and offered.back() == Ops.ARCHIVE, "the board opens with the second job and the ladder still leads")
+	var before := probe.earned_credits()
+	var credits := probe.available_credits()
+	var done := probe.jobs_done()
+	var pay := probe.reward_for_completion(true, clean, Ops.pay_scale(board[0]))
+	var cost := Ops.expenses_for(board[0])
+	check(probe.record_job(clean, board[0]) and probe.earned_credits() == before + pay and probe.available_credits() == credits + pay - cost, "the job pays, less its expenses")
+	check(probe.jobs_done() == done + 1 and probe.operation_completed(board[0]), "and counts as work done")
+	check(probe.record_job(clean, board[1]) and probe.earned_credits() == before + pay, "what was left on that board is gone and pays nothing")
+	var redrawn := Jobs.listing(probe.jobs_done())
+	check(not redrawn.has(board[0]) and Ops.title_for(board[0]) != "", "a new board is drawn and the old job can still be named")
+	var again := campaign_script.new()
+	Jobs.load_saved()
+	again.load_campaign()
+	check(not again.save_blocked and again.earned_credits() == probe.earned_credits() and Jobs.listing(again.jobs_done()) == redrawn, "earnings and board survive a reload")
+	probe.free()
+	again.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://jobs.cfg"))
+	Jobs.load_saved()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var restore := campaign_script.new()
+	restore.record_intel("retain", clean)
+	restore.free()
+	Campaign.load_campaign()
+
+# Every place a job can send the agent must be walkable to, and every round a mark makes.
+func check_side_job_scenes() -> void:
+	var Jobs := preload("res://scripts/job_board.gd")
+	var NavGrid := preload("res://scripts/nav_grid.gd")
+	var LevelMap := preload("res://scripts/level_map.gd")
+	var was: String = Campaign.selected_operation
+	Jobs.ensure()
+	Jobs.seed_value = 7
+	Jobs.drawn = {}
+	for site in Jobs.SITES:
+		# One held job and one mark on each site.
+		var wanted := {}
+		for board in 200:
+			for slot in Jobs.SLOTS:
+				var id := "job_%d_2_%d" % [board, slot]
+				var job := Jobs.offer(id)
+				if job["site"] == site:
+					wanted["hit" if job["kind"] == "hit" else "held"] = id
+			if wanted.size() == 2:
+				break
+		check(wanted.size() == 2, "the board sends both kinds of job to " + site)
+		for kind in wanted:
+			var job := Jobs.offer(wanted[kind])
+			Campaign.selected_operation = wanted[kind]
+			var level: Node = load(job["scene"]).instantiate()
+			add_child(level)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var agent := level.get_node("Agent") as Node3D
+			var mission := level.get_node("Mission")
+			var grid: RefCounted = NavGrid.for_level(level)
+			check(mission.get("operation_id") == wanted[kind], "the site is set up for the drawn job")
+			if kind == "held":
+				for side_job in mission.get("side").get("jobs"):
+					check((side_job["at"] as Vector3).distance_to(job["at"]) > 1.0, "no side job shares the paid work's key press")
+				for places in Jobs.SPOTS[site].values():
+					for place in places:
+						var spot := Vector3(place[2][0], 0.05, place[2][2])
+						var way: Array = grid.call("way", agent.global_position, spot)
+						check(not way.is_empty() and Vector2(way.back().x - spot.x, way.back().z - spot.z).length() < 2.0, "%s can be walked to on %s" % [place[1], site])
+			else:
+				var mark := level.get_node_or_null("Mark") as Node3D
+				check(mark != null and level.get_node_or_null("GuardEscort") != null and mission.call("contract_target") == mark, "the mark and his man are there")
+				var routine: Array = job["routine"]
+				var here: Vector3 = agent.global_position
+				var stops: Array = []
+				for stop in routine:
+					stops.append(stop["at"])
+					stops.append(stop["guard_at"])
+				stops.append(job["car"])
+				for spot in stops:
+					var way: Array = grid.call("way", here, spot)
+					check(not way.is_empty() and Vector2(way.back().x - spot.x, way.back().z - spot.z).length() < 1.2, "the mark's round on %s reaches %s" % [site, spot])
+					if not way.is_empty():
+						here = way.back()
+				check(str(mission.get("objective").text).contains(job["mark"]), "the objective names him")
+			level.queue_free()
+			await get_tree().process_frame
+			await get_tree().process_frame
+	Campaign.selected_operation = was
+	Jobs.load_saved()
 
 # A looted uniform leaves the man in his vest, and parked vehicles take bodies.
 func check_bodies_hidden() -> void:

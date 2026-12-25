@@ -3,6 +3,7 @@ const Typography = preload("res://scripts/typography.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 const SceneAmbience = preload("res://scripts/scene_ambience.gd")
+const Jobs = preload("res://scripts/job_board.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
@@ -128,7 +129,7 @@ func _ready() -> void:
 	add_child(score)
 	campaign_replay = not favour_assignment and Campaign.operation_completed(operation_id)
 	boot_entries = LevelMap.boots(LevelMap.read(Operations.map_for(operation_id)))
-	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.90, 0.30, 0.24) if operation_id in Operations.CONTRACTS else Color(0.28, 0.85, 0.78), false)
+	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.90, 0.30, 0.24) if operation_id in Operations.CONTRACTS or Jobs.is_job(operation_id) else Color(0.28, 0.85, 0.78), false)
 	exit = marker(exit_point, "EXTRACTION", Color(0.93, 0.72, 0.31), true)
 	exit.hide()
 	var hud := CanvasLayer.new()
@@ -147,6 +148,9 @@ func _ready() -> void:
 	hud.add_child(overlay)
 	side = SideObjectives.new()
 	add_child(side)
+	if Jobs.is_job(operation_id):
+		var at: Vector3 = Jobs.offer(operation_id)["at"]
+		side_entries = side_entries.filter(func(job): return LevelMap.vec(job["at"]).distance_to(at) > 1.0)
 	side.call("setup", side_entries, hud)
 	alarm = Alarm.new()
 	alarm.name = "Alarm"
@@ -282,7 +286,9 @@ func _ready() -> void:
 	elif operation_id == Operations.DOCKS:
 		show_radio("HANDLER / The manifest is in the harbour master's office, in the admin block on the far side of the yard. The foreman carries the key; the records keyholder carries another. Or work the lock. Mind the cameras.")
 	elif Operations.is_quiet(operation_id):
-		show_radio(Operations.QUIET[operation_id]["radio"])
+		show_radio(Operations.quiet_of(operation_id)["radio"])
+	elif Jobs.is_job(operation_id):
+		show_radio(Jobs.offer(operation_id)["radio"])
 	elif operation_id == Operations.CONTRACT:
 		show_radio("AGENT / Ferrant. Pale suit, one bodyguard. He never stays anywhere long, and if he bolts it is for his car out front.")
 	elif operation_id == Operations.CASINO:
@@ -384,7 +390,9 @@ static func intro_context(operation: String, is_favour: bool, intel_choice: Stri
 	elif operation == Operations.CASINO:
 		context = "GILDED LILY / SERVICE ENTRANCE"
 	elif Operations.is_quiet(operation):
-		context = Operations.QUIET[operation]["context"]
+		context = Operations.quiet_of(operation)["context"]
+	elif Jobs.is_job(operation):
+		context = Jobs.offer(operation)["context"]
 	elif operation == Operations.CONTRACT:
 		context = "GILDED LILY / A PAID JOB"
 	elif operation == Operations.ARCHIVE:
@@ -766,14 +774,14 @@ func _physics_process(delta: float) -> void:
 	if reachable and stage == Stage.RECOVER and Operations.is_quiet(operation_id):
 		var holding := Input.is_physical_key_pressed(KEY_E) and pointer_captured()
 		interact_requested = work_quietly(delta, holding)
-		var share := roundi(100.0 * work_done / float(Operations.QUIET[operation_id]["seconds"]))
-		prompt.text = "%s… %d%%" % [Operations.QUIET[operation_id]["working"], share] if holding else Operations.recover_prompt(operation_id)
+		var share := roundi(100.0 * work_done / float(Operations.quiet_of(operation_id)["seconds"]))
+		prompt.text = "%s… %d%%" % [Operations.quiet_of(operation_id)["working"], share] if holding else Operations.recover_prompt(operation_id)
 	if interact_requested and reachable and pointer_captured():
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
 			trace.mark_objective(player.global_position)
-			show_radio(Operations.QUIET[operation_id]["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Deeds in my coat. Out the back." if operation_id == Operations.FEAST else "AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
+			show_radio(Operations.quiet_of(operation_id)["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Deeds in my coat. Out the back." if operation_id == Operations.FEAST else "AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
 			intel.hide()
 			exit.show()
 			save_checkpoint()
@@ -795,6 +803,9 @@ func _physics_process(delta: float) -> void:
 			elif operation_id == Operations.NIGHT_VISIT:
 				# Whoever came for the agent is dealt with, and what they had on tape goes with them.
 				record_failed = not Footage.clear()
+				stage = Stage.COMPLETE
+			elif Jobs.is_job(operation_id):
+				record_failed = not Campaign.record_job(final_field_report, operation_id)
 				stage = Stage.COMPLETE
 			elif operation_id in Operations.CONTRACTS:
 				record_failed = not Campaign.record_contract(final_field_report, operation_id)
@@ -819,7 +830,7 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.COMPLETE
 			else:
 				stage = Stage.DEBRIEF
-			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
+			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
 				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
 			settle_reputation(true)
 			side.checklist.hide()
@@ -1106,7 +1117,7 @@ func refresh_overlay() -> void:
 # One frame of work on a quiet contract; true on the frame it is finished. It
 # only counts standing still, it looks as bad as it is, and a noisy one is heard.
 func work_quietly(delta: float, holding: bool) -> bool:
-	var job: Dictionary = Operations.QUIET[operation_id]
+	var job: Dictionary = Operations.quiet_of(operation_id)
 	var still: bool = Vector2(player.velocity.x, player.velocity.z).length() < Doors.PICK_STILL
 	if not holding or not still:
 		clink_in = 0.0
@@ -1123,7 +1134,7 @@ func work_quietly(delta: float, holding: bool) -> bool:
 
 # Once they know somebody has been, there is nothing left to sell.
 func blow_quiet_job() -> void:
-	if not Operations.is_quiet(operation_id) or (stage != Stage.RECOVER and stage != Stage.EXTRACT):
+	if not Operations.must_stay_unseen(operation_id) or (stage != Stage.RECOVER and stage != Stage.EXTRACT):
 		return
 	failure_reason = "They know someone was here"
 	agent_incapacitated()
@@ -1149,7 +1160,7 @@ func follow_contract() -> void:
 		stage = Stage.EXTRACT
 		trace.mark_objective(player.global_position)
 		player.call("play_cue", "objective")
-		show_radio("AGENT / Ferrant is done. Walk, do not run.")
+		show_radio("AGENT / %s is done. Walk, do not run." % mark_name())
 		intel.hide()
 		exit.show()
 		refresh_objective()
@@ -1158,11 +1169,14 @@ func follow_contract() -> void:
 	intel_point = mark.global_position + Vector3(0, 2.35, 0)
 	intel.global_position = intel_point
 
+func mark_name() -> String:
+	return str(Jobs.offer(operation_id)["mark"]) if Jobs.is_job(operation_id) else "Ferrant"
+
 # Out of the gate in his own car: there is no job left to do.
 func target_escaped() -> void:
 	if stage != Stage.RECOVER:
 		return
-	failure_reason = "Ferrant got away"
+	failure_reason = "%s got away" % mark_name()
 	agent_incapacitated()
 
 func security_roster() -> Array[Node]:

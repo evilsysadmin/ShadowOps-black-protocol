@@ -1,5 +1,8 @@
 extends RefCounted
 
+# Work outside the story; its ids and words are drawn, not listed here.
+const Jobs = preload("res://scripts/job_board.gd")
+
 const HOTEL := "unexpected_guest"
 const ARCHIVE := "silent_archive"
 const RELAY := "night_relay"
@@ -45,8 +48,16 @@ const QUIET := {
 	},
 }
 
+# Work done on the spot by holding E.
 static func is_quiet(operation: String) -> bool:
-	return QUIET.has(operation)
+	return QUIET.has(operation) or (Jobs.is_job(operation) and Jobs.offer(operation)["kind"] != "hit")
+
+static func quiet_of(operation: String) -> Dictionary:
+	return Jobs.offer(operation) if Jobs.is_job(operation) else QUIET[operation]
+
+# Work that is worth nothing once they know somebody has been.
+static func must_stay_unseen(operation: String) -> bool:
+	return Jobs.offer(operation)["unseen"] if Jobs.is_job(operation) else QUIET.has(operation)
 
 # A freelancer with no name is paid like one. The early commissions are cheap
 # work for clients who do not know him; the money comes with the reputation the
@@ -63,12 +74,15 @@ const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45, VIL
 # later target pays for better. Tests that count the flat rate see full grade.
 const GUARD_GRADE := {HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0, VILLA: 1.0, FEAST: 1.0, CONTRACT: 0.5, WIRE: 0.5, BRAKES: 0.75}
 
+static func grade_of(operation: String) -> float:
+	return float(Jobs.offer(operation)["grade"]) if Jobs.is_job(operation) else float(GUARD_GRADE.get(operation, 1.0))
+
 static func guard_grade(operation: String) -> float:
-	return 1.0 if flat_pay else float(GUARD_GRADE.get(operation, 1.0))
+	return 1.0 if flat_pay else grade_of(operation)
 
 # One line for the briefing: who is on the other side.
 static func guard_note(operation: String) -> String:
-	var grade := float(GUARD_GRADE.get(operation, 1.0))
+	var grade := grade_of(operation)
 	if grade < 0.2:
 		return "Security: a rent-a-cop outfit. Tired guns, thin rounds. Mostly rookies: they panic."
 	if grade < 0.45:
@@ -80,13 +94,17 @@ static func guard_note(operation: String) -> String:
 	return "Security: professionals. Well armed, well paid. Veterans who cover each other and call it in."
 
 static func expenses_for(operation: String) -> int:
-	return 0 if flat_pay else int(EXPENSES.get(operation, 0))
+	if flat_pay:
+		return 0
+	return int(Jobs.offer(operation)["expenses"]) if Jobs.is_job(operation) else int(EXPENSES.get(operation, 0))
 
 # The purchase and settlement tests count credits against a flat rate; they set this.
 static var flat_pay := false
 
 static func pay_scale(operation: String) -> float:
-	return 1.0 if flat_pay else float(PAY_SCALE.get(operation, 1.0))
+	if flat_pay:
+		return 1.0
+	return float(Jobs.offer(operation)["scale"]) if Jobs.is_job(operation) else float(PAY_SCALE.get(operation, 1.0))
 
 static func available_operations(first_complete: bool, second_complete := false, third_complete := false, fourth_complete := false, fifth_complete := false, sixth_complete := false) -> Array[String]:
 	var result: Array[String] = [HOTEL]
@@ -107,8 +125,10 @@ static func available_operations(first_complete: bool, second_complete := false,
 	return result
 
 static func title_for(operation: String) -> String:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["title"]
 	if is_quiet(operation):
-		return QUIET[operation]["title"]
+		return quiet_of(operation)["title"]
 	if operation == CONTRACT:
 		return "LAST ORDERS"
 	if operation == NIGHT_VISIT:
@@ -126,8 +146,10 @@ static func title_for(operation: String) -> String:
 	return "SILENT ARCHIVE" if operation == ARCHIVE else "UNEXPECTED GUEST"
 
 static func description_for(operation: String, intel_choice: String, relay_route := "independent") -> String:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["description"]
 	if is_quiet(operation):
-		return QUIET[operation]["description"]
+		return quiet_of(operation)["description"]
 	if operation == CONTRACT:
 		return "Nico Ferrant collects for the Corvo family, and somebody he collected from has pooled what is left to see him stop. He spends the evening at the Gilded Lily: a drink at the ballroom bar, the VIP lounge, a cigarette out by the pool, a call in the back yard, then round again. His bodyguard goes where he goes and waits where he is told. Catch him at the right moment and walk out the way you came. Frighten him and he runs for his car."
 	if operation == NIGHT_VISIT:
@@ -166,8 +188,10 @@ static func report_summary(completed: bool, report: Dictionary) -> String:
 
 # What the mission screens call the thing being recovered, per operation.
 static func item_name(operation: String) -> String:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["item"]
 	if is_quiet(operation):
-		return QUIET[operation]["item"]
+		return quiet_of(operation)["item"]
 	match operation:
 		CONTRACT:
 			return "NICO FERRANT"
@@ -188,8 +212,10 @@ static func item_name(operation: String) -> String:
 	return "INTEL"
 
 static func recover_prompt(operation: String) -> String:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["prompt"]
 	if is_quiet(operation):
-		return QUIET[operation]["prompt"]
+		return quiet_of(operation)["prompt"]
 	if operation == FEAST:
 		return "[E] Take the sealed deeds"
 	if operation == VILLA:
@@ -199,8 +225,10 @@ static func recover_prompt(operation: String) -> String:
 	return "[E] Take the books" if operation == CASINO else "[E] Recover " + item_name(operation).to_lower()
 
 static func recover_objective(operation: String) -> String:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["recover"]
 	if is_quiet(operation):
-		return QUIET[operation]["recover"]
+		return quiet_of(operation)["recover"]
 	match operation:
 		CONTRACT:
 			return "OPERATION: LAST ORDERS | Eliminate Nico Ferrant"
@@ -221,8 +249,10 @@ static func recover_objective(operation: String) -> String:
 	return "OPERATION: UNEXPECTED GUEST | Recover the intel from the manager's office"
 
 static func secured_objective(operation: String) -> String:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["secured"]
 	if is_quiet(operation):
-		return QUIET[operation]["secured"]
+		return quiet_of(operation)["secured"]
 	match operation:
 		CONTRACT:
 			return "FERRANT IS DONE | Walk out the way you came"
@@ -243,8 +273,10 @@ static func secured_objective(operation: String) -> String:
 	return "INTEL SECURED | Return to the starting area"
 
 static func complete_objective(operation: String) -> String:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["complete"]
 	if is_quiet(operation):
-		return QUIET[operation]["complete"]
+		return quiet_of(operation)["complete"]
 	match operation:
 		CONTRACT:
 			return "OPERATION COMPLETE | Ferrant has collected his last debt"
@@ -265,8 +297,10 @@ static func complete_objective(operation: String) -> String:
 	return "OPERATION COMPLETE | Intel recovered and agent extracted"
 
 static func scene_for(operation: String) -> String:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["scene"]
 	if is_quiet(operation):
-		return QUIET[operation]["scene"]
+		return quiet_of(operation)["scene"]
 	match operation:
 		NIGHT_VISIT:
 			return "res://scenes/night_visit.tscn"
@@ -290,8 +324,10 @@ static func scene_for(operation: String) -> String:
 
 # The map file each operation is built from.
 static func map_for(operation: String) -> String:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["map"]
 	if is_quiet(operation):
-		return QUIET[operation]["map"]
+		return quiet_of(operation)["map"]
 	match operation:
 		NIGHT_VISIT:
 			return "res://data/maps/night_visit.json"

@@ -8,6 +8,8 @@ var voice: AudioStreamPlayer3D
 var applied_volume := -1.0
 
 static func profile_for(operation: String) -> String:
+	if preload("res://scripts/job_board.gd").is_job(operation):
+		return preload("res://scripts/job_board.gd").offer(operation)["site"]
 	match operation:
 		"unexpected_guest":
 			return "hotel"

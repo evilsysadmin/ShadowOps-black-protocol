@@ -25,6 +25,7 @@ func _ready() -> void:
 		status.text = "Saved" if GameSettings.save_light_graphics(on) else "Save failed"
 	)
 	add_child(light)
+	add_look_controls()
 	if TouchControls.active:
 		enlarge(self)
 
@@ -38,6 +39,57 @@ func enlarge(host: Node) -> void:
 		if child is Button or child is Label:
 			child.add_theme_font_size_override("font_size", 20)
 		enlarge(child)
+
+# How the view answers the hand. These take effect and are kept at once.
+func add_look_controls() -> void:
+	var row := HBoxContainer.new()
+	add_child(row)
+	var title := Label.new()
+	title.text = "Look speed"
+	title.custom_minimum_size.x = 92
+	row.add_child(title)
+	var slider := HSlider.new()
+	slider.name = "LookSpeed"
+	slider.min_value = GameSettings.LOOK_MIN
+	slider.max_value = GameSettings.LOOK_MAX
+	slider.step = 0.1
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size.x = 140
+	slider.value = GameSettings.look_sensitivity
+	row.add_child(slider)
+	var value_label := Label.new()
+	value_label.custom_minimum_size.x = 48
+	value_label.text = "%d%%" % roundi(slider.value * 100.0)
+	row.add_child(value_label)
+	slider.value_changed.connect(func(value: float) -> void:
+		value_label.text = "%d%%" % roundi(value * 100.0)
+		if not GameSettings.save_look_sensitivity(value):
+			status.text = "Save failed"
+	)
+	var switches := HBoxContainer.new()
+	switches.add_theme_constant_override("separation", 18)
+	add_child(switches)
+	var invert := CheckButton.new()
+	invert.name = "InvertLook"
+	invert.text = "Invert look up / down"
+	invert.button_pressed = GameSettings.invert_look
+	invert.toggled.connect(func(on: bool) -> void:
+		if not GameSettings.save_invert_look(on):
+			status.text = "Save failed"
+	)
+	switches.add_child(invert)
+	# A phone is already full screen.
+	if TouchControls.active:
+		return
+	var full := CheckButton.new()
+	full.name = "FullScreen"
+	full.text = "Full screen"
+	full.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	full.toggled.connect(func(on: bool) -> void:
+		if not GameSettings.save_fullscreen(on):
+			status.text = "Save failed"
+	)
+	switches.add_child(full)
 
 func add_volume_row(caption: String, initial: float) -> HSlider:
 	var row := HBoxContainer.new()

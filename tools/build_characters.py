@@ -540,7 +540,8 @@ def fatigues():
     body = human_body.Body()
     shades = {}
     for name, (vertices, faces, mat, shade, _) in body.cut().items():
-        if name.startswith(("Hair", "Beard", "Moustache", "Goatee")):
+        # The shirt is tailored below: a shell cut from the body tears at the shoulders.
+        if name.startswith(("Hair", "Beard", "Moustache", "Goatee", "TacChest")):
             continue  # the townsmen's cuts and whiskers: guards wear TacHair
         from_arrays(name, vertices, faces, mat)
         shades[name] = shade
@@ -555,7 +556,7 @@ def fatigues():
             finish(ball, mat, 180.0)
             shades[stem + tag] = list(shades[stem + tag]) + [(1.0, 1.0, 1.0)] * len(ball.data.vertices)
             merge(stem + tag, [limb_piece, ball])
-    chest = bpy.data.objects["TacChest"]
+    chest = tailored_jacket(body, "TacChest", waist=True, slack_more=0.002)
     # A collar standing round the neck.
     neck = bpy.data.objects["Head0"]
     cx, cz, rx, rz = girth(neck, human_body.HIPS + 0.665 - human_body.HEAD)
@@ -862,34 +863,40 @@ def tactical():
 
 # ---- the townspeople: suit, faces and what each look adds --------------------------
 
-def tailored_jacket(body, name):
-    """A jacket cut to the body's own measurements: smooth, as cloth is, not muscled."""
+def tailored_jacket(body, name, waist=False, slack_more=0.0):
+    """A jacket cut to the body's own measurements: smooth, as cloth is, not muscled.
+    A shirt stops at the waist instead of covering the seat."""
     women = body.sex == "women"
     half, high = human_body.SHOULDERS[body.sex][0], human_body.SHOULDERS[body.sex][1] - human_body.HIPS
     rings = []
     profile = [(0.500, 0.012), (0.440, 0.014), (0.370, 0.014), (0.300, 0.014), (0.220, 0.015),
                (0.150, 0.016), (0.080, 0.018), (0.010, 0.018)]
     # A man's jacket covers the seat; a woman's stops at the hip.
-    profile += [(-0.030, 0.014)] if women else [(-0.050, 0.020), (-0.078, 0.020)]
+    profile += [(-0.030, 0.014)] if women else [(-0.050, 0.027), (-0.078, 0.032)]
+    if waist:
+        profile = [step for step in profile if step[0] >= 0.070] + [(0.050, 0.016)]
     for height, slack in profile:
         wide, front, back = body.girth(height)
         most = half + 0.004 if women and height < 0.12 else half - 0.012
-        rings.append((height, min(wide + slack, most), (back - front) / 2 + slack, (back + front) / 2))
+        rings.append((height, min(wide + slack + slack_more, most), (back - front) / 2 + slack + slack_more, (back + front) / 2))
     _, front, back = body.girth(0.500)
     middle = (back + front) / 2
-    top = [(0.645, 0.062, 0.064, middle * 0.4), (0.605, half * 0.56, 0.082, middle * 0.7), (0.555, half * 0.82, (back - front) / 2 + 0.004, middle)]
+    top = [(0.652, 0.066, 0.066, middle * 0.4), (0.616, half * 0.60, 0.083, middle * 0.7), (0.562, half * 0.86, (back - front) / 2 + 0.004, middle)]
     parts = [loft(top + rings)]
     for side in (-1, 1):
-        parts += limb([((0.0, 0.622, 0.008), 0.050), ((side * half * 0.66, high + 0.026, 0.010), 0.045),
-                       ((side * (half - 0.004), high - 0.026, 0.004), 0.050)])
+        # The padded shoulder swallows the head of the sleeve, however the arm swings.
+        cap = 0.049 if women else 0.055
+        parts += limb([((0.0, 0.632, 0.008), 0.052), ((side * half * 0.68, high + 0.022, 0.008), 0.048),
+                       ((side * (half - 0.006), high - 0.010, 0.002), cap),
+                       ((side * (half - 0.030), high - 0.095, 0.004), cap - 0.012)])
     return sculpt(parts, name, "jacket", 0.007, 5, 3200)
 
 
 def neck_bands(body, f, head_surface):
     cx, cz, rx, rz = girth(head_surface, human_body.HIPS + 0.662 - human_body.HEAD)
-    band("ShirtCollar" + f, [(0.668, rx + 0.001, rz + 0.001, cz), (0.660, rx + 0.005, rz + 0.005, cz - 0.001),
-                             (0.640, rx + 0.009, rz + 0.009, cz - 0.003), (0.628, rx + 0.008, rz + 0.008, cz - 0.003)], "shirt", 48)
-    band("JacketCollar" + f, [(0.650, rx + 0.007, rz + 0.008, cz + 0.005), (0.640, rx + 0.013, rz + 0.013, cz + 0.004),
+    band("ShirtCollar" + f, [(0.682, rx + 0.004, rz + 0.004, cz), (0.672, rx + 0.007, rz + 0.007, cz - 0.001),
+                             (0.646, rx + 0.009, rz + 0.009, cz - 0.003), (0.628, rx + 0.008, rz + 0.008, cz - 0.003)], "shirt", 48)
+    band("JacketCollar" + f, [(0.663, rx + 0.007, rz + 0.008, cz + 0.005), (0.650, rx + 0.013, rz + 0.013, cz + 0.004),
                               (0.616, rx + 0.027, rz + 0.024, cz + 0.002), (0.598, rx + 0.033, rz + 0.027, cz - 0.002)],
          "jacket", 48, gap=1.9)
 

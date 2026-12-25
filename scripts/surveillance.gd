@@ -39,12 +39,27 @@ func offer(asked: bool) -> String:
 		return "[E] Photograph him (%d/%d)" % [taken.size(), FRAMES_WANTED]
 	taken.append(stop)
 	agent.call("play_cue", "latch", 0.7)
+	flash()
 	var mission := get_parent().get_node("Mission")
 	if taken.size() >= FRAMES_WANTED:
 		mission.call("mark_done", "AGENT / Three good frames. He never knew. Walk.")
 	else:
 		mission.call("show_radio", "AGENT / Got one. %d to go, somewhere else." % (FRAMES_WANTED - taken.size()))
 	return ""
+
+# The shutter, as seen by whoever holds the camera.
+func flash() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 6
+	var white := ColorRect.new()
+	white.color = Color(1.0, 1.0, 1.0, 0.6)
+	white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(white)
+	white.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(layer)
+	var fade := layer.create_tween()
+	fade.tween_property(white, "color:a", 0.0, 0.3)
+	fade.tween_callback(layer.queue_free)
 
 func in_view(agent: CharacterBody3D) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(agent.global_position + Vector3(0, float(agent.call("eye_height")), 0), mark.global_position + Vector3(0, 1.4, 0))

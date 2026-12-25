@@ -104,6 +104,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		expanded = not expanded
 		refresh()
 
+func done_labels() -> Array:
+	return jobs.filter(func(job): return job["done"]).map(func(job): return str(job["label"]))
+
 func done_count() -> int:
 	return jobs.filter(func(job): return job["done"]).size()
 

@@ -21,6 +21,8 @@ const PICK_STILL := 0.6
 const SPEED := 2.6
 
 var doors: Array[Dictionary] = []
+# Keys to locks the agent has found too good for him: worth knowing who has them.
+var wanted: Dictionary = {}
 var player: Node3D
 
 func setup(entries: Array) -> void:
@@ -185,7 +187,8 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float, kicked := fals
 			return "[E] Unlock the %s (you have the key)" % str(door["label"]).to_lower()
 		var label := str(door["label"])
 		var lock: int = door["level"]
-		var whose := "a guard carries the key" if carried(str(door["key"])) else "find the key"
+		var held_by := "a guard carries the key" if lock <= Progress.lock_rank() else "his key is marked"
+		var whose := held_by if carried(str(door["key"])) else "find the key"
 		var kick := ""
 		if Progress.has("breacher") and lock <= Progress.BREACH_LEVEL:
 			if kicked:
@@ -194,6 +197,7 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float, kicked := fals
 			kick = "  ·  [G] Kick it in"
 		if lock > Progress.lock_rank():
 			door["picking"] = 0.0
+			wanted[str(door["key"])] = true
 			return "%s: locked, level %d (you pick level %d)  ·  %s%s" % [label, lock, Progress.lock_rank(), whose, kick]
 		var still: bool = Vector2(player.velocity.x, player.velocity.z).length() < PICK_STILL
 		var seconds := Progress.pick_seconds(lock)

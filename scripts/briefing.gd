@@ -242,6 +242,9 @@ func update_operation(index: int) -> void:
 	operation_status.text += "\nPays %d credits, or up to %d for a clean job, less %d for rent and expenses. Loot is yours to keep or sell." % [roundi(100.0 * Operations.pay_scale(operation)), top_pay, Operations.expenses_for(operation)]
 	if operation == Operations.RELAY and not completed and Campaign.relay_uses_favour(previewed_relay_route()):
 		operation_status.text += "\nPersonal favour: your contact will expect repayment after successful extraction."
+	var lock := hardest_lock(operation)
+	if lock > 1:
+		operation_status.text += "\nLocks up to level %d, and you pick level %d%s." % [lock, Progress.lock_rank(), "" if Progress.lock_rank() >= lock else ": bring the skill or take the keys"]
 	var best := FieldRecords.summary(operation)
 	if not best.is_empty():
 		operation_status.text += "\n" + best
@@ -303,6 +306,14 @@ func update_site_plan(operation: String) -> void:
 	if site_plan != null:
 		var title := "SITE PLAN / " + Operations.title_for(operation)
 		site_plan.show_plan(Operations.map_for(operation), site_entry(operation), title + (" · TIP-OFF" if SiteIntel.has(operation) else ""), site_tips(operation))
+
+# The best lock on the ground this job is run on.
+func hardest_lock(operation: String) -> int:
+	var hardest := 0
+	for door in LevelMap.read(Operations.map_for(operation)).get("doors", []):
+		if str(door.get("lock", "")) == "key":
+			hardest = maxi(hardest, int(door.get("level", Progress.lock_level(str(door.get("key", ""))))))
+	return hardest
 
 # What a tip-off shows: the main objective and every side job, if the intel is bought.
 func site_tips(operation: String) -> Array:

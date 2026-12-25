@@ -1273,12 +1273,19 @@ func check_weapon_progression() -> void:
 	for id in weapons.ORDER:
 		check(ResourceLoader.exists(weapons.definition(id)["model"]) or FileAccess.file_exists(weapons.definition(id)["model"]), "sidearm model exists: " + id)
 	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	# Two rough jobs: enough to meet the armourer, not enough to be rich.
+	var rough := {"seconds": 50, "damage": 10, "shots": 3, "hits": 1, "alerted": true, "guard_down": true}
 	var campaign := campaign_script.new()
 	check(campaign.current_weapon() == weapons.STARTER and campaign.owns_weapon(weapons.STARTER), "a new agent carries the cheap pistol")
 	check(not campaign.buy_weapon("service_pistol"), "sidearms are locked before the first mission")
-	check(campaign.record_intel("retain", clean), "first mission recorded for the armory")
+	check(campaign.record_intel("retain", rough), "first mission recorded for the armory")
+	check(campaign.jobs_done() == 1 and campaign.weapon_for_sale("harlan_22") and campaign.weapon_for_sale("rossetti_38"), "the scrap man deals with a first-timer")
+	check(not campaign.weapon_for_sale("service_pistol") and not campaign.buy_weapon("service_pistol") and not campaign.weapon_for_sale("compact_smg"), "better contacts want more jobs")
+	check(campaign.record_archive(rough) and campaign.weapon_for_sale("service_pistol") and not campaign.weapon_for_sale("compact_smg"), "the armourer deals after the second job")
 	var credits := campaign.available_credits()
 	check(not campaign.buy_weapon(weapons.STARTER) and not campaign.buy_weapon("flamethrower") and not campaign.equip_weapon("service_pistol"), "the starter is not for sale; unknown or unowned sidearms cannot be had")
+	var gear := preload("res://scripts/gear.gd")
+	check(not gear.compatible("rossetti_38", "suppressor") and not gear.compatible("rossetti_38", "extended_magazine") and gear.compatible("harlan_22", "extended_magazine"), "a revolver takes neither a can nor a longer magazine")
 	check(campaign.buy_weapon("service_pistol") and campaign.available_credits() == credits - weapons.cost("service_pistol"), "buying a sidearm debits its price")
 	check(not campaign.buy_weapon("service_pistol") and campaign.available_credits() == credits - weapons.cost("service_pistol"), "a sidearm is bought once")
 	check(campaign.current_weapon() == weapons.STARTER and campaign.equip_weapon("service_pistol") and campaign.current_weapon() == "service_pistol", "an owned sidearm can be carried")
@@ -1332,7 +1339,7 @@ func check_gear() -> void:
 		check(gear.known(id) and not gear.display_name(id).is_empty(), "gear is described: " + id)
 	for id in weapons.ORDER:
 		var def := weapons.definition(id)
-		check(FileAccess.file_exists(def["ext_model"]) and def.has("muzzle"), "accessory fittings exist: " + id)
+		check((bool(def.get("no_magazine", false)) or FileAccess.file_exists(def["ext_model"])) and def.has("muzzle"), "accessory fittings exist: " + id)
 	check(FileAccess.file_exists(preload("res://scripts/character_visual.gd").SUPPRESSOR_MODEL), "the suppressor model exists")
 	var rig_script := preload("res://scripts/character_visual.gd")
 	var fitted_rig = rig_script.new()
@@ -1403,7 +1410,7 @@ func check_gear() -> void:
 	var smuggled_gun := campaign_script.new()
 	smuggled_gun.load_campaign()
 	check(smuggled_gun.save_blocked, "a suppressed pistol in a save with no independent supplier is refused")
-	check(not shared.weapon_for_sale("suppressed_pistol") and not shared.buy_weapon("suppressed_pistol") and shared.weapon_for_sale("service_pistol") and weapons.restricted("suppressed_pistol") and not weapons.restricted("service_pistol") and not weapons.restricted("compact_smg"), "only the suppressed pistol is a restricted weapon")
+	check(not shared.weapon_for_sale("suppressed_pistol") and not shared.buy_weapon("suppressed_pistol") and shared.weapon_for_sale("rossetti_38") and weapons.restricted("suppressed_pistol") and not weapons.restricted("service_pistol") and not weapons.restricted("compact_smg"), "only the suppressed pistol is a restricted weapon")
 	var supplied := campaign_script.new()
 	check(supplied.record_intel("retain", clean), "a first mission that keeps the independent channel")
 	var supplied_credits := supplied.available_credits()
@@ -2942,7 +2949,7 @@ func check_agent_back() -> void:
 		add_child(armed)
 		armed.build(Color(0.1, 0.13, 0.16), Color(0.08, 0.1, 0.12), "")
 		var held := armed.held_prop.get_node_or_null("Pistol")
-		var body := "Receiver" if id == "compact_smg" else "Slide"
+		var body := "Receiver" if id == "compact_smg" else ("Cylinder" if id == "rossetti_38" else "Slide")
 		check(held != null and held.get_node_or_null(body) != null and held.get_child_count() >= 12, "%s is modelled in hand" % id)
 		if id == "compact_smg":
 			check(held != null and held.get_node_or_null("Foregrip") != null and held.get_node_or_null("Magazine") != null, "the SMG shows its foregrip and magazine")
@@ -5159,7 +5166,7 @@ func check_light_graphics_budgets() -> void:
 func check_weapon_grips() -> void:
 	var visual := preload("res://scripts/character_visual.gd")
 	var rig: Node3D = visual.new()
-	for model in ["pistol", "pistol_suppressed", "pistol_kyonshang", "smg_compact"]:
+	for model in ["pistol", "pistol_suppressed", "pistol_kyonshang", "pistol_harlan", "revolver_rossetti", "smg_compact"]:
 		var gun := Node3D.new()
 		rig.call("add_weapon_parts", gun, visual.load_weapon_parts("res://assets/weapons/%s.glb" % model))
 		var grip := weapon_lean(gun.get_node("Grip"))

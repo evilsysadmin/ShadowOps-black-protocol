@@ -915,7 +915,7 @@ func add_weapon_parts(host: Node3D, parts: Array) -> void:
 static var steel_finish: StandardMaterial3D
 
 static func finish_part(mesh: MeshInstance3D, part_name: String) -> void:
-	if part_name.begins_with("Slide"):
+	if part_name.begins_with("Slide") and not plated(mesh):
 		if steel_finish == null:
 			steel_finish = Kinds.standard()
 			steel_finish.albedo_color = Color(0.3, 0.32, 0.36)
@@ -923,6 +923,11 @@ static func finish_part(mesh: MeshInstance3D, part_name: String) -> void:
 			steel_finish.metallic_specular = 0.7
 			steel_finish.roughness = 0.38
 		mesh.material_override = steel_finish
+
+# A plated slide keeps its own shine.
+static func plated(mesh: MeshInstance3D) -> bool:
+	var own := mesh.mesh.surface_get_material(0) if mesh.mesh != null else null
+	return own != null and own.resource_name == "chrome"
 
 static func load_weapon_parts(path: String) -> Array:
 	if weapon_parts.has(path):

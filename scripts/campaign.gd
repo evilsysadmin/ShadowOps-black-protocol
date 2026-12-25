@@ -25,6 +25,7 @@ const HANDLER_CONTRACT_REWARD := 30
 const ROOK_CONTRACT_REWARD := 35
 var equipment_owned: Array[String] = []
 const Weapons = preload("res://scripts/weapons.gd")
+const Brokers = preload("res://scripts/brokers.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const Hideout = preload("res://scripts/hideout.gd")
 const SiteIntel = preload("res://scripts/site_intel.gd")
@@ -525,9 +526,18 @@ func owns_weapon(id: String) -> bool:
 func current_weapon() -> String:
 	return weapon_equipped if weapons_owned.has(weapon_equipped) else Weapons.STARTER
 
-# Restricted weapons are only for sale through an independent supplier.
+# How many jobs the agent has finished: what the better brokers ask about.
+func jobs_done() -> int:
+	var done := 0
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
+		if operation_completed(operation):
+			done += 1
+	return done
+
+# A broker deals only with a name he has heard enough of; restricted weapons
+# also need an independent supplier.
 func weapon_for_sale(id: String) -> bool:
-	return Weapons.known(id) and (not Weapons.restricted(id) or independent_supplier_available())
+	return Weapons.known(id) and Brokers.jobs_missing(id, jobs_done()) == 0 and (not Weapons.restricted(id) or independent_supplier_available())
 
 func buy_weapon(id: String) -> bool:
 	if save_blocked or intel_choice.is_empty() or not weapon_for_sale(id) or owns_weapon(id) or available_credits() < Weapons.cost(id):

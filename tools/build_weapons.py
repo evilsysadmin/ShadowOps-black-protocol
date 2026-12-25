@@ -3,8 +3,8 @@
 Run with Blender 4.x/5.x:  blender -b -P tools/build_weapons.py
 or with the bpy module:    python tools/build_weapons.py
 
-Three generic pistols, not any particular maker's design: the Kyonshang 2000, a
-worn entry-tier pistol (the starting sidearm), a duty pistol and its suppressed variant,
+Generic weapons from invented makers, not any particular maker's design: the Kyonshang
+P-25 pocket pistol (the starting sidearm), a plated .22, a snub revolver, a duty pistol and its suppressed variant,
 plus a compact machine pistol with a vertical foregrip.
 Authored in Blender axes: X right, Y forward (muzzle), Z up, origin at the
 middle of the grip.  The glTF exporter turns that into Godot's Y up, -Z
@@ -38,6 +38,7 @@ SURFACES = {
     "wood": ((0.33, 0.21, 0.12), 0.0, 0.70),
     "glass": ((0.16, 0.30, 0.42), 0.60, 0.12),
     "olive": ((0.23, 0.25, 0.17), 0.15, 0.72),
+    "chrome": ((0.72, 0.73, 0.75), 0.60, 0.26),
 }
 
 RAKE = math.radians(17.0)  # the grip leans back toward the shooter
@@ -312,59 +313,122 @@ def export(name):
     print("%s objects=%d triangles=%d bytes=%d" % (name, len(bpy.data.objects), triangles, path.stat().st_size))
 
 
-def kyonshang_2000():
-    """The starting sidearm, from an invented works: a cheap steel pistol with an
-    exposed hammer, a rounded slide and a taped grip."""
+def pocket_frame(rake, grip_mat, guard_mat, butt):
+    """What the two pocket pistols share: a stubby frame, a small guard and a short grip."""
+    prism("Frame", [(-0.0400, 0.0100), (-0.0330, 0.0135), (0.0760, 0.0135), (0.0740, 0.0020), (0.0600, -0.0040),
+                    (0.0200, -0.0050), (-0.0220, -0.0030), (-0.0320, 0.0050)], 0.0094, guard_mat, bevel=0.0022)
+    prism("Guard", [(0.0450, -0.0040), (0.0525, -0.0040), (0.0505, -0.0190), (0.0440, -0.0268), (0.0240, -0.0268),
+                    (0.0160, -0.0215), (0.0250, -0.0212), (0.0405, -0.0212), (0.0450, -0.0165)], 0.0040, guard_mat, bevel=0.0012)
+    prism("Trigger", [(0.0235, -0.0035), (0.0308, -0.0035), (0.0280, -0.0090), (0.0278, -0.0135), (0.0302, -0.0180),
+                      (0.0340, -0.0196), (0.0258, -0.0196), (0.0220, -0.0150), (0.0214, -0.0095)], 0.0026, "steel", bevel=0.0006)
+    grip = [(0.0232, 0.0060), (0.0236, -0.0120), (0.0240, -0.0400), (0.0252, -0.0900), (0.0262, -0.1140), (-0.0262, -0.1145),
+            (-0.0296, -0.0760), (-0.0280, -0.0320), (-0.0258, 0.0070)]
+    prism("Grip", raked(shorter(grip, butt), rake), 0.0112, grip_mat, bevel=0.0040)
+    prism("Baseplate", raked(shorter([(0.0280, -0.1125), (0.0290, -0.1215), (-0.0272, -0.1215), (-0.0280, -0.1130)], butt), rake),
+          0.0119, "steel", bevel=0.0016)
+    cylinder("MagRelease", (-0.0118, 0.0035, -0.0040), (-0.0090, 0.0035, -0.0040), 0.0038, "steel", sides=10)
+
+
+def kyonshang_p25():
+    """The starting sidearm, from an invented works: a tiny .25 pocket pistol, cheap
+    cast slide, striker fired, with a turn of tape where a grip plate cracked."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    half = 0.0100
-    lean = math.radians(9)
-    slide = section("Slide", [(-half, 0.0130), (half, 0.0130), (half, 0.0360), (0.0078, 0.0428), (0.0036, 0.0452),
-                              (-0.0036, 0.0452), (-0.0078, 0.0428), (-half, 0.0360)], -0.0400, 0.1130, "worn", bevel=0.0010)
-    cut(slide, [box("brow", (0, 0.1170, 0.0465), (0.0150, 0.0100, 0.0040), "worn", bevel=0, tilt=math.radians(-35)),
-                box("port", (0.0095, 0.0350, 0.0395), (0.0070, 0.0165, 0.0080), "worn", bevel=0)])
-    side_grooves(slide, [-0.0340 + i * 0.0052 for i in range(5)], half, 0.0270, 0.0110)
-    box("Chamber", (0.0010, 0.0350, 0.0325), (0.0064, 0.0163, 0.0068), "steel", bevel=0.0020)
-    cylinder("Barrel", (0, 0.1040, 0.0225), (0, 0.1170, 0.0225), 0.0052, "steel", sides=16)
-    cylinder("Bore", (0, 0.1165, 0.0225), (0, 0.1178, 0.0225), 0.0033, "bore", sides=12)
+    half = 0.0095
+    lean = math.radians(14)
+    slide = section("Slide", [(-half, 0.0130), (half, 0.0130), (half, 0.0340), (0.0070, 0.0400), (-0.0070, 0.0400),
+                              (-half, 0.0340)], -0.0380, 0.0800, "worn", bevel=0.0012)
+    cut(slide, [box("brow", (0, 0.0840, 0.0420), (0.0150, 0.0100, 0.0040), "worn", bevel=0, tilt=math.radians(-35)),
+                box("port", (0.0090, 0.0240, 0.0355), (0.0065, 0.0125, 0.0070), "worn", bevel=0)])
+    side_grooves(slide, [-0.0320 + i * 0.0048 for i in range(5)], half, 0.0250, 0.0095)
+    box("Chamber", (0.0010, 0.0240, 0.0295), (0.0060, 0.0123, 0.0060), "steel", bevel=0.0018)
+    cylinder("Barrel", (0, 0.0720, 0.0215), (0, 0.0830, 0.0215), 0.0044, "steel", sides=14)
+    cylinder("Bore", (0, 0.0825, 0.0215), (0, 0.0838, 0.0215), 0.0024, "bore", sides=10)
     for side in (-1, 1):
-        prism("SightRear%s" % ("L" if side < 0 else "R"), [(-0.0370, 0.0440), (-0.0290, 0.0440), (-0.0320, 0.0505), (-0.0370, 0.0505)],
-              0.0022, "worn", bevel=0.0004, x=side * 0.0042)
-    prism("SightFront", [(0.0980, 0.0440), (0.1085, 0.0440), (0.1065, 0.0502), (0.1030, 0.0502)], 0.0015, "worn", bevel=0.0003)
-    prism("SlideSafety", [(-0.0300, 0.0345), (-0.0160, 0.0360), (-0.0140, 0.0325), (-0.0290, 0.0300)], 0.0010, "steel",
-          bevel=0.0004, x=-0.0103)
-
-    prism("Frame", [(-0.0440, 0.0095), (-0.0360, 0.0135), (0.1080, 0.0135), (0.1060, 0.0020), (0.0900, -0.0040),
-                    (0.0500, -0.0045), (0.0200, -0.0050), (-0.0220, -0.0030), (-0.0340, 0.0050)], 0.0103, "scuffed", bevel=0.0024)
-    prism("Guard", [(0.0520, -0.0040), (0.0600, -0.0040), (0.0585, -0.0180), (0.0530, -0.0270), (0.0420, -0.0305),
-                    (0.0240, -0.0300), (0.0150, -0.0240), (0.0240, -0.0240), (0.0410, -0.0242), (0.0490, -0.0205),
-                    (0.0522, -0.0140)], 0.0045, "scuffed", bevel=0.0012)
-    prism("Trigger", [(0.0240, -0.0035), (0.0318, -0.0035), (0.0288, -0.0095), (0.0285, -0.0150), (0.0312, -0.0200),
-                      (0.0358, -0.0222), (0.0268, -0.0222), (0.0226, -0.0170), (0.0218, -0.0100)], 0.0028, "worn", bevel=0.0006)
-    prism("Hammer", [(-0.0400, 0.0150), (-0.0420, 0.0300), (-0.0485, 0.0405), (-0.0545, 0.0415), (-0.0550, 0.0350),
-                     (-0.0495, 0.0330), (-0.0470, 0.0240), (-0.0465, 0.0140)], 0.0032, "steel", bevel=0.0008)
-
-    grip = [(0.0262, 0.0060), (0.0264, -0.0110), (0.0268, -0.0400), (0.0285, -0.0900), (0.0300, -0.1140), (-0.0300, -0.1145),
-            (-0.0335, -0.0760), (-0.0310, -0.0320), (-0.0285, 0.0070)]
-    prism("Grip", raked(shorter(grip, KYON_BUTT), lean), 0.0126, "scuffed", bevel=0.0048)
-    # Electrical tape wound round the grip, a little crooked.
-    for i in range(5):
-        top = -0.0270 - i * 0.0090
+        prism("SightRear%s" % ("L" if side < 0 else "R"), [(-0.0355, 0.0395), (-0.0290, 0.0395), (-0.0312, 0.0440), (-0.0355, 0.0440)],
+              0.0018, "worn", bevel=0.0004, x=side * 0.0036)
+    prism("SightFront", [(0.0680, 0.0395), (0.0765, 0.0395), (0.0748, 0.0442), (0.0718, 0.0442)], 0.0012, "worn", bevel=0.0003)
+    pocket_frame(lean, "scuffed", "scuffed", 0.62)
+    for i in range(3):
+        top = -0.0280 - i * 0.0095
         skew = 0.0022 if i % 2 else -0.0016
-        prism("Tape%d" % i, raked([(0.0284, top), (0.0284, top - 0.0068 + skew), (-0.0326, top - 0.0068 - skew), (-0.0326, top)], lean),
-              0.0131, "tape", bevel=0.0012)
+        prism("Tape%d" % i, raked([(0.0254, top), (0.0254, top - 0.0070 + skew), (-0.0290, top - 0.0070 - skew), (-0.0290, top)], lean),
+              0.0117, "tape", bevel=0.0012)
     badge = rake_point(0.0, -0.0140)
     for side in (-1, 1):
-        disc("Badge%d" % side, side, 0.0127, badge.y, badge.z, 0.0060, "brass")
-        lettering("MarkBadge%d" % side, "K", side, 0.0134, badge.y, badge.z, 0.0080, "bore")
-    prism("Baseplate", raked(shorter([(0.0320, -0.1125), (0.0330, -0.1215), (-0.0310, -0.1215), (-0.0318, -0.1130)], KYON_BUTT), lean),
-          0.0134, "worn", bevel=0.0018)
-    cylinder("MagRelease", (-0.0132, 0.0040, -0.0040), (-0.0098, 0.0040, -0.0040), 0.0042, "worn", sides=10)
-    for i, y in enumerate((-0.0140, 0.0560)):
-        disc("Pin%d" % i, -1, 0.0102, y, 0.0040, 0.0026, "worn", sides=8)
-
-    lettering("DotMarkModel", "KYONSHANG  M2000", -1, half + 0.0003, 0.0500, 0.0295, 0.0088)
-    lettering("DotMarkCal", "CAL 9mm  No 048213", 1, half + 0.0003, 0.0780, 0.0280, 0.0058)
+        disc("Badge%d" % side, side, 0.0113, badge.y, badge.z, 0.0054, "brass")
+        lettering("MarkBadge%d" % side, "K", side, 0.0120, badge.y, badge.z, 0.0072, "bore")
+    lettering("DotMarkModel", "KYONSHANG  P-25", -1, half + 0.0003, 0.0250, 0.0270, 0.0072)
+    lettering("DotMarkCal", ".25  No 048213", 1, half + 0.0003, 0.0530, 0.0240, 0.0052)
     export("pistol_kyonshang.glb")
+
+
+def harlan_j22():
+    """Harlan J-22, from an invented works: a bright plated .22 with a square slide
+    and brown plastic grips."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    half = 0.0092
+    lean = math.radians(14)
+    slide = section("Slide", [(-half, 0.0130), (half, 0.0130), (half, 0.0378), (0.0078, 0.0392), (-0.0078, 0.0392),
+                              (-half, 0.0378)], -0.0420, 0.0920, "chrome", bevel=0.0007)
+    cut(slide, [box("port", (0.0090, 0.0280, 0.0355), (0.0062, 0.0135, 0.0065), "chrome", bevel=0)])
+    side_grooves(slide, [-0.0365 + i * 0.0038 for i in range(8)], half, 0.0270, 0.0100)
+    box("Chamber", (0.0008, 0.0280, 0.0295), (0.0058, 0.0133, 0.0058), "steel", bevel=0.0016)
+    cylinder("Barrel", (0, 0.0860, 0.0215), (0, 0.0945, 0.0215), 0.0040, "steel", sides=14)
+    cylinder("Bore", (0, 0.0940, 0.0215), (0, 0.0953, 0.0215), 0.0019, "bore", sides=10)
+    prism("SightRear", [(-0.0400, 0.0388), (-0.0320, 0.0388), (-0.0345, 0.0432), (-0.0400, 0.0432)], 0.0042, "chrome", bevel=0.0004)
+    prism("SightFront", [(0.0800, 0.0388), (0.0880, 0.0388), (0.0866, 0.0430), (0.0840, 0.0430)], 0.0011, "chrome", bevel=0.0003)
+    prism("Safety", [(-0.0340, 0.0110), (-0.0190, 0.0120), (-0.0180, 0.0080), (-0.0330, 0.0066)], 0.0010, "steel",
+          bevel=0.0004, x=-0.0099)
+    pocket_frame(lean, "frame", "frame", 0.66)
+    panel = [(0.0170, -0.0220), (0.0185, -0.0860), (-0.0222, -0.0875), (-0.0240, -0.0520), (-0.0190, -0.0220)]
+    for side in (-1, 1):
+        prism("Panel%d" % side, raked(shorter(panel, 0.66), lean), 0.0006, "wood", bevel=0.0003, x=side * 0.0113)
+        badge = rake_point(-0.0010, -0.0200)
+        disc("Badge%d" % side, side, 0.0113, badge.y, badge.z, 0.0050, "chrome")
+        lettering("MarkBadge%d" % side, "H", side, 0.0120, badge.y, badge.z, 0.0064, "bore")
+    lettering("DotMarkModel", "HARLAN  J-22", -1, half + 0.0003, 0.0330, 0.0260, 0.0078, "bore")
+    lettering("DotMarkCal", ".22 LR", 1, half + 0.0003, 0.0660, 0.0250, 0.0060, "bore")
+    export("pistol_harlan.glb")
+
+
+def rossetti_68():
+    """Rossetti 68, from an invented works: a snub .38 revolver with a fluted
+    cylinder, an exposed hammer and worn walnut grips. Nothing on it is named
+    like a slide part, so nothing moves when a dud round is cleared."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    axis = 0.0250
+    lean = math.radians(20)
+    drum = cylinder("Cylinder", (0, 0.0040, 0.0175), (0, 0.0500, 0.0175), 0.0190, "worn", sides=30)
+    cut(drum, [cylinder("flute%d" % i, (math.cos(a) * 0.0215, 0.0140, 0.0175 + math.sin(a) * 0.0215),
+                        (math.cos(a) * 0.0215, 0.0520, 0.0175 + math.sin(a) * 0.0215), 0.0052, "bore", sides=12)
+               for i, a in enumerate(math.radians(30 + 60 * k) for k in range(6))])
+    cylinder("Pin", (0, 0.0500, 0.0175), (0, 0.0600, 0.0175), 0.0036, "steel", sides=10)
+    # The frame goes round the drum: a top strap, the recoil shield and the yoke under the barrel.
+    prism("TopStrap", [(-0.0180, 0.0365), (0.0600, 0.0365), (0.0600, 0.0420), (-0.0080, 0.0420)], 0.0060, "worn", bevel=0.0008)
+    prism("Shield", [(-0.0280, -0.0020), (0.0030, -0.0020), (0.0030, 0.0400), (-0.0120, 0.0400), (-0.0250, 0.0250)], 0.0098, "worn", bevel=0.0016)
+    prism("Yoke", [(0.0510, -0.0030), (0.0640, -0.0030), (0.0640, 0.0390), (0.0510, 0.0390)], 0.0070, "worn", bevel=0.0012)
+    prism("Frame", [(-0.0300, 0.0060), (0.0600, 0.0010), (0.0560, -0.0050), (-0.0200, -0.0060), (-0.0320, -0.0010)], 0.0086, "worn", bevel=0.0016)
+    cylinder("Barrel", (0, 0.0620, axis + 0.0040), (0, 0.1140, axis + 0.0040), 0.0078, "worn", sides=18)
+    cylinder("Bore", (0, 0.1135, axis + 0.0040), (0, 0.1148, axis + 0.0040), 0.0046, "bore", sides=12)
+    prism("Rib", [(0.0600, 0.0350), (0.1140, 0.0350), (0.1140, 0.0390), (0.0600, 0.0400)], 0.0026, "worn", bevel=0.0004)
+    cylinder("Ejector", (0, 0.0600, 0.0175), (0, 0.0900, 0.0175), 0.0030, "steel", sides=10)
+    prism("BladeFront", [(0.0980, 0.0388), (0.1120, 0.0388), (0.1100, 0.0470), (0.1055, 0.0470)], 0.0014, "steel", bevel=0.0003)
+    prism("Guard", [(0.0420, -0.0050), (0.0500, -0.0050), (0.0480, -0.0220), (0.0400, -0.0310), (0.0180, -0.0300),
+                    (0.0100, -0.0230), (0.0190, -0.0228), (0.0370, -0.0250), (0.0425, -0.0190)], 0.0040, "worn", bevel=0.0012)
+    prism("Trigger", [(0.0190, -0.0050), (0.0265, -0.0050), (0.0236, -0.0105), (0.0234, -0.0155), (0.0260, -0.0205),
+                      (0.0300, -0.0222), (0.0212, -0.0222), (0.0174, -0.0170), (0.0168, -0.0110)], 0.0028, "steel", bevel=0.0006)
+    prism("Hammer", [(-0.0250, 0.0180), (-0.0270, 0.0330), (-0.0340, 0.0430), (-0.0420, 0.0445), (-0.0425, 0.0385),
+                     (-0.0355, 0.0360), (-0.0320, 0.0270), (-0.0315, 0.0160)], 0.0030, "steel", bevel=0.0008)
+    grip = [(0.0140, 0.0050), (0.0128, -0.0240), (0.0176, -0.0520), (0.0208, -0.0800), (0.0232, -0.0920), (-0.0240, -0.0960),
+            (-0.0290, -0.0700), (-0.0284, -0.0360), (-0.0300, -0.0060), (-0.0262, 0.0080)]
+    prism("Grip", raked(grip, lean), 0.0120, "wood", bevel=0.0060)
+    medal = rake_point(-0.0040, -0.0200)
+    for side in (-1, 1):
+        disc("Badge%d" % side, side, 0.0121, medal.y, medal.z, 0.0052, "brass")
+        lettering("MarkBadge%d" % side, "R", side, 0.0128, medal.y, medal.z, 0.0068, "bore")
+    lettering("MarkModel", "ROSSETTI  68", -1, 0.0081, 0.0880, axis + 0.0040, 0.0066)
+    lettering("MarkCal", ".38 SPL", 1, 0.0081, 0.0880, axis + 0.0040, 0.0062)
+    export("revolver_rossetti.glb")
 
 
 def compact_smg():
@@ -686,7 +750,9 @@ def extension(name, rake, pivot_z, top, half_x, half_y, drop, steel):
 
 
 def build():
-    kyonshang_2000()
+    kyonshang_p25()
+    harlan_j22()
+    rossetti_68()
     service_pistol("pistol.glb", suppressed=False)
     service_pistol("pistol_suppressed.glb", suppressed=True)
     compact_smg()
@@ -695,7 +761,8 @@ def build():
     rocket_launcher()
     suppressor()
     extension("ext_service.glb", RAKE, 0.0120, -0.1063, 0.0132, 0.0300, 0.0220, "steel")
-    extension("ext_kyonshang.glb", math.radians(9), 0.0120, -0.0952, 0.0130, 0.0300, 0.0200, "worn")
+    extension("ext_kyonshang.glb", math.radians(14), 0.0120, -0.0830, 0.0116, 0.0250, 0.0200, "worn")
+    extension("ext_harlan.glb", math.radians(14), 0.0120, -0.0869, 0.0116, 0.0250, 0.0200, "steel")
     extension("ext_smg.glb", RAKE, 0.0120, -0.2175, 0.0135, 0.0270, 0.0420, "steel")
 
 

@@ -16,7 +16,7 @@ static func stream(key: String) -> AudioStreamWAV:
 	return cache[key]
 
 static func keys() -> Array:
-	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg", "fire_field_mg", "fire_marksman_rifle", "fire_rocket_launcher",
+	return ["fire_kyonshang_2000", "fire_harlan_22", "fire_rossetti_38", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg", "fire_field_mg", "fire_marksman_rifle", "fire_rocket_launcher",
 		"guard_fire", "whiz", "hit", "headshot", "plate", "impact", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
 		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise", "bells", "tarantella"]
 
@@ -77,6 +77,23 @@ static func build(key: String) -> PackedFloat32Array:
 			noise(b, rng, 0.012, 0.45, 0.22, 0.17, 700.0, 80.0)
 			echo(b, 0.028, 0.28)
 			return finish(b, 0.9)
+		"fire_harlan_22":
+			# A small, sharp snap with hardly any body to it.
+			var b := blank(0.4)
+			noise(b, rng, 0.0, 0.02, 0.8, 0.004, 12000.0, 3500.0)
+			noise(b, rng, 0.0, 0.08, 0.45, 0.022, 3200.0, 400.0)
+			thump(b, 0.0, 0.08, 0.3, 0.03, 260.0, 130.0)
+			echo(b, 0.024, 0.22)
+			return finish(b, 0.65)
+		"fire_rossetti_38":
+			# A revolver's flat boom, with a long tail off the walls.
+			var b := blank(0.75)
+			noise(b, rng, 0.0, 0.04, 1.0, 0.007, 8000.0, 1500.0)
+			noise(b, rng, 0.0, 0.2, 0.95, 0.06, 1100.0, 70.0)
+			thump(b, 0.0, 0.26, 1.0, 0.08, 130.0, 45.0)
+			noise(b, rng, 0.015, 0.6, 0.3, 0.22, 600.0, 60.0)
+			echo(b, 0.034, 0.34)
+			return finish(b, 0.95)
 		"fire_service_pistol":
 			var b := blank(0.55)
 			noise(b, rng, 0.0, 0.03, 1.0, 0.005, 11000.0, 2500.0)

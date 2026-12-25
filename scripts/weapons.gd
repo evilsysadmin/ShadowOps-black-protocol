@@ -5,14 +5,26 @@ extends RefCounted
 
 const Earshot = preload("res://scripts/noise.gd")
 const STARTER := "kyonshang_2000"
-const ORDER := ["kyonshang_2000", "service_pistol", "suppressed_pistol", "compact_smg"]
+const ORDER := ["kyonshang_2000", "harlan_22", "rossetti_38", "service_pistol", "suppressed_pistol", "compact_smg"]
 const CATALOG := {
 	"kyonshang_2000": {
-		"range": 18.0, "precise": 7.0, "kick": 0.008, "weight": 1.1, "name": "Kyonshang 2000", "cost": 0, "magazine": 7, "damage": 1, "cooldown": 0.42, "reload": 1.60,
-		"noise": 16.0, "flash": 1.0, "model": "res://assets/weapons/pistol_kyonshang.glb",
-		"muzzle": Vector3(0.0, 0.1170, 0.0225), "ext_model": "res://assets/weapons/ext_kyonshang.glb",
+		"range": 15.0, "precise": 5.0, "kick": 0.007, "weight": 0.5, "name": "Kyonshang P-25", "cost": 0, "magazine": 7, "damage": 1, "cooldown": 0.42, "reload": 1.60,
+		"noise": 12.0, "flash": 0.7, "model": "res://assets/weapons/pistol_kyonshang.glb",
+		"muzzle": Vector3(0.0, 0.0840, 0.0215), "ext_model": "res://assets/weapons/ext_kyonshang.glb",
 		"condition": 0.6,
-		"note": "Entry-tier export pistol with a taped grip. Slow and loud, but it was cheap, and it will do for now."},
+		"note": "A .25 that fits in a shirt pocket, with a taped grip. Weak and short, but it was what you could get."},
+	"harlan_22": {
+		"range": 18.0, "precise": 8.0, "kick": 0.004, "weight": 0.5, "name": "Harlan J-22", "cost": 30, "magazine": 8, "damage": 1, "cooldown": 0.30, "reload": 1.50,
+		"noise": 10.0, "flash": 0.6, "model": "res://assets/weapons/pistol_harlan.glb",
+		"muzzle": Vector3(0.0, 0.0955, 0.0215), "ext_model": "res://assets/weapons/ext_harlan.glb",
+		"condition": 0.65,
+		"note": "Plated .22 with plastic grips. Quick and fairly quiet; it takes three to put a man down."},
+	"rossetti_38": {
+		"range": 24.0, "precise": 10.0, "kick": 0.010, "weight": 0.9, "name": "Rossetti 68", "cost": 60, "magazine": 6, "damage": 2, "cooldown": 0.50, "reload": 2.60,
+		"noise": 17.0, "flash": 1.4, "model": "res://assets/weapons/revolver_rossetti.glb", "no_magazine": true, "no_suppressor": true,
+		"muzzle": Vector3(0.0, 0.1150, 0.0290), "ext_model": "",
+		"condition": 0.75,
+		"note": "Snub .38 revolver, thirty years in somebody's drawer. Two hits, a great bang and a slow reload."},
 	"service_pistol": {
 		"range": 30.0, "precise": 15.0, "kick": 0.006, "weight": 0.9, "name": "Orlan DP-9", "cost": 90, "magazine": 10, "damage": 2, "cooldown": 0.26, "reload": 1.20,
 		"noise": 14.0, "flash": 1.0, "model": "res://assets/weapons/pistol.glb",

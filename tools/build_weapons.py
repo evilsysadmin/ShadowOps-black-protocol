@@ -35,6 +35,9 @@ SURFACES = {
     "mark": ((0.66, 0.67, 0.66), 0.35, 0.45),
     "panel": ((0.095, 0.098, 0.105), 0.0, 0.92),
     "brass": ((0.62, 0.50, 0.26), 0.75, 0.38),
+    "wood": ((0.33, 0.21, 0.12), 0.0, 0.70),
+    "glass": ((0.16, 0.30, 0.42), 0.60, 0.12),
+    "olive": ((0.23, 0.25, 0.17), 0.15, 0.72),
 }
 
 RAKE = math.radians(17.0)  # the grip leans back toward the shooter
@@ -460,83 +463,202 @@ def compact_smg():
     export("smg_compact.glb")
 
 
+def cone(name, start, end, first, last, up, mat, sides=20, x=0.0, bevel=0.0006):
+    """A round body along the gun whose radius goes from first to last."""
+    ring = lambda y, r: [(x + r * math.cos(math.tau * i / sides), y, up + r * math.sin(math.tau * i / sides)) for i in range(sides)]
+    return solid(name, [ring(start, first), ring(end, last)], mat, bevel)
+
+
 def long_grip():
     """Pistol grip and trigger group shared by the long arms, at the origin like the handguns'."""
-    box("GuardFront", (0, 0.0460, -0.0140), (0.0040, 0.0045, 0.0170), "frame", bevel=0.0010)
-    box("GuardBottom", (0, 0.0120, -0.0290), (0.0040, 0.0360, 0.0045), "frame", bevel=0.0010)
-    box("Trigger", (0, 0.0190, -0.0100), (0.0024, 0.0042, 0.0125), "steel", bevel=0.0006, tilt=math.radians(-10))
-    box("Grip", (0, 0.0, -0.0560), (0.0140, 0.0270, 0.0620), "frame", bevel=0.0030, tilt=-RAKE, pivot=(0, 0.0, 0.0120))
+    prism("Guard", [(0.0470, 0.0080), (0.0560, 0.0080), (0.0520, -0.0240), (0.0430, -0.0335), (0.0140, -0.0335),
+                    (0.0120, -0.0260), (0.0400, -0.0265), (0.0465, -0.0200)], 0.0042, "frame", bevel=0.0010)
+    prism("Trigger", [(0.0170, 0.0060), (0.0250, 0.0060), (0.0222, -0.0070), (0.0218, -0.0150), (0.0246, -0.0200),
+                      (0.0290, -0.0222), (0.0202, -0.0225), (0.0162, -0.0180), (0.0155, -0.0100)], 0.0026, "steel", bevel=0.0006)
+    prism("Grip", raked([(0.0265, 0.0080), (0.0255, -0.0220), (0.0305, -0.0340), (0.0265, -0.0480), (0.0310, -0.0620),
+                         (0.0272, -0.0780), (0.0300, -0.1140), (-0.0270, -0.1180), (-0.0305, -0.0760), (-0.0275, -0.0300),
+                         (-0.0300, 0.0080)], RAKE), 0.0140, "frame", bevel=0.0050)
+    for side in (-1, 1):
+        prism("Panel%d" % side, raked([(0.0180, -0.0360), (0.0190, -0.1040), (-0.0200, -0.1060), (-0.0215, -0.0360)], RAKE),
+              0.0006, "panel", bevel=0.0003, x=side * 0.0141)
 
 
 def machine_gun():
-    """A belt-fed squad gun: deep receiver, a shrouded heavy barrel, a box of belt under it and a bipod."""
+    """Dravik MG-6, from an invented works: a belt-fed squad gun with a drilled heat shield,
+    a gas tube, an arched carrying handle, a box of belt under the feed tray and a folded bipod."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     long_grip()
-    box("Receiver", (0, 0.0700, 0.0340), (0.0230, 0.1500, 0.0330), "slide", bevel=0.0030)
-    box("FeedCover", (0, 0.0500, 0.0730), (0.0200, 0.0850, 0.0090), "frame", bevel=0.0020)
-    shroud = cylinder("Shroud", (0, 0.2200, 0.0360), (0, 0.4400, 0.0360), 0.0230, "frame", sides=18)
-    cut(shroud, [box("v%d" % i, (0, 0.2450 + i * 0.0320, 0.0360), (0.0300, 0.0080, 0.0080), "bore", bevel=0) for i in range(6)])
-    cylinder("Barrel", (0, 0.4300, 0.0360), (0, 0.5400, 0.0360), 0.0125, "steel", sides=14)
-    cylinder("Brake", (0, 0.5350, 0.0360), (0, 0.5750, 0.0360), 0.0180, "steel", sides=10)
-    cylinder("Bore", (0, 0.5740, 0.0360), (0, 0.5770, 0.0360), 0.0060, "bore", sides=10)
-    box("Box", (-0.0100, 0.1150, -0.0600), (0.0400, 0.0520, 0.0550), "scuffed", bevel=0.0040)
-    box("Latch", (-0.0505, 0.1150, -0.0220), (0.0030, 0.0140, 0.0100), "steel", bevel=0.0008)
+    half = 0.0230
+    section("Receiver", [(-half, 0.0030), (half, 0.0030), (half, 0.0560), (0.0170, 0.0670), (-0.0170, 0.0670), (-half, 0.0560)],
+            -0.0800, 0.2200, "slide", bevel=0.0020)
+    prism("FeedCover", [(-0.0350, 0.0660), (0.1350, 0.0660), (0.1300, 0.0810), (0.1050, 0.0890), (-0.0150, 0.0890),
+                        (-0.0350, 0.0780)], 0.0200, "frame", bevel=0.0030)
+    for i in range(3):
+        box("CoverRib%d" % i, (0, 0.0150 + i * 0.0350, 0.0895), (0.0140, 0.0050, 0.0016), "steel", bevel=0.0005)
+    cylinder("Hinge", (-0.0240, 0.1330, 0.0730), (0.0240, 0.1330, 0.0730), 0.0050, "steel", sides=10)
+    box("CoverCatch", (0, -0.0380, 0.0760), (0.0090, 0.0040, 0.0100), "steel", bevel=0.0010)
+    cylinder("Handle", (0.0220, 0.0900, 0.0280), (0.0420, 0.0900, 0.0280), 0.0055, "steel", sides=10)
+    box("Track", (0.0232, 0.0550, 0.0280), (0.0008, 0.0580, 0.0030), "bore", bevel=0)
+
+    shield = cylinder("Shroud", (0, 0.2200, 0.0360), (0, 0.4300, 0.0360), 0.0230, "frame", sides=24)
+    holes = [cylinder("inside", (0, 0.2250, 0.0360), (0, 0.4250, 0.0360), 0.0195, "bore", sides=24)]
     for i in range(6):
-        cylinder("Round%d" % i, (-0.0300 + i * 0.0050, 0.0700 + i * 0.0150, 0.0010 + i * 0.0060), (-0.0300 + i * 0.0050, 0.0950 + i * 0.0150, 0.0010 + i * 0.0060), 0.0045, "tape", sides=8)
-    box("Carry", (0, 0.1500, 0.1100), (0.0060, 0.0450, 0.0060), "frame", bevel=0.0018)
-    box("CarryPost", (0, 0.1150, 0.0900), (0.0050, 0.0050, 0.0180), "frame", bevel=0.0010)
+        y = 0.2450 + i * 0.0320
+        holes.append(cylinder("hx%d" % i, (-0.0300, y, 0.0360), (0.0300, y, 0.0360), 0.0075, "bore", sides=12))
+        holes.append(cylinder("hz%d" % i, (0, y + 0.0160, 0.0060), (0, y + 0.0160, 0.0660), 0.0070, "bore", sides=12))
+    cut(shield, holes)
+    cylinder("Barrel", (0, 0.2150, 0.0360), (0, 0.5400, 0.0360), 0.0110, "steel", sides=16)
+    cylinder("GasTube", (0, 0.2200, 0.0060), (0, 0.4550, 0.0060), 0.0072, "steel", sides=12)
+    box("GasBlock", (0, 0.4550, 0.0200), (0.0100, 0.0100, 0.0240), "frame", bevel=0.0016)
+    flash = cylinder("Brake", (0, 0.5300, 0.0360), (0, 0.5750, 0.0360), 0.0170, "steel", sides=18)
+    cut(flash, [box("f%d" % i, (0, 0.5660, 0.0360), (0.0260 if i else 0.0030, 0.0170, 0.0030 if i else 0.0260), "bore", bevel=0)
+                for i in range(2)])
+    cylinder("Bore", (0, 0.5740, 0.0360), (0, 0.5760, 0.0360), 0.0062, "bore", sides=12)
+    prism("SightFront", [(0.4420, 0.0550), (0.4660, 0.0550), (0.4580, 0.0900), (0.4520, 0.0900)], 0.0022, "frame", bevel=0.0006)
+    cylinder("FrontCollar", (0, 0.4400, 0.0360), (0, 0.4680, 0.0360), 0.0200, "frame", sides=18)
+    prism("SightRear", [(-0.0700, 0.0660), (-0.0480, 0.0660), (-0.0520, 0.1000), (-0.0660, 0.1000)], 0.0090, "frame", bevel=0.0010)
+
+    for i, (y, up) in enumerate(((0.1620, 0.0890), (0.2250, 0.0660))):
+        cylinder("CarryLeg%d" % i, (0, y, up - 0.0200), (0, y - 0.0100 if i else y + 0.0060, 0.1180), 0.0045, "steel", sides=10)
+    prism("Carry", [(0.1600, 0.1140), (0.1700, 0.1270), (0.2100, 0.1270), (0.2200, 0.1140), (0.2100, 0.1150), (0.2050, 0.1180),
+                    (0.1750, 0.1180), (0.1700, 0.1140)], 0.0085, "wood", bevel=0.0024)
+
+    # The belt box, ribbed and stencilled, hung under the left of the tray.
+    box("Box", (-0.0120, 0.1150, -0.0580), (0.0400, 0.0520, 0.0530), "olive", bevel=0.0060)
+    box("BoxLid", (-0.0120, 0.1150, -0.0040), (0.0420, 0.0545, 0.0045), "olive", bevel=0.0016)
+    box("BoxClip", (-0.0535, 0.1150, -0.0170), (0.0022, 0.0130, 0.0110), "steel", bevel=0.0008)
+    for i in range(2):
+        box("BoxRib%d" % i, (-0.0525, 0.0780 + i * 0.0740, -0.0600), (0.0012, 0.0045, 0.0440), "olive", bevel=0.0006)
+    lettering("MarkBoxCal", "7.62x54R", -1, 0.0524, 0.1150, -0.0520, 0.0150)
+    lettering("MarkBoxCount", "100", -1, 0.0524, 0.1150, -0.0760, 0.0200)
+    # Belt climbing from the box into the feed tray.
+    for i, (x, up) in enumerate(((-0.0500, 0.0060), (-0.0490, 0.0200), (-0.0450, 0.0335), (-0.0390, 0.0455), (-0.0310, 0.0550), (-0.0245, 0.0620))):
+        cylinder("Round%d" % i, (x, 0.0650, up), (x, 0.1050, up), 0.0056, "brass", sides=10)
+        cylinder("Tip%d" % i, (x, 0.1050, up), (x, 0.1220, up), 0.0036, "worn", sides=8)
+        box("Link%d" % i, (x, 0.0840, up), (0.0064, 0.0060, 0.0064), "bore", bevel=0.0012)
+
     for side in (-1, 1):
-        cylinder("Leg%d" % side, (side * 0.0180, 0.4100, 0.0150), (side * 0.0340, 0.2700, -0.0050), 0.0055, "frame", sides=8)
-    box("Stock", (0, -0.1300, 0.0250), (0.0180, 0.0550, 0.0300), "frame", bevel=0.0050)
-    box("StockDrop", (0, -0.1650, -0.0050), (0.0170, 0.0220, 0.0500), "frame", bevel=0.0050)
-    box("StockPad", (0, -0.1920, 0.0100), (0.0200, 0.0060, 0.0650), "bore", bevel=0.0024)
-    box("Foregrip", (0, 0.2350, -0.0100), (0.0160, 0.0450, 0.0180), "frame", bevel=0.0040)
+        cylinder("Leg%d" % side, (side * 0.0140, 0.4450, -0.0010), (side * 0.0280, 0.2550, -0.0120), 0.0052, "frame", sides=10)
+        box("Foot%d" % side, (side * 0.0288, 0.2460, -0.0124), (0.0070, 0.0110, 0.0045), "frame", bevel=0.0014)
+    box("Foregrip", (0, 0.2150, -0.0140), (0.0170, 0.0420, 0.0165), "wood", bevel=0.0070)
+
+    stock = prism("Stock", [(-0.0800, 0.0600), (-0.1850, 0.0600), (-0.1900, -0.0520), (-0.1620, -0.0560), (-0.1150, 0.0020),
+                            (-0.0800, 0.0120)], 0.0170, "wood", bevel=0.0060)
+    cut(stock, [prism("hole", [(-0.1150, 0.0400), (-0.1620, 0.0400), (-0.1640, -0.0200), (-0.1180, 0.0200)], 0.0300, "wood", bevel=0)])
+    box("StockPad", (0, -0.1930, 0.0030), (0.0190, 0.0055, 0.0630), "bore", bevel=0.0024)
+    cylinder("SlingLoop", (-0.0180, -0.1700, -0.0300), (-0.0215, -0.1700, -0.0300), 0.0070, "steel", sides=12)
+
+    lettering("MarkModel", "DRAVIK  MG-6", -1, half + 0.0003, -0.0100, 0.0400, 0.0180)
+    lettering("MarkCal", "7.62x54R", -1, half + 0.0003, 0.1750, 0.0250, 0.0110)
+    lettering("MarkMaker", "DRAVIK ZAVOD", 1, half + 0.0003, 0.1550, 0.0450, 0.0130)
+    lettering("MarkSerial", "DZ 58-2041", 1, half + 0.0003, 0.1550, 0.0150, 0.0110)
     export("mg_field.glb")
 
 
 def marksman_rifle():
-    """A long bolt-action with a big scope, a thin barrel and a slim stock."""
+    """Halde LR-1, from an invented works: a bolt action in a chassis with a thumbhole stock,
+    a fluted barrel, a ported brake and a scope with its turrets and clamps."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     long_grip()
-    box("Receiver", (0, 0.0500, 0.0310), (0.0170, 0.1200, 0.0240), "slide", bevel=0.0026)
-    box("Fore", (0, 0.2300, 0.0180), (0.0180, 0.0900, 0.0180), "scuffed", bevel=0.0050)
-    cylinder("Barrel", (0, 0.1600, 0.0360), (0, 0.6100, 0.0360), 0.0100, "steel", sides=14)
-    cylinder("Brake", (0, 0.6050, 0.0360), (0, 0.6500, 0.0360), 0.0150, "frame", sides=12)
-    cylinder("Bore", (0, 0.6490, 0.0360), (0, 0.6520, 0.0360), 0.0050, "bore", sides=10)
-    cylinder("ScopeTube", (0, -0.0300, 0.0960), (0, 0.1600, 0.0960), 0.0165, "frame", sides=16)
-    cylinder("Objective", (0, 0.1500, 0.0960), (0, 0.2150, 0.0960), 0.0280, "frame", sides=18)
-    cylinder("Lens", (0, 0.2140, 0.0960), (0, 0.2180, 0.0960), 0.0230, "slide", sides=18)
-    cylinder("Eyepiece", (0, -0.0800, 0.0960), (0, -0.0250, 0.0960), 0.0220, "frame", sides=16)
-    cylinder("Turret", (0, 0.0650, 0.1100), (0, 0.0650, 0.1280), 0.0100, "steel", sides=10)
-    for y in (0.0100, 0.1200):
-        box("Ring%d" % int(y * 1000), (0, y, 0.0680), (0.0080, 0.0070, 0.0150), "steel", bevel=0.0012)
-    cylinder("Bolt", (0.0170, 0.0000, 0.0400), (0.0480, -0.0100, 0.0250), 0.0045, "steel", sides=8)
-    cylinder("Knob", (0.0470, -0.0097, 0.0255), (0.0580, -0.0130, 0.0200), 0.0090, "steel", sides=10)
-    box("Magazine", (0, 0.0850, -0.0120), (0.0120, 0.0300, 0.0300), "frame", bevel=0.0018)
-    box("Stock", (0, -0.1350, 0.0150), (0.0160, 0.0750, 0.0250), "scuffed", bevel=0.0060)
-    box("Cheek", (0, -0.1400, 0.0480), (0.0150, 0.0450, 0.0100), "tape", bevel=0.0040)
-    box("Butt", (0, -0.2000, -0.0080), (0.0160, 0.0200, 0.0520), "scuffed", bevel=0.0060)
-    box("Pad", (0, -0.2230, -0.0020), (0.0180, 0.0060, 0.0600), "bore", bevel=0.0024)
+    half = 0.0170
+    receiver = section("Receiver", [(-half, 0.0040), (half, 0.0040), (half, 0.0420), (0.0110, 0.0540), (-0.0110, 0.0540), (-half, 0.0420)],
+                       -0.0700, 0.1700, "slide", bevel=0.0018)
+    cut(receiver, [box("port", (0.0160, 0.0550, 0.0400), (0.0070, 0.0320, 0.0090), "slide", bevel=0)])
+    rail = box("Rail", (0, 0.0550, 0.0570), (0.0085, 0.1100, 0.0035), "frame", bevel=0.0006)
+    cut(rail, [box("s%d" % i, (0, -0.0450 + i * 0.0140, 0.0610), (0.0200, 0.0030, 0.0022), "bore", bevel=0) for i in range(15)])
+    fore = prism("Fore", [(0.1400, 0.0360), (0.3350, 0.0360), (0.3300, 0.0140), (0.3000, 0.0000), (0.1400, -0.0020)], 0.0180, "olive", bevel=0.0060)
+    cut(fore, [box("m%d" % i, (0, 0.1850 + i * 0.0400, 0.0160), (0.0300, 0.0130, 0.0045), "bore", bevel=0) for i in range(4)])
+
+    barrel = cylinder("Barrel", (0, 0.1650, 0.0360), (0, 0.6100, 0.0360), 0.0108, "steel", sides=24)
+    cut(barrel, [cylinder("flute%d" % i, (0.0125 * math.cos(i * math.pi / 3 + 0.4), 0.3500, 0.0360 + 0.0125 * math.sin(i * math.pi / 3 + 0.4)),
+                          (0.0125 * math.cos(i * math.pi / 3 + 0.4), 0.5700, 0.0360 + 0.0125 * math.sin(i * math.pi / 3 + 0.4)),
+                          0.0032, "frame", sides=8) for i in range(6)])
+    brake = cylinder("Brake", (0, 0.6000, 0.0360), (0, 0.6500, 0.0360), 0.0155, "frame", sides=18)
+    cut(brake, [box("p%d" % i, (0, 0.6130 + i * 0.0130, 0.0360), (0.0260, 0.0032, 0.0062), "bore", bevel=0) for i in range(3)])
+    cylinder("Bore", (0, 0.6490, 0.0360), (0, 0.6510, 0.0360), 0.0052, "bore", sides=12)
+
+    # Scope: bells at both ends, a saddle with two turrets, two clamped rings.
+    cylinder("ScopeTube", (0, -0.0350, 0.0990), (0, 0.1500, 0.0990), 0.0155, "can", sides=20)
+    cone("ObjectiveBell", 0.1450, 0.1850, 0.0155, 0.0285, 0.0990, "can")
+    cylinder("Objective", (0, 0.1850, 0.0990), (0, 0.2250, 0.0990), 0.0285, "can", sides=20)
+    cylinder("Lens", (0, 0.2245, 0.0990), (0, 0.2262, 0.0990), 0.0240, "glass", sides=20)
+    cone("EyeBell", -0.0600, -0.0300, 0.0225, 0.0155, 0.0990, "can")
+    cylinder("Eyepiece", (0, -0.0900, 0.0990), (0, -0.0600, 0.0990), 0.0225, "can", sides=20)
+    cylinder("EyeGlass", (0, -0.0914, 0.0990), (0, -0.0898, 0.0990), 0.0180, "glass", sides=18)
+    box("Saddle", (0, 0.0600, 0.0990), (0.0180, 0.0200, 0.0180), "can", bevel=0.0060)
+    cylinder("Turret", (0, 0.0600, 0.1140), (0, 0.0600, 0.1330), 0.0100, "frame", sides=12)
+    cylinder("TurretSide", (-0.0150, 0.0600, 0.0990), (-0.0340, 0.0600, 0.0990), 0.0100, "frame", sides=12)
+    for i, y in enumerate((0.0120, 0.1150)):
+        cylinder("RingBand%d" % i, (0, y - 0.0070, 0.0990), (0, y + 0.0070, 0.0990), 0.0182, "frame", sides=20)
+        box("RingFoot%d" % i, (0, y, 0.0715), (0.0095, 0.0070, 0.0115), "frame", bevel=0.0012)
+
+    cylinder("Bolt", (0.0150, -0.0150, 0.0380), (0.0430, -0.0220, 0.0260), 0.0048, "steel", sides=10)
+    cylinder("BoltKnob", (0.0420, -0.0217, 0.0265), (0.0550, -0.0250, 0.0210), 0.0095, "frame", sides=12)
+    cylinder("BoltShroud", (0, -0.0900, 0.0340), (0, -0.0700, 0.0340), 0.0120, "steel", sides=14)
+    prism("Magazine", [(0.0600, 0.0040), (0.1200, 0.0040), (0.1260, -0.0520), (0.0640, -0.0500)], 0.0125, "frame", bevel=0.0024)
+    prism("MagPlate", [(0.0625, -0.0495), (0.1280, -0.0516), (0.1286, -0.0580), (0.0630, -0.0564)], 0.0140, "steel", bevel=0.0012)
+    for side in (-1, 1):
+        cylinder("Leg%d" % side, (side * 0.0110, 0.3200, -0.0080), (side * 0.0150, 0.1700, -0.0160), 0.0046, "frame", sides=10)
+        box("Foot%d" % side, (side * 0.0152, 0.1640, -0.0164), (0.0060, 0.0090, 0.0042), "bore", bevel=0.0014)
+    box("BipodMount", (0, 0.3180, -0.0020), (0.0150, 0.0110, 0.0070), "frame", bevel=0.0012)
+
+    stock = prism("Stock", [(-0.0700, 0.0440), (-0.2150, 0.0440), (-0.2150, -0.0600), (-0.1880, -0.0640), (-0.1150, -0.0180),
+                            (-0.0700, 0.0040)], 0.0160, "olive", bevel=0.0065)
+    cut(stock, [prism("hole", [(-0.0950, 0.0240), (-0.1820, 0.0240), (-0.1880, -0.0300), (-0.1400, -0.0080)], 0.0300, "olive", bevel=0)])
+    prism("Cheek", [(-0.1050, 0.0490), (-0.1850, 0.0490), (-0.1800, 0.0640), (-0.1150, 0.0640)], 0.0150, "tape", bevel=0.0055)
+    for i, y in enumerate((-0.1200, -0.1700)):
+        cylinder("CheekPost%d" % i, (0, y, 0.0420), (0, y, 0.0500), 0.0050, "steel", sides=10)
+    box("Pad", (0, -0.2215, -0.0080), (0.0180, 0.0065, 0.0560), "bore", bevel=0.0040)
+
+    lettering("MarkModel", "HALDE  LR-1", -1, half + 0.0003, 0.0300, 0.0260, 0.0170)
+    lettering("MarkCal", "8.6x70", -1, half + 0.0003, 0.1140, 0.0220, 0.0120)
+    lettering("MarkMaker", "HALDE WERKE", 1, half + 0.0003, 0.1220, 0.0240, 0.0120)
+    lettering("MarkSerial", "HW 00317", 1, half + 0.0003, 0.0100, 0.0160, 0.0100)
     export("rifle_marksman.glb")
 
 
 def rocket_launcher():
-    """A shoulder tube with a warhead showing at the front, two grips and a sight."""
+    """Brask RL-70, from an invented works: a tube with a flared breech, wooden heat guards,
+    an optic on the left, two grips and the round's ogive showing at the muzzle."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     long_grip()
-    cylinder("Tube", (0, -0.3200, 0.0650), (0, 0.3600, 0.0650), 0.0440, "can", sides=20)
-    for i, y in enumerate((-0.3200, -0.1000, 0.1800, 0.3450)):
-        cylinder("Band%d" % i, (0, y, 0.0650), (0, y + 0.0220, 0.0650), 0.0490, "frame", sides=20)
-    cylinder("Venturi", (0, -0.3900, 0.0650), (0, -0.3200, 0.0650), 0.0560, "frame", sides=20)
-    cylinder("Throat", (0, -0.3920, 0.0650), (0, -0.3890, 0.0650), 0.0440, "bore", sides=20)
-    cylinder("Neck", (0, 0.3600, 0.0650), (0, 0.4100, 0.0650), 0.0400, "tape", sides=18)
-    cylinder("Warhead", (0, 0.4100, 0.0650), (0, 0.4800, 0.0650), 0.0600, "scuffed", sides=20)
-    cylinder("Nose", (0, 0.4800, 0.0650), (0, 0.5300, 0.0650), 0.0350, "scuffed", sides=18)
-    cylinder("Fuse", (0, 0.5300, 0.0650), (0, 0.5550, 0.0650), 0.0120, "steel", sides=10)
-    box("Mount", (0, 0.0200, 0.0180), (0.0120, 0.0600, 0.0100), "frame", bevel=0.0016)
-    box("FrontGrip", (0, 0.1700, -0.0200), (0.0130, 0.0170, 0.0450), "frame", bevel=0.0030)
-    box("Sight", (-0.0500, 0.0600, 0.1150), (0.0100, 0.0300, 0.0220), "slide", bevel=0.0020)
-    box("SightPost", (-0.0420, 0.0600, 0.0900), (0.0050, 0.0120, 0.0100), "steel", bevel=0.0008)
+    axis, radius = 0.0650, 0.0420
+    cylinder("Tube", (0, -0.3200, axis), (0, 0.3600, axis), radius, "olive", sides=28)
+    for i, y in enumerate((-0.3200, -0.1150, 0.2050, 0.3400)):
+        cylinder("Band%d" % i, (0, y, axis), (0, y + 0.0200, axis), 0.0462, "frame", sides=28)
+    for i, (start, end) in enumerate(((-0.2850, -0.1500), (0.2300, 0.3300))):
+        cylinder("Guard%s" % ("Rear" if i == 0 else "Front"), (0, start, axis), (0, end, axis), 0.0468, "wood", sides=16)
+        for k in range(2):
+            y = start + (end - start) * (0.18 + 0.64 * k)
+            cylinder("Strap%d%d" % (i, k), (0, y, axis), (0, y + 0.0100, axis), 0.0482, "steel", sides=16)
+    cone("Venturi", -0.4000, -0.3200, 0.0640, radius, axis, "frame", sides=28)
+    cylinder("Lip", (0, -0.4080, axis), (0, -0.4000, axis), 0.0660, "steel", sides=28)
+    cylinder("Throat", (0, -0.4090, axis), (0, -0.4075, axis), 0.0560, "bore", sides=28)
+    cylinder("Neck", (0, 0.3600, axis), (0, 0.4050, axis), 0.0360, "worn", sides=20)
+    cone("Warhead", 0.4050, 0.4400, 0.0360, 0.0600, axis, "olive", sides=24)
+    cylinder("WarheadBody", (0, 0.4400, axis), (0, 0.4750, axis), 0.0600, "olive", sides=24)
+    cylinder("WarheadBand", (0, 0.4580, axis), (0, 0.4660, axis), 0.0610, "brass", sides=24)
+    cone("Ogive", 0.4750, 0.5050, 0.0600, 0.0420, axis, "olive", sides=24)
+    cone("Nose", 0.5050, 0.5350, 0.0420, 0.0150, axis, "olive", sides=24)
+    cylinder("Fuse", (0, 0.5350, axis), (0, 0.5550, axis), 0.0100, "steel", sides=12)
+
+    prism("Mount", [(-0.0300, 0.0230), (0.0800, 0.0230), (0.0650, 0.0060), (-0.0200, 0.0060)], 0.0120, "frame", bevel=0.0016)
+    prism("Foregrip", [(0.1860, 0.0260), (0.1830, -0.0200), (0.1820, -0.0620), (0.1450, -0.0650), (0.1500, -0.0200), (0.1530, 0.0260)],
+          0.0135, "wood", bevel=0.0055)
+    box("OpticArm", (-0.0450, 0.0600, 0.0850), (0.0090, 0.0100, 0.0050), "steel", bevel=0.0010)
+    box("Sight", (-0.0600, 0.0600, 0.1080), (0.0125, 0.0320, 0.0200), "frame", bevel=0.0040)
+    cylinder("SightHood", (-0.0600, 0.0900, 0.1100), (-0.0600, 0.1180, 0.1100), 0.0150, "can", sides=16)
+    cylinder("SightGlass", (-0.0600, 0.1178, 0.1100), (-0.0600, 0.1190, 0.1100), 0.0115, "glass", sides=14)
+    cylinder("SightCup", (-0.0600, 0.0060, 0.1100), (-0.0600, 0.0290, 0.1100), 0.0130, "bore", sides=14)
+    for name, y in (("IronFront", 0.3200), ("IronRear", 0.0200)):
+        prism(name, [(y - 0.0100, 0.1080), (y + 0.0100, 0.1080), (y + 0.0040, 0.1360), (y - 0.0040, 0.1360)], 0.0022, "frame", bevel=0.0006)
+    for i, y in enumerate((-0.2400, 0.2800)):
+        cylinder("SlingLoop%d" % i, (-0.0440, y, 0.0360), (-0.0520, y, 0.0360), 0.0080, "steel", sides=12)
+
+    lettering("MarkModel", "BRASK  RL-70", -1, radius + 0.0004, -0.0200, axis, 0.0230)
+    lettering("MarkCal", "85 mm  HEAT", -1, radius + 0.0004, 0.1350, axis, 0.0120)
+    lettering("MarkBlast", "DANGER  BACKBLAST", 1, radius + 0.0004, -0.0300, axis, 0.0150)
+    lettering("MarkSerial", "BK 2290", 1, radius + 0.0004, 0.1400, axis, 0.0120)
     export("launcher_rocket.glb")
 
 

@@ -449,14 +449,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			# A click with the gun put away only takes it out.
 			toggle_holster()
 	elif event is InputEventMouseMotion and TouchControls.engaged():
-		var sensitivity := SENSITIVITY * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
+		var sensitivity := SENSITIVITY * GameSettings.look_sensitivity * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
 		# Through glass the same hand movement covers far less ground.
 		if aiming and camera.fov < CAMERA_AIM_FOV:
 			sensitivity *= camera.fov / CAMERA_AIM_FOV
 		# Looking is applied once per physics tick so the interpolated body and
 		# camera turn in even steps instead of whatever the event timing gives.
 		pending_yaw -= event.relative.x * sensitivity
-		pending_pitch -= event.relative.y * sensitivity
+		pending_pitch -= event.relative.y * sensitivity * (-1.0 if GameSettings.invert_look else 1.0)
 
 func apply_pending_look() -> void:
 	if pending_yaw != 0.0:

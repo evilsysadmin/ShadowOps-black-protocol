@@ -147,6 +147,22 @@ func run() -> void:
 	await tap("aim")
 	man.global_position = Vector3(0.0, -40.0, 0.0)
 
+	# Look speed and inversion, as set in the options.
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(0.0, 10.0)
+	agent.set("pending_pitch", 0.0)
+	agent.call("_unhandled_input", motion)
+	var plain: float = agent.get("pending_pitch")
+	check(plain < 0.0, "dragging down looks down")
+	GameSettings.look_sensitivity = 2.0
+	GameSettings.invert_look = true
+	agent.set("pending_pitch", 0.0)
+	agent.call("_unhandled_input", motion)
+	check(is_equal_approx(float(agent.get("pending_pitch")), -2.0 * plain), "speed and inversion apply to the drag")
+	GameSettings.look_sensitivity = 1.0
+	GameSettings.invert_look = false
+	agent.set("pending_pitch", 0.0)
+
 	mission.set("stage", mission.Stage.DEBRIEF)
 	agent.set("controls_enabled", false)
 	mission.call("refresh_objective")

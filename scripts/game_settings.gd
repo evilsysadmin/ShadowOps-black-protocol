@@ -9,6 +9,13 @@ var music_volume := 0.6
 # resolution (the HUD stays sharp), no edge smoothing, no bloom.
 var light_graphics := false
 const LIGHT_SCALE := 0.75
+# How far the view turns for the same movement of a mouse or a thumb.
+var look_sensitivity := 1.0
+const LOOK_MIN := 0.3
+const LOOK_MAX := 2.5
+var invert_look := false
+# A browser only goes full screen when asked by hand, so it is kept for desktop builds.
+var fullscreen := false
 # The game's logic costs a browser more than a frame at sixty ticks, and a slow
 # frame then owes several of them. Interpolation keeps motion smooth at thirty.
 const LIGHT_TICKS := 30
@@ -26,6 +33,11 @@ func _ready() -> void:
 		var music: Variant = config.get_value("audio", "music_volume", 0.6)
 		if music is float or music is int:
 			music_volume = clampf(float(music), 0.0, 1.0)
+		var look: Variant = config.get_value("controls", "look_sensitivity", 1.0)
+		if look is float or look is int:
+			look_sensitivity = clampf(float(look), LOOK_MIN, LOOK_MAX)
+		invert_look = config.get_value("controls", "invert_look", false) == true
+		fullscreen = config.get_value("video", "fullscreen", false) == true
 		if config.has_section_key("video", "light_graphics"):
 			light_graphics = config.get_value("video", "light_graphics", false) == true
 		else:
@@ -33,6 +45,8 @@ func _ready() -> void:
 	else:
 		light_graphics = integrated_gpu()
 	apply_graphics()
+	if fullscreen and not OS.has_feature("web"):
+		apply_fullscreen()
 	add_child(preload("res://scripts/perf_overlay.gd").new())
 
 # First run, before the player has chosen: laptops with shared-memory graphics
@@ -79,18 +93,41 @@ func save_audio_volumes(effects: float, ambient: float, music := -1.0) -> bool:
 	music_volume = bounded_music
 	return true
 
-func save_light_graphics(on: bool) -> bool:
+# One setting, written beside whatever else the file holds.
+func store(section: String, key: String, value: Variant) -> bool:
 	var config := ConfigFile.new()
 	if FileAccess.file_exists(PATH) and config.load(PATH) != OK:
 		return false
-	config.set_value("video", "light_graphics", on)
+	config.set_value(section, key, value)
 	if config.save(TEMP_PATH) != OK:
 		return false
-	if DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP_PATH), ProjectSettings.globalize_path(PATH)) != OK:
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP_PATH), ProjectSettings.globalize_path(PATH)) == OK
+
+func save_light_graphics(on: bool) -> bool:
+	if not store("video", "light_graphics", on):
 		return false
 	light_graphics = on
 	apply_graphics()
 	return true
+
+func save_look_sensitivity(value: float) -> bool:
+	if not is_finite(value):
+		return false
+	look_sensitivity = clampf(value, LOOK_MIN, LOOK_MAX)
+	return store("controls", "look_sensitivity", look_sensitivity)
+
+func save_invert_look(on: bool) -> bool:
+	invert_look = on
+	return store("controls", "invert_look", on)
+
+func save_fullscreen(on: bool) -> bool:
+	fullscreen = on
+	apply_fullscreen()
+	return store("video", "fullscreen", on)
+
+func apply_fullscreen() -> void:
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 
 # Applies to the running game at once: the window's smoothing and every
 # environment already in the tree. New scenes read the flag when they grade.

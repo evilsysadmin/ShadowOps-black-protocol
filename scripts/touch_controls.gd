@@ -27,6 +27,11 @@ var more := false
 var shot_queued := 0.0
 var trigger_down := false
 var scene_id := 0
+# A thumb cannot place a sight the way a mouse can: with the gun up, the view
+# leans towards a man who is already nearly under it. Radians, and a rate.
+const ASSIST_CONE := 0.09
+const ASSIST_PULL := 5.0
+const ASSIST_REACH := 30.0
 # The label of what USE is doing, kept while the thumb stays on it.
 var holding_label := ""
 
@@ -150,6 +155,7 @@ func _process(delta: float) -> void:
 	if (not playing() or inventory() != null) and (not toggled.is_empty() or move != Vector2.ZERO or running):
 		release_all()
 	advance_queued_shot(delta)
+	assist_aim(delta)
 	layout()
 	tidy_hud()
 	pad.queue_redraw()
@@ -165,6 +171,43 @@ func advance_queued_shot(delta: float) -> void:
 			trigger_down = true
 		else:
 			send_mouse(MOUSE_BUTTON_LEFT, false)
+
+# The turn (yaw, pitch) from the view to the nearest chest inside the cone, or
+# nothing: somebody standing, in reach and with nothing in the way.
+func assist_target(player: Node3D) -> Vector2:
+	var camera: Camera3D = player.get("camera")
+	var from := camera.global_position
+	var ahead := -camera.global_transform.basis.z
+	var space := player.get_world_3d().direct_space_state
+	var best := ASSIST_CONE
+	var turn := Vector2.ZERO
+	for group in ["field_security", "targets"]:
+		for member in get_tree().get_nodes_in_group(group):
+			var man := member as Node3D
+			if man == null or int(man.get("health")) <= 0 or not man.visible or player.global_position.distance_to(man.global_position) > ASSIST_REACH:
+				continue
+			var chest := man.global_position + Vector3(0, 0.75 if man.get("ducked") == true else 1.25, 0)
+			var way := (chest - from).normalized()
+			var off := ahead.angle_to(way)
+			if off >= best:
+				continue
+			var query := PhysicsRayQueryParameters3D.create(from, chest)
+			query.exclude = [player.get_rid()]
+			if space.intersect_ray(query).get("collider") != man:
+				continue
+			best = off
+			turn = Vector2(wrapf(atan2(-way.x, -way.z) - atan2(-ahead.x, -ahead.z), -PI, PI), asin(way.y) - asin(ahead.y))
+	return turn
+
+func assist_aim(delta: float) -> void:
+	if not playing() or not bool(agent().get("aiming")):
+		return
+	var player: Node3D = agent()
+	var turn := assist_target(player) * (1.0 - exp(-ASSIST_PULL * delta))
+	if turn == Vector2.ZERO:
+		return
+	player.set("pending_yaw", float(player.get("pending_yaw")) + turn.x)
+	player.set("pending_pitch", float(player.get("pending_pitch")) + turn.y)
 
 # Key hints on the HUD mean nothing here, and the corners belong to the thumbs.
 func tidy_hud() -> void:

@@ -25,6 +25,19 @@ func _ready() -> void:
 		status.text = "Saved" if GameSettings.save_light_graphics(on) else "Save failed"
 	)
 	add_child(light)
+	if TouchControls.active:
+		enlarge(self)
+
+# Sliders and ticks a thumb can hit, in words a phone can show.
+func enlarge(host: Node) -> void:
+	for child in host.get_children():
+		if child is HSlider:
+			child.custom_minimum_size = Vector2(240, 44)
+		elif child is Button:
+			child.custom_minimum_size.y = 46
+		if child is Button or child is Label:
+			child.add_theme_font_size_override("font_size", 20)
+		enlarge(child)
 
 func add_volume_row(caption: String, initial: float) -> HSlider:
 	var row := HBoxContainer.new()

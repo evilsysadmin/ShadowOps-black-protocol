@@ -1015,7 +1015,8 @@ func compose_objective() -> void:
 			objective.text = "OPERATION FAILED | " + failure_reason
 			failure_veil.show()
 			var choices := "[C] From the checkpoint      [T] Start over\n[R] Return to safehouse" if Checkpoint.has_for(get_parent()) else "[T] Try again      [R] Return to safehouse"
-			decision_label.text = "COMPROMISED\n\n" + choices
+			# A touch screen has buttons for these, under the words.
+			decision_label.text = "COMPROMISED" if TouchControls.active else "COMPROMISED\n\n" + choices
 			decision_label.show()
 			prompt.text = ""
 			stage_failure()
@@ -1026,6 +1027,11 @@ const FAILURE_PAUSE := 1.4
 # Low on the screen and late, so the fall is what is watched.
 func stage_failure() -> void:
 	overlay.hide()
+	var awareness := get_parent().get_node_or_null("Agent/HUD/Awareness")
+	if awareness == null:
+		awareness = get_parent().find_child("Awareness", true, false)
+	if awareness != null:
+		awareness.hide()
 	radio_label.hide()
 	for banner in [alarm.get("banner") if is_instance_valid(alarm) else null, police.get("banner") if is_instance_valid(police) else null]:
 		if banner != null:

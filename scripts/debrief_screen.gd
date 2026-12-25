@@ -59,10 +59,13 @@ func draw_screen() -> void:
 	canvas.draw_rect(Rect2(Vector2.ZERO, view), Color(0.012, 0.022, 0.030, 1.0))
 	text(Vector2(EDGE, 52), "MISSION COMPLETE", 32, ROUTE, true)
 	text(Vector2(EDGE, 76), str(facts.get("title", "")), 16, FieldHud.MUTED)
-	var frame := Rect2(EDGE, 94, view.x - SIDE - EDGE * 3.0, view.y - 94 - 76)
+	# On a touch screen the buttons take the foot of the screen.
+	var foot := 112.0 if TouchControls.active else 76.0
+	var frame := Rect2(EDGE, 94, view.x - SIDE - EDGE * 3.0, view.y - 94 - foot)
 	draw_plan(frame)
 	draw_side(Vector2(frame.end.x + EDGE, 94))
-	text(Vector2(EDGE, view.y - 28), "[Space] Continue        [R] Safehouse", 18, FieldHud.TEXT, true)
+	if not TouchControls.active:
+		text(Vector2(EDGE, view.y - 28), "[Space] Continue        [R] Safehouse", 18, FieldHud.TEXT, true)
 
 func draw_side(at: Vector2) -> void:
 	var earned := int(facts.get("rating", -1))

@@ -70,7 +70,7 @@ if ! grep -Fxq "MISSION FLOW REGRESSION PASSED" "$log"; then
   exit 1
 fi
 find "$scratch" \( -name campaign.cfg -o -name inventory.cfg \) -delete
-run_checked --headless --path . res://tests/touch_regression.tscn --quit-after 1500 -- --touch
+run_checked --headless --path . res://tests/touch_regression.tscn --quit-after 2600 -- --touch
 if ! grep -Fxq "TOUCH REGRESSION PASSED" "$log"; then
   echo "Touch regression did not finish successfully." >&2
   exit 1

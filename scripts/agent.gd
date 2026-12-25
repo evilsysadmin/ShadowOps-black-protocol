@@ -280,6 +280,7 @@ func _ready() -> void:
 		var awareness := Control.new()
 		awareness.set_script(preload("res://scripts/awareness_hud.gd"))
 		awareness.set("agent", self)
+		awareness.name = "Awareness"
 		hud.add_child(awareness)
 	distraction_label = Label.new()
 	distraction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE

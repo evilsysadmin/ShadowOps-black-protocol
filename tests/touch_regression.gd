@@ -126,6 +126,27 @@ func run() -> void:
 	agent.get("pause_menu").call("resume")
 	await frames()
 
+	# With the gun up, the view leans onto a man nearly under it, and only then.
+	var man: Node3D = mission.call("security_roster")[0]
+	agent.global_position = start
+	agent.velocity = Vector3.ZERO
+	await frames(20)
+	var camera: Camera3D = agent.get("camera")
+	var ahead := -camera.global_transform.basis.z
+	var flat := Vector3(ahead.x, 0, ahead.z).normalized()
+	man.global_position = Vector3(camera.global_position.x, start.y, camera.global_position.z) + flat.rotated(Vector3.UP, 0.06) * 4.0
+	await frames(6)
+	var before: Vector2 = TouchControls.assist_target(agent)
+	check(absf(before.x) > 0.02, "a man just off the sight is found")
+	var yaw := agent.rotation.y
+	await frames(20)
+	check(is_equal_approx(agent.rotation.y, yaw), "nothing moves the view with the gun down")
+	await tap("aim")
+	await frames(90)
+	check(TouchControls.assist_target(agent).length() < 0.02, "aiming settles onto his chest")
+	await tap("aim")
+	man.global_position = Vector3(0.0, -40.0, 0.0)
+
 	mission.set("stage", mission.Stage.DEBRIEF)
 	agent.set("controls_enabled", false)
 	mission.call("refresh_objective")

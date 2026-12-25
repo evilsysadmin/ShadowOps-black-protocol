@@ -157,6 +157,18 @@ func _ready() -> void:
 	var asked: String = doors.call("offer", agent, false, false, 0.016)
 	check(asked.contains("locked") and asked.contains("pick"), "the prompt says it is locked and how to get past")
 	check(Inv0.has_key("counting") == false, "no key yet")
+	# A side task within reach beside a shut door does not hide the door from him.
+	var task: Dictionary = mission.get("side").jobs.filter(func(job): return not job["done"])[0]
+	var kept: Vector3 = task["at"]
+	task["at"] = Vector3(3.5, 1.3, -6.7)
+	await settle(3)
+	var shown: String = (mission.get("prompt") as Label).text
+	check(shown.contains("locked"), "the nearer door keeps the prompt over a side task (%s)" % shown)
+	task["at"] = Vector3(2.3, 1.3, -6.5)
+	await settle(3)
+	shown = (mission.get("prompt") as Label).text
+	check(shown == "[E] " + str(task["action"]), "a task nearer than the door still takes it (%s)" % shown)
+	task["at"] = kept
 	const Progress = preload("res://scripts/progress.gd")
 	for tick in range(60):
 		doors.call("offer", agent, false, true, 0.2)

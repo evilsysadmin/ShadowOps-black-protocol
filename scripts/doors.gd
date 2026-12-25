@@ -168,6 +168,14 @@ func nearest(from: Vector3) -> int:
 func has_key(door: Dictionary) -> bool:
 	return Inventory.has_key(str(door["key"]))
 
+# A shut door closer to him than a spot: E at the two of them means the door.
+func nearer_than(from: Vector3, spot: Vector3) -> bool:
+	var index := nearest(from)
+	if index < 0 or float(doors[index]["open"]) > 0.5:
+		return false
+	var at: Vector3 = doors[index]["at"]
+	return Vector2(at.x - from.x, at.z - from.z).length() < Vector2(spot.x - from.x, spot.z - from.z).length()
+
 # The prompt for a door in reach. "asked" is a fresh E press; "held" is E being
 # held, which is how a lock is picked. Returns "" when no door is close.
 func offer(player: Node3D, asked: bool, held: bool, delta: float, kicked := false) -> String:

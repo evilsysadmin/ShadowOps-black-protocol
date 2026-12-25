@@ -763,7 +763,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(mark) and not reachable:
 		var rigs := get_parent().get_node_or_null("Accidents")
 		var offer: String = rigs.call("offer", asked) if rigs != null else ""
-		if offer.is_empty():
+		if offer.is_empty() and not door_before_task():
 			offer = side.call("advance", delta, player, asked)
 		if not offer.is_empty():
 			prompt.text = offer
@@ -939,6 +939,14 @@ var assume_pointer_captured := false
 
 func pointer_captured() -> bool:
 	return assume_pointer_captured or TouchControls.engaged()
+
+# A side task beside a shut door used to take the prompt, and the door could
+# not be opened or picked from there.
+func door_before_task() -> bool:
+	if int(side.get("active")) >= 0:
+		return false
+	var job: int = side.call("reachable", player)
+	return job >= 0 and bool(doors.call("nearer_than", player.global_position, side.get("jobs")[job]["at"]))
 
 func can_reach(target: Vector3) -> bool:
 	var origin := player.global_position + Vector3(0, float(player.call("eye_height")), 0)

@@ -266,7 +266,7 @@ func witness() -> void:
 		var alive := int(member.get("health")) > 0
 		var was: bool = standing.get(id, false)
 		standing[id] = alive
-		if alive or not was:
+		if alive or not was or member.has_meta("accident"):
 			continue
 		var target := (member as Node3D).global_position + Vector3(0, 1.3, 0)
 		if origin.distance_to(target) > WITNESS_RANGE:
@@ -533,7 +533,7 @@ func spot_body() -> void:
 	var seen: Node3D = null
 	var best := BODY_SIGHT
 	for member in SceneGroups.under(get_parent(), ["field_security", "civilian_down"]):
-		if int(member.get("health")) > 0:
+		if int(member.get("health")) > 0 or member.has_meta("accident"):
 			continue
 		var target := (member as Node3D).global_position + Vector3(0, 0.25, 0)
 		var away := origin.distance_to(target)

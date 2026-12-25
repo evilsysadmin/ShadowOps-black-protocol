@@ -1868,6 +1868,9 @@ func check_side_job_board() -> void:
 	check(probe.record_job(clean, board[0]) and probe.earned_credits() == before + pay and probe.available_credits() == credits + pay - cost, "the job pays, less its expenses")
 	check(probe.jobs_done() == done + 1 and probe.operation_completed(board[0]), "and counts as work done")
 	check(probe.record_job(clean, board[1]) and probe.earned_credits() == before + pay, "what was left on that board is gone and pays nothing")
+	var next := Jobs.listing(probe.jobs_done())
+	var had := probe.earned_credits()
+	check(probe.record_job(clean, next[0], Jobs.ACCIDENT_PAY) and probe.earned_credits() == had + probe.reward_for_completion(true, clean, Ops.pay_scale(next[0]) * 1.5), "bad luck is paid half as much again")
 	var redrawn := Jobs.listing(probe.jobs_done())
 	check(not redrawn.has(board[0]) and Ops.title_for(board[0]) != "", "a new board is drawn and the old job can still be named")
 	var again := campaign_script.new()
@@ -1940,11 +1943,58 @@ func check_side_job_scenes() -> void:
 					if not way.is_empty():
 						here = way.back()
 				check(str(mission.get("objective").text).contains(job["mark"]), "the objective names him")
+				await check_accident(level, job, str(site) == "casino")
 			level.queue_free()
 			await get_tree().process_frame
 			await get_tree().process_frame
 	Campaign.selected_operation = was
 	Jobs.load_saved()
+
+# A drink or a falling load kills the mark, is taken for bad luck and pays more.
+func check_accident(level: Node, job: Dictionary, by_drink: bool) -> void:
+	var NavGrid := preload("res://scripts/nav_grid.gd")
+	var rigs := level.get_node_or_null("Accidents")
+	var mark := level.get_node("Mark") as Node3D
+	var escort := level.get_node("GuardEscort") as CharacterBody3D
+	var agent := level.get_node("Agent") as CharacterBody3D
+	var mission := level.get_node("Mission")
+	check(rigs != null and int(mark.get("stop")) != int(job["mishaps"]["drink"]), "a mark's site has its mishaps, and he does not start at his glass")
+	var grid: RefCounted = NavGrid.for_level(level)
+	for spot in [rigs.get("glass_at"), rigs.get("winch_at")]:
+		var way: Array = grid.call("way", agent.global_position, spot)
+		check(not way.is_empty() and Vector2(way.back().x - spot.x, way.back().z - spot.z).length() < 1.0, "the agent can get to %s on %s" % [spot, job["site"]])
+	check((rigs.get("winch_at") as Vector3).distance_to(rigs.get("under")) > 3.0, "the winch is not under its own load")
+	check(is_equal_approx(mission.call("accident_bonus"), 1.0), "no bonus while he breathes")
+	agent.set("controls_enabled", true)
+	escort.global_position = Vector3(0, -40, 0)
+	# Nobody is looking his way for this one.
+	for guard in level.get_tree().get_nodes_in_group("field_security"):
+		guard.set("watching", false)
+	if by_drink:
+		agent.global_position = rigs.get("glass_at")
+		mark.global_position = (rigs.get("glass_at") as Vector3) + Vector3(20, 0, 0)
+		check(str(rigs.call("offer", false)).begins_with("[E]"), "a glass left out can be spiked")
+		rigs.call("offer", true)
+		check(rigs.get("spiked"), "spiked")
+		mark.set("stop", rigs.get("drink_stop"))
+		mark.set("arrived", true)
+		mark.set("at_stop", 3.0)
+	else:
+		agent.global_position = rigs.get("winch_at")
+		mark.global_position = rigs.get("under")
+		check(str(rigs.call("offer", false)).begins_with("[E]"), "the load can be let go")
+		rigs.call("offer", true)
+	for i in 45:
+		await get_tree().physics_frame
+	check(int(mark.get("health")) <= 0 and mark.get_meta("accident", "") == ("drink" if by_drink else "load"), "the mishap takes him on " + str(job["site"]))
+	check(is_equal_approx(mission.call("accident_bonus"), 1.5), "and the client pays for the luck of it")
+	# His own man finds him and calls nobody to arms.
+	escort.global_position = mark.global_position + Vector3(2.0, 0, 0)
+	escort.set("facing", Vector3.LEFT)
+	escort.get("seen_bodies").clear()
+	mark.set("found", false)
+	escort.call("spot_body")
+	check(float(escort.get("body_report_remaining")) == 0.0 and not bool(escort.get("ever_alerted")), "nobody calls in an accident")
 
 # A looted uniform leaves the man in his vest, and parked vehicles take bodies.
 func check_bodies_hidden() -> void:

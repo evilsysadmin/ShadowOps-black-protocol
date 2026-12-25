@@ -754,7 +754,10 @@ func _physics_process(delta: float) -> void:
 	side.call("set_fighting", fighting)
 	var asked := interact_requested and pointer_captured()
 	if not is_instance_valid(mark) and not reachable:
-		var offer: String = side.call("advance", delta, player, asked)
+		var rigs := get_parent().get_node_or_null("Accidents")
+		var offer: String = rigs.call("offer", asked) if rigs != null else ""
+		if offer.is_empty():
+			offer = side.call("advance", delta, player, asked)
 		if not offer.is_empty():
 			prompt.text = offer
 		else:
@@ -805,7 +808,7 @@ func _physics_process(delta: float) -> void:
 				record_failed = not Footage.clear()
 				stage = Stage.COMPLETE
 			elif Jobs.is_job(operation_id):
-				record_failed = not Campaign.record_job(final_field_report, operation_id)
+				record_failed = not Campaign.record_job(final_field_report, operation_id, accident_bonus())
 				stage = Stage.COMPLETE
 			elif operation_id in Operations.CONTRACTS:
 				record_failed = not Campaign.record_contract(final_field_report, operation_id)
@@ -852,7 +855,7 @@ func settle_reputation(paid: bool) -> void:
 			dead += 1
 	var fee := 0
 	if paid and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
-		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id))
+		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * accident_bonus())
 	var response: int = police.call("reached") if is_instance_valid(police) else 0
 	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee)
 
@@ -1014,6 +1017,8 @@ func compose_objective() -> void:
 				prompt.text = "Press R to return to safehouse"
 				return
 			objective.text = Operations.complete_objective(operation_id)
+			if Jobs.is_job(operation_id) and accident_bonus() > 1.0:
+				objective.text = "JOB COMPLETE | Nobody will ever ask (+50%)"
 			if record_failed:
 				decision_label.text = "Operation complete locally — campaign save unavailable"
 			else:
@@ -1160,7 +1165,7 @@ func follow_contract() -> void:
 		stage = Stage.EXTRACT
 		trace.mark_objective(player.global_position)
 		player.call("play_cue", "objective")
-		show_radio("AGENT / %s is done. Walk, do not run." % mark_name())
+		show_radio(("AGENT / Shocking luck for %s. Walk, do not run." if mark.has_meta("accident") else "AGENT / %s is done. Walk, do not run.") % mark_name())
 		intel.hide()
 		exit.show()
 		refresh_objective()
@@ -1171,6 +1176,14 @@ func follow_contract() -> void:
 
 func mark_name() -> String:
 	return str(Jobs.offer(operation_id)["mark"]) if Jobs.is_job(operation_id) else "Ferrant"
+
+# Paid on top when the mark's death passes for bad luck and nobody was wise to
+# anyone being there.
+func accident_bonus() -> float:
+	var mark := contract_target()
+	if mark == null or not mark.has_meta("accident") or bool(security_summary()["alerted"]):
+		return 1.0
+	return Jobs.ACCIDENT_PAY
 
 # Out of the gate in his own car: there is no job left to do.
 func target_escaped() -> void:

@@ -11,7 +11,7 @@ const Footage = preload("res://scripts/footage.gd")
 const Reputation = preload("res://scripts/reputation.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 
-const FILES := ["campaign.cfg", "reputation.cfg", "records.cfg", "inventory.cfg", "footage.cfg", "hideout.cfg", "site_intel.cfg"]
+const FILES := ["campaign.cfg", "reputation.cfg", "records.cfg", "inventory.cfg", "footage.cfg", "hideout.cfg", "site_intel.cfg", "difficulty.cfg"]
 const COUNT := 5
 const ROOT := "user://saves"
 const INDEX := "user://saves/index.cfg"
@@ -38,7 +38,8 @@ static func place(slot: int) -> String:
 
 static func has_game(slot: int) -> bool:
 	var at := place(slot)
-	return FILES.any(func(file: String) -> bool: return FileAccess.file_exists(at.path_join(file)))
+	# A difficulty picked and nothing done yet is not a game to keep.
+	return FILES.any(func(file: String) -> bool: return file != "difficulty.cfg" and FileAccess.file_exists(at.path_join(file)))
 
 # The first empty slot other than the one in play, or 0 when all are taken.
 static func free_slot() -> int:

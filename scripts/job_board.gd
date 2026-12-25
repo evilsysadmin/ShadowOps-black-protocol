@@ -50,6 +50,15 @@ const ROUNDS := {
 	"docks": {"car": [-43.75, 0.05, 13.6], "stops": [
 		[[-37.8, 13.1], [-44.0, 13.1], "smoke"], [[-2.3, -12.0], [-2.3, -20.0], "call"], [[27.5, 7.3], [34.0, 7.3], ""], [[-37.8, -4.6], [-44.0, -4.6], "drink"]]},
 }
+# How bad luck can find him: the stop he has a drink at, the stop that has
+# something heavy over it, and where the line holding that is made off.
+const MISHAPS := {
+	"casino": {"drink": 0, "load": 1, "winch": [-12.5, 4.0], "chandelier": true},
+	"archive": {"drink": 3, "load": 2, "winch": [38.0, 9.0], "chandelier": false},
+	"docks": {"drink": 3, "load": 2, "winch": [27.5, 11.0], "chandelier": false},
+}
+# A death nobody asks about is worth this much more.
+const ACCIDENT_PAY := 1.5
 const LINES := ["Five minutes.", "Not here. Later.", "I said tonight.", "Who counts these things?"]
 const MARKS := ["Aldo Brandt", "Cesare Lupo", "Milan Reuk", "Tomas Ibarra", "Piet Aker", "Renzo Valli", "Anton Sorel", "Oskar Dieng"]
 
@@ -247,12 +256,13 @@ static func describe_hit(job: Dictionary, client: Array, mark: String, own: Rand
 	var surname := mark.get_slice(" ", 1)
 	job["mark"] = mark
 	job["routine"] = stops
+	job["mishaps"] = MISHAPS[job["site"]]
 	job["car"] = Vector3(round_of["car"][0], round_of["car"][1], round_of["car"][2])
 	job["at"] = stops[0]["at"]
 	job["title"] = "MARK / %s" % surname.to_upper()
 	job["item"] = mark.to_upper()
-	job["radio"] = "AGENT / %s. One man with him. If he bolts, it is for his car." % mark
-	job["description"] = "%s %s: %s is at %s tonight, going his rounds with a bodyguard. Catch him at the right moment and walk out the way you came. Frighten him and he runs for his car." % [client[0], client[1], mark, str(SITES[job["site"]]["name"]).capitalize()]
+	job["radio"] = "AGENT / %s. One man with him, and he bolts for his car. Bad luck pays half as much again: his glass, or a load over his head." % mark
+	job["description"] = "%s %s: %s is at %s tonight, going his rounds with a bodyguard. Catch him at the right moment and walk out the way you came. Frighten him and he runs for his car. Make it look like bad luck and they pay half as much again." % [client[0], client[1], mark, str(SITES[job["site"]]["name"]).capitalize()]
 	job["recover"] = "SIDE JOB: MARK | Eliminate %s" % mark
 	job["secured"] = "%s IS DONE | Walk out the way you came" % surname.to_upper()
 	job["complete"] = "JOB COMPLETE | The client can sleep"

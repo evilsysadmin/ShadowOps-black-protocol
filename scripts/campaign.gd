@@ -817,10 +817,10 @@ func record_contract(report: Dictionary, operation := Operations.CONTRACT) -> bo
 	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
 
 # A job off the board is paid once, at what it was offered for.
-func record_job(report: Dictionary, operation: String) -> bool:
+func record_job(report: Dictionary, operation: String, bonus := 1.0) -> bool:
 	if save_blocked or intel_choice.is_empty() or not valid_field_report(report) or not Jobs.is_job(operation):
 		return false
-	return Jobs.settle(operation, reward_for_completion(true, report, Operations.pay_scale(operation)), Operations.expenses_for(operation))
+	return Jobs.settle(operation, reward_for_completion(true, report, Operations.pay_scale(operation) * bonus), Operations.expenses_for(operation))
 
 # Pier Nine follows the casino: no sponsor, no route, one clean record.
 func record_docks(report: Dictionary) -> bool:

@@ -1014,6 +1014,12 @@ func spot_body() -> void:
 		if not can_see_body(at):
 			continue
 		seen_bodies[id] = true
+		# It looks like bad luck: worth a look, not a call to arms.
+		if member.has_meta("accident"):
+			member.set("found", true)
+			speak("accident")
+			hear_noise(at)
+			return
 		speak("mate_down")
 		if handled:
 			ever_alerted = true

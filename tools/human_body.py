@@ -314,6 +314,17 @@ class Body:
             if tuck is not None:  # the overlapped edge goes under its neighbour
                 vertices = vertices - self.normals[used] * tuck[used][:, None]
             colour = np.ones((len(used), 3)) if shade is None else shade[used]
+            if name.startswith("TacArm"):
+                # As with the suit: nothing at the head of the sleeve may swing out past the shoulder.
+                side = -1.0 if name.endswith("L") else 1.0
+                vertices = straighten(vertices, 0.056, 0.045, 0.29, smooth01(-vertices[:, 1], -0.010, 0.040),
+                                      (side * (ELBOW[0] - SHOULDER[0]), 0.0))
+                vertices[:, 1] = np.where(vertices[:, 1] > 0.0, vertices[:, 1] * 0.40, vertices[:, 1])
+                top = smooth01(vertices[:, 1], -0.095, -0.055)
+                away = np.maximum(np.hypot(vertices[:, 1], vertices[:, 2]), 1e-9)
+                keep = np.minimum(1.0, 0.054 / away)
+                vertices[:, 1:] *= (1.0 + (keep - 1.0) * top)[:, None]
+                vertices = smooth_edge(vertices, index.reshape(faces.shape))
             parts[name] = (vertices, index.reshape(faces.shape), material, colour, {})
 
         skull = (head + neck >= 0.45)
@@ -329,7 +340,8 @@ class Body:
         trunk = ~skull & (foot < 0.5)
         for t in "lr":
             trunk &= (arm[t] < 0.62) & (fore[t] + hand[t] < 0.3) & (thigh[t] < 0.65) & (calf[t] < 0.3)
-        add("TacChest", trunk & (height >= HIPS + 0.062), "jacket")
+        shoulder = 0.010 * smooth01(self.weight("upperarm_"), 0.25, 0.60)
+        add("TacChest", trunk & (height >= HIPS + 0.062), "jacket", tuck=shoulder)
         add("TacPelvis", trunk & (height < HIPS + 0.090), "trousers", tuck=waist)
         for t, tag in (("l", "L"), ("r", "R")):
             add("TacArm" + tag, arm[t] >= 0.42, "jacket")
@@ -346,20 +358,19 @@ class Body:
     def head(self, variant, tag, neckline, collar):
         """The head with its painted lips and brows, and the hair and whiskers cut from it."""
         points = self.posed[variant]
-        if self.outfit == "suit":
-            points = self.slim_neck(points)
+        points = self.slim_neck(points)
         eyes = self.eyes[variant]
         middle = eyes.mean(axis=0)
         x, y, z = points[:, 0], points[:, 1] - middle[1], points[:, 2] - middle[2]
         woman = self.sex == "women"
         shade = np.ones((len(points), 3))
         lips = np.clip(self.lips * 1.2, 0.0, 1.0)[:, None]
-        shade *= 1.0 - lips * (1.0 - np.array((0.88, 0.52, 0.54) if woman else (0.90, 0.64, 0.62)))
+        shade *= 1.0 - lips * (1.0 - np.array((0.88, 0.52, 0.54) if woman else (0.95, 0.80, 0.78)))
         # Brows: a soft dark arch over each eye, painted on the skin itself.
         across = np.abs(np.abs(x) - abs(eyes[0][0]))
         arch = 0.0215 - 4.0 * np.clip(across, 0.0, 0.05) ** 2
         brow = np.exp(-(((y - arch) / (0.0038 if woman else 0.0048)) ** 2)) * smooth01(0.030 - across, 0.0, 0.010) * smooth01(0.035 - z, 0.0, 0.01)
-        shade *= 1.0 - brow[:, None] * 0.62
+        shade *= 1.0 - brow[:, None] * (0.62 if woman else 0.46)
         if not woman:
             # A day's stubble over the jaw and upper lip.
             jaw = smooth01(-y, 0.045, 0.062) * smooth01(y, -0.135, -0.110) * smooth01(0.055 - z, 0.0, 0.02)
@@ -438,16 +449,28 @@ class Body:
             elif stem == "Thigh":
                 vertices = straighten(vertices, 0.082 if woman else 0.090, 0.058 if woman else 0.065, 0.42,
                                       0.7 * smooth01(down, 0.06, 0.24))
+                # The head of the leg turns under the jacket's skirt without showing through it.
+                under = smooth01(vertices[:, 1], -0.110, -0.040)
+                wide = np.maximum(np.hypot(vertices[:, 0], vertices[:, 2]), 1e-9)
+                fit = np.minimum(1.0, (0.066 if woman else 0.070) / wide)
+                vertices[:, (0, 2)] *= (1.0 + (fit - 1.0) * under)[:, None]
             elif stem == "Forearm":
                 vertices = straighten(vertices, 0.038 if woman else 0.045, 0.029 if woman else 0.035, 0.262,
                                       0.85 * smooth01(down, -0.03, 0.04), (side * 0.004, -0.012))
             elif stem == "UpperArm":
                 out_by = ELBOWS[self.sex][0] - SHOULDERS[self.sex][0]
-                vertices = straighten(vertices, 0.049 if woman else 0.060, 0.035 if woman else 0.042, 0.29,
-                                      smooth01(down, 0.08, 0.20), (side * out_by, 0.0))
+                # From the joint down: the bare deltoid would stand out of the jacket as a knob.
+                vertices = straighten(vertices, 0.044 if woman else 0.050, 0.035 if woman else 0.042, 0.29,
+                                      smooth01(down, -0.010, 0.030), (side * out_by, 0.0))
             elif stem == "Pelvis" or name.startswith("Pelvis"):
                 if woman:
                     vertices[:, 0] *= 0.94
+                # The jacket turns against the hips when he blades to aim: whatever
+                # is under it stays inside, or the seat pokes through the cloth.
+                under = smooth01(vertices[:, 1], -0.085, -0.040)
+                wide = np.maximum(np.hypot(vertices[:, 0], vertices[:, 2]), 1e-9)
+                fit = np.minimum(1.0, (0.118 if woman else 0.128) / wide)
+                vertices[:, (0, 2)] *= (1.0 + (fit - 1.0) * under)[:, None]
             if name.startswith("UpperArm"):
                 # The bare deltoid would stand above the shoulder line of the jacket.
                 vertices[:, (0, 2)] *= (1.0 - 0.28 * smooth01(vertices[:, 1], -0.050, 0.030))[:, None]
@@ -456,7 +479,7 @@ class Body:
                 # from that axis than the jacket covers would pop out of the shoulder.
                 top = smooth01(vertices[:, 1], -0.095, -0.055)
                 away = np.maximum(np.hypot(vertices[:, 1], vertices[:, 2]), 1e-9)
-                keep = np.minimum(1.0, (0.043 if woman else 0.048) / away)
+                keep = np.minimum(1.0, (0.042 if woman else 0.047) / away)
                 vertices[:, 1:] *= (1.0 + (keep - 1.0) * top)[:, None]
                 vertices = smooth_edge(vertices, index.reshape(faces.shape))
             elif name.startswith("Forearm"):

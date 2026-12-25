@@ -855,7 +855,7 @@ func settle_reputation(paid: bool) -> void:
 			dead += 1
 	var fee := 0
 	if paid and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
-		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * accident_bonus())
+		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * accident_bonus() * Jobs.terms_factor(operation_id, final_field_report))
 	var response: int = police.call("reached") if is_instance_valid(police) else 0
 	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee)
 

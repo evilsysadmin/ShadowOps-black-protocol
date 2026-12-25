@@ -22,6 +22,10 @@ var at_stop := 0.0
 var arrived := false
 var car := Vector3.INF
 var car_wait := 0.0
+# How long he means to be here; past it he walks to his car and is gone.
+var stays := INF
+var here_for := 0.0
+var leaving := false
 var got_away := false
 var stashed := false
 var escort: CharacterBody3D
@@ -68,7 +72,31 @@ func _physics_process(delta: float) -> void:
 		return
 	super(delta)
 	if health > 0 and bool(player.get("controls_enabled")):
+		advance_stay(delta)
 		advance_escort(delta)
+
+func advance_stay(delta: float) -> void:
+	if leaving or not is_finite(stays) or mood != Mood.CALM:
+		return
+	var before := stays - here_for
+	here_for += delta
+	var left := stays - here_for
+	if before > 120.0 and left <= 120.0:
+		mission.call("show_radio", "HANDLER / Two minutes, and he is leaving.")
+	if left <= 0.0:
+		leave()
+
+# Time to go home: straight to the car, his man with him.
+func leave() -> void:
+	leaving = true
+	mission.call("show_radio", "HANDLER / He is calling it a night. Stop him before the car.")
+	var post := car + Vector3(1.6, 0.0, 0.0)
+	routine = [{"at": car, "face": car + Vector3(0.0, 1.0, 3.0), "seconds": CAR_SECONDS, "act": "", "line": "", "guard_at": post, "guard_face": post + Vector3(6.0, 0.0, 0.0)}]
+	stop = 0
+	arrived = false
+	at_stop = 0.0
+	stroll_path.clear()
+	put_down_props()
 
 # Calm: walk to the next stop, stay a while doing what he does there, move on.
 func wander(delta: float) -> void:
@@ -79,6 +107,11 @@ func wander(delta: float) -> void:
 	var at: Vector3 = here["at"]
 	if arrived:
 		at_stop += delta
+		if leaving:
+			# The door, the engine: the same last chance as when he bolts.
+			if at_stop >= CAR_SECONDS:
+				get_clean_away()
+			return
 		if at_stop >= float(here["seconds"]):
 			put_down_props()
 			arrived = false

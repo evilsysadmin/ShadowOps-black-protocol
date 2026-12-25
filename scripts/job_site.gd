@@ -6,6 +6,13 @@ const Jobs = preload("res://scripts/job_board.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const ContractTarget = preload("res://scripts/contract_target.gd")
 const Accidents = preload("res://scripts/accidents.gd")
+const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
+# Extra men stand no nearer the way in than this, nor on top of the work.
+const CLEAR_OF_ENTRY := 30.0
+const CLEAR_OF_WORK := 8.0
+const EXTRA_MEN := 3
+# Seven minutes, when he is not staying.
+const SHORT_STAY := 420.0
 const LOOK := Color(0.56, 0.58, 0.62)
 
 static func dress(level: Node) -> void:
@@ -20,6 +27,10 @@ static func populate(level: Node) -> void:
 	if not Jobs.is_job(operation):
 		return
 	var job := Jobs.offer(operation)
+	if (job["conditions"] as Array).has("blackout"):
+		black_out(level)
+	if (job["conditions"] as Array).has("extra"):
+		reinforce(level, job)
 	if job["kind"] != "hit":
 		return
 	var routine: Array = job["routine"]
@@ -45,6 +56,8 @@ static func populate(level: Node) -> void:
 	target.set("routine", routine)
 	target.set("car", job["car"])
 	target.set("escort", escort)
+	if (job["conditions"] as Array).has("short"):
+		target.set("stays", SHORT_STAY)
 	level.add_child(target)
 	var rigs := Accidents.new()
 	rigs.mark = target
@@ -57,3 +70,28 @@ static func populate(level: Node) -> void:
 	rigs.chandelier = bool(mishaps["chandelier"])
 	rigs.glass_at.y = 0.05
 	level.add_child(rigs)
+
+# Every other bulb on the site is dead before anyone arrives.
+static func black_out(level: Node3D) -> void:
+	var lamps: Array = level.get_meta("lamps", [])
+	for index in range(0, lamps.size(), 2):
+		BreakableLamps.put_out(level, lamps[index])
+
+# The men nearest the work, on stops of the round that nobody is using tonight.
+static func reinforce(level: Node3D, job: Dictionary) -> void:
+	var entry := (level.get_node("Agent") as Node3D).position
+	var work: Vector3 = job["at"]
+	var taken: Array = []
+	for stop in job.get("routine", []):
+		taken.append(stop["at"])
+	var free: Array = []
+	for stop in Jobs.STOPS[job["site"]]:
+		var at := Vector3(stop[0][0], 0.05, stop[0][1])
+		if stop[2] != null and at.distance_to(entry) > CLEAR_OF_ENTRY and at.distance_to(work) > CLEAR_OF_WORK and not taken.has(at):
+			free.append(stop)
+	free.sort_custom(func(a, b): return work.distance_to(Vector3(a[0][0], 0.05, a[0][1])) < work.distance_to(Vector3(b[0][0], 0.05, b[0][1])))
+	for index in mini(EXTRA_MEN, free.size()):
+		var stop: Array = free[index]
+		var heavy := index == 0 and int(job["tier"]) > 1
+		level.add_child(LevelMap.guard({"name": "GuardExtra%d" % index, "kind": "heavy" if heavy else "patrol", "rank": "veteran" if heavy else "regular",
+			"at": [stop[0][0], 0.05, stop[0][1]], "patrol": [[stop[0][0], stop[0][1]], [stop[2][0], stop[2][1]]]}))

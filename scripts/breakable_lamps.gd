@@ -55,6 +55,12 @@ static func aimed(level: Node3D, from: Vector3, to: Vector3) -> Dictionary:
 	return found
 
 static func smash(level: Node3D, entry: Dictionary, at: Vector3) -> void:
+	put_out(level, entry)
+	Effects.sparks(level, at, Vector3.DOWN)
+	Earshot.emit(level, Vector3(at.x, 0.0, at.z), GLASS)
+
+# Dead for the night, without a sound: what a fault in the grid leaves too.
+static func put_out(level: Node3D, entry: Dictionary) -> void:
 	entry["broken"] = true
 	var lamp := entry["light"] as Node3D
 	# Out for good: a fuse box coming back on must not relight broken glass.
@@ -77,5 +83,3 @@ static func smash(level: Node3D, entry: Dictionary, at: Vector3) -> void:
 		shell.name = "BrokenLamp"
 		level.add_child(shell)
 		shell.position = box.get_center()
-	Effects.sparks(level, at, Vector3.DOWN)
-	Earshot.emit(level, Vector3(at.x, 0.0, at.z), GLASS)

@@ -138,6 +138,10 @@ var jump_was_held := false
 var health_label: Label
 var health_meter: ProgressBar
 var damage_overlay: ColorRect
+# A round that creased his head: red closing in from the edges, ears ringing.
+const GRAZE_SECONDS := 5.0
+var graze_overlay: TextureRect
+var graze_left := 0.0
 var damage_flash := 0.0
 const ScreenGrade = preload("res://scripts/screen_grade.gd")
 const NightSight = preload("res://scripts/night_sight.gd")
@@ -321,6 +325,15 @@ func _ready() -> void:
 	damage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(damage_overlay)
 	damage_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	graze_overlay = TextureRect.new()
+	graze_overlay.texture = graze_vignette()
+	graze_overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	graze_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	graze_overlay.visible = false
+	hud.add_child(graze_overlay)
+	# Under the gauges, which have to stay readable.
+	hud.move_child(graze_overlay, 0)
+	graze_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pause_menu = CanvasLayer.new()
 	pause_menu.set_script(preload("res://scripts/pause_menu.gd"))
 	add_child(pause_menu)
@@ -535,6 +548,7 @@ func _physics_process(delta: float) -> void:
 	apply_pending_look()
 	damage_flash = move_toward(damage_flash, 0.0, delta * 1.8)
 	damage_overlay.color.a = damage_flash
+	fade_graze(delta)
 	var fear := ScreenGrade.distress_for(health, maximum_health) if field_mode and health > 0 else 0.0
 	distress = move_toward(distress, fear, delta * 1.5)
 	screen_grade.set_distress(distress)
@@ -1012,6 +1026,9 @@ func receive_damage(amount: int, incoming_world := Vector3.ZERO, zone := HitZone
 			go_down(incoming_world)
 			return
 		model.trigger_impact(Vector2(0.0, 1.0))
+		graze_left = GRAZE_SECONDS
+		fade_graze(0.0)
+		play_cue("ringing")
 		var mission := get_parent().get_node_or_null("Mission")
 		if mission != null and mission.has_method("show_radio"):
 			mission.call("show_radio", "AGENT / That one creased my skull. Not twice.")
@@ -1130,6 +1147,27 @@ func play_cue(key: String, loudness := 1.0) -> void:
 		model.trigger_act("lunge")
 	if is_instance_valid(event_audio):
 		event_audio.cue(key, loudness)
+
+# Strong at once, then ebbing with a slow throb.
+func fade_graze(delta: float) -> void:
+	graze_left = maxf(0.0, graze_left - delta)
+	graze_overlay.visible = graze_left > 0.0
+	if graze_overlay.visible:
+		var part := graze_left / GRAZE_SECONDS
+		graze_overlay.modulate.a = minf(1.0, part * 1.6) * (0.85 + 0.15 * sin((GRAZE_SECONDS - graze_left) * TAU * 1.4))
+
+static func graze_vignette() -> GradientTexture2D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
+	ramp.colors = PackedColorArray([Color(0.45, 0.0, 0.0, 0.0), Color(0.45, 0.0, 0.0, 0.0), Color(0.42, 0.0, 0.0, 0.72), Color(0.16, 0.0, 0.0, 0.97)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = ramp
+	texture.width = 256
+	texture.height = 144
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.12, 0.5)
+	return texture
 
 func refresh_health() -> void:
 	health_label.text = "HEALTH %d / %d" % [health, maximum_health]

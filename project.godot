@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="ShadowOps: Black Protocol"
-run/main_scene="res://scenes/safehouse.tscn"
+run/main_scene="res://scenes/main_menu.tscn"
 boot_splash/bg_color=Color(0.043137, 0.05098, 0.062745, 1)
 boot_splash/image="res://assets/ui/boot_splash.png"
 

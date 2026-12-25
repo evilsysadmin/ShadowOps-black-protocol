@@ -90,6 +90,14 @@ func _ready() -> void:
 	resume_button.custom_minimum_size.y = 48
 	resume_button.pressed.connect(resume)
 	panel.add_child(resume_button)
+	# Between jobs everything is saved, so leaving for the front door costs nothing.
+	if not bool(agent.get("field_mode")):
+		var menu := Button.new()
+		menu.name = "MainMenuButton"
+		menu.text = "Main menu"
+		menu.custom_minimum_size.y = 42
+		menu.pressed.connect(to_main_menu)
+		panel.add_child(menu)
 	abandon_button = Button.new()
 	abandon_button.text = "Abandon operation"
 	abandon_button.custom_minimum_size.y = 42
@@ -158,6 +166,15 @@ func resume() -> void:
 	overlay.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	get_tree().paused = false
+
+func to_main_menu() -> void:
+	if not owns_pause or bool(agent.get("field_mode")):
+		return
+	# A scene change is refused while the tree is paused.
+	resume()
+	if SceneTransition.request("res://scenes/main_menu.tscn") != OK:
+		push_warning("Unable to open the main menu.")
+		pause_game()
 
 func can_abandon() -> bool:
 	return owns_pause and get_tree().paused and bool(agent.get("field_mode")) and bool(agent.get("controls_enabled"))

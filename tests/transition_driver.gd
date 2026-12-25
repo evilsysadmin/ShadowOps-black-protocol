@@ -81,6 +81,13 @@ func _ready() -> void:
 	check(SceneTransition.request("res://scenes/safehouse.tscn") == OK, "a change back to the safehouse is accepted")
 	await settle()
 	check(get_tree().current_scene.scene_file_path == "res://scenes/safehouse.tscn" and not get_tree().paused, "the safehouse is reachable again")
+	# From the safehouse's pause screen back to the front door.
+	var agent := get_tree().current_scene.get_node("Agent")
+	var pause: Node = agent.find_children("*", "CanvasLayer", true, false).filter(func(node): return node.has_method("to_main_menu"))[0]
+	pause.call("pause_game")
+	pause.call("to_main_menu")
+	await settle()
+	check(get_tree().current_scene.scene_file_path == "res://scenes/main_menu.tscn" and not get_tree().paused, "the pause screen leads to the main menu")
 	if failures == 0:
 		print("TRANSITION REGRESSION PASSED")
 	get_tree().quit(1 if failures > 0 else 0)

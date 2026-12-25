@@ -47,7 +47,7 @@ run_checked --headless --path . res://scenes/casino.tscn --quit-after 120
 run_checked --headless --path . res://scenes/docks.tscn --quit-after 120
 run_checked --headless --path . res://scenes/villa.tscn --quit-after 120
 run_checked --headless --path . res://scenes/night_visit.tscn --quit-after 120
-run_checked --headless --path . res://tests/campaign_regression.tscn --quit-after 1500
+run_checked --headless --path . res://tests/campaign_regression.tscn --quit-after 2500
 if ! grep -Fxq "CAMPAIGN REGRESSION PASSED" "$log"; then
   echo "Campaign regression did not finish successfully." >&2
   exit 1

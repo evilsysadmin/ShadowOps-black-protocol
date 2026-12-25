@@ -1017,6 +1017,7 @@ func run_regression() -> void:
 	await check_contract_scene()
 	check_side_job_board()
 	await check_side_job_scenes()
+	await check_conditions()
 	await check_bodies_hidden()
 	check_score()
 	await check_windows()
@@ -1846,8 +1847,21 @@ func check_side_job_board() -> void:
 				check(tier > 0 or job["site"] != "docks", "an unknown agent is not sent to the pier")
 				check(Ops.title_for(id) == job["title"] and Ops.map_for(id) == job["map"] and ResourceLoader.exists(Ops.scene_for(id)), "a drawn job has its words, map and scene")
 				check(Ops.is_quiet(id) == (job["kind"] != "hit") and Ops.must_stay_unseen(id) == (job["kind"] != "hit"), "only a mark may be taken loudly")
-				check(float(job["scale"]) > 0.3 and float(job["scale"]) < 1.8, "pay stays in proportion")
+				check(float(job["scale"]) > 0.3 and float(job["scale"]) < 2.6, "pay stays in proportion")
 			check(kinds.size() == Jobs.SLOTS, "three different kinds of work on a board")
+	var rounds := {}
+	var seen := {}
+	for board in 300:
+		for slot in Jobs.SLOTS:
+			var job := Jobs.offer("job_%d_2_%d" % [board, slot])
+			for condition in job["conditions"]:
+				seen[condition] = true
+			check((job["conditions"] as Array).size() == 2 and (job["kind"] == "hit" or not (job["conditions"] as Array).has("silent")), "a big client's night has two things wrong with it")
+			if job["kind"] == "hit":
+				var route: Array = job["routine"].map(func(stop): return stop["at"])
+				rounds[str(route)] = true
+				check(route.size() == 4 and int(job["mishaps"]["drink"]) != int(job["mishaps"]["load"]) and job["routine"][job["mishaps"]["drink"]]["act"] == "drink", "a round has a drink and a load on different stops")
+	check(seen.size() == Jobs.CONDITIONS.size() and rounds.size() > 40, "nights differ: %d rounds" % rounds.size())
 	Jobs.seed_value = 7
 	Jobs.drawn = {}
 	check(Jobs.tier_for(0) == 0 and Jobs.tier_for(2) == 1 and Jobs.tier_for(9) == 2, "better work follows a bigger name")
@@ -1863,14 +1877,14 @@ func check_side_job_board() -> void:
 	var before := probe.earned_credits()
 	var credits := probe.available_credits()
 	var done := probe.jobs_done()
-	var pay := probe.reward_for_completion(true, clean, Ops.pay_scale(board[0]))
+	var pay := probe.reward_for_completion(true, clean, Ops.pay_scale(board[0]) * Jobs.terms_factor(board[0], clean))
 	var cost := Ops.expenses_for(board[0])
 	check(probe.record_job(clean, board[0]) and probe.earned_credits() == before + pay and probe.available_credits() == credits + pay - cost, "the job pays, less its expenses")
 	check(probe.jobs_done() == done + 1 and probe.operation_completed(board[0]), "and counts as work done")
 	check(probe.record_job(clean, board[1]) and probe.earned_credits() == before + pay, "what was left on that board is gone and pays nothing")
 	var next := Jobs.listing(probe.jobs_done())
 	var had := probe.earned_credits()
-	check(probe.record_job(clean, next[0], Jobs.ACCIDENT_PAY) and probe.earned_credits() == had + probe.reward_for_completion(true, clean, Ops.pay_scale(next[0]) * 1.5), "bad luck is paid half as much again")
+	check(probe.record_job(clean, next[0], Jobs.ACCIDENT_PAY) and probe.earned_credits() == had + probe.reward_for_completion(true, clean, Ops.pay_scale(next[0]) * 1.5 * Jobs.terms_factor(next[0], clean)), "bad luck is paid half as much again")
 	var redrawn := Jobs.listing(probe.jobs_done())
 	check(not redrawn.has(board[0]) and Ops.title_for(board[0]) != "", "a new board is drawn and the old job can still be named")
 	var again := campaign_script.new()
@@ -1943,12 +1957,64 @@ func check_side_job_scenes() -> void:
 					if not way.is_empty():
 						here = way.back()
 				check(str(mission.get("objective").text).contains(job["mark"]), "the objective names him")
+				check_stops(level, str(site))
 				await check_accident(level, job, str(site) == "casino")
 			level.queue_free()
 			await get_tree().process_frame
 			await get_tree().process_frame
 	Campaign.selected_operation = was
 	Jobs.load_saved()
+
+# Every stop a round can be drawn from has to work, not only tonight's.
+func check_stops(level: Node, site: String) -> void:
+	var Jobs := preload("res://scripts/job_board.gd")
+	var grid: RefCounted = preload("res://scripts/nav_grid.gd").for_level(level)
+	var from: Vector3 = (level.get_node("Agent") as Node3D).global_position
+	for stop in Jobs.STOPS[site]:
+		var at := Vector3(stop[0][0], 0.05, stop[0][1])
+		var spots: Array = [[at, 1.2], [Jobs.post_at(stop), 1.2]]
+		if stop[2] != null:
+			var ahead := Vector3(stop[1][0] - at.x, 0.0, stop[1][1] - at.z).normalized()
+			spots.append([at + ahead * 0.75, 1.0])
+			spots.append([Vector3(stop[2][0], 0.05, stop[2][1]), 1.0])
+		for spot in spots:
+			var way: Array = grid.call("way", from, spot[0])
+			check(not way.is_empty() and Vector2(way.back().x - spot[0].x, way.back().z - spot[0].z).length() < spot[1], "%s: %s can be reached (stop %s)" % [site, spot[0], at])
+
+# Extra men, dead lamps, a short stay: each does what it says on the site.
+func check_conditions() -> void:
+	var Jobs := preload("res://scripts/job_board.gd")
+	var was: String = Campaign.selected_operation
+	for condition in ["extra", "blackout", "short"]:
+		var id := ""
+		for board in 400:
+			for slot in Jobs.SLOTS:
+				var tried := "job_%d_2_%d" % [board, slot]
+				if Jobs.offer(tried)["kind"] == "hit" and Jobs.has_condition(tried, condition):
+					id = tried
+					break
+			if id != "":
+				break
+		Campaign.selected_operation = id
+		var level: Node = load(Jobs.offer(id)["scene"]).instantiate()
+		add_child(level)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var mark := level.get_node("Mark")
+		if condition == "extra":
+			check(level.get_node_or_null("GuardExtra2") != null, "extra men are on site")
+		elif condition == "blackout":
+			var lamps: Array = level.get_meta("lamps", [])
+			check(lamps.size() > 4 and lamps.filter(func(entry): return entry["broken"]).size() * 2 >= lamps.size(), "half the lamps are dead")
+		else:
+			check(is_equal_approx(float(mark.get("stays")), 420.0), "he is not staying long")
+			mark.set("stays", 0.05)
+			mark.call("advance_stay", 0.1)
+			check(mark.get("leaving") and (mark.get("routine") as Array).size() == 1, "and then he heads for his car")
+		level.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+	Campaign.selected_operation = was
 
 # A drink or a falling load kills the mark, is taken for bad luck and pays more.
 func check_accident(level: Node, job: Dictionary, by_drink: bool) -> void:

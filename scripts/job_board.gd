@@ -41,24 +41,64 @@ const SPOTS := {
 	},
 }
 
-# A mark's evening: where he stops, what he faces, and his car.
-const ROUNDS := {
-	"casino": {"car": [18.7, 0.05, 21.0], "stops": [
-		[[33.0, -10.6], [34.8, -12.2], "drink", [30.8, -10.2]], [[-16.0, 6.0], [-18.2, 2.35], "", [-16.0, -1.6]], [[-44.1, -8.1], [-56.0, -8.1], "smoke", [-25.0, 6.5]], [[-30.0, -24.0], [-30.0, -38.0], "call", [-24.0, -17.0]]]},
-	"archive": {"car": [73.0, 0.05, 41.0], "stops": [
-		[[-7.0, 11.2], [-7.0, 20.0], "smoke"], [[-28.0, 12.0], [-34.0, 12.0], "call"], [[34.0, 9.0], [34.0, 16.0], ""], [[7.0, 11.2], [7.0, 20.0], "drink"]]},
-	"docks": {"car": [-43.75, 0.05, 13.6], "stops": [
-		[[-37.8, 13.1], [-44.0, 13.1], "smoke"], [[-2.3, -12.0], [-2.3, -20.0], "call"], [[27.5, 7.3], [34.0, 7.3], ""], [[-37.8, -4.6], [-44.0, -4.6], "drink"]]},
+# Where a mark can be found of an evening: [where he stands, what he faces, the
+# winch for a load hung over him or null, where his man waits (else behind him)].
+# A round is drawn from these. A stop with a winch can also take a spiked glass.
+const STOPS := {
+	"casino": [
+		[[33.0, -10.6], [34.8, -12.2], null, [30.8, -10.2]],
+		[[-44.1, -8.1], [-56.0, -8.1], null, [-25.0, 6.5]],
+		[[-30.0, -24.0], [-30.0, -38.0], null, [-24.0, -17.0]],
+		[[-16.0, 6.0], [-18.2, 2.35], [-12.5, 4.0], [-16.0, -1.6]],
+		[[24.0, 1.5], [20.1, 1.5], [28.0, 1.5]],
+		[[45.0, 9.2], [51.0, 9.2], [49.0, 9.2]],
+		[[-50.0, 8.0], [-56.0, 8.0], [-46.0, 8.0]],
+		[[-2.0, 13.6], [-5.5, 10.1], [1.5, 15.6]],
+		[[20.0, -20.0], [18.1, -20.0], [24.0, -20.0]],
+		[[-50.0, -20.0], [-50.0, -16.1], [-46.0, -20.0]],
+	],
+	"archive": [
+		[[7.0, 11.2], [7.0, 20.0], null],
+		[[-28.0, 12.0], [-34.0, 12.0], null],
+		[[34.0, 9.0], [34.0, 13.9], [38.0, 9.0]],
+		[[-7.0, 11.2], [-7.0, 9.1], [-3.0, 11.2]],
+		[[9.0, 1.0], [9.0, -0.9], [13.0, 1.0]],
+		[[-22.0, 24.0], [-25.9, 20.1], [-18.0, 24.0]],
+		[[22.0, 24.0], [25.9, 20.1], [26.0, 24.0]],
+		[[-58.0, 0.0], [-63.8, 0.0], [-54.0, 0.0]],
+		[[34.0, 40.0], [28.0, 40.0], [38.0, 40.0]],
+		[[-40.0, -34.0], [-40.0, -37.0], [-36.0, -34.0]],
+	],
+	"docks": [
+		[[-37.8, 13.1], [-44.0, 13.1], null],
+		[[-37.8, -4.6], [-44.0, -4.6], null],
+		[[27.5, 7.3], [34.0, 7.3], [27.5, 11.0]],
+		[[-37.8, 1.5], [-38.8, 2.5], [-33.8, 1.5]],
+		[[-2.3, 19.2], [0.2, 16.7], [1.7, 19.2]],
+		[[14.0, -39.0], [14.0, -33.0], [18.0, -39.0]],
+		[[-25.5, -21.0], [-23.0, -18.5], [-21.5, -21.0]],
+		[[34.0, 24.0], [37.8, 20.2], [38.0, 24.0]],
+		[[55.0, -38.5], [52.1, -38.5], [59.0, -38.5]],
+		[[-16.0, -38.4], [-16.0, -32.4], [-12.0, -38.4]],
+	],
 }
-# How bad luck can find him: the stop he has a drink at, the stop that has
-# something heavy over it, and where the line holding that is made off.
-const MISHAPS := {
-	"casino": {"drink": 0, "load": 1, "winch": [-12.5, 4.0], "chandelier": true},
-	"archive": {"drink": 3, "load": 2, "winch": [38.0, 9.0], "chandelier": false},
-	"docks": {"drink": 3, "load": 2, "winch": [27.5, 11.0], "chandelier": false},
-}
+const CARS := {"casino": [18.7, 0.05, 21.0], "archive": [73.0, 0.05, 41.0], "docks": [-43.75, 0.05, 13.6]}
+# A round stays in one quarter of the site: the load and the rest of it are
+# picked from the stops nearest his drink.
+const NEAR_LOADS := 3
+const NEAR_REST := 5
 # A death nobody asks about is worth this much more.
 const ACCIDENT_PAY := 1.5
+# What can make a night harder, what it adds to the fee, and how it is told.
+const CONDITIONS := {
+	"extra": {"pay": 1.25, "tell": "extra men on site (+25%)"},
+	"blackout": {"pay": 1.1, "tell": "grid fault, half the lights are out (+10%)"},
+	"short": {"pay": 1.2, "tell": "he is only staying seven minutes (+20%)", "mark_only": true},
+	"silent": {"pay": 1.0, "tell": "not one shot: 30% more, or they pay 60%", "mark_only": true},
+}
+# Paid at the end, on what the agent actually did.
+const SILENT_KEPT := 1.3
+const SILENT_BROKEN := 0.6
 const LINES := ["Five minutes.", "Not here. Later.", "I said tonight.", "Who counts these things?"]
 const MARKS := ["Aldo Brandt", "Cesare Lupo", "Milan Reuk", "Tomas Ibarra", "Piet Aker", "Renzo Valli", "Anton Sorel", "Oskar Dieng"]
 
@@ -194,10 +234,13 @@ static func draw(board: int, tier: int, slot: int) -> Dictionary:
 	var own := RandomNumberGenerator.new()
 	own.seed = hash("%d:%d:%d:%d" % [seed_value, board, tier, slot])
 	var client: Array = CLIENTS[kind][own.randi() % CLIENTS[kind].size()]
+	var conditions := draw_conditions(kind, tier, own)
 	# Marks are paid for at every grade; better clients pay better for all of it.
 	var scale := snappedf(float(PAY_BASE[kind]) * (1.0 + PAY_PER_TIER * tier) * own.randf_range(0.92, 1.12), 0.05)
+	for condition in conditions:
+		scale = snappedf(scale * float(CONDITIONS[condition]["pay"]), 0.05)
 	var job := {"kind": kind, "site": site, "tier": tier, "grade": float(TIER_GRADE[tier]), "scale": scale,
-		"expenses": roundi(scale * 25.0), "scene": SITES[site]["scene"], "map": SITES[site]["map"],
+		"expenses": roundi(scale * 25.0), "conditions": conditions, "scene": SITES[site]["scene"], "map": SITES[site]["map"],
 		"context": "%s / A PAID JOB" % SITES[site]["name"],
 		# Only a mark may be taken loudly: the rest is worth nothing once they know.
 		"unseen": kind != "hit"}
@@ -206,7 +249,25 @@ static func draw(board: int, tier: int, slot: int) -> Dictionary:
 	else:
 		var places: Array = SPOTS[site][kind]
 		describe_work(job, client, places[own.randi() % places.size()])
+	if not conditions.is_empty():
+		var told := " · ".join(conditions.map(func(condition): return str(CONDITIONS[condition]["tell"])))
+		job["description"] += "\nTONIGHT: %s." % told
 	return job
+
+# A first client keeps it simple; the better the name, the more there is wrong.
+static func draw_conditions(kind: String, tier: int, deck: RandomNumberGenerator) -> Array:
+	var pool := CONDITIONS.keys().filter(func(key): return kind == "hit" or not CONDITIONS[key].has("mark_only"))
+	var count := deck.randi() % 2 if tier == 0 else tier
+	return shuffled(pool, deck).slice(0, count)
+
+static func has_condition(operation: String, condition: String) -> bool:
+	return is_job(operation) and (offer(operation)["conditions"] as Array).has(condition)
+
+# What keeping, or breaking, the client's terms does to the fee.
+static func terms_factor(operation: String, report: Dictionary) -> float:
+	if not has_condition(operation, "silent"):
+		return 1.0
+	return SILENT_KEPT if int(report.get("shots", 0)) == 0 else SILENT_BROKEN
 
 static func shuffled(items: Array, deck: RandomNumberGenerator) -> Array:
 	var result := items.duplicate()
@@ -238,26 +299,61 @@ static func describe_work(job: Dictionary, client: Array, place: Array) -> void:
 	job["secured"] = "DONE | Leave the way you came"
 	job["complete"] = "JOB COMPLETE | %s" % {"copy": "The copy is sold", "wire": "Somebody is listening", "sabotage": "It will look like bad luck"}[kind]
 
+# The stops of one night's round, in the order he walks them, and which of them
+# has his drink and which has the load over it.
+static func draw_round(site: String, own: RandomNumberGenerator) -> Dictionary:
+	var pool: Array = STOPS[site]
+	var rigged: Array = range(pool.size()).filter(func(index): return pool[index][2] != null)
+	var drink: int = rigged[own.randi() % rigged.size()]
+	var from := Vector2(pool[drink][0][0], pool[drink][0][1])
+	var nearest := func(a: int, b: int) -> bool:
+		return from.distance_to(Vector2(pool[a][0][0], pool[a][0][1])) < from.distance_to(Vector2(pool[b][0][0], pool[b][0][1]))
+	var loads: Array = rigged.filter(func(index): return index != drink)
+	loads.sort_custom(nearest)
+	var hung: int = loads[own.randi() % NEAR_LOADS]
+	var rest: Array = range(pool.size()).filter(func(index): return index != drink and index != hung)
+	rest.sort_custom(nearest)
+	var chosen: Array = [drink, hung] + shuffled(rest.slice(0, NEAR_REST), own).slice(0, 2)
+	# Walked round their middle, so that he does not cross his own path.
+	var middle := Vector2.ZERO
+	for index in chosen:
+		middle += Vector2(pool[index][0][0], pool[index][0][1]) / chosen.size()
+	chosen.sort_custom(func(a: int, b: int) -> bool:
+		return (Vector2(pool[a][0][0], pool[a][0][1]) - middle).angle() < (Vector2(pool[b][0][0], pool[b][0][1]) - middle).angle())
+	return {"order": chosen, "drink": chosen.find(drink), "load": chosen.find(hung)}
+
+# Where his man waits at a stop: the place it names, or a few steps back.
+static func post_at(stop: Array) -> Vector3:
+	if stop.size() > 3:
+		return Vector3(stop[3][0], 0.05, stop[3][1])
+	var back := Vector3(stop[0][0] - stop[1][0], 0.0, stop[0][1] - stop[1][1]).normalized()
+	return Vector3(stop[0][0], 0.05, stop[0][1]) + back * 2.2
+
 static func describe_hit(job: Dictionary, client: Array, mark: String, own: RandomNumberGenerator) -> void:
-	var round_of: Dictionary = ROUNDS[job["site"]]
+	var site: String = job["site"]
+	var night := draw_round(site, own)
 	var stops: Array = []
-	for index in round_of["stops"].size():
-		var stop: Array = round_of["stops"][index]
+	for index in night["order"].size():
+		var stop: Array = STOPS[site][night["order"][index]]
 		var at := Vector3(stop[0][0], 0.05, stop[0][1])
 		var face := Vector3(stop[1][0], 1.0, stop[1][1])
-		# His man waits a few steps back the way they came, watching behind him.
-		var back := Vector3(at.x - face.x, 0.0, at.z - face.z).normalized()
-		# Some rooms have a proper place for him to wait.
-		var post := at + back * 2.2
-		if stop.size() > 3:
-			post = Vector3(stop[3][0], 0.05, stop[3][1])
-		stops.append({"at": at, "face": face, "seconds": own.randf_range(20.0, 32.0), "act": stop[2],
-			"line": LINES[index % LINES.size()], "guard_at": post, "guard_face": post + back * 6.0})
+		var act: String = ["smoke", "call", ""][own.randi() % 3]
+		if index == int(night["drink"]):
+			act = "drink"
+		elif index == int(night["load"]):
+			act = ""
+		var post := post_at(stop)
+		stops.append({"at": at, "face": face, "seconds": own.randf_range(20.0, 32.0), "act": act,
+			"line": LINES[index % LINES.size()], "guard_at": post, "guard_face": post + (post - at).normalized() * 6.0})
+	var hung: Array = STOPS[site][night["order"][night["load"]]]
+	var under: Vector3 = stops[night["load"]]["at"]
+	# Indoors at the Lily it is a chandelier; out of doors, a slung pallet.
+	var indoors := site == "casino" and under.x > -20.0 and under.x < 56.0 and under.z > -14.0 and under.z < 10.0
+	job["mishaps"] = {"drink": night["drink"], "load": night["load"], "winch": hung[2], "chandelier": indoors}
 	var surname := mark.get_slice(" ", 1)
 	job["mark"] = mark
 	job["routine"] = stops
-	job["mishaps"] = MISHAPS[job["site"]]
-	job["car"] = Vector3(round_of["car"][0], round_of["car"][1], round_of["car"][2])
+	job["car"] = Vector3(CARS[site][0], CARS[site][1], CARS[site][2])
 	job["at"] = stops[0]["at"]
 	job["title"] = "MARK / %s" % surname.to_upper()
 	job["item"] = mark.to_upper()

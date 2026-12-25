@@ -44,13 +44,19 @@ func mission() -> Node:
 
 # The corners, on the floor plan, of every solid that a person would walk into.
 func gather_footprints() -> void:
-	footprints.clear()
-	floors.clear()
+	var plan := plan_of(agent.get_parent())
+	footprints = plan["footprints"]
+	floors = plan["floors"]
+	bounds = plan["bounds"]
+
+static func plan_of(level: Node) -> Dictionary:
+	var solid: Array = []
+	var ground: Array = []
 	var low := INF
 	var high := -INF
 	var left := INF
 	var right := -INF
-	for found in agent.get_parent().find_children("*", "CollisionShape3D", true, false):
+	for found in level.find_children("*", "CollisionShape3D", true, false):
 		var shape := found as CollisionShape3D
 		if shape == null or shape.disabled or not shape.shape is BoxShape3D or shape.get_parent() is CharacterBody3D:
 			continue
@@ -67,11 +73,11 @@ func gather_footprints() -> void:
 			low = minf(low, at.z)
 			high = maxf(high, at.z)
 		if top < 0.3 and size.x * size.z > 4.0:
-			floors.append(corners)
+			ground.append(corners)
 		elif top > 0.9 and bottom < 1.6:
-			footprints.append(corners)
-	if left < right and low < high:
-		bounds = Rect2(left, low, right - left, high - low)
+			solid.append(corners)
+	var area := Rect2(left, low, right - left, high - low) if left < right and low < high else Rect2()
+	return {"footprints": solid, "floors": ground, "bounds": area}
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey

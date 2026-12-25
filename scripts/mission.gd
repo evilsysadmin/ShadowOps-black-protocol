@@ -21,6 +21,11 @@ const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
+const MissionTrace = preload("res://scripts/mission_trace.gd")
+const DebriefScreen = preload("res://scripts/debrief_screen.gd")
+var trace := MissionTrace.new()
+var debrief_screen: CanvasLayer
+var debrief_shown := false
 const GuardRoutines = preload("res://scripts/guard_routines.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 const Footage = preload("res://scripts/footage.gd")
@@ -485,6 +490,14 @@ func place_security_label() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if debrief_open():
+		# Nothing underneath is chosen blind: put the screen away first.
+		if event.physical_keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_I]:
+			debrief_screen.hide()
+		elif event.physical_keycode == KEY_R:
+			return_to_safehouse()
+		if event.physical_keycode != KEY_I:
+			return
 	if event.physical_keycode == KEY_I:
 		toggle_incident_review()
 		return
@@ -538,6 +551,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # The keys that currently do something on the debrief, for touch screens.
 func touch_choices() -> Array:
+	if debrief_open():
+		return [["Continue", KEY_SPACE], ["Safehouse", KEY_R]]
 	if incident_panel.visible:
 		return [["Close report", KEY_I], ["Safehouse", KEY_R]]
 	var result: Array = []
@@ -637,6 +652,7 @@ func _physics_process(delta: float) -> void:
 		return
 	elapsed_seconds += delta
 	incident_log.observe(elapsed_seconds, get_parent())
+	trace.advance(delta, get_parent(), player)
 	if stage != Stage.RECOVER or alert_announced or bool(player.get("aiming")) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or interact_requested:
 		hide_operation_intro()
 	else:
@@ -750,12 +766,15 @@ func _physics_process(delta: float) -> void:
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
+			trace.mark_objective(player.global_position)
 			show_radio(Operations.QUIET[operation_id]["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Deeds in my coat. Out the back." if operation_id == Operations.FEAST else "AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
 			intel.hide()
 			exit.show()
 			save_checkpoint()
 		else:
 			incident_log.observe(elapsed_seconds, get_parent())
+			trace.clock = 0.0
+			trace.advance(0.0, get_parent(), player)
 			final_field_report = measure_field_report()
 			# Getting out is what makes the loot yours.
 			var combat: Node = player.get("combat")
@@ -899,6 +918,41 @@ func refresh_objective() -> void:
 	compose_objective()
 	# Heading on one line, instruction under it.
 	objective.text = objective.text.replace(" | ", "\n")
+	if stage == Stage.COMPLETE and not debrief_shown:
+		show_debrief()
+
+# Once per job, over the written report: Space puts it away.
+func show_debrief() -> void:
+	debrief_shown = true
+	if debrief_screen == null:
+		debrief_screen = DebriefScreen.new()
+		debrief_screen.name = "DebriefScreen"
+		add_child(debrief_screen)
+	debrief_screen.call("open", get_parent(), debrief_facts())
+
+func debrief_open() -> bool:
+	return debrief_screen != null and debrief_screen.visible
+
+func debrief_facts() -> Dictionary:
+	var combat: Node = player.get("combat")
+	var shots := int(combat.get("shots_fired"))
+	var security := security_summary()
+	var stats: Array = [["TIME", DebriefScreen.clock(int(elapsed_seconds))]]
+	stats.append(["SHOTS", "0" if shots == 0 else "%d  ·  %d%% on target" % [shots, roundi(100.0 * float(combat.get("target_hits")) / float(shots))]])
+	stats.append(["DAMAGE TAKEN", str(maxi(0, int(player.get("maximum_health")) - int(player.get("health"))))])
+	stats.append(["GUARDS DOWN", "%d of %d" % [security["down"], security["count"]]])
+	if not side.jobs.is_empty():
+		stats.append(["OPTIONAL", "%d of %d" % [side.call("done_count"), side.jobs.size()]])
+	stats.append(["TIMES SEEN", str(trace.seen.filter(func(mark): return mark["kind"] == "spotted").size())])
+	var bodies: Array = []
+	for member in security_roster() + contract_targets():
+		# A man put away in a cupboard is nowhere to be marked.
+		if int(member.get("health")) <= 0 and member.get("stashed") != true:
+			bodies.append(MissionTrace.flat((member as Node3D).global_position))
+	var rating := -1 if final_field_report.is_empty() else FieldRecords.rating(final_field_report)
+	return {"title": "RETURN FAVOUR" if favour_assignment else Operations.title_for(operation_id), "rating": rating,
+		"stats": stats, "path": trace.path, "seen": trace.seen, "taken": trace.taken,
+		"exit": MissionTrace.flat(exit_point), "bodies": bodies}
 
 const FAILURE_TINT := Color(1.0, 0.46, 0.40)
 
@@ -1081,6 +1135,7 @@ func follow_contract() -> void:
 		return
 	if int(mark.get("health")) <= 0:
 		stage = Stage.EXTRACT
+		trace.mark_objective(player.global_position)
 		player.call("play_cue", "objective")
 		show_radio("AGENT / Ferrant is done. Walk, do not run.")
 		intel.hide()

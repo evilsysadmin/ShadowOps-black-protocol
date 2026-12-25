@@ -2007,8 +2007,18 @@ func check_progress() -> void:
 	check(Progress.why_not("lockpick_2") != "" and Progress.buy("lockpick_1") and Progress.lock_rank() == 2, "lockpicking is learnt in order")
 	check(Progress.buy("lockpick_2") and Progress.lock_rank() == 3 and not Progress.buy("lockpick_2"), "and only once")
 	check(Progress.raise_stat("grit") and Progress.health_bonus() == 10, "a stat rank counts")
+	const Challenges = preload("res://scripts/challenges.gd")
+	var clean := {"seconds": 200, "guard_down": false, "extras_done": 2, "extras_total": 2, "accident": false}
+	var xp_before := Progress.xp
+	var won: Dictionary = Challenges.award(Ops.ARCHIVE, clean)
+	check(won["xp"] == 3 * Challenges.XP and Progress.xp == xp_before + won["xp"], "each challenge managed pays")
+	check(Challenges.award(Ops.ARCHIVE, clean)["xp"] == 0 and Challenges.briefing(Ops.ARCHIVE).contains("(done)"), "but only once")
+	var messy := {"seconds": Challenges.PAR + 1, "guard_down": true, "extras_done": 0, "extras_total": 0, "accident": false}
+	check(Challenges.award(Ops.ARCHIVE + "_x", messy)["xp"] == 0, "a slow, bloody job with nothing extra earns none")
+	Progress.xp = xp_before
 	check(Progress.save(), "progress is kept")
 	Progress.load_saved()
+	check(Challenges.claimed(Ops.ARCHIVE, "standing"), "a challenge stays claimed")
 	check(Progress.has("lockpick_2") and Progress.rank("grit") == 1 and Progress.xp == Progress.needed(5), "and read back")
 	# Every locked door has a lock the trade knows, and either a key or a level anyone can pick.
 	var highest := 0

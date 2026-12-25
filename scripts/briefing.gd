@@ -10,6 +10,7 @@ const Jobs = preload("res://scripts/job_board.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Footage = preload("res://scripts/footage.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
+const Challenges = preload("res://scripts/challenges.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const ArchiveLevel = preload("res://scripts/archive.gd")
 const RelayLevel = preload("res://scripts/relay.gd")
@@ -248,6 +249,7 @@ func update_operation(index: int) -> void:
 	var best := FieldRecords.summary(operation)
 	if not best.is_empty():
 		operation_status.text += "\n" + best
+	operation_status.text += "\n" + Challenges.briefing(operation)
 	update_site_plan(operation)
 	update_site_intel(operation)
 	intel_button.visible = operation == Operations.ARCHIVE

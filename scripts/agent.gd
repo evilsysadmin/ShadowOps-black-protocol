@@ -39,6 +39,8 @@ const VisualRig = preload("res://scripts/character_visual.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const PublicZones = preload("res://scripts/public_zones.gd")
 const Disguise = preload("res://scripts/disguise.gd")
+const Recoil = preload("res://scripts/recoil.gd")
+var recoil := Recoil.new()
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 var pivot: Node3D
 # Where the camera really hangs: it follows the mouse every drawn frame, not
@@ -477,6 +479,8 @@ func _process(delta: float) -> void:
 		death_view(delta)
 	else:
 		place_view(get_global_transform_interpolated().origin)
+		var turn := recoil.advance(delta)
+		camera.rotation = Vector3(turn.x, turn.y, 0.0)
 
 # Where the body is: the hips once it is falling, else about waist height.
 func body_spot() -> Vector3:
@@ -1101,7 +1105,8 @@ func play_cue(key: String, loudness := 1.0) -> void:
 	if key in ["takedown", "objective"]:
 		act_openly()
 	if key.begins_with("fire") and is_instance_valid(model):
-		model.trigger_shot()
+		var force := Weapons.kick(str(combat.get("weapon_id"))) if is_instance_valid(combat) else 0.007
+		model.trigger_shot(clampf(force / 0.007, 0.8, 2.4))
 	elif key == "objective" and is_instance_valid(model):
 		model.trigger_act("reach")
 		Effects.pickup(get_parent(), global_position + Vector3(0, 1.1, 0))

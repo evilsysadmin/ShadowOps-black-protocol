@@ -1,5 +1,6 @@
 extends Node3D
 
+const HitZones = preload("res://scripts/hit_zones.gd")
 const RunCycle := preload("res://scripts/run_cycle.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
@@ -1145,8 +1146,12 @@ func advance_face(delta: float, speech := 0.0, left_brow := 0.0, right_brow := 0
 			if index >= 0:
 				piece.set_blend_shape_value(index, wanted[shape])
 
-func trigger_shot() -> void:
+# How hard the gun in this pair of hands comes back.
+var shot_force := 1.0
+
+func trigger_shot(force := 1.0) -> void:
 	shot_pose = 1.0
+	shot_force = force
 
 func trigger_act(kind: String) -> void:
 	if ACT_SECONDS.has(kind) and not collapsing:
@@ -1254,8 +1259,15 @@ func apply_hit_flash() -> void:
 	for fabric in flash_fabrics:
 		fabric.emission = glow
 
-func trigger_impact(local_travel := Vector2.ZERO) -> void:
+# Where the last round took him, so the body answers from there.
+var impact_zone := HitZones.Zone.TORSO
+# Which side of him it was, in the rig's own x (-1, 0 or 1).
+var impact_side := 0.0
+
+func trigger_impact(local_travel := Vector2.ZERO, zone := HitZones.Zone.TORSO, side := 0.0) -> void:
 	if not collapsing:
+		impact_zone = zone
+		impact_side = side
 		impact_pose = 1.0
 		impact_direction = local_travel.normalized() if local_travel.length_squared() > 0.0001 else Vector2.ZERO
 
@@ -1568,6 +1580,20 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# Restrained counter-motion of the head, not a change to aim direction.
 	head.rotation.x -= impact.x * 0.30
 	head.rotation.y -= impact.y * 0.40
+	match impact_zone:
+		HitZones.Zone.HEAD:
+			# Only a helmet leaves him standing to feel it.
+			head.rotation.x += 0.6 * flinch
+			torso.rotation.x += 0.12 * flinch
+		HitZones.Zone.LEG:
+			# The leg gives: he drops on it and doubles over.
+			hips.position.y -= 0.16 * flinch
+			torso.rotation.x -= 0.34 * flinch
+			torso.rotation.z -= impact_side * 0.16 * flinch
+		HitZones.Zone.TORSO:
+			# Square in the chest: the round carries him with it.
+			torso.rotation += impact * 1.3
+			head.rotation.x -= impact.x * 0.5
 	var lift_height := lerpf(lerpf(0.10, 0.34, clampf((speed - 1.5) / 4.0, 0.0, 1.0)), 0.08, stance) * gait_weight
 	for i in range(2):
 		var turn := fposmod(phase / TAU + float(i) * 0.5, 1.0)
@@ -1639,13 +1665,18 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		gun_elbow = lerpf(gun_elbow, RunCycle.GUN_ELBOW + RunCycle.GUN_ELBOW_SWING * pump, sprinting)
 		bent_elbow = lerpf(bent_elbow, gun_elbow, holding)
 		elbows[i].rotation.x = lerpf(bent_elbow + 0.75 * stance, 0.15 if i == 1 else 0.90, aim_blend)
-		shoulders[i].rotation.x += shot_pose * 0.12 + reload_pose * 0.32 + reload_act.x
-		elbows[i].rotation.x += shot_pose * 0.10 + reload_pose * 0.38 + (reload_act.y if i == 0 else reload_act.z)
+		shoulders[i].rotation.x += shot_pose * 0.13 * shot_force + reload_pose * 0.32 + reload_act.x
+		elbows[i].rotation.x += shot_pose * 0.11 * shot_force + reload_pose * 0.38 + (reload_act.y if i == 0 else reload_act.z)
 		shoulders[i].rotation.z += (0.12 if i == 0 else -0.07) * reload_act.x
 		# Tucked arms and a stable, asymmetric braced stance.
 		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 0.42 if i == 0 else 0.29, brace)
 		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.70 if i == 0 else 0.58, brace)
 		shoulders[i].rotation.z += impact.z * (0.32 if i == 0 else 0.24)
+		# A round through the arm throws that arm back and open.
+		if impact_zone == HitZones.Zone.ARM and shoulders[i].position.x * impact_side >= 0.0:
+			shoulders[i].rotation.x -= 0.75 * flinch
+			shoulders[i].rotation.z += signf(shoulders[i].position.x) * 0.45 * flinch
+			elbows[i].rotation.x += 0.55 * flinch
 		# Gestures sit on top of whatever the arms were doing.
 		if act_weight > 0.0 and (act.x > 0.0 or act.y > 0.0):
 			var used := 1.0 if (lunging or i == 1) else 0.15

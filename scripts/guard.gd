@@ -1346,10 +1346,16 @@ func mobility() -> float:
 
 # Where on the guard a point in the world sits, as a part of the body.
 func zone_at(world_point: Vector3) -> int:
+	# Kept for the flinch: which side of him the round went in.
+	wound_point = world_point
 	var local := to_local(world_point)
 	if ducked:
 		local.y *= STAND_HEIGHT / GuardCover.DUCK_HEIGHT
 	return HitZones.classify(local)
+
+var wound_point := Vector3.ZERO
+var wound_zone := HitZones.Zone.TORSO
+var wound_side := 0.0
 
 # A round that struck a known part. A head shot kills outright; limbs take
 # less damage but leave a mark that lasts.
@@ -1363,7 +1369,9 @@ func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
 			helmet -= 1
 			Effects.sparks(get_parent(), global_position + Vector3(0, 1.75, 0), -incoming_world.normalized())
 			shout("HELMET HELD!")
+			wound_zone = zone
 			receive_hit_from(1, incoming_world)
+			wound_zone = HitZones.Zone.TORSO
 			return
 		fall(incoming_world)
 		return
@@ -1373,7 +1381,11 @@ func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
 		leg_wounds = mini(HitZones.MAX_LEG_WOUNDS, leg_wounds + 1)
 	elif zone == HitZones.Zone.ARM:
 		arm_wounded = true
+	wound_zone = zone
+	wound_side = signf(body.to_local(wound_point).x)
 	receive_hit_from(HitZones.damage_for(zone, amount), incoming_world)
+	wound_zone = HitZones.Zone.TORSO
+	wound_side = 0.0
 
 func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	if health <= 0 or amount <= 0:
@@ -1383,7 +1395,7 @@ func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	if health == 0:
 		fall(incoming_world)
 	else:
-		body.trigger_impact(Vector2(local_travel.x, local_travel.z))
+		body.trigger_impact(Vector2(local_travel.x, local_travel.z), wound_zone, wound_side)
 		if surrendered:
 			run_for_help()
 		# A surviving hit is an actual alert, even before the next physics tick.

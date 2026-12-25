@@ -8,6 +8,7 @@ const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Gear = preload("res://scripts/gear.gd")
 const Inventory = preload("res://scripts/inventory.gd")
+const Impacts = preload("res://scripts/impacts.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
 const ItemIcon = preload("res://scripts/item_icon.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
@@ -318,10 +319,12 @@ func update_ammo() -> void:
 
 func _physics_process(delta: float) -> void:
 	hit_flash = maxf(0.0, hit_flash - delta)
+	kill_flash = maxf(0.0, kill_flash - delta)
 	impact_time = maxf(0.0, impact_time - delta)
 	impact_mark.visible = impact_time > 0.0
-	reticle.text = "×" if hit_flash > 0.0 else "+"
-	reticle.modulate = Color(1.0, 0.70, 0.32) if hit_flash > 0.0 else Color.WHITE
+	# Amber for a hit, a heavier red cross for a man down.
+	reticle.text = "✕" if kill_flash > 0.0 else ("×" if hit_flash > 0.0 else "+")
+	reticle.modulate = Color(1.0, 0.25, 0.20) if kill_flash > 0.0 else (Color(1.0, 0.70, 0.32) if hit_flash > 0.0 else Color.WHITE)
 	cooldown = maxf(0.0, cooldown - delta)
 	if rack_in > 0.0:
 		rack_in -= delta
@@ -403,6 +406,7 @@ func _physics_process(delta: float) -> void:
 				shot_grade = round_grade
 				fire()
 				shot_grade = ""
+				kick_view()
 				bloom = minf(Weapons.MAX_BLOOM, bloom + Weapons.kick(weapon_id))
 				var noise := shot_noise(round_grade)
 				Earshot.emit(agent.get_parent(), agent.global_position, noise, noise >= Earshot.SHOT_FROM)
@@ -416,6 +420,15 @@ func _physics_process(delta: float) -> void:
 		pending = false
 	reload_requested = false
 	update_ammo()
+
+const KILL_FLASH := 0.4
+var kill_flash := 0.0
+
+# The shot comes back at him: the view climbs, steadier from a crouch.
+func kick_view() -> void:
+	var recoil: RefCounted = agent.get("recoil")
+	if recoil != null:
+		recoil.call("kick", Weapons.kick(weapon_id), bool(agent.get("crouched")))
 
 # One trigger pull of an army weapon: its own rounds, no grades and no fittings.
 func fire_heavy() -> void:
@@ -442,6 +455,7 @@ func fire_heavy() -> void:
 		launch()
 	else:
 		fire()
+	kick_view()
 	bloom = minf(Weapons.MAX_BLOOM, bloom + Weapons.kick(weapon_id))
 	Earshot.emit(agent.get_parent(), agent.global_position, float(loadout["noise"]), true)
 	cooldown = float(weapon["cooldown"]) * arm_slowdown(HitZones.ARM_COOLDOWN)
@@ -875,22 +889,31 @@ func fire() -> void:
 	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(loadout["flash"]))
 	if not impact.is_empty():
 		var position_hit: Vector3 = impact.get("position")
-		Effects.sparks(agent.get_parent(), position_hit, impact.get("normal", Vector3.UP))
 		impact_mark.global_position = position_hit
 		impact_mark.reset_physics_interpolation()
 		impact_time = 0.14
 		impact_mark.show()
 		var target: Object = impact.get("collider")
 		if is_instance_valid(target) and target.has_method("receive_zone_hit"):
+			var alive := int(target.get("health")) > 0
 			var zone: int = target.call("zone_at", position_hit)
 			# Plate over the torso blunts soft rounds; head, arms and legs are bare.
 			var plated: bool = target.get("armored") == true and zone == HitZones.Zone.TORSO
 			var armor_factor: float = Gear.armor_scale(shot_grade if not shot_grade.is_empty() else grade) if plated and not heavy_held() else 1.0
+			var helmeted := zone == HitZones.Zone.HEAD and int(target.get("helmet") if target.get("helmet") != null else 0) > 0
 			target.call("receive_zone_hit", shot_damage(armor_factor), zone, position_hit - muzzle)
 			target_hits += 1
 			last_zone = zone
-			agent.call("play_cue", "hit")
+			var killed := alive and int(target.get("health")) <= 0
+			if plated or helmeted:
+				Impacts.plate(agent.get_parent(), position_hit, impact.get("normal", Vector3.UP))
+				agent.call("play_cue", "plate")
+			else:
+				Impacts.flesh(agent.get_parent(), position_hit, along, zone == HitZones.Zone.HEAD)
+				agent.call("play_cue", "headshot" if killed and zone == HitZones.Zone.HEAD else "hit")
 			hit_flash = 0.30 if zone == HitZones.Zone.HEAD else 0.18
+			if killed:
+				kill_flash = KILL_FLASH
 		elif is_instance_valid(target) and target.has_method("receive_hit"):
 			if target.has_method("receive_hit_from"):
 				target.call("receive_hit_from", shot_damage(), position_hit - muzzle)
@@ -899,6 +922,10 @@ func fire() -> void:
 			target_hits += 1
 			agent.call("play_cue", "hit")
 			hit_flash = 0.18
+		else:
+			var solid := target is StaticBody3D and not target.has_meta("no_marks")
+			Impacts.surface(agent.get_parent(), position_hit, impact.get("normal", Vector3.UP), solid)
+			agent.call("play_cue", "impact", clampf(1.0 - muzzle.distance_to(position_hit) / 40.0, 0.25, 0.8))
 	# Nothing in the way and within reach: the glass goes.
 	if not lamp.is_empty() and muzzle.distance_to(lamp["point"]) <= reach and (impact.is_empty() or muzzle.distance_to(impact.get("position")) >= muzzle.distance_to(lamp["point"]) - 0.2):
 		BreakableLamps.smash(level, lamp["entry"], lamp["point"])

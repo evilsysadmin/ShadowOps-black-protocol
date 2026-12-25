@@ -1003,6 +1003,7 @@ func run_regression() -> void:
 	await check_hud_stays_clear()
 	await check_light_graphics_budgets()
 	await check_thrown_lures()
+	await check_shot_feel()
 	await check_shader_warmup()
 	await check_feast_reachable()
 	check_contract_campaign()
@@ -5636,6 +5637,49 @@ func check_thrown_lures() -> void:
 		check(guard.call("fall_for_lure", spot, origin), "a free guard answers a noise")
 		var wise: bool = round >= int(guard.call("lure_patience"))
 		check((guard.get("last_seen_position") as Vector3).is_equal_approx(origin if wise else spot), "a guard fooled before looks where it came from (%d)" % round)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_shot_feel() -> void:
+	var recoil = preload("res://scripts/recoil.gd").new()
+	recoil.kick(0.008)
+	var up: float = recoil.advance(0.06).x
+	check(up > 0.01, "a shot lifts the view")
+	recoil.kick(0.008)
+	check(recoil.advance(0.06).x > up, "a second shot before it settles goes higher")
+	for i in range(90):
+		recoil.advance(1.0 / 60.0)
+	check(recoil.advance(1.0 / 60.0).length() < 0.001, "and it comes back")
+	for i in range(60):
+		recoil.kick(0.02)
+	check(recoil.climb <= recoil.MAX_CLIMB, "a long burst cannot point at the sky")
+	var room := Node3D.new()
+	add_child(room)
+	var Impacts = preload("res://scripts/impacts.gd")
+	for i in range(Impacts.MAX_HOLES + 6):
+		Impacts.hole(room, Vector3(i * 0.1, 1.0, 0.0), Vector3.BACK)
+	check(get_tree().get_nodes_in_group("bullet_holes").size() == Impacts.MAX_HOLES, "walls keep only the latest holes")
+	room.queue_free()
+	var hotel: Node3D = load("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	for i in range(3):
+		await get_tree().physics_frame
+	var roster: Array = hotel.get_node("Mission").call("security_roster")
+	var guard: Node3D = roster[0]
+	var zones := preload("res://scripts/hit_zones.gd").Zone
+	for other: Node in roster:
+		other.set_physics_process(false)
+	var rig: Node3D = guard.get("body")
+	guard.set("health", 10)
+	guard.call("zone_at", guard.global_position + guard.global_transform.basis.x * 0.3 + Vector3(0, 1.2, 0))
+	guard.call("receive_zone_hit", 2, zones.ARM, Vector3.FORWARD)
+	check(int(rig.get("impact_zone")) == zones.ARM and float(rig.get("impact_side")) != 0.0, "he flinches from the arm that was hit")
+	guard.call("receive_zone_hit", 2, zones.LEG, Vector3.FORWARD)
+	check(int(rig.get("impact_zone")) == zones.LEG, "a leg wound makes the leg give")
+	guard.call("receive_hit_from", 1, Vector3.FORWARD)
+	check(int(rig.get("impact_zone")) == zones.TORSO, "a plain hit is not remembered as the last one")
+	for cue in ["headshot", "plate", "impact"]:
+		check(cue in preload("res://scripts/sound_synth.gd").keys() and preload("res://scripts/sound_synth.gd").build(cue).size() > 0, "there is a sound for %s" % cue)
 	hotel.queue_free()
 	await get_tree().process_frame
 

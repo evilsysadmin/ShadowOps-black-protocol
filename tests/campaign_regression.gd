@@ -978,6 +978,7 @@ func run_regression() -> void:
 	check_guard_grade()
 	check_hideout()
 	check_site_intel()
+	await check_progress()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -1964,6 +1965,89 @@ func check_side_job_scenes() -> void:
 			await get_tree().process_frame
 	Campaign.selected_operation = was
 	Jobs.load_saved()
+
+# Experience, points and what they buy, and the doors that ask for it.
+func check_progress() -> void:
+	const Progress = preload("res://scripts/progress.gd")
+	const Doors = preload("res://scripts/doors.gd")
+	const Ops = preload("res://scripts/operation_catalog.gd")
+	const Inventory = preload("res://scripts/inventory.gd")
+	const Maps = preload("res://scripts/level_map.gd")
+	var before := [Progress.xp, Progress.ranks.duplicate(), Progress.owned.duplicate(), Progress.done.duplicate()]
+	Progress.loaded = true
+	Progress.xp = 0
+	Progress.ranks = {}
+	Progress.owned.clear()
+	Progress.done.clear()
+	check(Progress.level() == 1 and Progress.points_free() == 0 and not Progress.raise_stat("aim") and not Progress.buy("lockpick_1"), "a new agent has nothing to spend")
+	var quiet := {"seconds": 60, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	var loud := {"seconds": 60, "damage": 10, "shots": 4, "hits": 2, "alerted": true, "guard_down": true}
+	var first: Dictionary = Progress.award(Ops.ARCHIVE, loud)
+	var again: Dictionary = Progress.award(Ops.ARCHIVE, loud)
+	check(first["xp"] == Progress.STORY_XP and again["xp"] == Progress.REPLAY_XP, "a story job pays in full once")
+	check(Progress.award(Ops.ARCHIVE, quiet)["xp"] > again["xp"], "clean work teaches more")
+	for level in range(2, Progress.MAX_LEVEL + 1):
+		check(Progress.needed(level) > Progress.needed(level - 1) and Progress.level_for(Progress.needed(level)) == level and Progress.level_for(Progress.needed(level) - 1) == level - 1, "level %d starts where it says" % level)
+	Progress.xp = Progress.needed(5)
+	check(Progress.points_free() == 4 * Progress.POINTS_PER_LEVEL, "points come with levels")
+	check(Progress.why_not("lockpick_2") != "" and Progress.buy("lockpick_1") and Progress.lock_rank() == 2, "lockpicking is learnt in order")
+	check(Progress.buy("lockpick_2") and Progress.lock_rank() == 3 and not Progress.buy("lockpick_2"), "and only once")
+	check(Progress.raise_stat("grit") and Progress.health_bonus() == 10, "a stat rank counts")
+	check(Progress.save(), "progress is kept")
+	Progress.load_saved()
+	check(Progress.has("lockpick_2") and Progress.rank("grit") == 1 and Progress.xp == Progress.needed(5), "and read back")
+	# Every locked door has a lock the trade knows, and either a key or a level anyone can pick.
+	var highest := 0
+	for site in ["hotel", "archive", "casino", "docks", "villa", "old_town", "relay"]:
+		var map: Dictionary = Maps.read("res://data/maps/%s.json" % site)
+		var keys := {}
+		for guard in map.get("guards", []):
+			for key in guard.get("keys", []):
+				keys[str(key["id"])] = true
+		for door in map.get("doors", []):
+			if str(door.get("lock", "")) != "key":
+				continue
+			var key := str(door.get("key", ""))
+			check(Progress.LOCKS.has(key), "%s: the %s has a lock level" % [site, door.get("label")])
+			var lock := int(door.get("level", Progress.lock_level(key)))
+			highest = maxi(highest, lock)
+			check(lock == 1 or keys.has(key) or JSON.stringify(map).contains("\"%s\"" % key), "%s: the %s can be got through by somebody new" % [site, door.get("label")])
+			check(site != "hotel" or lock == 1, "the first job asks for no skill")
+	check(highest == 3, "some locks take a master")
+
+	var room := Node3D.new()
+	add_child(room)
+	var agent := CharacterBody3D.new()
+	agent.set_script(preload("res://scripts/agent.gd"))
+	agent.set("field_mode", false)
+	room.add_child(agent)
+	var doors := Doors.new()
+	room.add_child(doors)
+	doors.setup([{"at": [0, 0, -1.2], "width": 1.4, "label": "Vault", "lock": "key", "key": "vault"},
+		{"at": [8, 0, -1.2], "width": 1.4, "label": "Lab", "lock": "key", "key": "lab"}])
+	check(doors.doors[0]["level"] == 3 and doors.doors[1]["level"] == 2, "a lock's level follows its key")
+	Progress.owned.clear()
+	check(doors.offer(agent, false, true, 30.0).contains("(you pick level 1)") and doors.doors[0]["locked"], "a lock above the agent does not give")
+	Progress.owned.assign(["lockpick_1", "lockpick_2"])
+	check(doors.offer(agent, false, true, 1.0).contains("Picking"), "with the skill it does")
+	doors.offer(agent, false, true, 30.0)
+	check(not doors.doors[0]["locked"], "and opens")
+	agent.global_position = Vector3(8, 0, 0)
+	Progress.owned.clear()
+	doors.offer(agent, false, false, 0.1, true)
+	check(doors.doors[1]["locked"], "no boot without the training")
+	Progress.owned.assign(["breacher"])
+	check(doors.offer(agent, false, false, 0.1).contains("[G] Kick it in"), "a breacher is offered the boot")
+	doors.offer(agent, false, false, 0.1, true)
+	check(not doors.doors[1]["locked"], "and takes the door")
+	room.queue_free()
+	await get_tree().process_frame
+
+	Progress.xp = before[0]
+	Progress.ranks = before[1]
+	Progress.owned.assign(before[2])
+	Progress.done.assign(before[3])
+	Progress.save()
 
 # Every stop a round can be drawn from has to work, not only tonight's.
 func check_stops(level: Node, site: String) -> void:

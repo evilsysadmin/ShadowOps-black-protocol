@@ -24,6 +24,7 @@ const Doors = preload("res://scripts/doors.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 const MissionTrace = preload("res://scripts/mission_trace.gd")
 const DebriefScreen = preload("res://scripts/debrief_screen.gd")
+const Progress = preload("res://scripts/progress.gd")
 var trace := MissionTrace.new()
 var debrief_screen: CanvasLayer
 var debrief_shown := false
@@ -104,6 +105,8 @@ var alert_announced := false
 var prompt: Label
 var interact_requested := false
 var search_requested := false
+# What the job just done taught, for the last screen.
+var lesson: Dictionary = {}
 var loot_body: Node3D
 var loot_index := 0
 var loot_panel: PanelContainer
@@ -679,6 +682,8 @@ func _physics_process(delta: float) -> void:
 		perform_takedown(mark)
 		mark = null
 		interact_requested = false
+	if is_instance_valid(mark) and search_requested and pointer_captured() and lift_keys(mark):
+		search_requested = false
 	# A downed guard can be dragged out of sight; E picks one up and puts it down.
 	if drag.active():
 		var motion := Vector3(player.velocity.x, 0, player.velocity.z)
@@ -691,6 +696,8 @@ func _physics_process(delta: float) -> void:
 	var roster := security_roster()
 	var loot_target: Node3D = BodyLoot.target(player.global_position, roster) if not drag.active() and loot_body == null else null
 	loot_notice_remaining = maxf(0.0, loot_notice_remaining - delta)
+	# With nobody to search, G is a boot for a door.
+	var kick := search_requested and pointer_captured() and loot_body == null and loot_target == null
 	if search_requested:
 		search_requested = false
 		if loot_body != null:
@@ -732,7 +739,7 @@ func _physics_process(delta: float) -> void:
 		body_target = null
 	if is_instance_valid(mark):
 		# A guard within arm's reach comes before anything on the desk.
-		prompt.text = "[E] Silent takedown"
+		prompt.text = "[E] Silent takedown" + ("  ·  [G] Lift his key" if can_lift(mark) else "")
 		interact_requested = false
 		reachable = false
 	elif drag.active():
@@ -770,7 +777,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				var held := Input.is_physical_key_pressed(KEY_E) and pointer_captured()
 				var at_window := windows.offer(player, asked, held, delta)
-				var at_door: String = at_window if not at_window.is_empty() else doors.call("offer", player, asked, held, delta)
+				var at_door: String = at_window if not at_window.is_empty() else doors.call("offer", player, asked, held, delta, kick)
 				if not at_door.is_empty():
 					prompt.text = at_door
 	# A wire or a wheel is not picked up: E is held on the spot until it is done.
@@ -833,6 +840,8 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.COMPLETE
 			else:
 				stage = Stage.DEBRIEF
+			if not record_failed and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
+				lesson = Progress.award(operation_id, final_field_report, accident_bonus() > 1.0)
 			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
 				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
 			settle_reputation(true)
@@ -1025,6 +1034,8 @@ func compose_objective() -> void:
 				decision_label.text = "CAMPAIGN | HANDLER TRUST  %+d   |   LEVERAGE  %+d" % [Campaign.handler_trust(), Campaign.independent_leverage()]
 				if campaign_replay:
 					decision_label.text += "\nReplay — original campaign record preserved"
+			if not lesson.is_empty():
+				decision_label.text += "\n\n+%d XP  ·  %s%s" % [lesson["xp"], "LEVEL UP  ·  " if int(lesson["level"]) > int(lesson["before"]) else "", Progress.summary()]
 			if Campaign.has_skill_point():
 				decision_label.text += "\n\n1 skill point — choose your specialization:\n[3] Resilience (+20 health)  [4] Infiltration (faster crouch)\n[5] Mobility (faster sprint)"
 				if specialization_save_failed:
@@ -1109,6 +1120,21 @@ func perform_takedown(mark: Node3D) -> bool:
 	player.call("play_cue", "takedown")
 	return true
 
+# With the hands for it, his keys can be had without him ever knowing.
+func can_lift(mark: Node3D) -> bool:
+	return Progress.has("pickpocket") and mark.get_meta("keys", []).any(func(key): return not Inventory.has_key(str(key["id"])))
+
+func lift_keys(mark: Node3D) -> bool:
+	if not can_lift(mark):
+		return false
+	for key in mark.get_meta("keys", []):
+		Inventory.add_key(str(key["id"]))
+		show_radio("AGENT / %s. He felt nothing." % str(key["label"]))
+	mark.set_meta("keys", [])
+	player.call("play_cue", "latch", 0.4)
+	player.call("act_openly", 0.8)
+	return true
+
 # The overlay only reads; the mission decides what it is allowed to show.
 func refresh_overlay() -> void:
 	overlay.set("guards", security_roster())
@@ -1128,7 +1154,7 @@ func work_quietly(delta: float, holding: bool) -> bool:
 		clink_in = 0.0
 		return false
 	player.call("act_openly", 0.3)
-	work_done = minf(work_done + delta, float(job["seconds"]))
+	work_done = minf(work_done + delta / Progress.hand_factor(), float(job["seconds"]))
 	if float(job["noise"]) > 0.0:
 		clink_in -= delta
 		if clink_in <= 0.0:

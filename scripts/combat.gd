@@ -1,5 +1,6 @@
 extends Node
 
+const Progress = preload("res://scripts/progress.gd")
 const Ordnance = preload("res://scripts/ordnance.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Earshot = preload("res://scripts/noise.gd")
@@ -371,12 +372,12 @@ func _physics_process(delta: float) -> void:
 	elif reload_requested and heavy_held():
 		notice("NO RELOAD FOR ARMY ISSUE")
 	elif reload_requested and locked and not spare_mags.is_empty():
-		reload_total = reload_duration * 0.8 * (1.0 - Inventory.reload_cut()) * arm_slowdown(HitZones.ARM_RELOAD)
+		reload_total = reload_duration * 0.8 * (1.0 - Inventory.reload_cut()) * Progress.reload_factor() * arm_slowdown(HitZones.ARM_RELOAD)
 		reload_remaining = reload_total
 		swap_pending = true
 		agent.call("play_cue", "reload")
 	elif reload_requested and not locked and rounds < magazine_size and reserve > 0:
-		reload_total = reload_duration * (1.0 - Inventory.reload_cut()) * arm_slowdown(HitZones.ARM_RELOAD)
+		reload_total = reload_duration * (1.0 - Inventory.reload_cut()) * Progress.reload_factor() * arm_slowdown(HitZones.ARM_RELOAD)
 		reload_remaining = reload_total
 		agent.call("play_cue", "reload")
 	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
@@ -428,7 +429,7 @@ var kill_flash := 0.0
 func kick_view() -> void:
 	var recoil: RefCounted = agent.get("recoil")
 	if recoil != null:
-		recoil.call("kick", Weapons.kick(weapon_id), bool(agent.get("crouched")))
+		recoil.call("kick", Weapons.kick(weapon_id) * Progress.aim_factor(), bool(agent.get("crouched")))
 
 # One trigger pull of an army weapon: its own rounds, no grades and no fittings.
 func fire_heavy() -> void:
@@ -564,7 +565,7 @@ func load_grade(id: String) -> bool:
 	mag_grades.clear()
 	sync_mag()
 	shelved = Inventory.clean_counts(shelved)
-	reload_total = reload_duration * 0.6 * (1.0 - Inventory.reload_cut())
+	reload_total = reload_duration * 0.6 * (1.0 - Inventory.reload_cut()) * Progress.reload_factor()
 	reload_remaining = reload_total
 	agent.call("play_cue", "reload")
 	notice("LOADED · %s" % Gear.display_name(id).to_upper())
@@ -739,7 +740,7 @@ func load_rounds(id: String, count := 1) -> int:
 		mag_grades.append(id)
 	rounds += n
 	quick_load = true
-	reload_total = 0.3 * n * (1.0 - Inventory.reload_cut())
+	reload_total = 0.3 * n * (1.0 - Inventory.reload_cut()) * Progress.reload_factor()
 	reload_remaining = reload_total
 	agent.call("play_cue", "load_rounds")
 	notice("%d × %s ON TOP" % [n, Gear.short_name(id).to_upper()])
@@ -760,7 +761,7 @@ func unload_magazine() -> int:
 	mag_grades.clear()
 	rounds = 0
 	quick_load = true
-	reload_total = 0.4 * (1.0 - Inventory.reload_cut())
+	reload_total = 0.4 * (1.0 - Inventory.reload_cut()) * Progress.reload_factor()
 	reload_remaining = reload_total
 	agent.call("play_cue", "load_rounds")
 	notice("UNLOADED · %d ROUNDS" % n)
@@ -791,7 +792,7 @@ func range_factor() -> float:
 
 func spread_at(distance: float) -> float:
 	var motion: Vector3 = agent.get("velocity")
-	return Weapons.spread_radius(weapon_id, distance, range_factor(), Vector2(motion.x, motion.z).length(), bool(agent.get("crouched")), bloom, bool(agent.get("arm_wounded")))
+	return Weapons.spread_radius(weapon_id, distance, range_factor(), Vector2(motion.x, motion.z).length(), bool(agent.get("crouched")), bloom, bool(agent.get("arm_wounded"))) * Progress.aim_factor()
 
 # A ring round the crosshair showing where the next round may land.
 func update_spread_ring(sighting: bool) -> void:

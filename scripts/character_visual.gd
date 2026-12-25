@@ -136,7 +136,9 @@ const AUTHORED_SKIN := Color(0.58, 0.39, 0.29)
 const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
 const DEFAULT_WEAPON_MODEL := "res://assets/weapons/pistol.glb"
 # Where the pistol's grip sits in the held prop, so the fist closes on it.
-const PISTOL_HOLD := Vector3(0.0, 0.045, -0.020)
+const PISTOL_HOLD := Vector3(-0.028, -0.028, -0.024)
+# How far that is from where the catalog's foregrips are measured from.
+const HOLD_SHIFT := PISTOL_HOLD - Vector3(0.0, 0.045, -0.020)
 const LONG_ARM_MODELS := ["mg_field.glb", "rifle_marksman.glb", "launcher_rocket.glb"]
 const LONG_ARM_BULK := Vector3(1.25, 1.1, 1.1)
 # Held like a handgun, but cocked by a handle: there is no slide to draw back.
@@ -879,6 +881,7 @@ func gun_bulk() -> Vector3:
 func lose_weapon() -> void:
 	armed = false
 	end_clear()
+	end_reload()
 	if is_instance_valid(pistol_node):
 		pistol_node.free()
 		pistol_node = null
@@ -891,6 +894,7 @@ func change_weapon(model_path: String, grip: Vector3, blade: float, muzzle: Vect
 	fit_extension = extension
 	fit_suppressor = suppressor
 	end_clear()
+	end_reload()
 	if is_instance_valid(pistol_node):
 		pistol_node.free()
 		pistol_node = null
@@ -1165,6 +1169,135 @@ func trigger_act(kind: String) -> void:
 		act_kind = kind
 		act_time = 0.0
 
+# --- A reload -----------------------------------------------------------------
+# The gun comes in by the chest and lets the old magazine fall; the free hand
+# drops to the belt for a fresh one, seats it and draws the slide back. A
+# revolver is fed at its cylinder. Timed by the combat clock, not its own.
+const BELT_AT := Vector3(-0.19, 0.07, -0.12)
+# Where the free hand is, and when: the moments between are travelled.
+const RELOAD_PATH := [[0.0, "hold"], [0.24, "belt"], [0.32, "belt"], [0.50, "under"], [0.60, "seat"],
+	[0.71, "slide"], [0.80, "pulled"], [0.86, "slide"], [1.0, "hold"]]
+# What is moved while reloading: [node, where it rests]
+var reload_parts: Array = []
+var spare_magazine: MeshInstance3D
+
+func end_reload() -> void:
+	for part in reload_parts:
+		if is_instance_valid(part[0]):
+			part[0].position = part[1]
+			part[0].visible = true
+	reload_parts.clear()
+	if is_instance_valid(spare_magazine):
+		spare_magazine.hide()
+
+func begin_reload_parts() -> void:
+	for child in pistol_node.get_children():
+		if child is MeshInstance3D and child != spare_magazine:
+			reload_parts.append([child, (child as Node3D).position])
+	if not is_instance_valid(spare_magazine):
+		spare_magazine = MeshInstance3D.new()
+		spare_magazine.name = "SpareMagazine"
+		if is_revolver():
+			# A speed loader: six rounds in a ring.
+			var loader := CylinderMesh.new()
+			loader.top_radius = 0.012
+			loader.bottom_radius = 0.012
+			loader.height = 0.03
+			spare_magazine.mesh = loader
+			spare_magazine.rotation.x = PI / 2.0
+		else:
+			var box := BoxMesh.new()
+			box.size = Vector3(0.015, 0.095, 0.032)
+			spare_magazine.mesh = box
+			spare_magazine.rotation.x = 0.22
+		var steel := Kinds.standard()
+		steel.albedo_color = Color(0.45, 0.46, 0.50)
+		steel.metallic = 0.5
+		steel.roughness = 0.4
+		spare_magazine.material_override = steel
+		spare_magazine.visibility_range_end = DETAIL_RANGE
+		pistol_node.add_child(spare_magazine)
+
+func is_revolver() -> bool:
+	return is_instance_valid(pistol_node) and pistol_node.get_node_or_null("Cylinder") != null
+
+# Where a named point of the path is, in torso space.
+func reload_point(point: String, chain: Transform3D) -> Vector3:
+	if point == "hold":
+		return support_hand_target()
+	if point == "belt":
+		return BELT_AT
+	if is_revolver():
+		var drum := pistol_node.get_node("Cylinder") as MeshInstance3D
+		var middle: Vector3 = (drum.transform * drum.mesh.get_aabb()).get_center()
+		return chain * (middle + (Vector3(-0.09, -0.04, 0.05) if point == "under" else Vector3(-0.045, -0.005, 0.03)))
+	if point == "under":
+		return chain * Vector3(0.0, -0.245, 0.075)
+	if point == "seat":
+		return chain * Vector3(0.0, -0.165, 0.055)
+	var slide := Vector3(-0.02, 0.03, 0.05)
+	for part in reload_parts:
+		if is_instance_valid(part[0]) and String(part[0].name) in ["Slide", "Handle", "Bolt", "Latch"]:
+			var bounds: AABB = Transform3D(part[0].basis, part[1]) * (part[0] as MeshInstance3D).mesh.get_aabb()
+			slide = Vector3(bounds.position.x, bounds.get_center().y, bounds.end.z - 0.02)
+	return chain * (slide + Vector3(0, 0, SLIDE_TRAVEL if point == "pulled" else 0.0))
+
+func act_reload() -> void:
+	var done := reload_visual_progress
+	if done <= 0.0 or collapsing or reload_pose < 0.01 or not is_instance_valid(pistol_node) or shoulders.size() < 2:
+		end_reload()
+		return
+	if reload_parts.is_empty():
+		begin_reload_parts()
+	held_prop.visible = true
+	var presented := smoothstep(0.0, 0.14, done) * (1.0 - smoothstep(0.88, 1.0, done)) * reload_pose
+	solve_arm(1, CLEAR_AT, Vector3(0.7, -0.7, 0.1), presented)
+	cant_gun(presented)
+	var chain := shoulders[1].transform * elbows[1].transform * held_prop.transform * pistol_node.transform
+	var from: Array = RELOAD_PATH[0]
+	var to: Array = RELOAD_PATH[-1]
+	for index in range(1, RELOAD_PATH.size()):
+		if done <= float(RELOAD_PATH[index][0]):
+			from = RELOAD_PATH[index - 1]
+			to = RELOAD_PATH[index]
+			break
+	var along := smoothstep(float(from[0]), float(to[0]), done)
+	var start: String = from[1]
+	var finish: String = to[1]
+	var target := reload_point(start, chain).lerp(reload_point(finish, chain), along)
+	var busy := smoothstep(0.0, 0.10, done) * (1.0 - smoothstep(0.90, 1.0, done)) * reload_pose
+	solve_arm(0, target, Vector3(-0.6, -0.75, 0.0), busy)
+	move_reload_parts(done, chain, target)
+
+# The old magazine drops out, the new one rides up in the hand, the slide moves.
+func move_reload_parts(done: float, chain: Transform3D, hand: Vector3) -> void:
+	var handled := long_arm() or weapon_model.get_file() in HANDLE_MODELS
+	var pulled := smoothstep(0.71, 0.80, done) * (1.0 - smoothstep(0.82, 0.86, done))
+	var travelling: Array = HANDLE_PARTS if handled else SLIDE_PARTS
+	for part in reload_parts:
+		if not is_instance_valid(part[0]):
+			continue
+		var node := part[0] as Node3D
+		var part_name := String(node.name)
+		var rest: Vector3 = part[1]
+		if not handled and not is_revolver() and part_name.begins_with("Baseplate"):
+			var fall := clampf((done - 0.08) / 0.16, 0.0, 1.0)
+			node.position = rest + Vector3(0, -0.22 * fall * fall, 0)
+			node.visible = fall < 1.0 or done >= 0.60
+			if done >= 0.60:
+				node.position = rest
+		elif part_name != "SlideStop" and travelling.any(func(prefix): return part_name.begins_with(prefix)):
+			node.position = rest + Vector3(0, 0, SLIDE_TRAVEL * pulled)
+	# Seen whole as it drops out of the grip, then in the fingers from the belt
+	# until the new one is home.
+	var dropping := not handled and not is_revolver() and done >= 0.08 and done < 0.24
+	spare_magazine.visible = dropping or (done >= 0.26 and done < 0.60)
+	if dropping:
+		var fall := (done - 0.08) / 0.16
+		spare_magazine.position = Vector3(0.0, -0.07 - 0.22 * fall * fall, 0.02)
+	else:
+		spare_magazine.position = chain.affine_inverse() * hand + Vector3(0, 0.075, -0.01)
+
 # --- A stoppage -----------------------------------------------------------
 # A slap to the foot of the magazine, then the slide drawn back and let fly.
 const CLEAR_AT := Vector3(0.22, 0.45, -0.34)
@@ -1200,6 +1333,15 @@ func end_clear() -> void:
 			part[0].position = part[1]
 	clear_parts.clear()
 
+# The gun rolled in front of him so the free hand can get at it.
+func cant_gun(weight: float) -> void:
+	var forward := CLEAR_AIM.normalized()
+	var top := Vector3(-sin(CLEAR_CANT), cos(CLEAR_CANT), 0.0)
+	top = (top - forward * top.dot(forward)).normalized()
+	var wanted := Basis((-forward).cross(-top), -forward, -top)
+	var local := (shoulders[1].basis * elbows[1].basis).orthonormalized().inverse() * wanted
+	held_prop.basis = Basis(held_prop.basis.get_rotation_quaternion().slerp(local.get_rotation_quaternion(), weight))
+
 # x: how much the arms have left the aim. y: hand from magazine (0) to slide (1).
 # z: how far the slide is drawn. w: the slap.
 static func clear_curve(done: float) -> Vector4:
@@ -1220,12 +1362,7 @@ func clear_jam(delta: float) -> void:
 	held_prop.visible = true
 	# The gun comes in beside the chest, rolled over to show the free hand its slide.
 	solve_arm(1, CLEAR_AT, Vector3(0.7, -0.7, 0.1), act.x)
-	var forward := CLEAR_AIM.normalized()
-	var top := Vector3(-sin(CLEAR_CANT), cos(CLEAR_CANT), 0.0)
-	top = (top - forward * top.dot(forward)).normalized()
-	var wanted := Basis((-forward).cross(-top), -forward, -top)
-	var local := (shoulders[1].basis * elbows[1].basis).orthonormalized().inverse() * wanted
-	held_prop.basis = Basis(held_prop.basis.get_rotation_quaternion().slerp(local.get_rotation_quaternion(), act.x))
+	cant_gun(act.x)
 	head.rotation.x -= 0.24 * act.x
 	head.rotation.y -= 0.20 * act.x
 	var grip := Vector3(0.0, -0.13, 0.04)
@@ -1701,6 +1838,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 			shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 2.3, surrender_blend)
 			elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.7, surrender_blend)
 	hold_with_support_hand()
+	act_reload()
 	if reloading or not drawn:
 		end_clear()
 	clear_jam(delta)
@@ -1979,7 +2117,9 @@ func hold_with_support_hand() -> void:
 # Support hand goal in torso space.
 func support_hand_target() -> Vector3:
 	var chain := shoulders[1].transform * elbows[1].transform * held_prop.transform
-	return chain * support_grip
+	# A pistol's other hand wraps the firing hand, which has not moved; a
+	# foregrip is a place on the gun and travels with it.
+	return chain * (support_grip if support_grip == SUPPORT_GRIP else support_grip + HOLD_SHIFT)
 
 # Steps per second: people take longer strides before they take quicker ones.
 static func gait_cadence(speed: float) -> float:

@@ -14,6 +14,8 @@ var look_sensitivity := 1.0
 const LOOK_MIN := 0.3
 const LOOK_MAX := 2.5
 var invert_look := false
+# One-line lessons on the first job.
+var field_tips := true
 # A browser only goes full screen when asked by hand, so it is kept for desktop builds.
 var fullscreen := false
 # The game's logic costs a browser more than a frame at sixty ticks, and a slow
@@ -37,6 +39,7 @@ func _ready() -> void:
 		if look is float or look is int:
 			look_sensitivity = clampf(float(look), LOOK_MIN, LOOK_MAX)
 		invert_look = config.get_value("controls", "invert_look", false) == true
+		field_tips = config.get_value("game", "field_tips", true) == true
 		fullscreen = config.get_value("video", "fullscreen", false) == true
 		if config.has_section_key("video", "light_graphics"):
 			light_graphics = config.get_value("video", "light_graphics", false) == true
@@ -119,6 +122,10 @@ func save_look_sensitivity(value: float) -> bool:
 func save_invert_look(on: bool) -> bool:
 	invert_look = on
 	return store("controls", "invert_look", on)
+
+func save_field_tips(on: bool) -> bool:
+	field_tips = on
+	return store("game", "field_tips", on)
 
 func save_fullscreen(on: bool) -> bool:
 	fullscreen = on

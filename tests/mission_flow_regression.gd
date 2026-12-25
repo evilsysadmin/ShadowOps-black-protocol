@@ -20,6 +20,40 @@ func press_interact(mission: Node) -> void:
 	mission.set("interact_requested", true)
 	await settle(3)
 
+# The first job explains itself a line at a time and then shuts up.
+func check_coach() -> void:
+	var Coach = preload("res://scripts/coach.gd")
+	Coach.learned.clear()
+	var completed: String = Campaign.intel_choice
+	Campaign.intel_choice = ""
+	var hotel: Node = load("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	await settle(6)
+	var coach: Node = hotel.find_child("Coach", true, false)
+	check(coach != null, "the first job has a coach")
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	coach.set_process(false)
+	coach.call("step", 0.1)
+	check(coach.get("current") == "move" and coach.get("panel").visible, "walking is taught first")
+	agent.global_position += Vector3(Coach.WALKED + 1.0, 0.0, 0.0)
+	coach.call("step", 0.1)
+	check(Coach.learned.has("move") and not coach.get("panel").visible, "the line goes once he has done it, with a breath after")
+	coach.call("step", Coach.BREATH + 0.1)
+	var next: String = coach.get("current")
+	check(not next.is_empty() and next != "move", "and another follows")
+	coach.call("step", Coach.BASIC_PATIENCE + 1.0)
+	check(Coach.learned.has(next), "a line ignored long enough is not repeated")
+	GameSettings.field_tips = false
+	coach.call("step", Coach.BREATH + 0.1)
+	check(not coach.get("panel").visible, "tips can be switched off")
+	GameSettings.field_tips = true
+	for id in Coach.LINES:
+		check(Coach.LINES[id].size() == 2, "both wordings for " + id)
+	hotel.queue_free()
+	await get_tree().process_frame
+	Campaign.intel_choice = completed
+	Coach.learned.clear()
+
 # Starting over and going back again must not lose a thing.
 func check_save_slots() -> void:
 	var Slots = preload("res://scripts/save_slots.gd")
@@ -330,6 +364,7 @@ func _ready() -> void:
 	check(Campaign.earned_credits() == earned + 180, "the night visit pays nothing")
 	flat.queue_free()
 	await get_tree().process_frame
+	await check_coach()
 	await check_save_slots()
 	if failures == 0:
 		print("MISSION FLOW REGRESSION PASSED")

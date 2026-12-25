@@ -78,6 +78,15 @@ func add_look_controls() -> void:
 			status.text = "Save failed"
 	)
 	switches.add_child(invert)
+	var tips := CheckButton.new()
+	tips.name = "FieldTips"
+	tips.text = "First-job tips"
+	tips.button_pressed = GameSettings.field_tips
+	tips.toggled.connect(func(on: bool) -> void:
+		if not GameSettings.save_field_tips(on):
+			status.text = "Save failed"
+	)
+	switches.add_child(tips)
 	# A phone is already full screen.
 	if TouchControls.active:
 		return

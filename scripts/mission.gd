@@ -192,6 +192,12 @@ func _ready() -> void:
 	routines.name = "Routines"
 	routines.doors = doors
 	add_child(routines)
+	# The first time through the first job.
+	if operation_id == "unexpected_guest" and not favour_assignment and not campaign_replay:
+		var coach := preload("res://scripts/coach.gd").new()
+		coach.name = "Coach"
+		coach.mission = self
+		add_child(coach)
 	objective = Label.new()
 	objective.position = Vector2(24, 20)
 	# Narrow enough to leave the top centre to the alarm and police notices.

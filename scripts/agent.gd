@@ -883,6 +883,7 @@ func advance_torch() -> void:
 		torch_on = false
 	var showing := torch_on and not dragging
 	model.torch_out = showing
+	model.hauling = dragging
 	if torch == null:
 		return
 	torch.lit = showing

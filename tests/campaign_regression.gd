@@ -49,6 +49,37 @@ func check_level_maps() -> void:
 	check(is_equal_approx(span, 3.0), "the fused mesh covers both boxes where they stood")
 	host.free()
 
+# Empty hands hang relaxed; they close only on a gun, a torch or a dragged man.
+func check_idle_hands(script: GDScript) -> void:
+	var rig: Node3D = script.new()
+	rig.look = "agent"
+	add_child(rig)
+	rig.build(Color.BLACK, Color.BLACK)
+	rig.merge_still_parts()
+	var shown := func() -> Array: return [rig.grip_hands[0].visible, rig.grip_hands[1].visible, rig.idle_hands[0].visible, rig.idle_hands[1].visible]
+	check(rig.grip_hands.size() == 2 and shown.call() == [false, false, true, true], "empty hands hang relaxed")
+	for i in 40:
+		rig.animate_pose(1.0 / 60.0, 0.0, false, true)
+	check(shown.call() == [true, true, false, false], "both hands close on a raised gun")
+	rig.drawn = false
+	rig.torch_out = true
+	for i in 90:
+		rig.animate_pose(1.0 / 60.0, 0.0, false, false)
+	check(shown.call() == [true, false, false, true], "the torch hand closes and the free one stays open")
+	rig.torch_out = false
+	rig.hauling = true
+	for i in 90:
+		rig.animate_pose(1.0 / 60.0, 0.0, false, false)
+	check(shown.call() == [true, true, false, false], "both hands close to drag a body")
+	rig.free()
+	var bystander: Node3D = script.new()
+	bystander.look = "guest"
+	bystander.armed = false
+	add_child(bystander)
+	bystander.build(Color.BLACK, Color.BLACK)
+	check(bystander.grip_hands.is_empty() and bystander.find_child("AuthoredHandR", true, false) != null, "a bystander has one relaxed pair")
+	bystander.free()
+
 func check_authored_agent() -> void:
 	var script := preload("res://scripts/character_visual.gd")
 	var meshes: Dictionary = script.load_authored_meshes()
@@ -71,6 +102,7 @@ func check_authored_agent() -> void:
 		check(rig.face_pieces.is_empty() == not (look in ["handler", "rook"]) and (look != "agent" or rig.outfit.get_child_count() == 4), look + " keeps equipment and face rig")
 		rig.animate_pose(0.1, 3.6, false, false)
 		rig.free()
+	check_idle_hands(script)
 	# Every kind of guard finds every piece he is meant to put on, whatever his face.
 	for role in preload("res://scripts/guard.gd").KINDS:
 		var rig := script.new()

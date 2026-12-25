@@ -118,6 +118,12 @@ var own_colouring := false
 var weapon_model := DEFAULT_WEAPON_MODEL
 # Civilians never draw a weapon: skip its sixteen-odd parts entirely.
 var armed := true
+# An armed man in a suit has two right hands and two left: the pair that closes
+# on a grip and the pair that hangs idle. Only one of each is ever shown.
+var grip_hands: Array[MeshInstance3D] = []
+var idle_hands: Array[MeshInstance3D] = []
+# Both hands are on something heavy: a body being dragged.
+var hauling := false
 # Given up: both hands where they can be seen.
 var hands_up := false
 var surrender_blend := 0.0
@@ -260,6 +266,8 @@ const SPEECH_OPEN := 0.55
 func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	var fighting := look == "guard"
 	var woman := look in WOMEN
+	grip_hands.clear()
+	idle_hands.clear()
 	var style: Dictionary = persona_style(look, persona)
 	if not fighting:
 		style["head"] = head_tag(look, persona)
@@ -635,9 +643,34 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 		var joints := {"UpperArm": shoulders[i], "Forearm": elbows[i], "Cuff": elbows[i], "Hand": elbows[i],
 			"Thigh": thighs[i], "Shin": knees[i], "Shoe": ankles[i], "Sole": ankles[i]}
 		for part in LIMB_PARTS + style["limb_add"]:
-			if not part in style["drop"]:
+			if part == "Hand":
+				attach_hand(tag, joints[part], tints)
+			elif not part in style["drop"]:
 				attach_part(fitted(part, tag), joints[part], tints, part + tag)
+	show_hands()
 	merge_all()
+
+# Somebody who never holds anything has only idle hands.
+func attach_hand(tag: String, elbow: Node3D, tints: Dictionary) -> void:
+	if not armed:
+		attach_part(fitted("OpenHand", tag), elbow, tints, "Hand" + tag)
+		return
+	attach_part(fitted("Hand", tag), elbow, tints, "Hand" + tag)
+	attach_part(fitted("OpenHand", tag), elbow, tints, "OpenHand" + tag)
+	grip_hands.append(elbow.get_node("AuthoredHand" + tag))
+	idle_hands.append(elbow.get_node("AuthoredOpenHand" + tag))
+
+# A hand closes only when there is something in it. The left one also goes to
+# the gun to steady it, reload it or clear it.
+func show_hands() -> void:
+	if grip_hands.size() < 2:
+		return
+	var both := hauling or act_kind == "lunge" or reload_pose > 0.15 or clear_clock >= 0.0
+	var closed: Array[bool] = [both or aim_blend > 0.15 or torch_blend > 0.15,
+		both or (held_prop != null and held_prop.visible)]
+	for i in 2:
+		grip_hands[i].visible = closed[i]
+		idle_hands[i].visible = not closed[i]
 
 # Which head a figure wears: the three with a face of their own, or one of the crowd's.
 static func head_tag(kind: String, who: String) -> String:
@@ -761,7 +794,7 @@ func merge_authored(host: Node3D, may_flatten := true) -> void:
 		var mesh := child as MeshInstance3D
 		if mesh == null or not str(mesh.name).begins_with("Authored") or str(mesh.name).begins_with("AuthoredMerged") or mesh.mesh == null or mesh.get_active_material(0) == null:
 			continue
-		if mesh.mesh.get_surface_count() != 1 or mesh in hem_pieces or mesh in face_pieces:
+		if mesh.mesh.get_surface_count() != 1 or mesh in hem_pieces or mesh in face_pieces or mesh in grip_hands or mesh in idle_hands:
 			continue
 		var look_of: Material = mesh.get_active_material(0)
 		var key := [finish_of(look_of), mesh.cast_shadow, mesh.visibility_range_end]
@@ -1842,6 +1875,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	if reloading or not drawn:
 		end_clear()
 	clear_jam(delta)
+	show_hands()
 
 # The left arm holds the torch level; with the sights up it goes to the gun as
 # usual and the torch rides along under it.

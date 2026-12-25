@@ -289,7 +289,7 @@ HEAD_PARTS = ("Sclera", "Iris", "TacHair", "TacCap", "TacBrim", "Balaclava", "He
 UPPER_LEG, LOWER_LEG = 0.42, 0.365
 # Pieces that come in a left and a right, by the joint they hang from.
 SHOULDER_STEMS = ("TacArm", "Pauldron", "UpperArm")
-ELBOW_STEMS = ("TacSleeve", "Glove", "GloveCuff", "Forearm", "Cuff", "Hand")
+ELBOW_STEMS = ("TacSleeve", "Glove", "GloveCuff", "Forearm", "Cuff", "Hand", "OpenHand")
 THIGH_STEMS = ("Cargo", "CargoPocket", "CargoFlap", "JuggLeg", "DropHolster", "Thigh")
 KNEE_STEMS = ("Greave", "KneeCap", "KneeStrap", "JuggShin", "Shin", "Hem")
 ANKLE_STEMS = ("JumpBoot", "JumpSole", "Lace0", "Lace1", "Lace2", "Shoe", "Sole")
@@ -322,13 +322,22 @@ def rig_offset(obj):
     return Vector((0.0, 0.0, 0.0))
 
 
-def bake_occlusion(objects, occluders=None, samples=48, reach=0.055, floor=0.55):
+def bake_occlusion(objects, occluders=None, samples=48, reach=0.055, floor=0.55, split=True):
     """Writes ambient occlusion into each vertex as a grey vertex colour.
 
     The figure has no textures, so this is what gives folds, eye sockets, the
     underside of the chin and the armpits a little depth.  The game multiplies it
     into the cloth, skin and leather tints.
     """
+    # An idle hand hangs where the gripping one does: neither may shade the other.
+    idle = [o for o in objects if o.name.startswith("OpenHand")] if split else []
+    if idle:
+        everything = occluders or objects
+        bake_occlusion([o for o in objects if o not in idle], [o for o in everything if o not in idle], samples, reach, floor)
+        bake_occlusion(idle, [o for o in everything if not o.name.startswith("Hand")], samples, reach, floor, False)
+        return
+    if occluders and split:
+        occluders = [o for o in occluders if not o.name.startswith("OpenHand")]
     rng = random.Random(7)
     sources = [o for o in (occluders or objects) if not is_decal(o)]
     bm = bmesh.new()

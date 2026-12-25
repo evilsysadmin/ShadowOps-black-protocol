@@ -62,7 +62,7 @@ func _ready() -> void:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.custom_minimum_size.x = 336.0
-	FieldHud.dress(label, 20 if TouchControls.active else 17, FieldHud.TEXT)
+	FieldHud.dress(label, 17, FieldHud.TEXT)
 	panel.add_child(label)
 	panel.hide()
 
@@ -80,6 +80,11 @@ func quiet() -> bool:
 	var alarm: Variant = mission.get("alarm")
 	if is_instance_valid(alarm) and bool(alarm.get("ringing")):
 		return false
+	# Their notices have the top of the screen.
+	for source in [alarm, mission.get("police")]:
+		var banner: Variant = source.get("banner") if is_instance_valid(source) else null
+		if is_instance_valid(banner) and (banner as Label).visible:
+			return false
 	var state: int = AwarenessHud.worst(mission.call("security_roster"))["state"]
 	return state != AwarenessHud.Guard.GuardState.ALERT and state != AwarenessHud.Guard.GuardState.COVER
 

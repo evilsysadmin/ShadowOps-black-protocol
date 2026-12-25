@@ -55,6 +55,14 @@ func setup(entries: Array, hud: CanvasLayer) -> void:
 	checklist.offset_right = -24
 	checklist.offset_top = 140
 	checklist.offset_bottom = 230
+	# A phone's bigger print needs the whole right column for the radio, and has
+	# the left one free above the stick.
+	if TouchControls.active:
+		checklist.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		checklist.offset_left = 24
+		checklist.offset_right = 390
+		checklist.offset_top = 170
+		checklist.offset_bottom = 260
 	refresh()
 
 # A small lit tag, visible up close, that goes out once the job is done.

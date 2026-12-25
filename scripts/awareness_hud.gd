@@ -121,7 +121,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var width := 220.0
 	var base := Vector2((size.x - width) * 0.5, size.y - 58.0)
-	draw_string(font, base + Vector2(0, 12), "EXPOSURE  " + caption(level, state, bool(reading["hunting"])), HORIZONTAL_ALIGNMENT_CENTER, width, 13, tint)
+	draw_string(font, base + Vector2(0, 12), "EXPOSURE  " + caption(level, state, bool(reading["hunting"])), HORIZONTAL_ALIGNMENT_CENTER, width, FieldHud.sized(13), tint)
 	if agent.has_method("in_public_zone") and agent.get("field_mode") == true:
 		var blown := guards.any(func(guard): return guard.get("ever_alerted") == true and int(guard.get("health")) > 0)
 		var worn := ""
@@ -129,8 +129,8 @@ func _draw() -> void:
 			worn = Disguise.title(agent.get("disguise"))
 		var doubted := guards.any(func(guard): return guard.get("doubting") == true and int(guard.get("health")) > 0)
 		var line := standing(bool(agent.call("in_public_zone")), blown, bool(agent.call("conspicuous")), Darkness.hides(agent.get_parent(), agent as Node3D), worn, doubted, Crowd.hides(agent.get_parent(), agent as Node3D))
-		draw_string(font, base + Vector2(-40, -6), str(line[0]), HORIZONTAL_ALIGNMENT_CENTER, width + 80, 12, line[1])
-	var track := Rect2(base + Vector2(0, 18), Vector2(width, 6))
+		draw_string(font, base + Vector2(-90, -10 if TouchControls.active else -6), str(line[0]), HORIZONTAL_ALIGNMENT_CENTER, width + 180, FieldHud.sized(12), line[1])
+	var track := Rect2(base + Vector2(0, 18), Vector2(width, 9 if TouchControls.active else 6))
 	draw_rect(track, Color(0.035, 0.060, 0.075, 0.9))
 	draw_rect(Rect2(track.position, Vector2(track.size.x * level, track.size.y)), tint)
 	draw_rect(track, Color(tint.r, tint.g, tint.b, 0.55), false, 1.0)

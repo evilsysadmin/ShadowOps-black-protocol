@@ -8,6 +8,7 @@ const Kinds = preload("res://scripts/material_kinds.gd")
 
 const REACH := 1.5
 const HEAL := 40
+const Progress = preload("res://scripts/progress.gd")
 
 var kits: Array[Dictionary] = []
 
@@ -76,14 +77,14 @@ func offer(player: Node3D, asked: bool) -> String:
 	if health >= most and not wounded:
 		return "First-aid kit · you are not hurt"
 	if not asked:
-		return "[E] Use first-aid kit (+%d health, binds wounds)" % HEAL
+		return "[E] Use first-aid kit (+%d health, binds wounds)" % (HEAL + Progress.heal_bonus())
 	use(index, player)
 	return ""
 
 func use(index: int, player: Node3D) -> void:
 	kits[index]["used"] = true
 	(kits[index]["node"] as Node3D).hide()
-	player.set("health", mini(int(player.get("maximum_health")), int(player.get("health")) + HEAL))
+	player.set("health", mini(int(player.get("maximum_health")), int(player.get("health")) + HEAL + Progress.heal_bonus()))
 	player.call("clear_wounds")
 	player.call("play_cue", "heal")
 	Effects.pickup(get_parent().get_parent(), player.global_position + Vector3(0, 0.9, 0))

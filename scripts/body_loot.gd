@@ -197,7 +197,7 @@ static func spare_default(agent: Node3D) -> int:
 	return maxi(0, int(agent.get("combat").get("reserve")) - baseline_rounds())
 
 static func spare_lures(agent: Node3D) -> int:
-	return maxi(0, int(agent.get("distraction_charges")) - Inventory.LURE_BASE)
+	return maxi(0, int(agent.get("distraction_charges")) - Inventory.LURE_BASE - int(agent.get("free_lures")))
 
 # Take one entry. Returns the notice for what happened ("" if nothing).
 static func take(body: Node3D, index: int, slot: int, agent: Node3D) -> String:

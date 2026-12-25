@@ -9,13 +9,14 @@ const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const MeshData = preload("res://scripts/mesh_data.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
+const Progress = preload("res://scripts/progress.gd")
+const Earshot = preload("res://scripts/noise.gd")
 
 const LAYER_BIT := 128          # physics layer 8: only the agent collides with it
 const HEIGHT := 3.0
 const THICKNESS := 0.1
 const GUARD_OPEN := 1.9
 const HOLD_OPEN := 1.1          # a door will not close on anyone this close
-const PICK_SECONDS := 4.5
 const PICK_STILL := 0.6
 const SPEED := 2.6
 
@@ -67,10 +68,17 @@ func build(entry: Dictionary) -> Dictionary:
 	var locked := str(entry.get("lock", "")) == "key"
 	body.add_child(plate)
 	plate.visible = locked
+	var key := str(entry.get("key", ""))
+	var lock := int(entry.get("level", Progress.lock_level(key)))
+	# One red plate for each level of the lock.
+	for pip in range(1, lock):
+		var more := plate.duplicate() as MeshInstance3D
+		more.position.y -= 0.13 * pip
+		body.add_child(more)
 	var door := {
 		"root": root, "slider": slider, "collider": collider, "plate": lamp_material, "plate_mesh": plate,
 		"at": at, "width": width, "label": str(entry.get("label", "Door")), "key": str(entry.get("key", "")),
-		"locked": locked, "was_locked": locked, "open": 0.0, "by_player": false, "picking": 0.0, "slide": float(entry.get("slide", 1.0)),
+		"locked": locked, "was_locked": locked, "level": lock, "open": 0.0, "by_player": false, "picking": 0.0, "slide": float(entry.get("slide", 1.0)),
 	}
 	paint_plate(door)
 	return door
@@ -160,7 +168,7 @@ func has_key(door: Dictionary) -> bool:
 
 # The prompt for a door in reach. "asked" is a fresh E press; "held" is E being
 # held, which is how a lock is picked. Returns "" when no door is close.
-func offer(player: Node3D, asked: bool, held: bool, delta: float) -> String:
+func offer(player: Node3D, asked: bool, held: bool, delta: float, kicked := false) -> String:
 	var index := nearest(player.global_position)
 	for i in range(doors.size()):
 		if i != index:
@@ -175,19 +183,31 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float) -> String:
 				door["by_player"] = true
 				return ""
 			return "[E] Unlock the %s (you have the key)" % str(door["label"]).to_lower()
+		var label := str(door["label"])
+		var lock: int = door["level"]
+		var whose := "a guard carries the key" if carried(str(door["key"])) else "find the key"
+		var kick := ""
+		if Progress.has("breacher") and lock <= Progress.BREACH_LEVEL:
+			if kicked:
+				breach(door, player)
+				return ""
+			kick = "  ·  [G] Kick it in"
+		if lock > Progress.lock_rank():
+			door["picking"] = 0.0
+			return "%s: locked, level %d (you pick level %d)  ·  %s%s" % [label, lock, Progress.lock_rank(), whose, kick]
 		var still: bool = Vector2(player.velocity.x, player.velocity.z).length() < PICK_STILL
+		var seconds := Progress.pick_seconds(lock)
 		if held and still:
 			if player.has_method("act_openly"):
 				player.call("act_openly", 0.3)
 			door["picking"] = float(door["picking"]) + delta
-			if float(door["picking"]) >= PICK_SECONDS:
+			if float(door["picking"]) >= seconds:
 				unlock(door, player, "latch")
 				door["by_player"] = true
 				return ""
-			return "Picking the lock… %d%%" % roundi(100.0 * float(door["picking"]) / PICK_SECONDS)
+			return "Picking the lock… %d%%" % roundi(100.0 * float(door["picking"]) / seconds)
 		door["picking"] = maxf(0.0, float(door["picking"]) - delta * 2.0)
-		var whose := "a guard carries the key" if carried(str(door["key"])) else "find the key"
-		return "%s: locked  ·  %s, or hold [E] to pick it" % [str(door["label"]), whose]
+		return "%s: locked, level %d  ·  %s, or hold [E] to pick it%s" % [label, lock, whose, kick]
 	if asked:
 		door["by_player"] = not bool(door["by_player"]) if float(door["open"]) > 0.5 or bool(door["by_player"]) else true
 		player.call("play_cue", "step0", 0.5)
@@ -207,6 +227,14 @@ func unlock(door: Dictionary, player: Node3D, cue: String) -> void:
 	door["picking"] = 0.0
 	paint_plate(door)
 	player.call("play_cue", cue)
+
+# A boot by the lock: open at once, and heard across the building.
+func breach(door: Dictionary, player: Node3D) -> void:
+	unlock(door, player, "takedown")
+	door["by_player"] = true
+	if player.has_method("act_openly"):
+		player.call("act_openly", 1.0)
+	Earshot.emit(player.get_parent(), player.global_position, Progress.BREACH_NOISE)
 
 # For tests and the tactical view.
 func door_named(label: String) -> Dictionary:

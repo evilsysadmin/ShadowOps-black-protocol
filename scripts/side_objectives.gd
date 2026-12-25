@@ -2,6 +2,7 @@ extends Node3D
 # Optional jobs listed in a level file. Each needs the agent to stand still next
 # to it for a moment, so doing all of them means picking the moment.
 
+const Progress = preload("res://scripts/progress.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
 
@@ -132,7 +133,7 @@ func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 		if requested:
 			active = here
 		return "[E] " + str(jobs[here]["action"])
-	progress += delta
+	progress += delta / Progress.hand_factor()
 	if player.has_method("act_openly"):
 		player.call("act_openly", 0.3)
 	var job := jobs[active]

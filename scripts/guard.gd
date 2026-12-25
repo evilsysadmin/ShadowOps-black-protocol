@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const Progress = preload("res://scripts/progress.gd")
 const Disguise = preload("res://scripts/disguise.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 
@@ -616,7 +617,7 @@ func update_detection(delta: float, player_crouched: bool) -> void:
 	var keyed_up := 2.5 if shots_heard > 0 else 1.0
 	if agent_disguised() and not ever_alerted:
 		murk *= Disguise.DOUBT
-	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * murk * float(profile["notice"]) * on_edge() * keyed_up * recognition(gap_to_agent()))
+	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * murk * float(profile["notice"]) * on_edge() * keyed_up * recognition(gap_to_agent()) * Progress.notice_factor())
 	state = GuardState.SUSPICIOUS
 	search_from_alert = false
 	if suspicion >= 1.0:
@@ -1336,7 +1337,7 @@ func challenge(delta: float) -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
 	var low := DARK_LOW if bool(player.get("crouched")) else 1.0
-	suspicion = minf(1.0, suspicion + delta * SHAPE_NOTICE * low * float(profile["notice"]) * on_edge() * (2.5 if shots_heard > 0 else 1.0) * recognition(away.length()))
+	suspicion = minf(1.0, suspicion + delta * SHAPE_NOTICE * low * float(profile["notice"]) * on_edge() * (2.5 if shots_heard > 0 else 1.0) * recognition(away.length()) * Progress.notice_factor())
 	if suspicion >= 1.0:
 		enter_alert(true)
 	elif state == GuardState.PATROL:

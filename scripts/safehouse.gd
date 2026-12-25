@@ -16,6 +16,8 @@ const BED := Vector3(-2.2, 1.25, 1.5)
 const Hideout = preload("res://scripts/hideout.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Reputation = preload("res://scripts/reputation.gd")
+const Progress = preload("res://scripts/progress.gd")
+const SkillsPanel = preload("res://scripts/skills_panel.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
 const SET_MAP := "res://data/maps/safehouse.json"
 const PLATE := Color(0.06, 0.09, 0.10)
@@ -34,6 +36,9 @@ var active_station_index := -2
 var player: CharacterBody3D
 var prompt: Label
 var requested := false
+var hud: CanvasLayer
+var sheet_button: Button
+var sheet: Control
 
 func _ready() -> void:
 	var world := WorldEnvironment.new()
@@ -76,7 +81,7 @@ func _ready() -> void:
 	player.set("field_mode", false)
 	player.position = Vector3(0, 0.05, 2)
 	add_child(player)
-	var hud := CanvasLayer.new()
+	hud = CanvasLayer.new()
 	hud.layer = 2
 	add_child(hud)
 	var dossier := Label.new()
@@ -89,6 +94,12 @@ func _ready() -> void:
 	if Reputation.heat > 0:
 		dossier.text += " | Name: %s (clients hold back %d%%)" % [Reputation.name_for(Reputation.heat), roundi(Reputation.cut_for(Reputation.heat) * 100.0)]
 	hud.add_child(dossier)
+	sheet_button = Button.new()
+	sheet_button.position = Vector2(24, 122)
+	sheet_button.focus_mode = Control.FOCUS_NONE
+	sheet_button.pressed.connect(open_sheet)
+	hud.add_child(sheet_button)
+	refresh_sheet_button()
 	prompt = Label.new()
 	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(prompt)
@@ -323,6 +334,25 @@ func update_station_lights(active: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		requested = true
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
+		open_sheet()
+
+func refresh_sheet_button() -> void:
+	sheet_button.text = "[K] Agent  ·  " + Progress.summary()
+
+func open_sheet() -> void:
+	if is_instance_valid(sheet):
+		return
+	var captured := Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	player.set("controls_enabled", false)
+	sheet = SkillsPanel.new()
+	sheet.closed.connect(func():
+		sheet = null
+		player.set("controls_enabled", true)
+		Input.mouse_mode = captured
+		refresh_sheet_button())
+	hud.add_child(sheet)
 
 func _physics_process(_delta: float) -> void:
 	var origin := player.global_position + Vector3(0, 1.25, 0)

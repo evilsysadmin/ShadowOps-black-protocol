@@ -1,5 +1,7 @@
 extends Control
 
+const Progress = preload("res://scripts/progress.gd")
+const SkillsPanel = preload("res://scripts/skills_panel.gd")
 const Typography = preload("res://scripts/typography.gd")
 const HOTEL_SCENE := "res://scenes/hotel.tscn"
 const ARCHIVE_SCENE := "res://scenes/archive.tscn"
@@ -41,6 +43,7 @@ var equipment_ids: Array[String] = [""]
 var kit_description: Label
 var agent_status: Label
 var specialization_row: HBoxContainer
+var sheet_button: Button
 var specialization_selection: OptionButton
 var site_plan: Control
 
@@ -116,6 +119,10 @@ func _ready() -> void:
 	refresh_agent_status()
 	if Campaign.has_skill_point():
 		build_specialization_row(loadout)
+	sheet_button = Button.new()
+	sheet_button.pressed.connect(open_sheet)
+	loadout.add_child(sheet_button)
+	refresh_sheet_button()
 	add_line(loadout, "DEPLOYMENT KIT", 16, Color(0.75, 0.64, 0.43))
 	kit_selection = OptionButton.new()
 	kit_selection.add_item("Standard")
@@ -412,6 +419,18 @@ func refresh_agent_status() -> void:
 	agent_status.text = "AGENT STATUS\nTrust: %+d    Leverage: %+d    Specialization: %s" % [Campaign.handler_trust(), Campaign.independent_leverage(), skill]
 	if Campaign.has_skill_point():
 		agent_status.text += " · 1 unspent point"
+
+func refresh_sheet_button() -> void:
+	sheet_button.text = "Agent  ·  " + Progress.summary()
+
+func open_sheet() -> void:
+	var sheet := SkillsPanel.new()
+	sheet.closed.connect(refresh_sheet_button)
+	var layer := CanvasLayer.new()
+	layer.layer = 8
+	sheet.closed.connect(layer.queue_free)
+	layer.add_child(sheet)
+	add_child(layer)
 
 func build_specialization_row(panel: VBoxContainer) -> void:
 	specialization_row = HBoxContainer.new()

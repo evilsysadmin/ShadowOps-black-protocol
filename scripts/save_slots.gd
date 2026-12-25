@@ -11,8 +11,9 @@ const Footage = preload("res://scripts/footage.gd")
 const Reputation = preload("res://scripts/reputation.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Jobs = preload("res://scripts/job_board.gd")
+const Progress = preload("res://scripts/progress.gd")
 
-const FILES := ["campaign.cfg", "reputation.cfg", "records.cfg", "inventory.cfg", "footage.cfg", "hideout.cfg", "site_intel.cfg", "jobs.cfg", "difficulty.cfg"]
+const FILES := ["campaign.cfg", "reputation.cfg", "records.cfg", "inventory.cfg", "footage.cfg", "hideout.cfg", "site_intel.cfg", "jobs.cfg", "progress.cfg", "difficulty.cfg"]
 const COUNT := 5
 const ROOT := "user://saves"
 const INDEX := "user://saves/index.cfg"
@@ -127,6 +128,7 @@ static func reload() -> void:
 	# The campaign checks what was spent against what side jobs paid.
 	Jobs.load_saved()
 	Campaign.load_campaign()
+	Progress.load_saved()
 	Inventory.loaded = false
 	Inventory.session = {}
 	Inventory.load_saved()

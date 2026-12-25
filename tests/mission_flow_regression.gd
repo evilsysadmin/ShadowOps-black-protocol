@@ -157,9 +157,16 @@ func _ready() -> void:
 	var asked: String = doors.call("offer", agent, false, false, 0.016)
 	check(asked.contains("locked") and asked.contains("pick"), "the prompt says it is locked and how to get past")
 	check(Inv0.has_key("counting") == false, "no key yet")
-	for tick in range(40):
+	const Progress = preload("res://scripts/progress.gd")
+	for tick in range(60):
+		doors.call("offer", agent, false, true, 0.2)
+	check(bool(counting["locked"]), "a master's lock does not give to a beginner")
+	var learnt: Array = Progress.owned.duplicate()
+	Progress.owned.assign(["lockpick_1", "lockpick_2"])
+	for tick in range(60):
 		doors.call("offer", agent, false, true, 0.2)
 	check(not bool(counting["locked"]), "holding still long enough picks the lock")
+	Progress.owned.assign(learnt)
 	check(not bool(counting["by_player"]) == false, "a picked lock opens the door")
 	await settle(60)
 	check(through.call(2.0, -6.5, -9.5) and float(counting["open"]) > 0.99, "an open door lets sight and shots through")

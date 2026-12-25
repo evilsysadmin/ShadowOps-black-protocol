@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const Progress = preload("res://scripts/progress.gd")
 const HelpPanel = preload("res://scripts/help_panel.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 
@@ -104,6 +105,8 @@ const COVER_FEEDBACK_SECONDS := 1.5
 const LURE_CHARGES := 3
 const LURE_RANGE := 12.0
 var distraction_charges := LURE_CHARGES
+# Lures the job did not pay for: thrown first, and not taken home.
+var free_lures := 0
 var weight_label: Label
 var weight_refresh := 0.0
 var distraction_requested := false
@@ -151,6 +154,8 @@ func _ready() -> void:
 		# A job works on a copy of the inventory; it is kept only on extraction.
 		Inventory.begin()
 		distraction_charges += int(Inventory.session["lures"])
+		free_lures = Progress.extra_lures()
+		distraction_charges += free_lures
 	match Campaign.specialization:
 		"resilience":
 			maximum_health += 20
@@ -159,7 +164,7 @@ func _ready() -> void:
 		"mobility":
 			sprint_speed = 6.4
 	if field_mode:
-		maximum_health += Campaign.kit_health_bonus()
+		maximum_health += Campaign.kit_health_bonus() + Progress.health_bonus()
 		if Campaign.equipment_active("light_armor"):
 			maximum_health += 15
 		if Campaign.equipment_active("quiet_kit"):
@@ -561,11 +566,11 @@ func _physics_process(delta: float) -> void:
 	update_stance(controls_enabled and (cover_active and not aiming or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
 	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not crouched and can_sprint()
 	if field_mode and is_instance_valid(stance_label):
-		refresh_stance(sprint and Vector2(velocity.x, velocity.z).length() > WALK_SPEED + 0.2)
+		refresh_stance(sprint and Vector2(velocity.x, velocity.z).length() > WALK_SPEED * Progress.pace() + 0.2)
 	var speed := crouch_speed if crouched else (2.0 if aiming else (sprint_speed if sprint else WALK_SPEED))
 	if dragging:
-		speed = minf(speed, preload("res://scripts/body_drag.gd").DRAG_SPEED)
-	speed *= mobility()
+		speed = minf(speed, preload("res://scripts/body_drag.gd").DRAG_SPEED * Progress.drag_factor())
+	speed *= mobility() * Progress.pace()
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
 	if cover_active:
 		direction = direction.slide(cover_normal)
@@ -592,7 +597,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if is_on_floor() and air_time > 0.0:
 		if air_time >= LANDING_MIN_AIR and field_mode:
-			Earshot.emit(get_parent(), global_position, Earshot.SPRINT * (1.0 - Inventory.noise_cut()))
+			Earshot.emit(get_parent(), global_position, Earshot.SPRINT * (1.0 - Inventory.noise_cut()) * Progress.noise_factor())
 			play_cue("step1", 0.9 * (1.0 - Inventory.noise_cut()))
 			Effects.dust(get_parent(), global_position)
 			landing_dip = LANDING_DIP * clampf(air_time / 0.6, 0.4, 1.0)
@@ -1078,7 +1083,7 @@ func advance_footsteps(actual_speed: float) -> void:
 	last_step_half = half
 	if actual_speed < 0.8 or not is_on_floor() or not is_instance_valid(event_audio):
 		return
-	var loudness := 0.25 if crouched else (0.55 if actual_speed < WALK_SPEED + 0.6 else 1.0)
+	var loudness := 0.25 if crouched else (0.55 if actual_speed < WALK_SPEED * Progress.pace() + 0.6 else 1.0)
 	if dragging:
 		loudness = 0.45
 	event_audio.cue("step%d" % randi_range(0, 2), loudness * (1.0 - Inventory.noise_cut()), 0.06)
@@ -1256,6 +1261,7 @@ func throw_lure(at: Vector3) -> bool:
 		show_distraction_feedback(false)
 		return false
 	distraction_charges -= 1
+	free_lures = maxi(0, free_lures - 1)
 	show_distraction_feedback(true)
 	if is_instance_valid(model):
 		model.trigger_act("toss")
@@ -1278,8 +1284,8 @@ func lure_landed(at: Vector3, origin: Vector3) -> void:
 func advance_sprint_noise(delta: float, speed: float) -> void:
 	openly_remaining = maxf(0.0, openly_remaining - delta)
 	sprint_noise_remaining = maxf(0.0, sprint_noise_remaining - delta)
-	if not field_mode or not controls_enabled or crouched or speed <= WALK_SPEED + 0.4 or sprint_noise_remaining > 0.0:
+	if not field_mode or not controls_enabled or crouched or speed <= WALK_SPEED * Progress.pace() + 0.4 or sprint_noise_remaining > 0.0:
 		return
 	sprint_noise_remaining = SPRINT_NOISE_EVERY
-	Earshot.emit(get_parent(), global_position, Earshot.SPRINT * (1.0 - Inventory.noise_cut()))
+	Earshot.emit(get_parent(), global_position, Earshot.SPRINT * (1.0 - Inventory.noise_cut()) * Progress.noise_factor())
 	Effects.dust(get_parent(), global_position)

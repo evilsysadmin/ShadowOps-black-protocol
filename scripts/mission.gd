@@ -22,6 +22,7 @@ const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
+const Challenges = preload("res://scripts/challenges.gd")
 const MissionTrace = preload("res://scripts/mission_trace.gd")
 const DebriefScreen = preload("res://scripts/debrief_screen.gd")
 const Progress = preload("res://scripts/progress.gd")
@@ -107,6 +108,7 @@ var interact_requested := false
 var search_requested := false
 # What the job just done taught, for the last screen.
 var lesson: Dictionary = {}
+var challenges: Dictionary = {}
 var loot_body: Node3D
 var loot_index := 0
 var loot_panel: PanelContainer
@@ -847,6 +849,11 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.DEBRIEF
 			if not record_failed and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
 				lesson = Progress.award(operation_id, final_field_report, accident_bonus() > 1.0, side.call("done_labels"))
+				if not final_field_report.is_empty():
+					challenges = Challenges.award(operation_id, {"seconds": int(elapsed_seconds), "guard_down": final_field_report.get("guard_down", true),
+						"extras_done": side.call("done_count"), "extras_total": side.jobs.size(), "accident": accident_bonus() > 1.0})
+					lesson["xp"] = int(lesson["xp"]) + int(challenges["xp"])
+					lesson["level"] = Progress.level()
 			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
 				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
 			settle_reputation(true)
@@ -986,6 +993,11 @@ func debrief_facts() -> Dictionary:
 	if not side.jobs.is_empty():
 		stats.append(["OPTIONAL", "%d of %d" % [side.call("done_count"), side.jobs.size()]])
 	stats.append(["TIMES SEEN", str(trace.seen.filter(func(mark): return mark["kind"] == "spotted").size())])
+	for result in challenges.get("results", []):
+		var word := "—"
+		if result["met"]:
+			word = "+%d XP" % Challenges.XP if result["new"] else "done before"
+		stats.append([result["name"], word])
 	var bodies: Array = []
 	for member in security_roster() + contract_targets():
 		# A man put away in a cupboard is nowhere to be marked.

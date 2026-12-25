@@ -17,7 +17,7 @@ static func stream(key: String) -> AudioStreamWAV:
 
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_harlan_22", "fire_rossetti_38", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg", "fire_field_mg", "fire_marksman_rifle", "fire_rocket_launcher",
-		"guard_fire", "whiz", "hit", "headshot", "plate", "impact", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
+		"guard_fire", "whiz", "hit", "headshot", "plate", "impact", "damage", "ringing", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
 		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise", "bells", "tarantella"]
 
 static func build(key: String) -> PackedFloat32Array:
@@ -200,6 +200,15 @@ static func build(key: String) -> PackedFloat32Array:
 			noise(b, rng, 0.0, 0.2, 0.5, 0.07, 420.0, 70.0)
 			noise(b, rng, 0.03, 0.16, 0.15, 0.09, 2400.0, 700.0)
 			return finish(b, 0.6)
+		"ringing":
+			# Ears after a round goes past too close: two close tones beating,
+			# over the dull thud of the blow.
+			var b := blank(3.2)
+			thump(b, 0.0, 0.22, 0.7, 0.07, 95.0, 40.0)
+			for i in b.size():
+				var t := float(i) / RATE
+				b[i] += (sin(TAU * 3900.0 * t) + sin(TAU * 3911.0 * t)) * 0.12 * minf(1.0, t * 60.0) * exp(-t / 1.1) * minf(1.0, (3.2 - t) * 4.0)
+			return finish(b, 0.4)
 		"reload":
 			# Catch, the empty sliding out, a hand at the pouch, the fresh one
 			# rammed home. Short of the quickest reload, so the slide comes after.

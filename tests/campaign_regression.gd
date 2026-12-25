@@ -3969,6 +3969,11 @@ func check_hit_zones(level: Node, mission: Node, agent: Node, plain: CharacterBo
 	agent.set("head_grazed", false)
 	agent.call("receive_damage", 1, Vector3(0, 0, 1), Z.HEAD)
 	check(int(agent.get("health")) > 0 and int(agent.get("health")) < int(agent.get("maximum_health")) / 2 and int(mission.get("stage")) != 3, "the first round to the head leaves him badly hurt, not dead")
+	var graze := agent.get("graze_overlay") as TextureRect
+	check(graze.visible and graze.modulate.a > 0.5, "and it shows at the edges of his sight")
+	agent.call("fade_graze", agent.get("GRAZE_SECONDS"))
+	check(not graze.visible, "until it clears")
+	check("ringing" in preload("res://scripts/sound_synth.gd").keys() and preload("res://scripts/sound_synth.gd").build("ringing").size() > 0, "there is a ringing for it")
 	agent.call("receive_damage", 1, Vector3(0, 0, 1), Z.HEAD)
 	check(int(agent.get("health")) == 0 and int(mission.get("stage")) == 3, "a second headshot on the agent fails the job")
 	var rig: Node3D = agent.get("model")

@@ -229,6 +229,7 @@ func diamond(at: Vector2, radius: float, tint: Color, filled: bool) -> void:
 
 func text_at(at: Vector2, line: String, font_size: int, tint: Color) -> void:
 	var font := ThemeDB.fallback_font
+	font_size = FieldHud.sized(font_size)
 	var width := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var origin := at - Vector2(width * 0.5, 0)
 	draw_string_outline(font, origin, line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(0, 0, 0, 0.8))

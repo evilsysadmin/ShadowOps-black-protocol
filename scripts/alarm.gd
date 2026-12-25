@@ -47,6 +47,10 @@ func setup(entries: Array, console: Dictionary, hud: CanvasLayer) -> void:
 	banner.offset_right = 230
 	banner.offset_top = 8
 	banner.offset_bottom = 34
+	if TouchControls.active:
+		# Under the row of buttons.
+		banner.offset_top = 92
+		banner.offset_bottom = 122
 	banner.hide()
 
 static func vector(at: Array) -> Vector3:

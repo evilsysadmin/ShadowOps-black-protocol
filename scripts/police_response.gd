@@ -98,6 +98,9 @@ func setup(owner_mission: Node, agent: CharacterBody3D, hud: CanvasLayer) -> voi
 	banner.offset_right = 230
 	banner.offset_top = 52
 	banner.offset_bottom = 76
+	if TouchControls.active:
+		banner.offset_top = 134
+		banner.offset_bottom = 164
 	banner.hide()
 
 func level() -> Node3D:

@@ -3,6 +3,8 @@ extends Control
 const Typography = preload("res://scripts/typography.gd")
 const HOTEL_SCENE := "res://scenes/hotel.tscn"
 const ARCHIVE_SCENE := "res://scenes/archive.tscn"
+const Checkpoint = preload("res://scripts/checkpoint.gd")
+const Jobs = preload("res://scripts/job_board.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Footage = preload("res://scripts/footage.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
@@ -225,7 +227,7 @@ func update_operation(index: int) -> void:
 		site_intel_button.visible = false
 		return
 	var completed := Campaign.operation_completed(operation)
-	operation_status.text = "REPLAY — original campaign record preserved." if completed else "NEW OPERATION"
+	operation_status.text = "REPLAY — original campaign record preserved." if completed else "SIDE JOB — the board is redrawn after each one" if Jobs.is_job(operation) else "NEW OPERATION"
 	var top_pay := Campaign.reward_for_completion(true, {"alerted": false, "damage": 0, "shots": 0, "guard_down": false}, Operations.pay_scale(operation))
 	operation_status.text += "\n" + Operations.guard_note(operation)
 	if Footage.pending() > 0:
@@ -256,6 +258,13 @@ func update_operation(index: int) -> void:
 
 # Where the agent comes in, which the briefing may show: the way in is known, what waits inside is not.
 func site_entry(operation: String) -> Vector3:
+	if Jobs.is_job(operation):
+		match Jobs.offer(operation)["site"]:
+			"casino":
+				return CasinoLevel.SPAWN
+			"docks":
+				return DocksLevel.SPAWN
+		return ArchiveLevel.ASSISTED_SPAWN if Campaign.intel_choice == "share" else ArchiveLevel.INDEPENDENT_SPAWN
 	match operation:
 		Operations.WIRE:
 			return ArchiveLevel.ASSISTED_SPAWN if Campaign.intel_choice == "share" else ArchiveLevel.INDEPENDENT_SPAWN
@@ -296,6 +305,8 @@ func site_tips(operation: String) -> Array:
 	return tips
 
 func main_objective_point(operation: String) -> Vector3:
+	if Jobs.is_job(operation):
+		return Jobs.offer(operation)["at"]
 	match operation:
 		Operations.WIRE:
 			return preload("res://scripts/open_line.gd").SPOT
@@ -322,7 +333,10 @@ func main_objective_point(operation: String) -> Vector3:
 	return Vector3.INF
 
 func update_site_intel(operation: String) -> void:
-	site_intel_button.visible = true
+	# Nobody sells tips on a job that will be gone by tomorrow.
+	site_intel_button.visible = not Jobs.is_job(operation)
+	if Jobs.is_job(operation):
+		return
 	var price := SiteIntel.price(operation)
 	if SiteIntel.has(operation):
 		site_intel_button.text = "Site intel acquired: objective, side jobs and stashes are marked"
@@ -389,6 +403,8 @@ func _deploy() -> void:
 	if operation == Operations.RELAY and not Campaign.select_relay_route(previewed_relay_route()):
 		error_label.text = "Entry route unavailable."
 		return
+	# A new deployment never resumes another job on the same ground.
+	Checkpoint.clear()
 	_go(Operations.scene_for(operation))
 
 func refresh_agent_status() -> void:

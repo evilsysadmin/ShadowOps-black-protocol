@@ -98,9 +98,14 @@ func _ready() -> void:
 	LevelMap.cameras(self, map)
 	for entry in map["guards"]:
 		add_child(LevelMap.guard(entry))
+	populate()
 	var fuser := LevelMap.new()
 	fuser.fuse_children(self)
 	fuser.fuse_children(archive_art)
+
+# Who else is here tonight, besides the house.
+func populate() -> void:
+	pass
 
 func build_visual_details() -> void:
 	# Archive shelves remain solid; thin face panels and labels are decorative only.

@@ -93,7 +93,12 @@ func _ready() -> void:
 	gate.pixel_size = 0.004
 	gate.visibility_range_begin = 4.5
 	add_child(gate)
+	populate()
 	LevelMap.new().fuse_children(self)
+
+# Who else is here tonight, besides the house.
+func populate() -> void:
+	pass
 
 # The hotel's rain, over the open yard (the buildings keep their own roofs).
 static func yard_rain() -> CPUParticles3D:

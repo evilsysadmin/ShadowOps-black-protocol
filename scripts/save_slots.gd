@@ -10,8 +10,9 @@ const SiteIntel = preload("res://scripts/site_intel.gd")
 const Footage = preload("res://scripts/footage.gd")
 const Reputation = preload("res://scripts/reputation.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
+const Jobs = preload("res://scripts/job_board.gd")
 
-const FILES := ["campaign.cfg", "reputation.cfg", "records.cfg", "inventory.cfg", "footage.cfg", "hideout.cfg", "site_intel.cfg", "difficulty.cfg"]
+const FILES := ["campaign.cfg", "reputation.cfg", "records.cfg", "inventory.cfg", "footage.cfg", "hideout.cfg", "site_intel.cfg", "jobs.cfg", "difficulty.cfg"]
 const COUNT := 5
 const ROOT := "user://saves"
 const INDEX := "user://saves/index.cfg"
@@ -123,6 +124,8 @@ static func reload() -> void:
 		if int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			Campaign.set(property["name"], fresh.get(property["name"]))
 	fresh.free()
+	# The campaign checks what was spent against what side jobs paid.
+	Jobs.load_saved()
 	Campaign.load_campaign()
 	Inventory.loaded = false
 	Inventory.session = {}

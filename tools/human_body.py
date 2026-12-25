@@ -33,7 +33,7 @@ def joint_of(part, sex="men"):
     stem = part[:-1].removesuffix("F")
     if side and stem in ("TacArm", "UpperArm"):
         return np.array((side * SHOULDERS[sex][0], SHOULDERS[sex][1], 0.0))
-    if side and stem in ("TacSleeve", "Glove", "Forearm", "Hand"):
+    if side and stem in ("TacSleeve", "Glove", "Forearm", "Hand", "OpenHand"):
         return np.array((side * ELBOWS[sex][0], ELBOWS[sex][1], 0.0))
     if side and stem in ("Cargo", "Thigh"):
         return np.array((side * HIP_XS[sex], HIPS, 0.0))
@@ -135,6 +135,12 @@ class Body:
         self.shapes = [shapes[0] + (s - drop[i] * turn - shapes[0]) * head[:, None] for i, s in enumerate(shapes)]
         self.transforms = self.pose()
         self.posed = [self.bend(shape) for shape in self.shapes]
+        if outfit == "suit":
+            # The same body with its hands hanging idle.
+            gripping = self.transforms
+            self.transforms = self.pose(True)
+            self.idle = self.bend(self.shapes[0])
+            self.transforms = gripping
         self.eyes = [self.trunk(pair) for pair in self.eyes_source]
         self.normals = None
         self.dress()
@@ -173,7 +179,15 @@ class Body:
         matrix = turn @ (girth * np.eye(3) + (stretch - girth) * np.outer(along, along))
         return matrix, target_head - matrix @ source_head
 
-    def pose(self):
+    # How far each joint of each finger turns: closed on a grip, or hanging idle.
+    GRIP = {finger: (0.55, 0.85, 0.60) for finger in ("index", "middle", "ring", "pinky")}
+    AT_REST = {"index": (0.12, 0.22, 0.14), "middle": (0.18, 0.32, 0.20), "ring": (0.24, 0.40, 0.24), "pinky": (0.30, 0.46, 0.26)}
+    # Idle fingers also lie together: how much of their splay from the middle one closes.
+    GATHER = 0.6
+    # An idle thumb also comes in beside the forefinger.
+    THUMB_IN = 0.38
+
+    def pose(self, at_rest=False):
         j = self.joints
         out = {}
         (across, high), (out_x, low), hip_x = SHOULDERS[self.sex], ELBOWS[self.sex], HIP_XS[self.sex]
@@ -194,21 +208,36 @@ class Body:
             out["hand_" + tag] = hand
             knuckles = j["pinky_01_%s.head" % tag] - j["index_01_%s.head" % tag]
             thumb = j["thumb_03_%s.tail" % tag]
+            middle = j["middle_01_%s.tail" % tag] - j["middle_01_%s.head" % tag]
             for finger in ("index", "middle", "ring", "pinky"):
                 parent = hand
-                for number, bend in enumerate((0.55, 0.85, 0.60)):
+                for number, bend in enumerate((self.AT_REST if at_rest else self.GRIP)[finger]):
                     bone = "%s_%02d_%s" % (finger, number + 1, tag)
                     root = j[bone + ".head"]
                     tip = j[bone + ".tail"]
                     # Curl toward the palm side, which is where the thumb is.
                     one, other = about(knuckles, bend), about(knuckles, -bend)
                     curl = one if np.linalg.norm(root + one @ (tip - root) - thumb) < np.linalg.norm(root + other @ (tip - root) - thumb) else other
+                    if at_rest and number == 0 and finger != "middle":
+                        palm = np.cross(knuckles, middle)
+                        palm = palm / np.linalg.norm(palm)
+                        mine, theirs = (v - palm * np.dot(v, palm) for v in (tip - root, middle))
+                        splay = np.arccos(np.clip(np.dot(mine, theirs) / np.linalg.norm(mine) / np.linalg.norm(theirs), -1.0, 1.0))
+                        curl = curl @ about(np.cross(mine, theirs), self.GATHER * splay)
                     matrix = parent[0] @ curl
                     anchor = parent[0] @ root + parent[1]
                     parent = (matrix, anchor - matrix @ root)
                     out[bone] = parent
+            held = hand
+            if at_rest:
+                root = j["thumb_01_%s.head" % tag]
+                along = j["thumb_03_%s.tail" % tag] - root
+                toward = j["index_02_%s.head" % tag] - root
+                matrix = hand[0] @ about(np.cross(along, toward), self.THUMB_IN)
+                anchor = hand[0] @ root + hand[1]
+                held = (matrix, anchor - matrix @ root)
             for number in (1, 2, 3):
-                out["thumb_%02d_%s" % (number, tag)] = hand
+                out["thumb_%02d_%s" % (number, tag)] = held
         return out
 
     def bend(self, shape):
@@ -435,10 +464,10 @@ class Body:
         height = per_face(self.posed[0][:, 1])
         parts = {}
 
-        def add(name, chosen, material):
+        def add(name, chosen, material, source=None):
             faces = self.faces[chosen]
             used, index = np.unique(faces, return_inverse=True)
-            vertices = self.posed[0][used] - joint_of(name, self.sex)
+            vertices = (self.posed[0] if source is None else source)[used] - joint_of(name, self.sex)
             woman = self.sex == "women"
             stem = name[:-1].removesuffix("F")
             down = -vertices[:, 1]
@@ -511,6 +540,7 @@ class Body:
             add("UpperArm" + f + tag, per_face(self.weight("upperarm_" + t)) >= 0.42, "jacket")
             add("Forearm" + f + tag, (per_face(self.weight("lowerarm_" + t)) >= 0.30) & (hand < 0.45), "jacket")
             add("Hand" + f + tag, hand >= 0.40, "skin")
+            add("OpenHand" + f + tag, hand >= 0.40, "skin", self.idle)
             add("Thigh" + f + tag, thigh[t] >= 0.38, "trousers")
             add("Shin" + f + tag, (calf >= 0.30) & (height > ANKLE - 0.012), "trousers")
         return parts

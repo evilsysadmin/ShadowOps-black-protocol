@@ -213,16 +213,23 @@ func build_load() -> void:
 			var arm := piece(weight, box(Vector3(0.62, 0.025, 0.025)), Vector3(cos(turn), 0, sin(turn)) * 0.3 + Vector3(0, 0.18, 0), brass, 0.85, 0.3)
 			arm.rotation.y = -turn
 	else:
-		var plank := Color(0.34, 0.23, 0.12)
+		var plank := Color(0.46, 0.31, 0.16)
 		for x in [-0.42, 0.0, 0.42]:
-			piece(weight, box(Vector3(0.36, 0.05, 1.3)), Vector3(x, 0.12, 0), plank)
+			show_up(piece(weight, box(Vector3(0.36, 0.05, 1.3)), Vector3(x, 0.12, 0), plank))
 		for z in [-0.55, 0.55]:
-			piece(weight, box(Vector3(1.2, 0.09, 0.12)), Vector3(0, 0.05, z), plank.darkened(0.25))
+			show_up(piece(weight, box(Vector3(1.2, 0.09, 0.12)), Vector3(0, 0.05, z), plank.darkened(0.25)))
 		for spot in [[-0.28, 0.0, -0.22, 0.56], [0.32, 0.0, 0.10, 0.48], [-0.05, 0.56, -0.05, 0.42]]:
 			var side := float(spot[3])
 			var at := Vector3(float(spot[0]), 0.145 + float(spot[1]) + side * 0.5, float(spot[2]))
-			piece(weight, box(Vector3.ONE * side), at, Color(0.42, 0.30, 0.16))
-			piece(weight, box(Vector3(side + 0.02, 0.06, side + 0.02)), at, iron, 0.6, 0.5)
+			show_up(piece(weight, box(Vector3.ONE * side), at, Color(0.56, 0.40, 0.21)))
+			show_up(piece(weight, box(Vector3(side + 0.02, 0.06, side + 0.02)), at, iron.lightened(0.25), 0.3, 0.5))
+		# Hazard bands round the pallet's edge: the eye finds them before the crates.
+		for i in 8:
+			var along := -0.525 + 0.15 * i
+			var paint := Color(0.95, 0.68, 0.08) if i % 2 == 0 else Color(0.05, 0.05, 0.05)
+			for edge in [-0.665, 0.665]:
+				show_up(piece(weight, box(Vector3(0.15, 0.11, 0.012)), Vector3(along, 0.07, edge), paint), 0.7)
+				show_up(piece(weight, box(Vector3(0.012, 0.11, 0.15)), Vector3(signf(edge) * 0.605, 0.07, along), paint), 0.7)
 	# Slings up to the hook, and the line that holds it all.
 	var hook := under + Vector3(0, HUNG + 1.75, 0)
 	for corner in [Vector3(-0.55, 0, -0.55), Vector3(0.55, 0, -0.55), Vector3(-0.55, 0, 0.55), Vector3(0.55, 0, 0.55)]:
@@ -242,6 +249,14 @@ func build_load() -> void:
 	mark_ring.outer_radius = CRUSH - 0.04
 	var ring := piece(self, mark_ring, under + Vector3(0, 0.015, 0), Color(0.96, 0.78, 0.36, 0.45))
 	ring.scale.y = 0.1
+
+# The hook's lamp is above the load, so from the floor every face of it would be
+# black. A little light of its own keeps its shapes readable without another lamp.
+func show_up(mesh: MeshInstance3D, strength := 0.28) -> void:
+	var material := mesh.material_override as StandardMaterial3D
+	material.emission_enabled = true
+	material.emission = material.albedo_color
+	material.emission_energy_multiplier = strength
 
 func strand(from: Vector3, to: Vector3, tint: Color) -> MeshInstance3D:
 	var mesh := piece(self, tube(0.012, from.distance_to(to)), from.lerp(to, 0.5), tint, 0.7, 0.4)

@@ -20,6 +20,38 @@ func press_interact(mission: Node) -> void:
 	mission.set("interact_requested", true)
 	await settle(3)
 
+# Starting over and going back again must not lose a thing.
+func check_save_slots() -> void:
+	var Slots = preload("res://scripts/save_slots.gd")
+	var played := Campaign.earned_credits()
+	var intel: String = Campaign.intel_choice
+	check(Slots.active() == 1 and Slots.has_game(1) and Slots.free_slot() == 2, "the game being played is slot 1")
+	check(played > 0 and Slots.summary(1)["jobs"] > 0, "and says how far it got")
+	check(Slots.new_game(), "a new game can be started")
+	check(Slots.active() == 2 and not Slots.has_game(2) and Campaign.intel_choice == "" and Campaign.earned_credits() == 0, "it starts from nothing")
+	check(Slots.has_game(1), "the old game is still there")
+	check(not Slots.switch_to(3), "an empty slot cannot be loaded")
+	check(Campaign.record_intel("retain", {}), "the new game records its own progress")
+	check(Slots.switch_to(1) and Campaign.earned_credits() == played and Campaign.intel_choice == intel, "loading brings the old game back")
+	check(Slots.switch_to(2) and Campaign.intel_choice == "retain", "and the new one is kept too")
+	check(Slots.delete(1) and not Slots.has_game(1) and Campaign.intel_choice == "retain", "deleting another slot leaves this one")
+	check(Slots.delete(2) and not Slots.has_game(2) and Campaign.intel_choice == "", "deleting the one in play blanks it")
+	var menu: Control = load("res://scenes/main_menu.tscn").instantiate()
+	add_child(menu)
+	var labels := func() -> Array:
+		return menu.get("column").find_children("*", "Button", true, false).map(func(made): return made.text)
+	check(not labels.call().has("Continue") and labels.call().has("New game"), "with no game there is nothing to continue")
+	check(Campaign.record_intel("share", {}), "a game under way")
+	menu.call("show_page", 0)
+	check(labels.call().has("Continue") and labels.call().has("Load game") and labels.call().has("Options"), "the menu offers to carry on")
+	menu.call("ask_new_game")
+	check(int(menu.get("page")) == 1 and Campaign.intel_choice == "share", "a new game is asked about first")
+	menu.call("show_page", 2)
+	menu.call("delete_slot", Slots.active())
+	check(Campaign.intel_choice == "share", "one press does not delete")
+	menu.queue_free()
+	await get_tree().process_frame
+
 func _ready() -> void:
 	# The economy checks below count credits at the flat rate; check_pay_scale covers the real one.
 	preload("res://scripts/operation_catalog.gd").flat_pay = true
@@ -298,6 +330,7 @@ func _ready() -> void:
 	check(Campaign.earned_credits() == earned + 180, "the night visit pays nothing")
 	flat.queue_free()
 	await get_tree().process_frame
+	await check_save_slots()
 	if failures == 0:
 		print("MISSION FLOW REGRESSION PASSED")
 	get_tree().quit(1 if failures > 0 else 0)

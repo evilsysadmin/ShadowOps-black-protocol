@@ -65,6 +65,8 @@ var uniform := Color(0.20, 0.09, 0.11)
 var trousers := Color(0.07, 0.07, 0.08)
 var look := "clerk"
 var greeting := "Good evening."
+# Whose face they wear; their node name unless told otherwise.
+var persona := ""
 var home_yaw := 0.0
 var mood: Mood = Mood.CALM
 var aim_seen := 0.0
@@ -119,7 +121,7 @@ func _ready() -> void:
 	add_child(collider)
 	body = VisualRig.new()
 	body.look = look
-	body.persona = String(name)
+	body.persona = persona if persona != "" else String(name)
 	body.armed = false
 	add_child(body)
 	body.merge_parts = true

@@ -1845,9 +1845,9 @@ func check_side_job_board() -> void:
 				var id := "job_%d_%d_%d" % [seed_value % 4, tier, slot]
 				var job := Jobs.offer(id)
 				kinds[job["kind"]] = true
-				check(tier > 0 or job["site"] != "docks", "an unknown agent is not sent to the pier")
+				check(tier >= int(Jobs.SITES[job["site"]]["from_tier"]), "an unknown agent is not sent to the better addresses")
 				check(Ops.title_for(id) == job["title"] and Ops.map_for(id) == job["map"] and ResourceLoader.exists(Ops.scene_for(id)), "a drawn job has its words, map and scene")
-				check(Ops.is_quiet(id) == (job["kind"] != "hit") and Ops.must_stay_unseen(id) == (job["kind"] != "hit"), "only a mark may be taken loudly")
+				check(Ops.is_quiet(id) == (job["kind"] not in ["hit", "tail"]) and Ops.must_stay_unseen(id) == (job["kind"] != "hit"), "only a mark may be taken loudly")
 				check(float(job["scale"]) > 0.3 and float(job["scale"]) < 2.6, "pay stays in proportion")
 			check(kinds.size() == Jobs.SLOTS, "three different kinds of work on a board")
 	var rounds := {}
@@ -1919,10 +1919,10 @@ func check_side_job_scenes() -> void:
 				var id := "job_%d_2_%d" % [board, slot]
 				var job := Jobs.offer(id)
 				if job["site"] == site:
-					wanted["hit" if job["kind"] == "hit" else "held"] = id
-			if wanted.size() == 2:
+					wanted[job["kind"] if job["kind"] in ["hit", "tail"] else "held"] = id
+			if wanted.size() == 3:
 				break
-		check(wanted.size() == 2, "the board sends both kinds of job to " + site)
+		check(wanted.size() == 3, "the board sends every kind of job to " + site)
 		for kind in wanted:
 			var job := Jobs.offer(wanted[kind])
 			Campaign.selected_operation = wanted[kind]
@@ -1959,7 +1959,10 @@ func check_side_job_scenes() -> void:
 						here = way.back()
 				check(str(mission.get("objective").text).contains(job["mark"]), "the objective names him")
 				check_stops(level, str(site))
-				await check_accident(level, job, str(site) == "casino")
+				if kind == "tail":
+					check_tail(level)
+				else:
+					await check_accident(level, job, str(site) == "casino")
 			level.queue_free()
 			await get_tree().process_frame
 			await get_tree().process_frame
@@ -2048,6 +2051,27 @@ func check_progress() -> void:
 	Progress.owned.assign(before[2])
 	Progress.done.assign(before[3])
 	Progress.save()
+
+# Three photographs at three stops finish a tail; hurting him loses it.
+func check_tail(level: Node) -> void:
+	var camera := level.get_node_or_null("Surveillance")
+	var mark := level.get_node("Mark") as Node3D
+	var agent := level.get_node("Agent") as CharacterBody3D
+	var mission := level.get_node("Mission")
+	check(camera != null and level.get_node_or_null("Accidents") == null, "a tail brings a camera and no rigs")
+	agent.set("controls_enabled", true)
+	for guard in level.get_tree().get_nodes_in_group("field_security"):
+		guard.set("watching", false)
+	# A clear patch high over the site, so that nothing is between them.
+	mark.global_position = Vector3(0, 40, 0)
+	agent.global_position = Vector3(0, 40, 12)
+	for stop in 3:
+		mark.set("stop", stop)
+		mark.set("arrived", true)
+		check(str(camera.call("offer", false)).begins_with("[E]"), "he can be photographed at stop %d" % stop)
+		camera.call("offer", true)
+		check(camera.call("offer", false) == "", "one frame a stop")
+	check((camera.get("taken") as Array).size() == 3 and str(mission.get("objective").text).contains("THREE GOOD FRAMES"), "three frames and the job is in the bag")
 
 # Every stop a round can be drawn from has to work, not only tonight's.
 func check_stops(level: Node, site: String) -> void:

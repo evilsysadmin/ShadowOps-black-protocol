@@ -12,13 +12,16 @@ const SLOTS := 3
 # Jobs finished (any kind) before clients offer the next grade of work.
 const TIER_JOBS := [0, 2, 5]
 const TIER_GRADE := [0.15, 0.5, 0.85]
-const PAY_BASE := {"copy": 0.5, "wire": 0.6, "sabotage": 0.7, "hit": 0.8}
+const PAY_BASE := {"copy": 0.5, "wire": 0.6, "sabotage": 0.7, "hit": 0.8, "tail": 0.7}
 const PAY_PER_TIER := 0.35
 
 const SITES := {
 	"casino": {"name": "THE GILDED LILY", "scene": "res://scenes/job_casino.tscn", "map": "res://data/maps/casino.json", "from_tier": 0},
 	"archive": {"name": "THE ARCHIVE", "scene": "res://scenes/job_archive.tscn", "map": "res://data/maps/archive.json", "from_tier": 0},
 	"docks": {"name": "PIER NINE", "scene": "res://scenes/job_docks.tscn", "map": "res://data/maps/docks.json", "from_tier": 1},
+	"relay": {"name": "THE RELAY STATION", "scene": "res://scenes/job_relay.tscn", "map": "res://data/maps/relay.json", "from_tier": 0},
+	"villa": {"name": "SALT VILLA", "scene": "res://scenes/job_villa.tscn", "map": "res://data/maps/villa.json", "from_tier": 1},
+	"old_town": {"name": "THE OLD TOWN", "scene": "res://scenes/job_old_town.tscn", "map": "res://data/maps/old_town.json", "from_tier": 1},
 }
 
 # Where each kind of work can be done: the ground the house's own side jobs
@@ -38,6 +41,21 @@ const SPOTS := {
 		"copy": [["CARGO SEALS", "the cargo seals", [-14.2, 1.2, 7.3]], ["DOCKET", "the shipping docket", [65.3, 1.2, -25.5]]],
 		"wire": [["HARBOUR RADIO", "the harbourmaster's radio", [-40.9, 1.0, -34.0]], ["THE TRAWLER", "the trawler's wheelhouse", [-33.0, 0.9, -61.0]]],
 		"sabotage": [["FUEL PUMP", "the fuel pump", [69.4, 1.0, -44.0]]],
+	},
+	"relay": {
+		"copy": [["MAINTENANCE LOG", "the maintenance log", [-7.5, 0.94, -9.38]], ["GATE ROSTER", "the gate roster", [18.0, 1.0, 67.4]], ["DEPOT MANIFEST", "the depot manifest", [-52.0, 1.0, 29.7]]],
+		"wire": [["BARRACKS RADIO", "the barracks radio", [-58.0, 1.0, -24.7]], ["DISH FEED", "the dish feed", [-74.0, 1.3, 25.0]]],
+		"sabotage": [["UPLINK TRUNK", "the uplink trunk", [19.72, 1.35, -7.0]], ["PUMP LOG", "the fuel pump", [62.0, 1.0, 50.4]]],
+	},
+	"villa": {
+		"copy": [["GUEST LIST", "the guest list", [4.8, 1.0, 4.0]], ["THE LEDGER", "the accountant's ledger", [-16.0, 1.2, -22.0]]],
+		"wire": [["GRAND PIANO", "the grand piano", [-18.0, 1.15, 0.0]]],
+		"sabotage": [["CHASE BOAT", "the chase boat", [42.7, 0.9, -57.0]]],
+	},
+	"old_town": {
+		"copy": [["DONATION BOOK", "the donation book", [-48.0, 1.1, -8.6]], ["NOTARY'S DIARY", "the notary's diary", [21.0, 1.2, -26.0]]],
+		"wire": [["MAYOR'S TABLE", "the mayor's table", [23.0, 0.9, -1.5]]],
+		"sabotage": [["GUARDS' WINE", "the guards' wine", [-20.0, 1.1, -27.0]]],
 	},
 }
 
@@ -81,8 +99,50 @@ const STOPS := {
 		[[55.0, -38.5], [52.1, -38.5], [59.0, -38.5]],
 		[[-16.0, -38.4], [-16.0, -32.4], [-12.0, -38.4]],
 	],
+	"relay": [
+		[[-10.0, -8.4], [-10.0, -9.9], [-10.0, -4.4]],
+		[[10.0, -2.4], [8.1, -2.4], [14.0, -2.4]],
+		[[-6.6, 12.4], [-6.6, 10.1], [-2.6, 12.4]],
+		[[-9.5, 36.0], [-9.5, 30.0], [-5.5, 36.0]],
+		[[9.5, 36.0], [9.5, 30.0], [13.5, 36.0]],
+		[[-30.0, -4.0], [-24.0, -4.0], [-26.0, -4.0]],
+		[[24.0, -8.0], [20.1, -8.0], [28.0, -8.0]],
+		[[-62.0, 40.0], [-62.0, 38.1], [-58.0, 40.0]],
+		[[40.0, -2.0], [40.0, -4.7], [44.0, -2.0]],
+		[[-42.0, 35.6], [-44.9, 35.6], [-38.0, 35.6]],
+	],
+	"villa": [
+		[[-9.0, 13.0], [-4.7, 13.0], [-5.5, 15.0]],
+		[[9.0, 30.0], [9.0, 33.8], [13.0, 30.0]],
+		[[-29.5, 18.0], [-29.5, 24.0], [-25.5, 18.0]],
+		[[-28.5, -4.0], [-22.5, -4.0], [-24.5, -4.0]],
+		[[-8.0, -5.0], [-6.1, -6.9], [-4.0, -5.0]],
+		[[13.0, -14.5], [13.0, -12.1], [17.0, -14.5]],
+		[[26.0, -5.0], [27.9, -5.0], [26.0, -1.0]],
+		[[7.0, -37.0], [7.0, -31.0], [11.0, -37.0]],
+		[[14.0, -2.0], [14.0, 4.0], [18.0, -2.0]],
+		[[-15.4, 1.4], [-15.4, 5.8], [-11.9, 3.4]],
+	],
+	"old_town": [
+		[[-18.0, 17.0], [-20.0, 19.0], [-14.0, 17.0]],
+		[[16.0, -8.0], [16.0, -14.0], [20.0, -8.0]],
+		[[-13.0, -18.5], [-13.0, -21.8], [-9.0, -18.5]],
+		[[5.0, -33.0], [5.0, -35.8], [9.0, -33.0]],
+		[[-9.0, -39.0], [-11.8, -39.0], [-5.0, -39.0]],
+		[[6.6, -10.4], [6.6, -16.4], [10.6, -10.4]],
+		[[-5.0, 10.6], [1.0, 10.6], [-1.0, 10.6]],
+		[[3.0, 17.6], [7.2, 21.8], [6.5, 19.6]],
+		[[8.0, 3.6], [8.0, 9.6], [12.0, 3.6]],
+		[[-33.0, -24.0], [-33.0, -20.0], [-29.0, -24.0]],
+	],
 }
-const CARS := {"casino": [18.7, 0.05, 21.0], "archive": [73.0, 0.05, 41.0], "docks": [-43.75, 0.05, 13.6]}
+const CARS := {"casino": [18.7, 0.05, 21.0], "archive": [73.0, 0.05, 41.0], "docks": [-43.75, 0.05, 13.6],
+	"relay": [-46.0, 0.05, 40.0], "villa": [-18.0, 0.05, 30.0], "old_town": [-30.0, 0.05, 54.0]}
+# How a mark is dressed tonight: [rig, suit, what the client calls it].
+const LOOKS := [["collector", Color(0.56, 0.58, 0.62), "a pale suit"], ["collector", Color(0.12, 0.14, 0.24), "a navy suit"],
+	["collector", Color(0.42, 0.29, 0.17), "a brown suit"], ["handler", Color(0.22, 0.24, 0.26), "glasses and a grey suit"],
+	["handler", Color(0.74, 0.72, 0.66), "glasses and a cream suit"], ["guest", Color(0.62, 0.52, 0.38), "a camel coat and scarf"],
+	["guest", Color(0.34, 0.08, 0.10), "a wine-red coat and scarf"]]
 # A round stays in one quarter of the site: the load and the rest of it are
 # picked from the stops nearest his drink.
 const NEAR_LOADS := 3
@@ -93,8 +153,8 @@ const ACCIDENT_PAY := 1.5
 const CONDITIONS := {
 	"extra": {"pay": 1.25, "tell": "extra men on site (+25%)"},
 	"blackout": {"pay": 1.1, "tell": "grid fault, half the lights are out (+10%)"},
-	"short": {"pay": 1.2, "tell": "he is only staying seven minutes (+20%)", "mark_only": true},
-	"silent": {"pay": 1.0, "tell": "not one shot: 30% more, or they pay 60%", "mark_only": true},
+	"short": {"pay": 1.2, "tell": "he is only staying seven minutes (+20%)", "kinds": ["hit", "tail"]},
+	"silent": {"pay": 1.0, "tell": "not one shot: 30% more, or they pay 60%", "kinds": ["hit"]},
 }
 # Paid at the end, on what the agent actually did.
 const SILENT_KEPT := 1.3
@@ -106,6 +166,7 @@ const CLIENTS := {
 	"copy": [["A rival bookkeeper", "wants to know what the other side writes down"], ["A widow's lawyer", "needs proof that will never be handed over willingly"], ["An insurance man", "pays for figures he can deny having seen"]],
 	"wire": [["A union organiser", "wants to hear what is said when he is not in the room"], ["A claims adjuster", "cannot ask a judge"], ["A jealous partner", "in business, or so he says"]],
 	"sabotage": [["A haulier", "lost his licence and remembers who took it"], ["A competitor", "wants one bad night for them"], ["A tenant", "was put out on the street and has saved up"]],
+	"tail": [["A wife's solicitor", "needs to know who he meets"], ["A newspaper man", "pays for faces, not rumours"], ["A nervous partner", "wants proof before moving against him"]],
 	"hit": [["The families of three debtors", "have pooled what is left to see him stop"], ["A former partner", "was sold out and wants it settled"], ["A woman who gives no name", "says the law had its chance"]],
 }
 
@@ -244,8 +305,12 @@ static func draw(board: int, tier: int, slot: int) -> Dictionary:
 		"context": "%s / A PAID JOB" % SITES[site]["name"],
 		# Only a mark may be taken loudly: the rest is worth nothing once they know.
 		"unseen": kind != "hit"}
-	if kind == "hit":
+	if kind == "hit" or kind == "tail":
 		describe_hit(job, client, MARKS[own.randi() % MARKS.size()], own)
+		job["look"] = LOOKS[own.randi() % LOOKS.size()]
+		if kind == "tail":
+			describe_tail(job, client)
+		job["description"] += " He is in %s." % job["look"][2]
 	else:
 		var places: Array = SPOTS[site][kind]
 		describe_work(job, client, places[own.randi() % places.size()])
@@ -256,7 +321,7 @@ static func draw(board: int, tier: int, slot: int) -> Dictionary:
 
 # A first client keeps it simple; the better the name, the more there is wrong.
 static func draw_conditions(kind: String, tier: int, deck: RandomNumberGenerator) -> Array:
-	var pool := CONDITIONS.keys().filter(func(key): return kind == "hit" or not CONDITIONS[key].has("mark_only"))
+	var pool := CONDITIONS.keys().filter(func(key): return not CONDITIONS[key].has("kinds") or kind in CONDITIONS[key]["kinds"])
 	var count := deck.randi() % 2 if tier == 0 else tier
 	return shuffled(pool, deck).slice(0, count)
 
@@ -328,6 +393,19 @@ static func post_at(stop: Array) -> Vector3:
 		return Vector3(stop[3][0], 0.05, stop[3][1])
 	var back := Vector3(stop[0][0] - stop[1][0], 0.0, stop[0][1] - stop[1][1]).normalized()
 	return Vector3(stop[0][0], 0.05, stop[0][1]) + back * 2.2
+
+# The same round, watched instead of ended.
+static func describe_tail(job: Dictionary, client: Array) -> void:
+	var mark: String = job["mark"]
+	var surname := mark.get_slice(" ", 1)
+	var place := str(SITES[job["site"]]["name"]).capitalize()
+	job["title"] = "TAIL / %s" % surname.to_upper()
+	job["radio"] = "AGENT / %s. Three photographs, at three stops. They want him breathing and none the wiser." % mark
+	job["description"] = "%s %s: photograph %s at three stops of his round at %s. Stay out of his eye. Lay a finger on him, or raise one full alert, and it is worth nothing." % [client[0], client[1], mark, place]
+	job["recover"] = "SIDE JOB: TAIL | Photograph %s at three stops" % mark
+	job["secured"] = "THREE GOOD FRAMES | Walk out the way you came"
+	job["complete"] = "JOB COMPLETE | The pictures are sold"
+	job["prompt"] = ""
 
 static func describe_hit(job: Dictionary, client: Array, mark: String, own: RandomNumberGenerator) -> void:
 	var site: String = job["site"]

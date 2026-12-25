@@ -13,7 +13,7 @@ const CLEAR_OF_WORK := 8.0
 const EXTRA_MEN := 3
 # Seven minutes, when he is not staying.
 const SHORT_STAY := 420.0
-const LOOK := Color(0.56, 0.58, 0.62)
+const Surveillance = preload("res://scripts/surveillance.gd")
 
 static func dress(level: Node) -> void:
 	var operation: String = Campaign.selected_operation
@@ -31,7 +31,7 @@ static func populate(level: Node) -> void:
 		black_out(level)
 	if (job["conditions"] as Array).has("extra"):
 		reinforce(level, job)
-	if job["kind"] != "hit":
+	if job["kind"] not in ["hit", "tail"]:
 		return
 	var routine: Array = job["routine"]
 	var mishaps: Dictionary = job["mishaps"]
@@ -49,9 +49,11 @@ static func populate(level: Node) -> void:
 	target.set_script(ContractTarget)
 	target.position = routine[first]["at"]
 	target.set("stop", first)
-	target.set("uniform", LOOK)
-	target.set("trousers", LOOK.darkened(0.2))
-	target.set("look", "collector")
+	var dress_of: Array = job["look"]
+	target.set("uniform", dress_of[1])
+	target.set("trousers", (dress_of[1] as Color).darkened(0.35))
+	target.set("look", dress_of[0])
+	target.set("persona", job["mark"])
 	target.set("greeting", "")
 	target.set("routine", routine)
 	target.set("car", job["car"])
@@ -59,6 +61,11 @@ static func populate(level: Node) -> void:
 	if (job["conditions"] as Array).has("short"):
 		target.set("stays", SHORT_STAY)
 	level.add_child(target)
+	if job["kind"] == "tail":
+		var camera := Surveillance.new()
+		camera.mark = target
+		level.add_child(camera)
+		return
 	var rigs := Accidents.new()
 	rigs.mark = target
 	rigs.drink_stop = int(mishaps["drink"])

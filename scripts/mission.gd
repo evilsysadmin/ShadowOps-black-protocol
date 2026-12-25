@@ -20,6 +20,7 @@ const Earshot = preload("res://scripts/noise.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
+const Checkpoint = preload("res://scripts/checkpoint.gd")
 const GuardRoutines = preload("res://scripts/guard_routines.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
 const Footage = preload("res://scripts/footage.gd")
@@ -286,6 +287,12 @@ func _ready() -> void:
 	build_operation_intro(hud)
 	build_incident_panel(hud)
 	refresh_objective()
+	# Back from the checkpoint: put things right once the whole level is in.
+	if Checkpoint.resume and Checkpoint.has_for(get_parent()):
+		restore_checkpoint.call_deferred()
+	else:
+		Checkpoint.clear()
+	Checkpoint.resume = false
 
 # Bottom left, clear of the health bar and narrower than the intro card's margin.
 func build_guard_net(hud: CanvasLayer) -> void:
@@ -514,7 +521,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			specialization_save_failed = not Campaign.choose_specialization(skill)
 			refresh_objective()
 			return
-	if event.physical_keycode == KEY_T and stage == Stage.FAILED:
+	if event.physical_keycode == KEY_C and stage == Stage.FAILED and Checkpoint.has_for(get_parent()):
+		resume_from_checkpoint()
+	elif event.physical_keycode == KEY_T and stage == Stage.FAILED:
 		retry_operation()
 	elif event.physical_keycode == KEY_R and (stage == Stage.COMPLETE or stage == Stage.FAILED):
 		return_to_safehouse()
@@ -541,6 +550,8 @@ func touch_choices() -> Array:
 		if stage == Stage.COMPLETE and not favour_assignment and Campaign.has_skill_point():
 			result = [["3 · Resilience", KEY_3], ["4 · Infiltration", KEY_4], ["5 · Mobility", KEY_5]]
 		if stage == Stage.FAILED:
+			if Checkpoint.has_for(get_parent()):
+				result.append(["Checkpoint", KEY_C])
 			result.append(["Try again", KEY_T])
 		result.append(["Safehouse", KEY_R])
 	if not result.is_empty() and report_label.visible and report_label.text.contains("[I]"):
@@ -742,6 +753,7 @@ func _physics_process(delta: float) -> void:
 			show_radio(Operations.QUIET[operation_id]["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Deeds in my coat. Out the back." if operation_id == Operations.FEAST else "AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
 			intel.hide()
 			exit.show()
+			save_checkpoint()
 		else:
 			incident_log.observe(elapsed_seconds, get_parent())
 			final_field_report = measure_field_report()
@@ -831,6 +843,29 @@ func resolve_intel(choice: IntelDecision) -> void:
 	intel_decision = choice
 	stage = Stage.COMPLETE
 	refresh_objective()
+
+func save_checkpoint() -> void:
+	Checkpoint.take(self)
+	if not Checkpoint.kept.is_empty():
+		loot_notice = "Checkpoint saved"
+		loot_notice_remaining = 3.0
+
+func restore_checkpoint() -> void:
+	Checkpoint.apply(self)
+	stage = Stage.EXTRACT
+	intel.hide()
+	exit.show()
+	hide_operation_intro()
+	refresh_objective()
+	loot_notice = "Back at the checkpoint"
+	loot_notice_remaining = 3.0
+
+func resume_from_checkpoint() -> void:
+	Checkpoint.resume = true
+	var result := SceneTransition.request(retry_path(), return_failed)
+	if result != OK:
+		Checkpoint.resume = false
+		return_failed(result)
 
 func agent_incapacitated() -> void:
 	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:
@@ -925,7 +960,8 @@ func compose_objective() -> void:
 		Stage.FAILED:
 			objective.text = "OPERATION FAILED | " + failure_reason
 			failure_veil.show()
-			decision_label.text = "COMPROMISED\n\n[T] Try again      [R] Return to safehouse"
+			var choices := "[C] From the checkpoint      [T] Start over\n[R] Return to safehouse" if Checkpoint.has_for(get_parent()) else "[T] Try again      [R] Return to safehouse"
+			decision_label.text = "COMPROMISED\n\n" + choices
 			decision_label.show()
 			prompt.text = ""
 			stage_failure()
@@ -1050,6 +1086,7 @@ func follow_contract() -> void:
 		intel.hide()
 		exit.show()
 		refresh_objective()
+		save_checkpoint()
 		return
 	intel_point = mark.global_position + Vector3(0, 2.35, 0)
 	intel.global_position = intel_point

@@ -7,6 +7,7 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Gear = preload("res://scripts/gear.gd")
 const Inventory = preload("res://scripts/inventory.gd")
+const WeaponInspector = preload("res://scripts/weapon_inspector.gd")
 var rook_viewport: SubViewport
 var rook_rig: VisualRig
 var rook_caption: Label
@@ -28,6 +29,9 @@ var pending_contract_attitude := ""
 var buttons: Dictionary = {}
 const WEAPON_ICONS := "res://assets/ui/weapon_icons/"
 var weapon_buttons: Dictionary = {}
+var inspect_buttons: Dictionary = {}
+var inspector: WeaponInspector
+var shop: CenterContainer
 var gear_buttons: Dictionary = {}
 var pending := ""
 var confirmation: ConfirmationDialog
@@ -40,6 +44,7 @@ func _ready() -> void:
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
+	shop = center
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shell := HBoxContainer.new()
@@ -65,6 +70,7 @@ func _ready() -> void:
 	line("WEAPONS", 17, FieldHud.ACCENT)
 	for id in Weapons.ORDER:
 		weapon_buttons[id] = item_card(Weapons.display_name(id), "%s\n%s" % [Weapons.CATALOG[id]["note"], Weapons.stats_line(id)], press_weapon.bind(id), WEAPON_ICONS + id + ".png")
+		inspect_buttons[id] = inspect_button(weapon_buttons[id], id)
 	line("AMMUNITION", 17, FieldHud.ACCENT)
 	for id in Gear.ORDER:
 		if id == "suppressor":
@@ -104,6 +110,9 @@ func _ready() -> void:
 	confirmation.confirmed.connect(commit_purchase)
 	confirmation.canceled.connect(clear_pending)
 	add_child(confirmation)
+	inspector = WeaponInspector.new()
+	add_child(inspector)
+	inspector.closed.connect(leave_inspection)
 	refresh()
 	back.grab_focus()
 
@@ -266,6 +275,33 @@ func item_card(title: String, effect: String, on_press: Callable, icon_path := "
 	button.pressed.connect(on_press)
 	row.add_child(button)
 	return button
+
+# Under the buy button: a look at the weapon itself, owned or not.
+func inspect_button(buy: Button, id: String) -> Button:
+	var row := buy.get_parent()
+	var stack := VBoxContainer.new()
+	stack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stack.add_theme_constant_override("separation", 6)
+	row.add_child(stack)
+	buy.reparent(stack, false)
+	var button := Button.new()
+	button.text = "Inspect"
+	button.custom_minimum_size = Vector2(230, 40)
+	button.pressed.connect(inspect.bind(id))
+	stack.add_child(button)
+	return button
+
+func inspect(id: String) -> void:
+	if transitioning or not Weapons.known(id):
+		return
+	shop.visible = false
+	inspector.open(id)
+
+func leave_inspection() -> void:
+	shop.visible = true
+	var button: Button = inspect_buttons.get(inspector.weapon_id)
+	if button != null:
+		button.grab_focus()
 
 func refresh() -> void:
 	balance.text = "Available credits: %d" % Campaign.available_credits()
@@ -443,6 +479,10 @@ func accept_contract() -> void:
 	cue_rook("contract")
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and inspector.visible:
+		get_viewport().set_input_as_handled()
+		inspector.close()
+		return
 	if event.is_action_pressed("ui_cancel") and not confirmation.visible and not contract_confirmation.visible:
 		get_viewport().set_input_as_handled()
 		go_back()

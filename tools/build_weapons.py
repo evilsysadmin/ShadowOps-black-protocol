@@ -612,7 +612,7 @@ def marksman_rifle():
 
     lettering("MarkModel", "HALDE  LR-1", -1, half + 0.0003, 0.0300, 0.0260, 0.0170)
     lettering("MarkCal", "8.6x70", -1, half + 0.0003, 0.1140, 0.0220, 0.0120)
-    lettering("MarkMaker", "HALDE WERKE", 1, half + 0.0003, 0.1220, 0.0240, 0.0120)
+    lettering("MarkMaker", "HALDE WERKE", 1, half + 0.0003, 0.0830, 0.0240, 0.0120)
     lettering("MarkSerial", "HW 00317", 1, half + 0.0003, 0.0100, 0.0160, 0.0100)
     export("rifle_marksman.glb")
 
@@ -657,7 +657,7 @@ def rocket_launcher():
 
     lettering("MarkModel", "BRASK  RL-70", -1, radius + 0.0004, -0.0200, axis, 0.0230)
     lettering("MarkCal", "85 mm  HEAT", -1, radius + 0.0004, 0.1350, axis, 0.0120)
-    lettering("MarkBlast", "DANGER  BACKBLAST", 1, radius + 0.0004, -0.0300, axis, 0.0150)
+    lettering("MarkBlast", "DANGER  BACKBLAST", 1, radius + 0.0004, -0.0120, axis, 0.0150)
     lettering("MarkSerial", "BK 2290", 1, radius + 0.0004, 0.1400, axis, 0.0120)
     export("launcher_rocket.glb")
 

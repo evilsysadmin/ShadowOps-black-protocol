@@ -1180,6 +1180,16 @@ func check_rook_portrait() -> void:
 	for weapon_id in icon_catalog.ORDER:
 		check(ResourceLoader.exists("res://assets/ui/weapon_icons/%s.png" % weapon_id), weapon_id + " has icon art")
 	check(armory.find_children("Icon", "TextureRect", true, false).size() == icon_catalog.ORDER.size(), "the armory shows an icon for each weapon")
+	# Any weapon can be looked over up close, and the shop comes back after.
+	for weapon_id in icon_catalog.ORDER:
+		armory.call("inspect", weapon_id)
+		var inspector: Control = armory.get("inspector")
+		check(inspector.visible and (inspector.get("model") as Node3D).get_child_count() > 0, "the %s can be inspected" % weapon_id)
+	var closer: Control = armory.get("inspector")
+	closer.call("zoom_by", 100.0)
+	check(float(closer.get("zoom")) <= 4.0, "inspection zoom is bounded")
+	closer.call("close")
+	check(not closer.visible and (armory.get("shop") as Control).visible, "closing the inspection returns to the shop")
 	armory.queue_free()
 	await get_tree().process_frame
 

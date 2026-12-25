@@ -14,6 +14,9 @@ const ESCORT_TRAIL := 2.0
 const ESCORT_EVERY := 0.4
 # A man with somewhere to be: brisker than a guest ambling.
 const PACE := 1.25
+# The stops are places a site's own men walk to. He stands this far off a man's
+# post: clear of him, and still under a load hung over the stop.
+const OFF_POST := 0.9
 
 # Stops in order: {at, face, seconds, act, line, guard_at, guard_face}.
 var routine: Array = []
@@ -30,6 +33,7 @@ var got_away := false
 var stashed := false
 var escort: CharacterBody3D
 var escort_clock := 0.0
+var settled_in := false
 
 func _ready() -> void:
 	super()
@@ -70,6 +74,9 @@ func panic() -> void:
 func _physics_process(delta: float) -> void:
 	if got_away:
 		return
+	if not settled_in:
+		settled_in = true
+		step_off_posts()
 	super(delta)
 	if health > 0 and bool(player.get("controls_enabled")):
 		advance_stay(delta)
@@ -97,6 +104,45 @@ func leave() -> void:
 	at_stop = 0.0
 	stroll_path.clear()
 	put_down_props()
+
+# Moves any stop that falls on a guard's round a step to one side of it.
+func step_off_posts() -> void:
+	var posts: Array[Vector3] = []
+	for guard in SceneGroups.under(get_parent(), ["field_security"]):
+		if guard != escort:
+			posts.append_array(guard.get("patrol_points"))
+	var nav := NavGrid.for_level(get_parent())
+	var mine: Array = routine.duplicate(true)
+	for index in mine.size():
+		var at: Vector3 = mine[index]["at"]
+		if not crowded(at, posts):
+			continue
+		var facing: Vector3 = mine[index]["face"] - at
+		var ahead := Vector3(facing.x, 0.0, facing.z).normalized()
+		var side := ahead.cross(Vector3.UP)
+		for way in [side, -side, -ahead, (side - ahead).normalized(), (-side - ahead).normalized()]:
+			var spot: Vector3 = at + way * OFF_POST
+			if crowded(spot, posts) or not open_floor(nav, at, spot):
+				continue
+			if Vector2(global_position.x - at.x, global_position.z - at.z).length() < ARRIVE:
+				global_position = Vector3(spot.x, global_position.y, spot.z)
+			mine[index]["at"] = spot
+			break
+	routine = mine
+
+func crowded(spot: Vector3, posts: Array[Vector3]) -> bool:
+	return posts.any(func(post): return Vector2(post.x - spot.x, post.z - spot.z).length() < OFF_POST - 0.05)
+
+# Floor a man can stand on, with nothing between it and the stop.
+func open_floor(nav: RefCounted, from: Vector3, spot: Vector3) -> bool:
+	var cell: Variant = nav.call("free_cell", spot)
+	if cell == NavGrid.NONE or Vector2(cell.x * NavGrid.CELL - spot.x, cell.y * NavGrid.CELL - spot.z).length() > NavGrid.CELL:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from + Vector3(0, 0.6, 0), spot + Vector3(0, 0.6, 0))
+	query.exclude = [get_rid()]
+	for guard in SceneGroups.under(get_parent(), ["field_security"]):
+		query.exclude = query.exclude + [(guard as CollisionObject3D).get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 # Calm: walk to the next stop, stay a while doing what he does there, move on.
 func wander(delta: float) -> void:

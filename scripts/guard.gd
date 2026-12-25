@@ -81,6 +81,9 @@ var radio_prop: Node3D
 var body: VisualRig
 var status: Label3D
 var pause_time := 0.0
+# Seconds of walking since the last breather, and how many he has had.
+var walked := 0.0
+var breathers := 0
 var patrol_stall_time := 0.0
 const PATROL_STALL_LIMIT := 1.2
 var facing := Vector3.BACK
@@ -1185,16 +1188,46 @@ func patrol(delta: float) -> void:
 	offset.y = 0.0
 	if offset.length() < 0.15:
 		waypoint = (waypoint + 1) % patrol_points.size()
-		pause_time = 0.2 if wary() else 0.8
+		if wary():
+			pause_time = 0.2
+		elif strolling():
+			breathe(0.8)
+		else:
+			pause_time = 0.8
 		velocity.x = 0.0
 		velocity.z = 0.0
 		return
+	if strolling():
+		walked += delta
+		# Part way along he stops, his back to where he came from.
+		if walked >= BREATHER_EVERY.x + (BREATHER_EVERY.y - BREATHER_EVERY.x) * whim():
+			breathe(0.0)
+			velocity.x = 0.0
+			velocity.z = 0.0
+			return
 	var heading := steer(global_position, target) - global_position
 	heading.y = 0.0
 	facing = heading.normalized()
 	var pace := walk_speed * (WARY_PACE if wary() else 1.0)
 	velocity.x = facing.x * pace
 	velocity.z = facing.z * pace
+
+# A calm man on an ordinary round stands about now and then, which is when he
+# can be caught up with. Not one minding somebody, and not once he is uneasy.
+const BREATHER_EVERY := Vector2(7.0, 13.0)
+const BREATHER_SECONDS := Vector2(2.5, 4.5)
+
+func strolling() -> bool:
+	return at_ease() and not wary() and not has_meta("escort")
+
+# Uneven from man to man and from stop to stop, and the same every run.
+func whim() -> float:
+	return fposmod(float(absi(String(name).hash()) % 97) / 97.0 + float(breathers) * 0.618, 1.0)
+
+func breathe(at_least: float) -> void:
+	pause_time = maxf(at_least, lerpf(BREATHER_SECONDS.x, BREATHER_SECONDS.y, whim()))
+	walked = 0.0
+	breathers += 1
 
 # --- Off duty (see guard_routines.gd) -------------------------------------
 

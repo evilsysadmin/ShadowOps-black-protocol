@@ -18,7 +18,7 @@ const WALKED := 2.5
 # [keys, thumbs]
 const LINES := {
 	"move": ["WASD moves. The mouse looks around.", "Left thumb moves. Drag on the right to look."],
-	"sneak": ["V crouches: quieter, and harder to see in shadow.", "SNEAK crouches: quieter, and harder to see in shadow."],
+	"sneak": ["V crouches: harder to see. They hear running, not walking.", "SNEAK crouches: harder to see. They hear running, not walking."],
 	"run": ["Hold Shift to run. Running is loud.", "Push the stick past its ring to run. Running is loud."],
 	"takedown": ["He has not seen you. E puts him down quietly.", "He has not seen you. Tap the button to put him down quietly."],
 	"drag": ["A body raises the alarm. E drags him out of sight.", "A body raises the alarm. Tap to drag him out of sight."],

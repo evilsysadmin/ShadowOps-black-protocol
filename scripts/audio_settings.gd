@@ -87,6 +87,16 @@ func add_look_controls() -> void:
 			status.text = "Save failed"
 	)
 	switches.add_child(tips)
+	var Difficulty := preload("res://scripts/difficulty.gd")
+	var ruthless := CheckButton.new()
+	ruthless.name = "Ruthless"
+	ruthless.text = "Ruthless security (from the next job)"
+	ruthless.button_pressed = Difficulty.ruthless()
+	ruthless.toggled.connect(func(on: bool) -> void:
+		if not Difficulty.choose(on):
+			status.text = "Save failed"
+	)
+	add_child(ruthless)
 	# A phone is already full screen.
 	if TouchControls.active:
 		return

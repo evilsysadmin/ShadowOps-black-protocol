@@ -4,6 +4,7 @@ extends Control
 const Typography = preload("res://scripts/typography.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const SaveSlots = preload("res://scripts/save_slots.gd")
+const Difficulty = preload("res://scripts/difficulty.gd")
 const SAFEHOUSE := "res://scenes/safehouse.tscn"
 const BACKDROP := "res://assets/ui/menu_backdrop.jpg"
 
@@ -124,13 +125,15 @@ func show_page(next: Page) -> void:
 				button("Quit", func() -> void: get_tree().quit())
 		Page.NEW_GAME:
 			line("Start a new game?")
-			if SaveSlots.free_slot() == 0:
+			if SaveSlots.has_game(SaveSlots.active()) and SaveSlots.free_slot() == 0:
 				line("All %d slots are taken. Delete one in Load game first." % SaveSlots.COUNT, 15, FieldHud.AMBER)
 				first = button("Load game", func() -> void: show_page(Page.LOAD))
 			else:
-				line("Your current game stays in slot %d." % SaveSlots.active(), 15, FieldHud.MUTED)
-				button("Start new game", start_new)
-				first = null
+				if SaveSlots.has_game(SaveSlots.active()):
+					line("Your current game stays in slot %d." % SaveSlots.active(), 15, FieldHud.MUTED)
+				line("Ruthless security notices sooner, shoots sooner and hurts more.", 15, FieldHud.MUTED)
+				first = button("Start  ·  Professional", start_new.bind(false))
+				button("Start  ·  Ruthless", start_new.bind(true))
 			var back := button("Back", func() -> void: show_page(Page.MAIN))
 			if first == null:
 				first = back
@@ -163,17 +166,13 @@ func show_page(next: Page) -> void:
 		first.grab_focus()
 
 func ask_new_game() -> void:
-	# With nothing to lose there is nothing to ask.
-	if SaveSlots.has_game(SaveSlots.active()):
-		show_page(Page.NEW_GAME)
-	else:
-		start_new()
+	show_page(Page.NEW_GAME)
 
-func start_new() -> void:
-	if SaveSlots.new_game():
+func start_new(ruthless := false) -> void:
+	if SaveSlots.new_game() and Difficulty.choose(ruthless):
 		play()
 	else:
-		notice.text = "Could not start a new game. Nothing was changed."
+		notice.text = "Could not start a new game."
 
 func load_slot(slot: int) -> void:
 	doomed = 0

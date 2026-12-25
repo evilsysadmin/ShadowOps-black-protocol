@@ -44,6 +44,7 @@ const KINDS := {
 }
 const OperationCatalog = preload("res://scripts/operation_catalog.gd")
 const GuardRank = preload("res://scripts/guard_rank.gd")
+const Difficulty = preload("res://scripts/difficulty.gd")
 const HeavyArms = preload("res://scripts/heavy_arms.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const GuardVoice = preload("res://scripts/guard_voice.gd")
@@ -273,6 +274,9 @@ func _ready() -> void:
 		dice.randomize()
 		profile = GuardRank.individual(rank, dice)
 	walk_speed *= float(profile["pace"])
+	if Difficulty.ruthless():
+		profile = Difficulty.sharpen(profile)
+		damage = roundi(damage * Difficulty.HARDER_HITS)
 	if spec.has("burst"):
 		profile = profile.duplicate()
 		profile["burst"] = int(profile["burst"]) + int(spec["burst"])

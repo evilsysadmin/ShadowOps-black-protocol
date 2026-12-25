@@ -17,7 +17,7 @@ static func stream(key: String) -> AudioStreamWAV:
 
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg", "fire_field_mg", "fire_marksman_rifle", "fire_rocket_launcher",
-		"guard_fire", "whiz", "hit", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
+		"guard_fire", "whiz", "hit", "headshot", "plate", "impact", "damage", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
 		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise", "bells", "tarantella"]
 
 static func build(key: String) -> PackedFloat32Array:
@@ -136,6 +136,28 @@ static func build(key: String) -> PackedFloat32Array:
 			noise(b, rng, 0.01, 0.6, 0.3, 0.3, 450.0, 60.0)
 			echo(b, 0.035, 0.35)
 			return finish(b, 0.65)
+		"headshot":
+			# A hard wet knock, and the body of it dropping away.
+			var b := blank(0.4)
+			noise(b, rng, 0.0, 0.02, 0.9, 0.004, 8000.0, 900.0)
+			thump(b, 0.0, 0.22, 1.0, 0.05, 240.0, 45.0)
+			noise(b, rng, 0.01, 0.16, 0.45, 0.05, 1100.0, 120.0)
+			return finish(b, 0.85)
+		"plate":
+			# A round stopped by steel.
+			var b := blank(0.35)
+			noise(b, rng, 0.0, 0.015, 0.8, 0.003, 10000.0, 2000.0)
+			ring(b, rng, 0.0, 0.5, 1850.0, 0.05)
+			ring(b, rng, 0.0, 0.3, 3100.0, 0.03)
+			thump(b, 0.0, 0.08, 0.4, 0.02, 200.0, 90.0)
+			return finish(b, 0.7)
+		"impact":
+			# Masonry chipped: a dry tick and grit.
+			var b := blank(0.3)
+			noise(b, rng, 0.0, 0.012, 0.8, 0.003, 9000.0, 1500.0)
+			thump(b, 0.0, 0.06, 0.35, 0.015, 320.0, 140.0)
+			noise(b, rng, 0.02, 0.2, 0.18, 0.07, 3500.0, 600.0)
+			return finish(b, 0.55)
 		"whiz":
 			var b := blank(0.2)
 			var lp := 0.0

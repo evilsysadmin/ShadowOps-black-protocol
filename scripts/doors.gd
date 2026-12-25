@@ -39,6 +39,8 @@ func build(entry: Dictionary) -> Dictionary:
 	var slider := Node3D.new()
 	root.add_child(slider)
 	var body := StaticBody3D.new()
+	# A hole left in a door would hang in the air once it opened.
+	body.set_meta("no_marks", true)
 	body.collision_layer = LAYER_BIT
 	body.collision_mask = 0
 	slider.add_child(body)

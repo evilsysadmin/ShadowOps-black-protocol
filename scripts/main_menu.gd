@@ -77,7 +77,8 @@ func button(text: String, action: Callable, host: Control = null) -> Button:
 	var made := Button.new()
 	made.text = text
 	made.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	made.custom_minimum_size = Vector2(360, 48)
+	# Thumbs need more than a cursor does.
+	made.custom_minimum_size = Vector2(360, 64 if TouchControls.active else 48)
 	made.add_theme_font_size_override("font_size", 22)
 	Typography.title(made, 22)
 	for state in ["normal", "hover", "pressed", "focus"]:
@@ -140,12 +141,12 @@ func show_page(next: Page) -> void:
 				column.add_child(row)
 				var taken := SaveSlots.has_game(slot)
 				var pick := button(SaveSlots.describe(slot), load_slot.bind(slot), row)
-				pick.custom_minimum_size = Vector2(410, 44)
+				pick.custom_minimum_size = Vector2(410, 58 if TouchControls.active else 44)
 				pick.add_theme_font_size_override("font_size", 17)
 				pick.disabled = not taken
 				if taken:
 					var drop := button("Sure?" if doomed == slot else "Delete", delete_slot.bind(slot), row)
-					drop.custom_minimum_size = Vector2(100, 44)
+					drop.custom_minimum_size = Vector2(100, 58 if TouchControls.active else 44)
 					drop.add_theme_font_size_override("font_size", 17)
 					if first == null:
 						first = pick

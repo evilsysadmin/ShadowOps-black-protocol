@@ -1989,6 +1989,9 @@ func check_progress() -> void:
 	var again: Dictionary = Progress.award(Ops.ARCHIVE, loud)
 	check(first["xp"] == Progress.STORY_XP and again["xp"] == Progress.REPLAY_XP, "a story job pays in full once")
 	check(Progress.award(Ops.ARCHIVE, quiet)["xp"] > again["xp"], "clean work teaches more")
+	var extra: Dictionary = Progress.award(Ops.ARCHIVE, loud, false, ["Copy the ledger"])
+	var repeat: Dictionary = Progress.award(Ops.ARCHIVE, loud, false, ["Copy the ledger"])
+	check(extra["extra"] == Progress.EXTRA_XP and repeat["extra"] == 0, "an optional objective teaches once")
 	for level in range(2, Progress.MAX_LEVEL + 1):
 		check(Progress.needed(level) > Progress.needed(level - 1) and Progress.level_for(Progress.needed(level)) == level and Progress.level_for(Progress.needed(level) - 1) == level - 1, "level %d starts where it says" % level)
 	Progress.xp = Progress.needed(5)
@@ -2031,6 +2034,7 @@ func check_progress() -> void:
 	check(doors.doors[0]["level"] == 3 and doors.doors[1]["level"] == 2, "a lock's level follows its key")
 	Progress.owned.clear()
 	check(doors.offer(agent, false, true, 30.0).contains("(you pick level 1)") and doors.doors[0]["locked"], "a lock above the agent does not give")
+	check(doors.wanted.has("vault"), "and its key is worth pointing out")
 	Progress.owned.assign(["lockpick_1", "lockpick_2"])
 	check(doors.offer(agent, false, true, 1.0).contains("Picking"), "with the skill it does")
 	doors.offer(agent, false, true, 30.0)

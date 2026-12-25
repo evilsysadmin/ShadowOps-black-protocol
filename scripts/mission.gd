@@ -846,7 +846,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				stage = Stage.DEBRIEF
 			if not record_failed and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
-				lesson = Progress.award(operation_id, final_field_report, accident_bonus() > 1.0)
+				lesson = Progress.award(operation_id, final_field_report, accident_bonus() > 1.0, side.call("done_labels"))
 			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
 				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
 			settle_reputation(true)
@@ -1040,7 +1040,8 @@ func compose_objective() -> void:
 				if campaign_replay:
 					decision_label.text += "\nReplay — original campaign record preserved"
 			if not lesson.is_empty():
-				decision_label.text += "\n\n+%d XP  ·  %s%s" % [lesson["xp"], "LEVEL UP  ·  " if int(lesson["level"]) > int(lesson["before"]) else "", Progress.summary()]
+				var extra := " (%d from extras)" % lesson["extra"] if int(lesson["extra"]) > 0 else ""
+				decision_label.text += "\n\n+%d XP%s  ·  %s%s" % [lesson["xp"], extra, "LEVEL UP  ·  " if int(lesson["level"]) > int(lesson["before"]) else "", Progress.summary()]
 			if Campaign.has_skill_point():
 				decision_label.text += "\n\n1 skill point — choose your specialization:\n[3] Resilience (+20 health)  [4] Infiltration (faster crouch)\n[5] Mobility (faster sprint)"
 				if specialization_save_failed:
@@ -1143,6 +1144,8 @@ func lift_keys(mark: Node3D) -> bool:
 # The overlay only reads; the mission decides what it is allowed to show.
 func refresh_overlay() -> void:
 	overlay.set("guards", security_roster())
+	if is_instance_valid(doors):
+		overlay.set("wanted_keys", doors.get("wanted"))
 	var playing := stage == Stage.RECOVER or stage == Stage.EXTRACT
 	overlay.set("objective", (intel_point if stage == Stage.RECOVER else exit_point) if playing else FieldOverlay.OBJECTIVE_HIDDEN)
 	overlay.set("objective_name", ("TARGET" if contract_target() != null else "OBJECTIVE") if stage == Stage.RECOVER else "EXIT")

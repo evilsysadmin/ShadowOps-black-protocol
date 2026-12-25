@@ -2,6 +2,7 @@ extends Control
 # What the player needs to read at a glance, drawn over the world: where the
 # objective is, which guards are catching on, and from which side.
 
+const Inventory = preload("res://scripts/inventory.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const AwarenessHud = preload("res://scripts/awareness_hud.gd")
 
@@ -20,6 +21,8 @@ var player: CharacterBody3D
 var guards: Array[Node] = []
 var objective := OBJECTIVE_HIDDEN
 var objective_name := ""
+# Keys worth pointing out: see doors.gd.
+var wanted_keys: Dictionary = {}
 var objective_tint := FieldHud.ACCENT
 var search_spans: Dictionary = {}
 var walled: Dictionary = {}
@@ -132,6 +135,27 @@ func _draw() -> void:
 	for guard in guards:
 		if is_instance_valid(guard):
 			draw_guard(camera, guard, serious.has(guard.get_instance_id()))
+	draw_keys(camera)
+
+# Who has the key to a door the agent could not pick, while he can be seen.
+const KEY_RANGE := 30.0
+
+func carries_wanted(guard: Node) -> bool:
+	return guard.get_meta("keys", []).any(func(key): return wanted_keys.has(str(key["id"])) and not Inventory.has_key(str(key["id"])))
+
+func draw_keys(camera: Camera3D) -> void:
+	if wanted_keys.is_empty():
+		return
+	for guard in guards:
+		if not is_instance_valid(guard) or not carries_wanted(guard):
+			continue
+		var head := (guard as Node3D).global_position + Vector3(0, 2.3 if int(guard.get("health")) > 0 else 0.6, 0)
+		if camera.is_position_behind(head) or camera.global_position.distance_to(head) > KEY_RANGE:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(camera.global_position, head)
+		query.exclude = [player.get_rid(), (guard as CollisionObject3D).get_rid()]
+		if player.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			text_at(camera.unproject_position(head) + Vector2(0, -16), "KEY", 14, FieldHud.AMBER)
 
 # The few guards who get a full marker; a whole garrison on alert gets dots.
 func serious_guards() -> Dictionary:

@@ -43,6 +43,9 @@ const REPLAY_XP := 40
 const CONTRACT_XP := 90
 const JOB_XP := 80
 const JOB_TIER_XP := 30
+# Each optional objective: once ever on story work, every time on a side job.
+const EXTRA_XP := 25
+const JOB_EXTRA_XP := 10
 const UNSEEN_BONUS := 0.3
 const NO_SHOT_BONUS := 0.2
 const ACCIDENT_BONUS := 0.3
@@ -158,7 +161,7 @@ static func buy(skill: String) -> bool:
 	return save()
 
 # What a finished job teaches. Returns what was gained and the levels crossed.
-static func award(operation: String, report: Dictionary, accident := false) -> Dictionary:
+static func award(operation: String, report: Dictionary, accident := false, extras: Array = []) -> Dictionary:
 	ensure()
 	var base := 0
 	if Jobs.is_job(operation):
@@ -179,10 +182,17 @@ static func award(operation: String, report: Dictionary, accident := false) -> D
 	if accident:
 		share += ACCIDENT_BONUS
 	var before := level()
-	var gained := roundi(base * share)
+	var found := 0
+	for label in extras:
+		if Jobs.is_job(operation):
+			found += JOB_EXTRA_XP
+		elif not done.has("%s#%s" % [operation, label]):
+			found += EXTRA_XP
+			done.append("%s#%s" % [operation, label])
+	var gained := roundi(base * share) + found
 	xp += gained
 	save()
-	return {"xp": gained, "before": before, "level": level()}
+	return {"xp": gained, "extra": found, "before": before, "level": level()}
 
 static func summary() -> String:
 	var at := level()

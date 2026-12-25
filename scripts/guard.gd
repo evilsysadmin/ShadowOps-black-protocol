@@ -1386,14 +1386,19 @@ func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
 			return
 		fall(incoming_world)
 		return
+	wound_side = signf(body.to_local(wound_point).x)
 	if amount <= 0:
+		# A round too worn to wound still lands: he jolts and knows he is shot at.
+		wound_zone = zone
+		react_to_hit(incoming_world)
+		wound_zone = HitZones.Zone.TORSO
+		wound_side = 0.0
 		return
 	if zone == HitZones.Zone.LEG:
 		leg_wounds = mini(HitZones.MAX_LEG_WOUNDS, leg_wounds + 1)
 	elif zone == HitZones.Zone.ARM:
 		arm_wounded = true
 	wound_zone = zone
-	wound_side = signf(body.to_local(wound_point).x)
 	receive_hit_from(HitZones.damage_for(zone, amount), incoming_world)
 	wound_zone = HitZones.Zone.TORSO
 	wound_side = 0.0
@@ -1401,28 +1406,32 @@ func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
 func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	if health <= 0 or amount <= 0:
 		return
-	var local_travel := body.global_transform.basis.inverse() * incoming_world
 	health = maxi(0, health - amount)
 	if health == 0:
 		fall(incoming_world)
 	else:
-		body.trigger_impact(Vector2(local_travel.x, local_travel.z), wound_zone, wound_side)
-		if surrendered:
-			run_for_help()
-		# A surviving hit is an actual alert, even before the next physics tick.
-		if state == GuardState.COVER:
-			# A call in progress is cut off; he keys the mic again once he can.
-			if keying:
-				keying = false
-				radio_clock = 1.2
-			speak("hit")
-			# Winged while leaning out: straight back down.
-			if tactic == Tactic.PEEK:
-				burst_left = 0
-				set_tactic(Tactic.RUN)
-		elif state != GuardState.ALERT:
-			enter_alert(true)
-		update_status()
+		react_to_hit(incoming_world)
+
+# He is hit and still standing.
+func react_to_hit(incoming_world: Vector3) -> void:
+	var local_travel := body.global_transform.basis.inverse() * incoming_world
+	body.trigger_impact(Vector2(local_travel.x, local_travel.z), wound_zone, wound_side)
+	if surrendered:
+		run_for_help()
+	# A surviving hit is an actual alert, even before the next physics tick.
+	if state == GuardState.COVER:
+		# A call in progress is cut off; he keys the mic again once he can.
+		if keying:
+			keying = false
+			radio_clock = 1.2
+		speak("hit")
+		# Winged while leaning out: straight back down.
+		if tactic == Tactic.PEEK:
+			burst_left = 0
+			set_tactic(Tactic.RUN)
+	elif state != GuardState.ALERT:
+		enter_alert(true)
+	update_status()
 
 # His tag gives nothing away that the eye could not: none over a distant man in
 # the dark.

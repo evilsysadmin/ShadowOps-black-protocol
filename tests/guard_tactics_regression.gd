@@ -590,6 +590,13 @@ func check_arena() -> void:
 	finder.free()
 	victim.free()
 
+	# A round too worn to wound still tells him he is being shot at.
+	var grazed := add_guard(arena, "Grazed", "regular", start)
+	var whole := int(grazed.get("health"))
+	grazed.call("receive_zone_hit", 0, preload("res://scripts/hit_zones.gd").Zone.TORSO, Vector3.FORWARD)
+	check(int(grazed.get("health")) == whole and int(grazed.get("state")) != Guard.GuardState.PATROL, "a hit too soft to wound still alerts him")
+	grazed.free()
+
 	# Downed mid-call: no call, no backup.
 	mission.set("calls", 0)
 	mission.set("recent", false)

@@ -7,6 +7,7 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Gear = preload("res://scripts/gear.gd")
 const Inventory = preload("res://scripts/inventory.gd")
+const Brokers = preload("res://scripts/brokers.gd")
 const WeaponInspector = preload("res://scripts/weapon_inspector.gd")
 var rook_viewport: SubViewport
 var rook_rig: VisualRig
@@ -67,8 +68,13 @@ func _ready() -> void:
 	line("SHADOWOPS / EQUIPMENT DIVISION", 17, FieldHud.ACCENT)
 	line("ARMORY", 34, FieldHud.TEXT)
 	balance = line("", 20, FieldHud.AMBER)
-	line("WEAPONS", 17, FieldHud.ACCENT)
+	var dealing := ""
 	for id in Weapons.ORDER:
+		var broker := Brokers.of(id)
+		if str(broker["id"]) != dealing:
+			dealing = str(broker["id"])
+			line(str(broker["name"]), 17, FieldHud.ACCENT)
+			line(str(broker["line"]), 15, FieldHud.MUTED)
 		weapon_buttons[id] = item_card(Weapons.display_name(id), "%s\n%s" % [Weapons.CATALOG[id]["note"], Weapons.stats_line(id)], press_weapon.bind(id), WEAPON_ICONS + id + ".png")
 		inspect_buttons[id] = inspect_button(weapon_buttons[id], id)
 	line("AMMUNITION", 17, FieldHud.ACCENT)
@@ -326,8 +332,9 @@ func refresh() -> void:
 			weapon_button.text = "Carry this one"
 			weapon_button.disabled = Campaign.save_blocked
 		elif not Campaign.weapon_for_sale(id):
-			weapon_button.text = "Locked"
-			weapon_button.tooltip_text = "Requires independent leverage"
+			var more := Brokers.jobs_missing(id, Campaign.jobs_done())
+			weapon_button.text = "Locked" if more == 0 else "%d more job%s" % [more, "" if more == 1 else "s"]
+			weapon_button.tooltip_text = "Requires independent leverage" if more == 0 else "Finish more jobs to meet this contact"
 			weapon_button.disabled = true
 		else:
 			weapon_button.text = "Purchase · %d credits" % cost

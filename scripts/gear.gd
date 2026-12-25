@@ -77,7 +77,11 @@ static func is_ammo(id: String) -> bool:
 static func compatible(weapon_id: String, id: String) -> bool:
 	if not known(id):
 		return false
-	if id == "suppressor" and bool(Weapons.definition(weapon_id).get("built_in_suppressor", false)):
+	var weapon := Weapons.definition(weapon_id)
+	# A revolver takes neither a can nor a longer magazine.
+	if id == "suppressor" and (bool(weapon.get("built_in_suppressor", false)) or bool(weapon.get("no_suppressor", false))):
+		return false
+	if id == "extended_magazine" and bool(weapon.get("no_magazine", false)):
 		return false
 	return true
 

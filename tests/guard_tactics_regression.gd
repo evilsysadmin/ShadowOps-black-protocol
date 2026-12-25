@@ -597,6 +597,25 @@ func check_arena() -> void:
 	check(int(grazed.get("health")) == whole and int(grazed.get("state")) != Guard.GuardState.PATROL, "a hit too soft to wound still alerts him")
 	grazed.free()
 
+	# A calm patrol stands about part way along its round, long enough to be caught.
+	var stroller := add_guard(arena, "Stroller", "regular", start)
+	var round: Array[Vector3] = [start, start + Vector3(40.0, 0.0, 0.0)]
+	stroller.patrol_points = round
+	stroller.waypoint = 1
+	stroller.breathers = 0
+	stroller.walked = 0.0
+	var stood := 0.0
+	var longest := 0.0
+	for tick in range(60 * 30):
+		stroller.call("patrol", 1.0 / 60.0)
+		if Vector2(stroller.velocity.x, stroller.velocity.z).length() < 0.01:
+			stood += 1.0 / 60.0
+			longest = maxf(longest, stood)
+		else:
+			stood = 0.0
+	check(longest >= 2.4 and longest <= 4.6, "a calm patrol stops now and then (%.1f s)" % longest)
+	stroller.free()
+
 	# Downed mid-call: no call, no backup.
 	mission.set("calls", 0)
 	mission.set("recent", false)

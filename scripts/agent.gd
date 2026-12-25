@@ -125,6 +125,8 @@ const DISTRACTION_FEEDBACK_SECONDS := 1.5
 const MAX_HEALTH := 100
 var maximum_health := MAX_HEALTH
 var health := MAX_HEALTH
+const HEAD_GRAZE := 0.7
+var head_grazed := false
 # Wounds from called shots: a leg slows the agent, an arm spoils handling.
 var leg_wounds := 0
 var arm_wounded := false
@@ -999,12 +1001,20 @@ func receive_damage(amount: int, incoming_world := Vector3.ZERO, zone := HitZone
 	if not field_mode or not controls_enabled or amount <= 0:
 		return
 	if zone == HitZones.Zone.HEAD:
-		# No armour covers the head: one round there ends the job.
-		health = 0
+		# No armour covers the head. The first round there of a job only grazes:
+		# badly hurt, still standing. The second ends it.
+		health = 0 if head_grazed else maxi(1, health - roundi(maximum_health * HEAD_GRAZE))
+		head_grazed = true
 		play_cue("damage")
 		damage_flash = 0.30
 		refresh_health()
-		go_down(incoming_world)
+		if health == 0:
+			go_down(incoming_world)
+			return
+		model.trigger_impact(Vector2(0.0, 1.0))
+		var mission := get_parent().get_node_or_null("Mission")
+		if mission != null and mission.has_method("show_radio"):
+			mission.call("show_radio", "AGENT / That one creased my skull. Not twice.")
 		return
 	if zone == HitZones.Zone.LEG:
 		leg_wounds = mini(HitZones.MAX_LEG_WOUNDS, leg_wounds + 1)

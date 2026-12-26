@@ -133,6 +133,9 @@ func _ready() -> void:
 	# The optional security panel: stand at it and hold still, and the cameras go dark.
 	var cameras := get_tree().get_nodes_in_group("cctv").filter(func(node): return casino.is_ancestor_of(node))
 	check(cameras.size() == 6 and cameras.all(func(node): return int(node.get("health")) > 0), "all six cameras start live")
+	var Trade = preload("res://scripts/progress.gd")
+	Trade.ensure()
+	Trade.owned.append("hacking")
 	agent.global_position = Vector3(-5.6, 0.05, -10.6)
 	agent.velocity = Vector3.ZERO
 	await settle(3)
@@ -141,6 +144,7 @@ func _ready() -> void:
 	var panel_job: Dictionary = mission.get("side").jobs.filter(func(job): return job["effect"] == "cctv_off")[0]
 	check(panel_job["done"], "holding still at the panel finishes the job")
 	check(cameras.all(func(node): return int(node.get("health")) == 0), "finishing the job puts the cameras offline")
+	Trade.owned.erase("hacking")
 	# Doors: closed, they stop shots and sight; locked ones want a key or patience.
 	var doors: Node = mission.get("doors")
 	var Inv0 = preload("res://scripts/inventory.gd")

@@ -787,6 +787,10 @@ func _physics_process(delta: float) -> void:
 					var camera := get_parent().get_node_or_null("Surveillance")
 					if camera != null:
 						prompt.text = camera.call("offer", asked)
+					# Nothing at all to do here: he may see to himself.
+					var own: String = supplies.call("patch", player, asked, delta)
+					if not own.is_empty():
+						prompt.text = own
 	# A wire or a wheel is not picked up: E is held on the spot until it is done.
 	if reachable and stage == Stage.RECOVER and Operations.is_quiet(operation_id):
 		var holding := Input.is_physical_key_pressed(KEY_E) and pointer_captured()

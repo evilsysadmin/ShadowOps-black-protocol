@@ -13,6 +13,10 @@ const STILL := 0.6
 const BLACKOUT_RADIUS := 16.0
 const BLACKOUT_SECONDS := 45.0
 const FUSE_CALL := 35.0
+# Rigged by somebody who knows how, it fails like a fault and stays failed.
+const RIGGED_SECONDS := 120.0
+# What it takes to work some of these. Anything else, anybody can do.
+const NEEDS := {"alarm_off": "hacking", "cctv_off": "hacking"}
 
 var jobs: Array[Dictionary] = []
 var active := -1
@@ -124,6 +128,11 @@ func reachable(player: CharacterBody3D) -> int:
 			return i
 	return -1
 
+# The skill a job still wants from the agent, by name, or "".
+func lacks(job: Dictionary) -> String:
+	var skill := str(NEEDS.get(job["effect"], ""))
+	return "" if skill == "" or Progress.has(skill) else str(Progress.SKILLS[skill]["name"])
+
 # Returns what the prompt should say; "" leaves it to the mission.
 func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 	var here := reachable(player)
@@ -133,6 +142,9 @@ func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 	if active < 0:
 		if here < 0:
 			return ""
+		var lacking := lacks(jobs[here])
+		if lacking != "":
+			return "%s: needs %s" % [jobs[here]["action"], lacking]
 		if requested:
 			active = here
 		return "[E] " + str(jobs[here]["action"])
@@ -227,7 +239,12 @@ func blackout(at: Vector3) -> void:
 			if is_instance_valid(lamp):
 				lamp.visible = true
 		power.queue_free())
-	power.start(BLACKOUT_SECONDS)
+	var rigged := Progress.has("electronics")
+	power.start(RIGGED_SECONDS if rigged else BLACKOUT_SECONDS)
+	if rigged:
+		if mission.has_method("show_radio"):
+			mission.call("show_radio", "AGENT / Rigged. It will read as a fault for a good while.")
+		return
 	var nearest: Node3D = null
 	for member in get_tree().get_nodes_in_group("field_security"):
 		var guard := member as Node3D
@@ -257,7 +274,8 @@ func refresh() -> void:
 				hidden_jobs += 1
 			continue
 		shown_jobs += 1
-		lines.append(("× " if job["done"] else "• ") + str(job["label"]))
+		var lacking := "" if job["done"] else lacks(job)
+		lines.append(("× " if job["done"] else "• ") + str(job["label"]) + ("" if lacking == "" else "  (%s)" % lacking))
 	if not expanded and hidden_jobs > 0:
 		lines.append("+ %d more" % hidden_jobs)
 	var header := "OPTIONAL  %d/%d" % [done_count(), jobs.size()]

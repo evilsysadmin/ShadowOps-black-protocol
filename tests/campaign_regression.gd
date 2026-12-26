@@ -102,6 +102,39 @@ func check_handling() -> void:
 	Progress.ranks = before[0]
 	Progress.owned.assign(before[1])
 
+# Hacking opens the terminals, electronics rigs the fuses and medicine needs no kit.
+func check_trades() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	Progress.ensure()
+	var learnt: Array = Progress.owned.duplicate()
+	Progress.owned.clear()
+	var side: Node3D = preload("res://scripts/side_objectives.gd").new()
+	var job := {"effect": "alarm_off"}
+	check(side.lacks(job) == "Hacking" and side.lacks({"effect": "cctv_off"}) == "Hacking", "a terminal wants a hacker")
+	check(side.lacks({"effect": "blackout"}) == "" and side.lacks({"effect": "wipe_footage"}) == "", "a fuse box and a tape do not")
+	Progress.owned.assign(["hacking"])
+	check(side.lacks(job) == "", "and takes one")
+	side.free()
+	var supplies: Node3D = preload("res://scripts/first_aid.gd").new()
+	var agent := CharacterBody3D.new()
+	agent.set_script(preload("res://scripts/agent.gd"))
+	agent.set("field_mode", false)
+	add_child(agent)
+	agent.set_physics_process(false)
+	agent.set("health", 30)
+	check(supplies.patch(agent, true, 1.0) == "", "no patching up without the training")
+	Progress.owned.assign(["field_medic", "medicine"])
+	check(supplies.patch(agent, false, 0.1).contains("Patch yourself up"), "a medic is offered it")
+	supplies.patch(agent, true, 2.0)
+	agent.set("health", 20)
+	check(supplies.patch(agent, false, 0.1).contains("Patch yourself up") and supplies.patching == 0.0, "a hit loses the work")
+	supplies.patch(agent, true, 2.0)
+	supplies.patch(agent, false, 4.0)
+	check(int(agent.get("health")) == 60 and supplies.patched and supplies.patch(agent, true, 9.0) == "", "it heals once a job")
+	agent.queue_free()
+	supplies.free()
+	Progress.owned.assign(learnt)
+
 func check_authored_agent() -> void:
 	var script := preload("res://scripts/character_visual.gd")
 	var meshes: Dictionary = script.load_authored_meshes()
@@ -1034,6 +1067,7 @@ func run_regression() -> void:
 	check_site_intel()
 	await check_progress()
 	check_handling()
+	check_trades()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -3727,6 +3761,10 @@ func check_level_jobs(level: String, expected: int) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	check(side.jobs.size() == expected, "%s lists %d optional jobs" % [level, expected])
+	var Progress := preload("res://scripts/progress.gd")
+	Progress.ensure()
+	var learnt: Array = Progress.owned.duplicate()
+	Progress.owned.assign(["hacking"])
 	check(side.checklist.visible == (expected > 0), level + " shows a checklist only when there are jobs")
 	var body: CollisionShape3D = agent.find_children("*", "CollisionShape3D", false, false)[0]
 	for i in range(side.jobs.size()):
@@ -3758,6 +3796,7 @@ func check_level_jobs(level: String, expected: int) -> void:
 			var dead := scene.find_children("*", "OmniLight3D", true, false).filter(func(lamp): return not lamp.visible)
 			check(not dead.is_empty(), level + ": pulling the fuses puts lamps out")
 	check(side.call("done_count") == expected, level + ": every optional job can be completed")
+	Progress.owned.assign(learnt)
 	scene.queue_free()
 	await get_tree().process_frame
 

@@ -1492,7 +1492,7 @@ func update_status() -> void:
 		status.text = rank_prefix() + ("ALERT" if leg_wounds == 0 else "ALERT · LIMPING")
 		status.modulate = Color(1.0, 0.26, 0.20)
 	elif state == GuardState.SEARCH:
-		status.text = rank_prefix() + (("CHECKING LAST SIGHTING" if search_moving else "SEARCHING") if search_from_alert else "INVESTIGATING")
+		status.text = rank_prefix() + search_status_text()
 		status.modulate = Color(1.0, 0.78, 0.28)
 	elif listening > 0.0:
 		status.text = rank_prefix() + "LISTENING"
@@ -1503,6 +1503,12 @@ func update_status() -> void:
 	else:
 		status.text = rank_prefix() + "PATROL"
 		status.modulate = Color(0.55, 0.85, 0.65)
+
+func search_status_text() -> String:
+	var seconds := maxi(0, ceili(search_remaining))
+	if not search_from_alert:
+		return "INVESTIGATING · %ds" % seconds
+	return ("CHECKING LAST SIGHTING" if search_moving else "SEARCHING") + " · %ds" % seconds
 
 func rank_prefix() -> String:
 	var tag: String = KINDS.get(kind, {}).get("tag", GuardRank.tag(rank))

@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'guard-reach-by-rank',kind:'fix',text:'Los guardias rasos ya no alcanzan tan lejos; el alcance de sus disparos depende del rango.'},
  {id:'pistol-grip-and-haircuts',kind:'fix',text:'La pistola se sujeta bien a dos manos y los hombres lucen un peinado nuevo.'},
  {id:'main-menu-presentation',kind:'improvement',text:'El menú principal tiene una nueva presentación.'},
  {id:'locker-options',kind:'improvement',text:'La taquilla ofrece más opciones para preparar el equipo.'},

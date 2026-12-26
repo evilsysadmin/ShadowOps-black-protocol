@@ -143,6 +143,9 @@ func someone_near(door: Dictionary, radius: float, living_only: bool, present: D
 func _physics_process(delta: float) -> void:
 	var present := whereabouts()
 	for door in doors:
+		if float(door.get("stall", 0.0)) > 0.0:
+			door["stall"] = float(door["stall"]) - delta
+			continue
 		var wanted := bool(door["by_player"]) or someone_near(door, GUARD_OPEN, true, present)
 		if not wanted and (someone_near(door, HOLD_OPEN, false, present) or (is_instance_valid(player) and gap(door, player.global_position) <= HOLD_OPEN)):
 			wanted = float(door["open"]) > 0.0
@@ -198,7 +201,7 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float, kicked := fals
 		var held_by := "a guard carries the key" if lock <= Progress.lock_rank() else "his key is marked"
 		var whose := held_by if carried(str(door["key"])) else "find the key"
 		var kick := ""
-		if Progress.has("breacher") and lock <= Progress.BREACH_LEVEL:
+		if lock <= Progress.kick_rank():
 			if kicked:
 				breach(door, player)
 				return ""
@@ -240,10 +243,17 @@ func unlock(door: Dictionary, player: Node3D, cue: String) -> void:
 	paint_plate(door)
 	player.call("play_cue", cue)
 
-# A boot by the lock: open at once, and heard across the building.
+# A boot by the lock: heard across the building, and the leaf gives as it lands.
+const KICK_LANDS := 0.24
+
 func breach(door: Dictionary, player: Node3D) -> void:
-	unlock(door, player, "takedown")
+	door["locked"] = false
+	door["picking"] = 0.0
+	paint_plate(door)
+	door["stall"] = KICK_LANDS
 	door["by_player"] = true
+	if player.has_method("kick_door"):
+		player.call("kick_door", door["at"])
 	if player.has_method("act_openly"):
 		player.call("act_openly", 1.0)
 	Earshot.emit(player.get_parent(), player.global_position, Progress.BREACH_NOISE)

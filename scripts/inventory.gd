@@ -291,6 +291,27 @@ static func mag_clear(uid: int, index := 0) -> bool:
 	mag_put(uid, index, [])
 	return save()
 
+# The gun's magazine filled with one grade, as far as the stock goes.
+static func mag_fill(uid: int, weapon_id: String, grade: String) -> bool:
+	if not loaded:
+		load_saved()
+	mag_put(uid, 0, [])
+	var plan: Array = []
+	for i in mini(mag_capacity(weapon_id), mag_available(uid, weapon_id, grade)):
+		plan.append(grade)
+	mag_put(uid, 0, plan)
+	return save()
+
+# Another grade is issued from now on: what a magazine plan meant as issued rounds
+# is the new one, and the gun's own magazine is all of it.
+static func reissue(uid: int, old: String, new: String) -> bool:
+	if not loaded:
+		load_saved()
+	for index in range(1, spare_list(uid).size() + 1):
+		mag_put(uid, index, mag_get(uid, index).map(func(id): return new if str(id) == old else str(id)))
+	mag_put(uid, 0, [])
+	return save()
+
 static func spare_add(uid: int) -> bool:
 	if not loaded:
 		load_saved()

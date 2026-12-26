@@ -33,6 +33,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Require player-notes decision
+        if: github.event_name == 'pull_request'
+        run: node tools/web_smoke/check-player-notes-decision.mjs
       - name: Install verified editor and single-thread Web templates
         shell: bash
         run: |
@@ -69,12 +76,9 @@ jobs:
             test -s "$out/$name"
           done
           echo "BLACK_PROTOCOL_WEB_OUT=$out" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: '24'
       - name: Stamp the exact source SHA and test release notice
         run: |
-          node --test tools/web_smoke/release-notice.test.mjs
+          node --test tools/web_smoke/release-notice.test.mjs tools/web_smoke/player-notes-decision.test.mjs
           node tools/web_smoke/stamp-version.mjs "$BLACK_PROTOCOL_WEB_OUT/index.html" "$GITHUB_SHA"
       - name: Boot the export in Chromium
         shell: bash
@@ -82,6 +86,7 @@ jobs:
           set -euo pipefail
           npm ci --prefix tools/web_smoke --ignore-scripts --no-audit --no-fund
           ./tools/web_smoke/node_modules/.bin/playwright install --with-deps chromium
+          node tools/web_smoke/release-notice.browser.mjs
           node tools/web_smoke/boot.mjs "$BLACK_PROTOCOL_WEB_OUT" "$RUNNER_TEMP/web-boot"
           echo "Chromium booted the export: no errors and a non-blank first frame. Gameplay and protected hosting are not verified here." >> "$GITHUB_STEP_SUMMARY"
       - name: Publish boot screenshot

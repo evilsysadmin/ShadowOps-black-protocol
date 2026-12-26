@@ -142,7 +142,7 @@ const AUTHORED_SKIN := Color(0.58, 0.39, 0.29)
 const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
 const DEFAULT_WEAPON_MODEL := "res://assets/weapons/pistol.glb"
 # Where the pistol's grip sits in the held prop, so the fist closes on it.
-const PISTOL_HOLD := Vector3(-0.028, -0.028, -0.024)
+const PISTOL_HOLD := Vector3(-0.028, -0.012, -0.028)
 # How far that is from where the catalog's foregrips are measured from.
 const HOLD_SHIFT := PISTOL_HOLD - Vector3(0.0, 0.045, -0.020)
 const LONG_ARM_MODELS := ["mg_field.glb", "rifle_marksman.glb", "launcher_rocket.glb"]
@@ -187,7 +187,7 @@ const DETAIL_PARTS := ["GloveCuffL", "GloveCuffR", "ChinStrap", "GoggleStrap", "
 const DETAIL_RANGE := 15.0
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
-	"agent": {"drop": [], "add": [], "limb_add": []},
+	"agent": {"drop": [], "add": [], "limb_add": [], "hair": Color(0.115, 0.078, 0.052)},
 	# A guard's clothes are chosen by kit_list(); only his colouring comes from here.
 	"guard": {"drop": [], "add": [], "limb_add": [], "skin": Color(0.46, 0.30, 0.22)},
 	"clerk": {"drop": [], "add": ["Bun", "NameBadge"], "limb_add": [],
@@ -659,6 +659,9 @@ func attach_hand(tag: String, elbow: Node3D, tints: Dictionary) -> void:
 	attach_part(fitted("Hand", tag), elbow, tints, "Hand" + tag)
 	attach_part(fitted("OpenHand", tag), elbow, tints, "OpenHand" + tag)
 	grip_hands.append(elbow.get_node("AuthoredHand" + tag))
+	# Closed round a grip the hand reads small: grown about the palm, so it stays put.
+	grip_hands[-1].scale = Vector3.ONE * GRIP_HAND_SCALE
+	grip_hands[-1].position = Vector3(0, -PALM_REACH, 0) * (1.0 - GRIP_HAND_SCALE)
 	idle_hands.append(elbow.get_node("AuthoredOpenHand" + tag))
 
 # A hand closes only when there is something in it. The left one also goes to
@@ -2184,8 +2187,9 @@ func solve_arm(side: int, target: Vector3, pole: Vector3, weight: float) -> void
 
 # Where the support hand closes on the gun, in the gun's own frame: against its
 # left face, just ahead of the grip. Palm centre sits this far down the forearm.
-const SUPPORT_GRIP := Vector3(-0.058, -0.030, 0.0)
+const SUPPORT_GRIP := Vector3(-0.052, -0.012, 0.052)
 const PALM_REACH := 0.31
+const GRIP_HAND_SCALE := 1.1
 # How far the chest ends up turned from the target (hips -0.55 plus torso +0.34).
 const WEAVER_BLADE := 0.21
 

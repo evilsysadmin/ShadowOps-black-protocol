@@ -64,7 +64,7 @@ const CATALOG := {
 }
 
 # Where the support hand closes on a weapon, in the held prop's frame.
-const DEFAULT_SUPPORT := Vector3(-0.058, -0.030, 0.0)
+const DEFAULT_SUPPORT := Vector3(-0.052, -0.012, 0.052)
 
 static func support_grip(id: String) -> Vector3:
 	return definition(id).get("support", DEFAULT_SUPPORT)

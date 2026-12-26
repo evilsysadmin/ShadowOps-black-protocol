@@ -5432,6 +5432,8 @@ func check_civilians(hotel: Node) -> void:
 	check(Inv.clean_spares({"7": [["service_rounds", "bogus"], [], [], [], []]}) == {"7": [["service_rounds"], [], []]}, "a saved list of spares keeps real grades and at most three magazines")
 	locker_scene.call("spare_remove", 7, 1)
 	check(Inv.spare_list(7).size() == 1 and Inv.mag_get(7, 1) == ["service_rounds", "service_rounds"], "a spare can be taken off")
+	# The rig tells a pistol from a long gun's foregrip by this being the same.
+	check(preload("res://scripts/weapons.gd").support_grip("service_pistol") == preload("res://scripts/character_visual.gd").SUPPORT_GRIP, "a pistol's second hand wraps the first")
 	# Choosing what the gun goes out with, when there is more than one kind.
 	Inv.spares = {}
 	Inv.mags = {}

@@ -31,7 +31,7 @@ var grade := 1.0
 const KINDS := {
 	"patrol": {"health": 3, "speed": 1.45, "damage": 15},
 	# Armoured and slow: a tough fight, answered by going round or by a takedown from behind.
-	"police": {"health": 3, "speed": 1.7, "damage": 18, "uniform": Color(0.075, 0.11, 0.24), "trousers": Color(0.045, 0.055, 0.10), "build": 1.02, "tag": "POLICE"},
+	"police": {"health": 3, "speed": 1.7, "damage": 18, "uniform": Color(0.075, 0.11, 0.24), "trousers": Color(0.045, 0.055, 0.10), "build": 1.02, "tag": "POLICE", "reach": 26.0},
 	# What comes when the police are not enough: plates, an automatic and longer bursts.
 	"swat": {"armored": true, "health": 4, "speed": 1.8, "damage": 18, "uniform": Color(0.045, 0.048, 0.055), "trousers": Color(0.035, 0.037, 0.042), "build": 1.05, "tag": "SWAT", "weapon": "compact_smg", "burst": 2},
 	"soldier": {"armored": true, "health": 5, "speed": 1.8, "damage": 22, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "ARMY", "weapon": "compact_smg", "burst": 2, "arms": "grenade"},
@@ -223,6 +223,8 @@ const Kinds = preload("res://scripts/material_kinds.gd")
 var aim_line: MeshInstance3D
 var rng := RandomNumberGenerator.new()
 var forced_draw := -1.0
+# Metres past which his shots cannot hit.
+var gun_reach := 30.0
 var shots_hit := 0
 var last_zone := HitZones.Zone.TORSO
 var shots_missed := 0
@@ -285,6 +287,9 @@ func _ready() -> void:
 		var dice := RandomNumberGenerator.new()
 		dice.randomize()
 		profile = GuardRank.individual(rank, dice)
+	# Issued army kit and plate carry the full distance; a beat guard's pistol does not.
+	var armed := spec.has("weapon") or kind == "heavy"
+	gun_reach = float(spec.get("reach", GuardFire.REACH if armed else float(profile["reach"])))
 	walk_speed *= float(profile["pace"])
 	if Difficulty.ruthless():
 		profile = Difficulty.sharpen(profile)
@@ -557,7 +562,7 @@ func fire_at_player(draw := -1.0) -> bool:
 	player.call("play_cue", "guard_fire")
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
-	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade) * float(profile["aim"]), float(profile["precise"]))
+	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade) * float(profile["aim"]), float(profile["precise"]), gun_reach)
 	var spraying: bool = arms != null and arms.weapon == "volley"
 	if arms != null:
 		arms.on_shot()

@@ -5177,6 +5177,9 @@ func check_civilians(hotel: Node) -> void:
 	check(fire.hit_chance(0.5, false, false, 0.0) <= 0.95 and fire.hit_chance(9.0, true, true, 6.0) >= 0.15, "the chance is always bounded")
 	var close_in := fire.hit_chance(fire.PRECISE, false, false, 0.0)
 	check(fire.hit_chance(20.0, false, false, 0.0) < close_in and fire.hit_chance(28.0, false, false, 0.0) < fire.hit_chance(20.0, false, false, 0.0) and is_zero_approx(fire.hit_chance(fire.REACH + 1.0, false, false, 0.0)), "guards lose the long shot too")
+	var ranks = preload("res://scripts/guard_rank.gd")
+	check(float(ranks.profile("rookie")["reach"]) < float(ranks.profile("regular")["reach"]) and float(ranks.profile("regular")["reach"]) < float(ranks.profile("veteran")["reach"]) and float(ranks.profile("veteran")["reach"]) <= fire.REACH, "senior guards reach farther")
+	check(is_zero_approx(fire.hit_chance(19.0, false, false, 0.0, false, 1.0, 8.0, 18.0)) and fire.hit_chance(17.0, false, false, 0.0, false, 1.0, 8.0, 18.0) > 0.0, "past his reach a rookie cannot hit")
 	check(fire.resolves_hit(0.5, 0.2) and not fire.resolves_hit(0.5, 0.7) and not fire.resolves_hit(0.5, -1.0), "draws resolve against the chance")
 	check(is_zero_approx(fire.warning_level(1.0)) and is_equal_approx(fire.warning_level(0.0), 1.0) and fire.warning_level(0.2) > 0.0 and fire.warning_level(0.2) < 1.0, "the warning builds towards the shot")
 	var shot_from: Vector3 = guard.global_position

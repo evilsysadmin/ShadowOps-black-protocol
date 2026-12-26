@@ -280,7 +280,7 @@
   },
   {
    "name": "GuardKitchen",
-   "keys": [{"id": "codes", "label": "Security terminal codes"}],
+   "keys": [{"id": "codes", "label": "Security terminal codes", "alts": ["GuardYard", "GuardSalon"]}],
    "at": [
     13.0,
     0.05,
@@ -481,7 +481,7 @@
    "keys": [
     {
      "id": "security",
-     "label": "Security room"
+     "label": "Security room", "alts": ["GuardDriveEast"]
     }
    ]
   }

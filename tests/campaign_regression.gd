@@ -17,6 +17,7 @@ func _ready() -> void:
 		printerr("Campaign regression requires the isolated smoke runner.")
 		get_tree().quit(2)
 		return
+	preload("res://scripts/shuffle.gd").enabled = false
 	call_deferred("run_regression")
 
 func check(condition: bool, message: String) -> void:
@@ -1098,6 +1099,7 @@ func run_regression() -> void:
 	check_sirens()
 	await check_radio_checks()
 	await check_hold_up()
+	await check_shuffle()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -3946,6 +3948,89 @@ func check_hold_up() -> void:
 	check(mission.call("perform_takedown", man) and int(man.get("health")) == 0, "the second puts him out")
 	Progress.owned.assign(learnt)
 	Inventory.session["keys"].assign(keys)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_shuffle() -> void:
+	var Shuffle := preload("res://scripts/shuffle.gd")
+	var level_map := preload("res://scripts/level_map.gd")
+	var Operations := preload("res://scripts/operation_catalog.gd")
+	for file_name in DirAccess.get_files_at("res://data/maps"):
+		var guards: Array = level_map.read("res://data/maps/" + file_name).get("guards", [])
+		var bare := guards.filter(func(entry): return entry.get("keys", []).is_empty()).map(func(entry): return str(entry["name"]))
+		for entry in guards:
+			for key in entry.get("keys", []):
+				for other in key.get("alts", []):
+					check(str(other) in bare, "%s: %s can take a key off %s" % [file_name, other, entry["name"]])
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	var roster := {}
+	var posts := {}
+	var held := {}
+	for member in mission.call("security_roster"):
+		roster[str(member.name)] = member
+		posts[str(member.name)] = (member as Node3D).global_position
+		for key in member.get_meta("keys", []):
+			held[str(key["id"])] = str(member.name)
+	check(Shuffle.draw() == 0, "tests play the file's layout")
+	Shuffle.apply(mission, 0)
+	check(roster.values().all(func(member): return (member as Node3D).global_position == posts[str(member.name)]), "which moves nobody")
+	var entries: Array = level_map.read(Operations.map_for(str(mission.get("operation_id")))).get("guards", [])
+	var takers := {}
+	for entry in entries:
+		for key in entry.get("keys", []):
+			takers[str(key["id"])] = [str(entry["name"])] + key.get("alts", [])
+	var moved_keys := {}
+	var moved_men := {}
+	var agent := hotel.get_node("Agent") as Node3D
+	var first_round := {}
+	for seed_value in range(1, 13):
+		for name in roster:
+			(roster[name] as Node3D).global_position = posts[name]
+			roster[name].set_meta("keys", [])
+		for entry in entries:
+			roster[str(entry["name"])].set_meta("keys", entry.get("keys", []))
+		Shuffle.apply(mission, seed_value)
+		var carried := {}
+		for name in roster:
+			var man := roster[name] as Node3D
+			for key in man.get_meta("keys", []):
+				var id := str(key["id"])
+				check(not carried.has(id) and name in takers[id], "seed %d: one %s key, with a man named for it" % [seed_value, id])
+				carried[id] = name
+				if name != held[id]:
+					moved_keys[id] = true
+			if man.global_position != posts[name]:
+				moved_men[name] = true
+				check(man.global_position.distance_to(agent.global_position) >= minf(Shuffle.CLEAR, (posts[name] as Vector3).distance_to(agent.global_position)) - 0.01, "seed %d: %s does not start on top of the agent" % [seed_value, name])
+		check(carried.size() == held.size(), "seed %d: no key is lost" % seed_value)
+		if seed_value == 3:
+			first_round = carried
+	check(moved_keys.size() >= 3 and moved_men.size() >= 8, "runs differ: %d keys and %d men move" % [moved_keys.size(), moved_men.size()])
+	for name in roster:
+		roster[name].set_meta("keys", [])
+	for entry in entries:
+		roster[str(entry["name"])].set_meta("keys", entry.get("keys", []))
+	Shuffle.apply(mission, 3)
+	var again := {}
+	for name in roster:
+		for key in roster[name].get_meta("keys", []):
+			again[str(key["id"])] = name
+	check(again == first_round, "the same run comes back the same, for the checkpoint")
+	var jobs: Array = [{"effect": "alarm_off", "level": 3, "label": "a"}, {"effect": "alarm_off", "level": 1, "label": "b"}]
+	var harder := false
+	for seed_value in range(1, 30):
+		var tonight := jobs.duplicate(true)
+		Shuffle.harden(tonight, seed_value)
+		check(int(tonight[0]["level"]) == 3 and int(tonight[1]["level"]) in [1, 2], "a terminal is at most a level harder")
+		harder = harder or int(tonight[1]["level"]) == 2
+	check(harder, "and some nights it is")
+	Shuffle.current = 0
 	hotel.queue_free()
 	await get_tree().process_frame
 

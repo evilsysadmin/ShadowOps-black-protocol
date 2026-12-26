@@ -6,6 +6,7 @@ extends RefCounted
 
 const Inventory = preload("res://scripts/inventory.gd")
 const Reputation = preload("res://scripts/reputation.gd")
+const Shuffle = preload("res://scripts/shuffle.gd")
 
 # Lives only while the game is open; a finished or abandoned job drops it.
 static var kept: Dictionary = {}
@@ -68,6 +69,7 @@ static func take(mission: Node) -> void:
 	var log: RefCounted = mission.get("incident_log")
 	kept = {
 		"scene": mission.get_parent().scene_file_path,
+		"run": Shuffle.current,
 		"position": player.global_position, "turn": player.rotation.y,
 		"agent": agent, "weapon": weapon, "disguise": copy(player.get("disguise")),
 		"inventory": Inventory.session.duplicate(true),

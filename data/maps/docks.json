@@ -58,7 +58,7 @@
 		},
 		{
 			"name": "GuardLobby",
-			"keys": [{"id": "codes", "label": "Security terminal codes"}],
+			"keys": [{"id": "codes", "label": "Security terminal codes", "alts": ["GuardRows"]}],
 			"at": [
 				-64.0,
 				0.05,
@@ -95,7 +95,7 @@
 			"keys": [
 				{
 					"id": "records",
-					"label": "Records room"
+					"label": "Records room", "alts": ["GuardQuayW"]
 				}
 			]
 		},
@@ -409,7 +409,7 @@
 			"keys": [
 				{
 					"id": "yard",
-					"label": "Cold store / vehicle gate"
+					"label": "Cold store / vehicle gate", "alts": ["GuardCold"]
 				}
 			]
 		}

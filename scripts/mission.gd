@@ -21,6 +21,7 @@ const Earshot = preload("res://scripts/noise.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
+const Shuffle = preload("res://scripts/shuffle.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Challenges = preload("res://scripts/challenges.gd")
 const MissionTrace = preload("res://scripts/mission_trace.gd")
@@ -318,9 +319,11 @@ func _ready() -> void:
 	refresh_objective()
 	# Back from the checkpoint: put things right once the whole level is in.
 	if Checkpoint.resume and Checkpoint.has_for(get_parent()):
+		Shuffle.apply.call_deferred(self, int(Checkpoint.kept.get("run", 0)))
 		restore_checkpoint.call_deferred()
 	else:
 		Checkpoint.clear()
+		Shuffle.apply.call_deferred(self, Shuffle.draw())
 	Checkpoint.resume = false
 
 # Bottom left, clear of the health bar and narrower than the intro card's margin.

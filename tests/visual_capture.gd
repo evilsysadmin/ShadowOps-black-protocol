@@ -4,6 +4,7 @@ const VisualRig = preload("res://scripts/character_visual.gd")
 var output_dir: String
 
 func _ready() -> void:
+	preload("res://scripts/shuffle.gd").enabled = false
 	call_deferred("capture_suite")
 
 func capture_suite() -> void:

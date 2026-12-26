@@ -423,7 +423,7 @@
 			"keys": [
 				{
 					"id": "stacks",
-					"label": "Stacks"
+					"label": "Stacks", "alts": ["GuardWestDoor", "GuardReading"]
 				}
 			]
 		},
@@ -455,7 +455,7 @@
 		},
 		{
 			"name": "GuardLobby",
-			"keys": [{"id": "codes", "label": "Security terminal codes"}],
+			"keys": [{"id": "codes", "label": "Security terminal codes", "alts": ["GuardPlazaA"]}],
 			"kind": "heavy",
 			"at": [
 				-7,
@@ -514,7 +514,7 @@
 			"keys": [
 				{
 					"id": "yard",
-					"label": "Gates and garage"
+					"label": "Gates and garage", "alts": ["GuardGate"]
 				}
 			]
 		},
@@ -673,7 +673,7 @@
 			"keys": [
 				{
 					"id": "vault",
-					"label": "Records door"
+					"label": "Records door", "alts": ["GuardEastDoor", "GuardPlazaB"]
 				}
 			]
 		},
@@ -698,7 +698,7 @@
 			"keys": [
 				{
 					"id": "cold",
-					"label": "Cold store"
+					"label": "Cold store", "alts": ["GuardNorth"]
 				}
 			]
 		},
@@ -723,7 +723,7 @@
 			"keys": [
 				{
 					"id": "lab",
-					"label": "Lab passage"
+					"label": "Lab passage", "alts": ["GuardGenerator"]
 				}
 			]
 		},

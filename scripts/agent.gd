@@ -1377,7 +1377,7 @@ func throw_lure(at: Vector3) -> bool:
 	act_openly()
 	if not field_mode or not controls_enabled or distraction_charges <= 0:
 		return false
-	if free_listener(at) == null:
+	if free_listener(at) == null and not dog_near(at):
 		show_distraction_feedback(false)
 		return false
 	distraction_charges -= 1
@@ -1399,6 +1399,13 @@ func lure_landed(at: Vector3, origin: Vector3) -> void:
 	var guard := free_listener(at)
 	if guard != null:
 		guard.call("fall_for_lure", at, origin)
+	for dog in get_tree().get_nodes_in_group("guard_dogs"):
+		if get_parent().is_ancestor_of(dog):
+			dog.call("lure", at)
+
+func dog_near(at: Vector3) -> bool:
+	return get_tree().get_nodes_in_group("guard_dogs").any(func(dog: Node) -> bool:
+		return get_parent().is_ancestor_of(dog) and dog.visible and at.distance_to((dog as Node3D).global_position) <= float(dog.get("LURE_REACH")))
 
 # Running carries; walking and crouching do not.
 func advance_sprint_noise(delta: float, speed: float) -> void:

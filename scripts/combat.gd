@@ -227,6 +227,7 @@ func request_shot() -> void:
 const HIP_STRAY := 0.11          # extra metres of spread for each metre of range
 # How far below the end of its reach a spent round looks for ground.
 const FALL_DEPTH := 4.0
+const DOG_GRAZE := 0.6
 const SPENT_TINT := Color(1.0, 0.80, 0.50, 0.55)
 const HIP_HEIGHT := 1.0          # low enough for a man who has ducked
 const HIP_REACH := 6.0
@@ -867,6 +868,15 @@ func shot_damage(armor_factor := 1.0) -> int:
 	return whole
 
 # Wear and ammunition shorten the gun's true range with its reach.
+# A dog the round passes close to wants no more of it.
+func scare_dogs(muzzle: Vector3, along: Vector3, length: float) -> void:
+	var end := muzzle + along * length
+	for dog in get_tree().get_nodes_in_group("guard_dogs"):
+		if agent.get_parent().is_ancestor_of(dog):
+			var middle: Vector3 = dog.call("middle")
+			if middle.distance_to(Geometry3D.get_closest_point_to_segment(middle, muzzle, end)) <= DOG_GRAZE:
+				dog.call("scare", muzzle)
+
 # A round that runs out of reach drops and kicks up dust: the player sees where
 # his shot died instead of wondering whether he missed. Returns where it landed.
 func fall_short(muzzle: Vector3, along: Vector3, reach: float) -> Vector3:
@@ -999,6 +1009,7 @@ func fire() -> void:
 	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(loadout["flash"]))
 	if spent and impact.is_empty():
 		fall_short(muzzle, along, reach)
+	scare_dogs(muzzle, along, muzzle.distance_to(impact["position"]) if not impact.is_empty() else reach)
 	if not impact.is_empty():
 		var position_hit: Vector3 = impact.get("position")
 		impact_mark.global_position = position_hit

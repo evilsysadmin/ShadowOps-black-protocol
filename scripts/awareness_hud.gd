@@ -78,6 +78,9 @@ static func worst(guards: Array) -> Dictionary:
 	var state := int(Guard.GuardState.PATROL)
 	var hunting := false
 	for guard in guards:
+		# Hands up: he is no threat to anybody, whatever he is still staring at.
+		if guard.get("surrendered") == true:
+			continue
 		var guard_state := int(guard.get("state"))
 		var after_alert: bool = guard.get("search_from_alert") == true
 		var value := awareness_of(guard_state, float(guard.get("suspicion")), int(guard.get("health")), after_alert)
@@ -141,6 +144,8 @@ func _draw() -> void:
 	var radius := Vector2(size.x * 0.22, size.y * 0.34)
 	var offscreen := []
 	for guard in guards:
+		if guard.get("surrendered") == true:
+			continue
 		var guard_state := int(guard.get("state"))
 		var value := awareness_of(guard_state, float(guard.get("suspicion")), int(guard.get("health")), guard.get("search_from_alert") == true)
 		if value <= 0.0:

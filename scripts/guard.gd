@@ -70,6 +70,12 @@ const RADIO_HIT := 0.075
 const SURRENDER_RANGE := 9.0
 # How long he keeps his hands up with nobody in sight before he bolts.
 const SURRENDER_PATIENCE := 6.0
+# A gun held on a man who is on his own, and not yet fighting, puts his hands up.
+const HOLD_UP_RANGE := 5.0
+const HOLD_UP_ALONE := 10.0
+# Somebody has him covered while a drawn gun is this near.
+const COVERED_RANGE := 6.0
+var questioned := false
 var startled := 0.0
 var disarmed := false
 var surrendered := false
@@ -873,7 +879,7 @@ func shoot_off(part: String, shooter: Vector3) -> void:
 	update_status()
 
 # His weapon goes on the floor, the worse for the hit, and off his own body.
-func lose_gun(shooter: Vector3) -> void:
+func lose_gun(shooter: Vector3, harm := 0.2) -> void:
 	disarmed = true
 	set_meta("disarmed", true)
 	weapon_up = false
@@ -883,10 +889,39 @@ func lose_gun(shooter: Vector3) -> void:
 	body.lose_weapon()
 	if is_instance_valid(mission) and mission.get("drops") != null:
 		var weapon := BodyLoot.carried_weapon(kind)
-		var condition := maxf(0.1, BodyLoot.condition_for(kind, get_index(), grade) - 0.2)
+		var condition := maxf(0.1, BodyLoot.condition_for(kind, get_index(), grade) - harm)
 		var away := global_position - shooter
 		var yaw := atan2(away.x, away.z) + randf_range(-0.8, 0.8)
 		(mission.get("drops") as Node3D).call("leave", {"kind": "weapon", "weapon": weapon, "condition": condition}, global_position, yaw)
+
+# Old hands only listen to somebody who knows how to talk to them; a sergeant
+# never. Nobody gives up with a friend close by.
+func can_hold_up(negotiator: bool) -> bool:
+	if health <= 0 or disarmed or surrendered or kind not in ["patrol", "police"]:
+		return false
+	if state not in [GuardState.PATROL, GuardState.SUSPICIOUS, GuardState.SEARCH]:
+		return false
+	if rank not in (["", "rookie", "regular", "veteran"] if negotiator else ["", "rookie", "regular"]):
+		return false
+	for other in SceneGroups.under(get_parent(), ["field_security"]):
+		if other != self and int(other.get("health")) > 0 and global_position.distance_to((other as Node3D).global_position) < HOLD_UP_ALONE:
+			return false
+	return true
+
+# The gun goes on the floor, unharmed, and he turns round with his hands up.
+func hold_up(by: Vector3) -> void:
+	lose_gun(by, 0.0)
+	surrendered = true
+	unwatched = 0.0
+	state = GuardState.ALERT
+	threat = by
+	radio_clock = -1.0
+	burst_left = 0
+	keying = false
+	body.hands_up = true
+	face_toward(by)
+	say("DON'T SHOOT!", 2.4)
+	update_status()
 
 # A green hand with a gun in front of him puts his hands up; the rest, and anyone
 # far enough off to chance it, run for help.
@@ -928,6 +963,8 @@ func advance_disarmed(delta: float, visible: bool) -> void:
 			remember_sighting(player.global_position)
 			threat = player.global_position
 			face_player()
+		elif player.get("weapon_drawn") == true and global_position.distance_to(player.global_position) <= COVERED_RANGE:
+			unwatched = 0.0
 		else:
 			unwatched += delta
 		if unwatched > SURRENDER_PATIENCE:

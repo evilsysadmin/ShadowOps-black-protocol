@@ -221,7 +221,15 @@ func draw_markers(mission_node: Node, scale: float, origin: Vector2, font: Font)
 		canvas.draw_rect(Rect2(at - Vector2(5, 1.5), Vector2(10, 3)), Color(0.55, 0.9, 0.6))
 		canvas.draw_rect(Rect2(at - Vector2(1.5, 5), Vector2(3, 10)), Color(0.55, 0.9, 0.6))
 	# Stashes and side jobs are only on the map with a tip-off for the site.
-	var tipped := SiteIntel.has(str(mission_node.get("operation_id")))
+	var informed: bool = mission_node.get("informed") == true
+	var tipped := informed or SiteIntel.has(str(mission_node.get("operation_id")))
+	# Who has a key on him is something only a man from here would know.
+	if informed:
+		for member in mission_node.call("security_roster"):
+			if int(member.get("health")) > 0 and not (member.get_meta("keys", []) as Array).is_empty():
+				var holder := to_screen(flat((member as Node3D).global_position), scale, origin)
+				canvas.draw_circle(holder, 3.5, FieldHud.AMBER)
+				canvas.draw_string(font, holder + Vector2(6, 4), "KEY", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, FieldHud.AMBER)
 	if tipped:
 		for stash in mission_node.get("stash_entries"):
 			var cupboard := to_screen(flat(LevelMap.vec(stash)), scale, origin)

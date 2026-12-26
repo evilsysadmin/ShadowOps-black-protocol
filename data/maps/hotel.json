@@ -538,13 +538,13 @@
 			"keys": [
 				{
 					"id": "office",
-					"label": "Manager's office"
+					"label": "Manager's office", "alts": ["Guard", "GuardRestaurant"]
 				}
 			]
 		},
 		{
 			"name": "GuardBack",
-			"keys": [{"id": "codes", "label": "Security terminal codes"}],
+			"keys": [{"id": "codes", "label": "Security terminal codes", "alts": ["GuardDockA"]}],
 			"at": [
 				-9.0,
 				0.05,
@@ -629,7 +629,7 @@
 			"keys": [
 				{
 					"id": "yard",
-					"label": "Gates and sheds"
+					"label": "Gates and sheds", "alts": ["GuardGarden", "GuardGate"]
 				}
 			]
 		},
@@ -730,7 +730,7 @@
 			"keys": [
 				{
 					"id": "spa",
-					"label": "Spa side door"
+					"label": "Spa side door", "alts": ["GuardVehicleGate", "GuardSpaGarden"]
 				}
 			]
 		},
@@ -850,7 +850,7 @@
 			"keys": [
 				{
 					"id": "laundry",
-					"label": "Laundry staff"
+					"label": "Laundry staff", "alts": ["GuardDockB"]
 				}
 			]
 		},

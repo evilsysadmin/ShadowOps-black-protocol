@@ -331,7 +331,7 @@
 	"guards": [
 		{
 			"name": "GuardHall",
-			"keys": [{"id": "codes", "label": "Security terminal codes"}],
+			"keys": [{"id": "codes", "label": "Security terminal codes", "alts": ["GuardWestField", "GuardYard"]}],
 			"at": [
 				-10,
 				0.05,
@@ -385,7 +385,7 @@
 			"keys": [
 				{
 					"id": "server",
-					"label": "Server hall"
+					"label": "Server hall", "alts": ["GuardEastField"]
 				}
 			]
 		},
@@ -486,7 +486,7 @@
 			"keys": [
 				{
 					"id": "yard",
-					"label": "Depot and generator"
+					"label": "Depot and generator", "alts": ["GuardDriveA", "GuardDriveB"]
 				}
 			]
 		},
@@ -511,7 +511,7 @@
 			"keys": [
 				{
 					"id": "bunker",
-					"label": "Cable hut and bunker"
+					"label": "Cable hut and bunker", "alts": ["GuardGateW"]
 				}
 			]
 		},
@@ -536,7 +536,7 @@
 			"keys": [
 				{
 					"id": "pump",
-					"label": "Pump house"
+					"label": "Pump house", "alts": ["GuardGateS"]
 				}
 			]
 		},

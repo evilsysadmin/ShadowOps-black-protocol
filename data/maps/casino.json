@@ -59,7 +59,7 @@
 			"keys": [
 				{
 					"id": "counting",
-					"label": "Counting room"
+					"label": "Counting room", "alts": ["GuardFloor", "GuardHall"]
 				}
 			]
 		},
@@ -235,7 +235,7 @@
 			"keys": [
 				{
 					"id": "staff",
-					"label": "Back office / stage door"
+					"label": "Back office / stage door", "alts": ["GuardBall", "GuardYardE"]
 				}
 			]
 		},
@@ -346,7 +346,7 @@
 			"keys": [
 				{
 					"id": "yard",
-					"label": "Delivery gate / generators"
+					"label": "Delivery gate / generators", "alts": ["GuardDoorman"]
 				}
 			]
 		}

@@ -102,6 +102,7 @@ func _ready() -> void:
 	preload("res://scripts/operation_catalog.gd").flat_pay = true
 	preload("res://scripts/weapons.gd").issued_worn = false
 	preload("res://scripts/guard.gd").tactics = false
+	preload("res://scripts/shuffle.gd").enabled = false
 	var root := OS.get_environment("BLACK_PROTOCOL_SMOKE_ROOT")
 	var save_path := ProjectSettings.globalize_path("user://campaign.cfg").simplify_path()
 	if root.is_empty() or not save_path.begins_with(root.simplify_path() + "/"):

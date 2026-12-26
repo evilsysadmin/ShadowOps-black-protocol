@@ -201,7 +201,7 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float, kicked := fals
 		var held_by := "a guard carries the key" if lock <= Progress.lock_rank() else "his key is marked"
 		var whose := held_by if carried(str(door["key"])) else "find the key"
 		var kick := ""
-		if lock <= Progress.kick_rank():
+		if lock <= Progress.KICK_LEVEL:
 			if kicked:
 				breach(door, player)
 				return ""

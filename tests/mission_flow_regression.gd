@@ -78,6 +78,8 @@ func check_save_slots() -> void:
 	check(Campaign.record_intel("share", {}), "a game under way")
 	menu.call("show_page", 0)
 	check(labels.call().has("Continue") and labels.call().has("Load game") and labels.call().has("Options"), "the menu offers to carry on")
+	var saved: Label = menu.find_child("SaveLine", true, false)
+	check(saved != null and saved.text.begins_with("SLOT %d" % Slots.active()) and menu.find_child("Rain", true, false) != null, "it says which game that is, and it rains on the roof")
 	menu.call("ask_new_game")
 	check(int(menu.get("page")) == 1 and Campaign.intel_choice == "share", "a new game is asked about first")
 	var Difficulty = preload("res://scripts/difficulty.gd")

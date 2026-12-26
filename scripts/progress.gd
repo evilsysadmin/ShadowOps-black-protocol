@@ -48,7 +48,7 @@ const SKILLS := {
 	"deep_pockets": {"name": "Deep pockets", "cost": 1, "level": 3, "needs": "", "tell": "Two more lures every job"},
 	"strong_back": {"name": "Strong back", "cost": 1, "level": 2, "needs": "", "tell": "Drag a body 40% faster"},
 	"gunsmith": {"name": "Gunsmith", "cost": 2, "level": 3, "needs": "", "tell": "Cleaning a stored weapon takes it to 90%, not 70%, twice as fast"},
-	"negotiator": {"name": "Negotiator", "cost": 2, "level": 3, "needs": "", "tell": "Jobs off the board and the fence both pay 15% more"},
+	"negotiator": {"name": "Negotiator", "cost": 2, "level": 3, "needs": "", "tell": "Jobs and the fence pay 15% more; answer a downed guard's radio, once each"},
 }
 
 # How good the lock is on each kind of door, by the key that opens it.

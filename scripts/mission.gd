@@ -58,9 +58,11 @@ var overlay: Control
 var incident_log := IncidentLog.new()
 const Hideout = preload("res://scripts/hideout.gd")
 const GuardNet = preload("res://scripts/guard_net.gd")
+const RadioCheck = preload("res://scripts/radio_check.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
 var guard_net := GuardNet.new()
+var radio_checks := RadioCheck.new()
 var net_label: Label
 var net_heard := 0
 var incident_panel: Label
@@ -682,6 +684,8 @@ func _physics_process(delta: float) -> void:
 		advance_operation_intro(delta)
 	advance_radio(delta)
 	advance_guard_net(delta)
+	if stage in [Stage.RECOVER, Stage.EXTRACT] and bool(player.get("controls_enabled")):
+		radio_checks.advance(delta, self)
 	refresh_overlay()
 	var mark := takedown_target()
 	if is_instance_valid(mark) and interact_requested and pointer_captured():
@@ -728,6 +732,9 @@ func _physics_process(delta: float) -> void:
 		var lying: int = drops.call("nearest", player.global_position)
 		if lying >= 0 and (drops.get("things")[lying]["at"] as Vector3).distance_to(player.global_position) < body_target.global_position.distance_to(player.global_position):
 			body_target = null
+	# A call waiting for him takes E before anything on the floor.
+	if not is_instance_valid(mark) and interact_requested and pointer_captured() and radio_checks.answer(self):
+		interact_requested = false
 	var cupboard := drag.stash_near(player.global_position, stash_entries) if drag.active() else Vector3.INF
 	var boot := drag.stash_near(player.global_position, boot_entries) if drag.active() and cupboard == Vector3.INF else Vector3.INF
 	if not is_instance_valid(mark) and interact_requested and pointer_captured() and (drag.active() or body_target != null):
@@ -746,6 +753,10 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(mark):
 		# A guard within arm's reach comes before anything on the desk.
 		prompt.text = "[E] Silent takedown" + ("  ·  [G] Lift his key" if can_lift(mark) else "")
+		interact_requested = false
+		reachable = false
+	elif radio_checks.answerable():
+		prompt.text = "[E] Answer the radio for him  ·  %d s" % ceili(radio_checks.left)
 		interact_requested = false
 		reachable = false
 	elif drag.active():

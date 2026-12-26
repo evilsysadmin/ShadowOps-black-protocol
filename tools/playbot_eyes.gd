@@ -82,7 +82,7 @@ func risk(guard: Node3D, at: Vector3, crouched: bool, ahead := 0.0, moving := tr
 	# A margin on his cone: heads turn.
 	if not fighting and gap > 0.9 and Vector3(facing.x, 0.0, facing.z).normalized().dot(offset / gap) < 0.4:
 		return 0.0
-	var query := PhysicsRayQueryParameters3D.create(from + Vector3(0, 1.6, 0), at + Vector3(0, 1.0 if crouched else 1.6, 0))
+	var query := PhysicsRayQueryParameters3D.create(from + Vector3(0, 1.15 if guard.get("ducked") == true else 1.65, 0), at + Vector3(0, 0.88 if crouched else 1.45, 0))
 	query.exclude = [agent.get_rid(), (guard as CollisionObject3D).get_rid()]
 	if not level.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 		return 0.0

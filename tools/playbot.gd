@@ -8,7 +8,8 @@ extends SceneTree
 # what is broken or impossible, not to tune how hard the game is.
 #
 #   godot --headless --fixed-fps 60 --path . --script tools/playbot.gd -- \
-#     --touch --op=<operation or job_b_t_s> [--ghost] [--limit=seconds]
+#     --touch --op=<operation or job_b_t_s> [--ghost] [--limit=seconds] [--seed=n]
+# --seed lays the keys and rounds out the same way again, to compare two bots.
 #
 # --ghost freezes the guards: it only asks whether doors, keys, the objective and
 # the way out all work. A frozen man can block a walker's route (false alarm).
@@ -74,6 +75,8 @@ func _initialize() -> void:
 			ghost = true
 		if argument.begins_with("--limit="):
 			limit = float(argument.substr(8))
+		if argument.begins_with("--seed="):
+			seed(int(argument.substr(7)))
 
 func setup() -> void:
 	var Operations = load("res://scripts/operation_catalog.gd")
@@ -167,8 +170,8 @@ func watch() -> void:
 	if health < last_health:
 		shots_taken += last_health - health
 		hit_at = clock
-		if hurt.size() < 12:
-			hurt.append([snappedf(clock, 0.1), last_health - health])
+		if hurt.size() < 40:
+			hurt.append([snappedf(clock, 0.1), last_health - health, goal_note, shooter_gap()])
 	last_health = health
 	for guard in guards():
 		if int(guard.get("state")) == 2 and not seen_alert.has(guard.get_instance_id()):
@@ -280,6 +283,14 @@ func paint(at: Vector3, weight: float) -> void:
 				grid.set_point_weight_scale(cell, weight)
 				weighted.append(cell)
 
+# How far the nearest man with eyes on him stands.
+func shooter_gap() -> int:
+	var nearest := 99.0
+	for guard in guards():
+		if guard.get("watching") == true:
+			nearest = minf(nearest, guard.global_position.distance_to(agent.global_position))
+	return int(nearest)
+
 # Hit in the last few seconds: hiding has not worked.
 func under_fire() -> bool:
 	return clock - hit_at < 3.0
@@ -372,6 +383,11 @@ func fight() -> bool:
 		mouse(MOUSE_BUTTON_LEFT, false)
 		mouse(MOUSE_BUTTON_RIGHT, false)
 		return false
+	if not ghost and use_in <= 0.0 and "Silent takedown" in (mission.get("prompt") as Label).text:
+		use_in = 0.6
+		takedowns += 1
+		tap(KEY_E)
+		return true
 	quarry = best
 	goal_note = "fighting"
 	hold(KEY_W, false)
@@ -379,11 +395,13 @@ func fight() -> bool:
 	hold(KEY_E, false)
 	hold(KEY_A, false)
 	# Met at arm's length there is no time for sights: off the hip.
-	var hip := near < 4.5 and bool(agent.get("weapon_drawn"))
+	var hip := near < 2.5 and bool(agent.get("weapon_drawn")) and int(load("res://scripts/weapons.gd").definition(str(combat.get("weapon_id"))).get("damage", 1)) >= 2
 	hold(KEY_CTRL, not hip)
 	mouse(MOUSE_BUTTON_RIGHT, not hip)
-	# A man ducked behind cover is a lower mark.
-	var chest := best.global_position + Vector3(0, 0.85 if best.get("ducked") == true else 1.25, 0)
+	# A man ducked behind cover is a lower mark. Upright and close enough to
+	# place it, the head ends it with one round.
+	var sure: bool = not hip and float(combat.call("spread_at", near)) < 0.2
+	var chest := best.global_position + Vector3(0, 0.85 if best.get("ducked") == true else 1.6 if sure else 1.25, 0)
 	var want := chest - camera.global_position
 	var have := -camera.global_transform.basis.z
 	agent.rotate_y(wrapf(atan2(-want.x, -want.z) - atan2(-have.x, -have.z), -PI, PI) * 0.5)
@@ -399,8 +417,124 @@ func fight() -> bool:
 		tap(KEY_R)
 	return true
 
+# ---------------------------------------------------------------- staying alive
+var patch_in := 0.0
+var dressed := 0
+var kits_used := 0
+var looted := 0
+var guns := 0
+var searched := {}
+var emptied: Array[Vector3] = []
+var swap_in := 0.0
+
+func health_missing() -> int:
+	return int(agent.get("maximum_health")) - int(agent.get("health"))
+
+# A dressing goes on at once, fight or no fight.
+func patch_up() -> void:
+	patch_in -= 1.0 / 60.0
+	if patch_in > 0.0 or (health_missing() < 15 and agent.call("wounded") != true):
+		return
+	if int(load("res://scripts/inventory.gd").session.get("dressings", 0)) > 0:
+		patch_in = 1.0
+		dressed += 1
+		tap(KEY_B)
+
+# How much better one gun is than another for him: reach first, then bite.
+func worth(id: String) -> float:
+	var Weapons = load("res://scripts/weapons.gd")
+	var made: Dictionary = Weapons.definition(id)
+	if id == Weapons.UNARMED or made.has("blast"):
+		return 0.0
+	return float(Weapons.reach(id)) * 10.0 + float(made.get("damage", 1))
+
+func best_carried() -> String:
+	var Inventory = load("res://scripts/inventory.gd")
+	var best: String = Inventory.sidearm_id()
+	for carried in Inventory.session.get("weapons", []):
+		if worth(str(carried["id"])) > worth(best):
+			best = str(carried["id"])
+	return best
+
+# Takes the better gun in hand as soon as he has one.
+func arm_up() -> void:
+	swap_in -= 1.0 / 60.0
+	var combat: Node = agent.get("combat")
+	if ghost or swap_in > 0.0 or float(combat.get("reload_remaining")) > 0.0 or worth(str(combat.get("weapon_id"))) >= worth(best_carried()):
+		return
+	swap_in = 0.6
+	tap(KEY_X)
+
+func kit_wanted() -> Vector3:
+	var aid: Node = mission.get("supplies")
+	if ghost or aid == null or health_missing() < 40:
+		return Vector3.INF
+	var here := agent.global_position
+	var best := Vector3.INF
+	var near := 40.0
+	for kit in aid.get("kits"):
+		var at: Vector3 = kit["at"]
+		if not kit["used"] and at.distance_to(here) < near and not route(at, 1.2).is_empty():
+			best = at
+			near = at.distance_to(here)
+	return best
+
+# What is lying about, when nobody is after him: a kit in reach, a better gun,
+# the pockets of whoever he has put down nearby.
+var reach_for: Node3D
+var reach_time := 0.0
+func help_himself(delta: float, prompt: String, hunted: bool) -> bool:
+	if "Use first-aid kit" in prompt and use_in <= 0.0:
+		use_in = 0.8
+		kits_used += 1
+		tap(KEY_E)
+		return true
+	if hunted:
+		return false
+	var here := agent.global_position
+	if "Pick up" in prompt and use_in <= 0.0:
+		var drops: Object = mission.get("drops")
+		var index: int = drops.call("nearest", here)
+		if index >= 0:
+			var item: Dictionary = drops.get("things")[index]["item"]
+			var kind := str(item["kind"])
+			if (kind == "weapon" and worth(str(item["weapon"])) > worth(best_carried())) or kind == "health":
+				use_in = 0.8
+				guns += 1 if kind == "weapon" else 0
+				tap(KEY_E)
+				return true
+	if "[G] Search body" in prompt and use_in <= 0.0 and not emptied.any(func(spot_): return spot_.distance_to(here) < 1.5):
+		emptied.append(here)
+		use_in = 0.6
+		looted += 1
+		tap(KEY_G)
+		return true
+	if reach_for == null:
+		for man in mission.call("security_roster"):
+			if int(man.get("health")) <= 0 and man.get("stashed") != true and not searched.has(man.get_instance_id()) \
+					and man.global_position.distance_to(here) < 7.0 and nav.call("clear_line", here, man.global_position):
+				reach_for = man
+				reach_time = 6.0
+				searched[man.get_instance_id()] = true
+				break
+	if reach_for != null:
+		reach_time -= delta
+		var gap := reach_for.global_position.distance_to(here)
+		if reach_time <= 0.0 or reach_for.get("stashed") == true or gap < 0.7:
+			reach_for = null
+			return false
+		goal_note = "searching " + String(reach_for.name)
+		path = route(reach_for.global_position, 0.8)
+		walk(delta)
+		return true
+	return false
+
 func goal() -> Vector3:
 	var mark: Node3D = mission.call("contract_target")
+	var kit := kit_wanted()
+	if kit != Vector3.INF:
+		goal_note = "first aid"
+		return kit
 	if int(mission.get("stage")) == 1:
 		goal_note = "exit"
 		return mission.get("exit_point")
@@ -499,6 +633,8 @@ func think(delta: float) -> void:
 	if trail_in <= 0.0:
 		trail_in = 10.0
 		trail.append([int(clock), spot(agent.global_position), goal_note])
+	patch_up()
+	arm_up()
 	if fight():
 		lure_aim = 0.0
 		return
@@ -563,6 +699,8 @@ func think(delta: float) -> void:
 		return
 	if not ghost and tidy_up(delta, prompt):
 		return
+	if not ghost and help_himself(delta, prompt, hunted):
+		return
 	var to := goal()
 	var near := Vector2(to.x - here.x, to.z - here.z).length()
 	if near < 3.5 and goal_note in ["objective", "exit"] and "[E]" in prompt and not ("takedown" in prompt) and not ("Close the" in prompt) and not ("Open the" in prompt) and not ("body" in prompt):
@@ -603,7 +741,7 @@ func think(delta: float) -> void:
 		path = route(victim.global_position - Vector3(spine.x, 0, spine.z).normalized() * 0.9)
 		replan_in = 0.3
 		# Walking is silent and faster than he is.
-		hold(KEY_CTRL, eyes.exposure(here, false, [0.0], true, victim) > 0.0)
+		hold(KEY_CTRL, low or eyes.exposure(here, false, [0.0, 1.5, 3.0], true, victim) > 0.0)
 		walk(delta)
 		return
 	replan_in -= delta
@@ -647,6 +785,9 @@ func hold_back(delta: float, low: bool) -> bool:
 			tap(KEY_F)
 			waited = 0.0
 		return true
+	# A patrol coming up on where he crouches: get out of its way first.
+	if step_aside(delta, low):
+		return true
 	push_for -= delta
 	if push_for > 0.0:
 		return false
@@ -685,6 +826,42 @@ func hold_back(delta: float, low: bool) -> bool:
 	if waited > 20.0:
 		waited = 0.0
 		push_for = 5.0
+	return true
+
+var aside := Vector3.INF
+var aside_in := 0.0
+var aside_at := 0.0
+func step_aside(delta: float, low: bool) -> bool:
+	# Something else took over since: that spot is stale.
+	if clock - aside_at > 0.3:
+		aside = Vector3.INF
+	aside_at = clock
+	aside_in -= delta
+	var here := agent.global_position
+	if aside_in <= 0.0:
+		aside_in = 0.4
+		if aside == Vector3.INF and eyes.exposure(here, low, [0.0], false) <= 0.0 and eyes.exposure(here, low, [1.2, 2.4], false) > 0.0:
+			for ring in [1.5, 2.5, 4.0, 6.0]:
+				for step in 12:
+					var at: Vector3 = here + Vector3(ring, 0, 0).rotated(Vector3.UP, TAU * step / 12.0)
+					var cell := Vector2i(roundi(at.x / CELL), roundi(at.z / CELL))
+					if not grid.region.has_point(cell) or grid.is_point_solid(cell) or eyes.exposure(at, true, [0.0, 1.5, 3.0], false) > 0.0:
+						continue
+					var way := route(at, 0.4)
+					if not way.is_empty() and way.size() * CELL < ring * 2.0 + 1.0:
+						aside = at
+						path = way
+						break
+				if aside != Vector3.INF:
+					break
+	if aside == Vector3.INF:
+		return false
+	if Vector2(aside.x - here.x, aside.z - here.z).length() < 0.5 or path.is_empty():
+		aside = Vector3.INF
+		replan_in = 0.0
+		return false
+	hold(KEY_CTRL, true)
+	walk(delta)
 	return true
 
 # A man put down where others walk is a man found: drag him to a cupboard, or
@@ -761,6 +938,8 @@ func hiding_place(from: Vector3) -> Vector3:
 # Seen, or hunted: get out of everyone's sight, preferably into the dark, and
 # stay down until they give it up.
 var hide_at := Vector3.INF
+var bad_spots: Array[Vector3] = []
+var spotted_at := Vector3.ZERO
 var hide_for := 0.0
 var calm_for := 0.0
 var hides := 0
@@ -770,6 +949,8 @@ func evade(delta: float, hunted: bool) -> bool:
 		if hide_for <= 0.0:
 			evades += 1
 			hide_at = Vector3.INF
+			spotted_at = agent.global_position
+			bad_spots.clear()
 			hide_for = 45.0
 		calm_for = 0.0
 	elif hide_for > 0.0:
@@ -781,7 +962,14 @@ func evade(delta: float, hunted: bool) -> bool:
 	hide_for -= delta
 	goal_note = "hiding"
 	var here := agent.global_position
-	var seen: bool = eyes.men().any(func(guard): return guard.get("watching") == true)
+	# Only a man who has made him up is worth running from: at a mere second
+	# look he creeps back, which is quiet and small.
+	var seen: bool = eyes.men().any(func(guard): return guard.get("watching") == true and int(guard.get("state")) in [2, 5])
+	# Hit where he thought he was safe: it is not, so leave it.
+	if under_fire() and hide_at != Vector3.INF and Vector2(hide_at.x - here.x, hide_at.z - here.z).length() < 1.5:
+		bad_spots.append(hide_at)
+		hide_at = Vector3.INF
+		look_in = 0.0
 	look_in -= delta
 	if look_in <= 0.0:
 		look_in = 1.0
@@ -822,9 +1010,11 @@ func bolt_hole() -> Vector3:
 			var closest := 30.0
 			for guard in threats:
 				closest = minf(closest, guard.global_position.distance_to(at))
-			if closest < 6.0:
+			if closest < 6.0 or bad_spots.any(func(spot_): return spot_.distance_to(at) < 4.0):
 				continue
-			candidates.append([ring + (0.0 if Darkness.covers(level, at) else 8.0) - closest * 0.6, at])
+			if threats.any(func(guard): return guard.global_position.distance_to(at) < 30.0 and sight(guard, at)):
+				continue
+			candidates.append([ring + (0.0 if Darkness.covers(level, at) else 8.0) - closest * 0.6 - minf(spotted_at.distance_to(at), 20.0) * 0.5, at])
 	candidates.sort_custom(func(a, b): return a[0] < b[0])
 	for entry in candidates.slice(0, 8):
 		if not route(entry[1], 0.8).is_empty():
@@ -964,6 +1154,6 @@ func report(outcome: String) -> bool:
 	print("BOT ", JSON.stringify({"op": op, "run": load("res://scripts/shuffle.gd").current, "ghost": ghost, "outcome": outcome, "seconds": int(clock), "alerted": summary.get("alerted"), "takedowns": takedowns, "shots": agent.get("combat").get("shots_fired"), "downed": mission.call("security_roster").filter(func(g): return int(g.get("health")) <= 0).size(),
 		"guards": mission.call("security_roster").size(), "waited": int(waiting_total), "hides": hides,
 		"doors": opened, "picks": picked, "locked_for_him": blocked_doors, "damage": int(shots_taken), "health": agent.get("health"),
-		"lures": lures, "drags": drags, "waits": waits, "evades": evades, "hip_shots": hip_shots, "hip_hits": hip_hits, "aimed": [aimed_hits, aimed_shots], "misses": misses, "hurt": hurt, "holdups": holdups, "questioned": questioned, "alerts": alerts, "stuck": stuck, "last_goal": goal_note, "end": {"at": spot(agent.global_position), "objective": [mission.get("intel_point").x, mission.get("intel_point").y, mission.get("intel_point").z], "prompt": (mission.get("prompt") as Label).text, "reach": mission.call("can_reach", mission.get("intel_point")), "level": load("res://scripts/progress.gd").lock_rank(), "tail": tail_state()}, "trail": trail}))
+		"dressed": dressed, "kits": kits_used, "looted": looted, "guns": guns, "weapon": agent.get("combat").get("weapon_id"), "lures": lures, "drags": drags, "waits": waits, "evades": evades, "hip_shots": hip_shots, "hip_hits": hip_hits, "aimed": [aimed_hits, aimed_shots], "misses": misses, "hurt": hurt, "holdups": holdups, "questioned": questioned, "alerts": alerts, "stuck": stuck, "last_goal": goal_note, "end": {"at": spot(agent.global_position), "objective": [mission.get("intel_point").x, mission.get("intel_point").y, mission.get("intel_point").z], "prompt": (mission.get("prompt") as Label).text, "reach": mission.call("can_reach", mission.get("intel_point")), "level": load("res://scripts/progress.gd").lock_rank(), "tail": tail_state()}, "trail": trail}))
 	return true
 

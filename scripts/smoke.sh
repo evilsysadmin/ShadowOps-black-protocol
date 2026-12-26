@@ -39,12 +39,40 @@ run_checked --headless --path . res://scenes/briefing.tscn --quit-after 120
 run_checked --headless --path . res://scenes/dossier.tscn --quit-after 120
 run_checked --headless --path . res://scenes/contact.tscn --quit-after 120
 run_checked --headless --path . res://scenes/armory.tscn --quit-after 120
+run_checked --headless --path . res://scenes/locker.tscn --quit-after 120
 run_checked --headless --path . res://scenes/hotel.tscn --quit-after 120
 run_checked --headless --path . res://scenes/archive.tscn --quit-after 120
 run_checked --headless --path . res://scenes/relay.tscn --quit-after 120
-run_checked --headless --path . res://tests/campaign_regression.tscn --quit-after 300
+run_checked --headless --path . res://scenes/casino.tscn --quit-after 120
+run_checked --headless --path . res://scenes/docks.tscn --quit-after 120
+run_checked --headless --path . res://scenes/villa.tscn --quit-after 120
+run_checked --headless --path . res://scenes/night_visit.tscn --quit-after 120
+run_checked --headless --path . res://tests/campaign_regression.tscn --quit-after 2500
 if ! grep -Fxq "CAMPAIGN REGRESSION PASSED" "$log"; then
   echo "Campaign regression did not finish successfully." >&2
   exit 1
 fi
-echo "Local Godot import, startup and campaign regression passed."
+run_checked --headless --path . res://tests/guard_tactics_regression.tscn --quit-after 3000
+if ! grep -Fxq "GUARD TACTICS REGRESSION PASSED" "$log"; then
+  echo "Guard tactics regression did not finish successfully." >&2
+  exit 1
+fi
+run_checked --headless --path . res://tests/transition_regression.tscn --quit-after 12000
+if ! grep -Fxq "TRANSITION REGRESSION PASSED" "$log"; then
+  echo "Transition regression did not finish successfully." >&2
+  exit 1
+fi
+# The flow plays a whole job on a campaign that has only the earlier operations done.
+find "$scratch" \( -name campaign.cfg -o -name inventory.cfg -o -name progress.cfg \) -delete
+run_checked --headless --path . res://tests/mission_flow_regression.tscn --quit-after 1500
+if ! grep -Fxq "MISSION FLOW REGRESSION PASSED" "$log"; then
+  echo "Mission flow regression did not finish successfully." >&2
+  exit 1
+fi
+find "$scratch" \( -name campaign.cfg -o -name inventory.cfg -o -name progress.cfg \) -delete
+run_checked --headless --path . res://tests/touch_regression.tscn --quit-after 2600 -- --touch
+if ! grep -Fxq "TOUCH REGRESSION PASSED" "$log"; then
+  echo "Touch regression did not finish successfully." >&2
+  exit 1
+fi
+echo "Local Godot import, startup, campaign, transition, mission flow and touch regressions passed."

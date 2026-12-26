@@ -1,40 +1,44 @@
 extends Node
-# Original synthesized interface cues, not recordings of real weapons.
-const RATE := 22050
+# Layered, synthesized cues (see sound_synth.gd). Original sound design, not
+# recordings of real weapons. Each cue has a small pool of voices so a fast
+# burst or two footfalls in a row do not cut each other off.
+
+const SoundSynth = preload("res://scripts/sound_synth.gd")
+const POOL := 3
 var voices: Dictionary = {}
+var next_voice: Dictionary = {}
 
 func _ready() -> void:
-	build_cue("fire", 0.09, 180.0, 65.0, 0.22)
-	build_cue("hit", 0.12, 620.0, 380.0, 0.14)
-	build_cue("reload", 0.17, 280.0, 490.0, 0.12)
-	build_cue("damage", 0.19, 150.0, 95.0, 0.19)
-	build_cue("objective", 0.30, 440.0, 880.0, 0.12)
-	build_cue("failure", 0.35, 320.0, 120.0, 0.12)
-	build_cue("distraction", 0.23, 780.0, 360.0, 0.10)
+	for key in SoundSynth.keys():
+		build_cue(key)
+	# The old generic name stays valid: it is the service pistol's report.
+	voices["fire"] = voices["fire_service_pistol"]
+	next_voice["fire"] = 0
 
-func build_cue(key: String, duration: float, start_hz: float, end_hz: float, amplitude: float) -> void:
-	var frames := int(duration * RATE)
-	var samples := PackedByteArray()
-	samples.resize(frames * 2)
-	var phase := 0.0
-	for i in range(frames):
-		var t := float(i) / float(frames)
-		var envelope := minf(1.0, t * 35.0) * (1.0 - t) * (1.0 - t)
-		phase += TAU * lerpf(start_hz, end_hz, t) / RATE
-		var sample := sin(phase) * envelope * amplitude
-		samples.encode_s16(i * 2, roundi(sample * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = RATE
-	stream.stereo = false
-	stream.data = samples
-	var voice := AudioStreamPlayer.new()
-	voice.stream = stream
-	add_child(voice)
-	voices[key] = voice
+func build_cue(key: String) -> void:
+	var stream := SoundSynth.stream(key)
+	var pool: Array = []
+	for i in range(POOL):
+		var voice := AudioStreamPlayer.new()
+		voice.stream = stream
+		add_child(voice)
+		pool.append(voice)
+	voices[key] = pool
+	next_voice[key] = 0
 
-func cue(key: String) -> void:
-	var voice := voices.get(key) as AudioStreamPlayer
-	if is_instance_valid(voice) and GameSettings.effects_volume > 0.0:
-		voice.volume_db = linear_to_db(GameSettings.effects_volume)
-		voice.play()
+# Play a cue. `loudness` scales it (soft footsteps, say) and `vary` nudges the
+# pitch so a repeated sound does not repeat exactly.
+func cue(key: String, loudness := 1.0, vary := 0.03) -> void:
+	if not voices.has(key) and key.begins_with("fire_"):
+		key = "fire"
+	var pool: Array = voices.get(key, [])
+	if pool.is_empty() or GameSettings.effects_volume <= 0.0:
+		return
+	var index: int = next_voice[key]
+	next_voice[key] = (index + 1) % pool.size()
+	var voice := pool[index] as AudioStreamPlayer
+	if not is_instance_valid(voice):
+		return
+	voice.volume_db = linear_to_db(maxf(GameSettings.effects_volume * loudness, 0.0001))
+	voice.pitch_scale = 1.0 + randf_range(-vary, vary)
+	voice.play()

@@ -1,14 +1,16 @@
 extends Control
 
+const Typography = preload("res://scripts/typography.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
+const FieldHud = preload("res://scripts/field_hud_style.gd")
+const FieldRecords = preload("res://scripts/field_records.gd")
 const SAFEHOUSE := "res://scenes/safehouse.tscn"
 var transitioning := false
 var favour_confirmation: ConfirmationDialog
 var pending_favour_pay := false
 var favour_status: Label
-var relationship_summary: Label
-var economy_summary: Label
+var stat_chips: Dictionary = {}
 var favour_pay: Button
 var favour_refuse: Button
 var favour_assignment_button: Button
@@ -27,42 +29,67 @@ func _ready() -> void:
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(center)
 	var panel := VBoxContainer.new()
-	panel.custom_minimum_size.x = 630
-	panel.add_theme_constant_override("separation", 7)
+	panel.custom_minimum_size.x = 700
+	panel.add_theme_constant_override("separation", 8)
 	center.add_child(panel)
-	line(panel, "SHADOWOPS / CLASSIFIED FIELD RECORDS", 18, Color(0.50, 0.80, 0.75))
+	line(panel, "SHADOWOPS / CLASSIFIED FIELD RECORDS", 18, FieldHud.ACCENT)
 	line(panel, "AGENT DOSSIER", 36, Color(0.94, 0.94, 0.90))
-	relationship_summary = line(panel, "", 20, Color(0.75, 0.89, 0.85))
-	economy_summary = line(panel, "", 19, Color(0.75, 0.64, 0.43))
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 8)
+	panel.add_child(chips)
+	for key in ["trust", "leverage", "role", "credits", "rook"]:
+		var chip := Label.new()
+		chip.name = key.capitalize()
+		FieldHud.dress(chip, 15, FieldHud.TEXT, true)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chips.add_child(chip)
+		stat_chips[key] = chip
 	refresh_summary()
 	if Campaign.save_blocked:
-		line(panel, "Campaign file unavailable or incompatible.", 18, Color(1.0, 0.5, 0.4))
-	line(panel, "HANDLER / SECURE MESSAGE", 17, Color(0.50, 0.80, 0.75))
-	line(panel, Handler.relationship(Campaign.intel_choice), 18, Color(0.85, 0.89, 0.89))
-	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY]:
+		line(panel, "Campaign file unavailable or incompatible.", 18, FieldHud.CRITICAL)
+	var message := card(panel, FieldHud.ACCENT)
+	line(message, "HANDLER / SECURE MESSAGE", 15, FieldHud.ACCENT)
+	line(message, Handler.relationship(Campaign.intel_choice), 18, FieldHud.TEXT)
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
 		var completed := Campaign.operation_completed(operation)
-		line(panel, Operations.title_for(operation), 24, Color(0.75, 0.64, 0.43))
-		if not Campaign.available_operations().has(operation):
-			line(panel, "Locked — complete the preceding operation.", 18, Color(0.64, 0.68, 0.70))
+		var open := Campaign.available_operations().has(operation)
+		var tint := FieldHud.ACCENT if completed else (FieldHud.AMBER if open else FieldHud.MUTED)
+		var entry := card(panel, tint)
+		entry.name = "Operation_" + operation
+		var head := HBoxContainer.new()
+		entry.add_child(head)
+		var title := line(head, Operations.title_for(operation), 22, FieldHud.AMBER if open else FieldHud.MUTED)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var status := Label.new()
+		status.name = "Status"
+		status.text = "COMPLETE" if completed else ("OPEN" if open else "LOCKED")
+		FieldHud.dress(status, 14, tint)
+		head.add_child(status)
+		if not open:
+			line(entry, "Locked — complete the preceding operation.", 17, FieldHud.MUTED)
 		else:
 			var report := Campaign.field_report(operation)
-			line(panel, Operations.report_summary(completed, report), 19, Color(0.85, 0.89, 0.89))
+			line(entry, Operations.report_summary(completed, report), 18, FieldHud.TEXT)
+			var best := FieldRecords.summary(operation)
+			if not best.is_empty():
+				line(entry, best, 16, FieldHud.ACCENT)
 			if completed:
-				line(panel, "%s · %d credits earned" % [Handler.assessment(report), Campaign.operation_reward(operation)], 16, Color(0.66, 0.83, 0.80))
+				line(entry, "%s · %d credits earned (%d after rent)" % [Handler.assessment(report), Campaign.operation_reward(operation), Campaign.operation_reward(operation) - Operations.expenses_for(operation)], 16, Color(0.66, 0.83, 0.80))
 			if operation == Operations.ARCHIVE:
 				var contract := Campaign.archive_contract_summary()
 				if not contract.is_empty():
-					line(panel, contract, 16, Color(0.75, 0.64, 0.43))
+					line(entry, contract, 16, FieldHud.AMBER)
 	if not Campaign.relay_recorded_route.is_empty():
-		line(panel, "Recorded relay entrance: " + Campaign.relay_recorded_route.capitalize(), 17, Color(0.66, 0.83, 0.80))
+		line(panel, "Recorded relay entrance: " + Campaign.relay_recorded_route.capitalize(), 16, Color(0.66, 0.83, 0.80))
 	if not Campaign.relay_favour_state.is_empty():
 		build_favour_panel(panel)
 	if Campaign.relay_favour_state in Campaign.FAVOUR_OUTCOMES:
-		line(panel, "RETURN FAVOUR / " + Campaign.relay_recorded_route.to_upper(), 22, Color(0.75, 0.64, 0.43))
-		line(panel, Campaign.favour_assignment_condition(), 17, Color(0.66, 0.83, 0.80))
-		line(panel, Operations.report_summary(true, Campaign.favour_assignment_report()), 19, Color(0.85, 0.89, 0.89))
-		line(panel, Campaign.favour_outcome_summary(), 16, Color(0.66, 0.83, 0.80))
-	line(panel, "Only the first recorded successful completion is archived.", 16, Color(0.64, 0.68, 0.70))
+		var repay := card(panel, FieldHud.AMBER)
+		line(repay, "RETURN FAVOUR / " + Campaign.relay_recorded_route.to_upper(), 20, FieldHud.AMBER)
+		line(repay, Campaign.favour_assignment_condition(), 17, Color(0.66, 0.83, 0.80))
+		line(repay, Operations.report_summary(true, Campaign.favour_assignment_report()), 18, FieldHud.TEXT)
+		line(repay, Campaign.favour_outcome_summary(), 16, Color(0.66, 0.83, 0.80))
+	line(panel, "Only the first recorded successful completion is archived.", 15, FieldHud.MUTED)
 	if not Campaign.intel_choice.is_empty():
 		var contact := Button.new()
 		contact.text = "Secure conversation" if Campaign.handler_agreement.is_empty() else "Review handler agreement"
@@ -99,8 +126,11 @@ func build_favour_panel(parent: VBoxContainer) -> void:
 	refresh_favour()
 
 func refresh_summary() -> void:
-	relationship_summary.text = "Trust %+d   ·   Leverage %+d   ·   %s" % [Campaign.handler_trust(), Campaign.independent_leverage(), Campaign.specialization.capitalize() if not Campaign.specialization.is_empty() else "Unassigned"]
-	economy_summary.text = "Operational credits: %d · Rook: %s (%+d)" % [Campaign.available_credits(), Campaign.rook_relationship(), Campaign.rook_reputation()]
+	stat_chips["trust"].text = "TRUST  %+d" % Campaign.handler_trust()
+	stat_chips["leverage"].text = "LEVERAGE  %+d" % Campaign.independent_leverage()
+	stat_chips["role"].text = Campaign.specialization.to_upper() if not Campaign.specialization.is_empty() else "UNASSIGNED"
+	stat_chips["credits"].text = "CREDITS  %d" % Campaign.available_credits()
+	stat_chips["rook"].text = "ROOK  %s (%+d)" % [Campaign.rook_relationship().to_upper(), Campaign.rook_reputation()]
 
 func refresh_favour() -> void:
 	refresh_summary()
@@ -135,11 +165,22 @@ func commit_favour() -> void:
 	if not success:
 		favour_status.text += "\nUnable to save decision. No changes made."
 
-func line(parent: VBoxContainer, message: String, font_size: int, tint: Color) -> Label:
+# A framed block that groups one section's lines, edged in the section's colour.
+func card(parent: VBoxContainer, tint: Color) -> VBoxContainer:
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", FieldHud.surface(tint, 0.92))
+	parent.add_child(frame)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	frame.add_child(column)
+	return column
+
+func line(parent: Container, message: String, font_size: int, tint: Color) -> Label:
 	var label := Label.new()
 	label.text = message
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", font_size)
+	Typography.title(label, font_size)
 	label.add_theme_color_override("font_color", tint)
 	parent.add_child(label)
 	return label

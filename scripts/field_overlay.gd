@@ -1,0 +1,260 @@
+extends Control
+# What the player needs to read at a glance, drawn over the world: where the
+# objective is, which guards are catching on, and from which side.
+
+const Inventory = preload("res://scripts/inventory.gd")
+const FieldHud = preload("res://scripts/field_hud_style.gd")
+const AwarenessHud = preload("res://scripts/awareness_hud.gd")
+
+# Mirrors of guard.gd values, read through get().
+const ALERT := 2
+const SEARCH := 3
+const COVER := 5
+
+const EDGE := 46.0
+const MARK_HEIGHT := 2.55
+const SceneGroups := preload("res://scripts/scene_groups.gd")
+const ARC_RADIUS := 156.0
+const OBJECTIVE_HIDDEN := Vector3.INF
+
+var player: CharacterBody3D
+var guards: Array[Node] = []
+var objective := OBJECTIVE_HIDDEN
+var objective_name := ""
+# Keys worth pointing out: see doors.gd.
+var wanted_keys: Dictionary = {}
+var objective_tint := FieldHud.ACCENT
+var search_spans: Dictionary = {}
+var walled: Dictionary = {}
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+# A search behind a wall is not something the agent can see.
+func _physics_process(_delta: float) -> void:
+	walled.clear()
+	if not is_instance_valid(player) or not player.is_inside_tree():
+		return
+	var camera: Camera3D = player.get("camera")
+	if not is_instance_valid(camera) or not camera.is_inside_tree():
+		return
+	var space := player.get_world_3d().direct_space_state
+	for guard in guards:
+		if is_instance_valid(guard) and mood_of(guard) == "searching":
+			var head: Vector3 = (guard as Node3D).global_position + Vector3(0, 1.6, 0)
+			var query := PhysicsRayQueryParameters3D.create(camera.global_position, head)
+			query.exclude = [player.get_rid(), (guard as CollisionObject3D).get_rid()]
+			if not space.intersect_ray(query).is_empty():
+				walled[guard.get_instance_id()] = true
+
+func _process(_delta: float) -> void:
+	for guard in guards:
+		if is_instance_valid(guard):
+			# The floating text stays only for searches; the rest is drawn here.
+			var label: Label3D = guard.get("status")
+			if is_instance_valid(label):
+				label.visible = int(guard.get("health")) > 0 and int(guard.get("state")) in [SEARCH, COVER]
+				if label.visible:
+					tidy_label(label, TAG_PIXEL)
+			var talk: Label3D = guard.get("speech")
+			if is_instance_valid(talk) and talk.visible:
+				tidy_label(talk, 0.0038)
+	# Bystanders talk too, and they are the ones he walks right up to.
+	if is_instance_valid(player):
+		for bystander in SceneGroups.under(player.get_parent(), ["civilians"]):
+			var talk: Label3D = bystander.get("speech")
+			if is_instance_valid(talk) and not talk.text.is_empty():
+				tidy_label(talk, 0.004)
+	queue_redraw()
+
+# A floating tag shrinks as the camera comes close (it was covering the HUD) and
+# fades out with distance, so far-off guards do not clutter the view.
+const TAG_NEAR := 9.0
+const TAG_FADE_FROM := 20.0
+const TAG_FADE_TO := 32.0
+const TAG_PIXEL := 0.004
+
+func tidy_label(label: Label3D, base: float) -> void:
+	var camera: Camera3D = player.get("camera") if is_instance_valid(player) else null
+	if not is_instance_valid(camera) or not camera.is_inside_tree() or not label.is_inside_tree():
+		return
+	var gap := camera.global_position.distance_to(label.global_position)
+	label.pixel_size = base * clampf(gap / TAG_NEAR, 0.45, 1.0)
+	label.modulate.a = clampf(1.0 - (gap - TAG_FADE_FROM) / (TAG_FADE_TO - TAG_FADE_FROM), 0.0, 1.0)
+
+# The exposure meter sits along the bottom; the objective mark stays above it.
+const FOOT_ROOM := 118.0
+
+static func objective_anchor(screen: Vector2, behind: bool, area: Vector2) -> Vector2:
+	var at := edge_anchor(screen, behind, area, EDGE)
+	at.y = minf(at.y, area.y - FOOT_ROOM)
+	return at
+
+# Where an off-screen point's marker sits: on the border, toward the point.
+static func edge_anchor(screen: Vector2, behind: bool, area: Vector2, margin: float) -> Vector2:
+	var centre := area * 0.5
+	var offset := screen - centre
+	# A point behind the camera projects mirrored; flip it and keep it low.
+	if behind:
+		offset = -offset
+		offset.y = absf(offset.y) + area.y
+	var half := centre - Vector2(margin, margin)
+	if not behind and absf(offset.x) <= half.x and absf(offset.y) <= half.y:
+		return screen
+	var scale_to_edge := minf(half.x / maxf(absf(offset.x), 0.001), half.y / maxf(absf(offset.y), 0.001))
+	return centre + offset * scale_to_edge
+
+# Angle of a world point around the player as seen by the camera: zero is
+# straight ahead, positive is to the right.
+static func bearing(view: Basis, from: Vector3, to: Vector3) -> float:
+	var local := view.inverse() * (to - from)
+	return atan2(local.x, -local.z)
+
+# How worried a guard looks: "", "curious", "searching" or "alert".
+static func mood_of(guard: Node) -> String:
+	if int(guard.get("health")) <= 0:
+		return ""
+	var state := int(guard.get("state"))
+	if state == ALERT:
+		return "alert"
+	if state == COVER:
+		return "alert"
+	if state == SEARCH:
+		return "searching"
+	return "curious" if float(guard.get("suspicion")) > 0.0 else ""
+
+func _draw() -> void:
+	if not is_instance_valid(player) or not bool(player.get("controls_enabled")):
+		return
+	var camera: Camera3D = player.get("camera")
+	if not is_instance_valid(camera) or not camera.is_inside_tree():
+		return
+	draw_objective(camera)
+	var serious := serious_guards()
+	for guard in guards:
+		if is_instance_valid(guard):
+			draw_guard(camera, guard, serious.has(guard.get_instance_id()))
+	draw_keys(camera)
+
+# Who has the key to a door the agent could not pick, while he can be seen.
+const KEY_RANGE := 30.0
+
+func carries_wanted(guard: Node) -> bool:
+	return guard.get_meta("keys", []).any(func(key): return wanted_keys.has(str(key["id"])) and not Inventory.has_key(str(key["id"])))
+
+func draw_keys(camera: Camera3D) -> void:
+	if wanted_keys.is_empty():
+		return
+	for guard in guards:
+		if not is_instance_valid(guard) or not carries_wanted(guard):
+			continue
+		var head := (guard as Node3D).global_position + Vector3(0, 2.3 if int(guard.get("health")) > 0 else 0.6, 0)
+		if camera.is_position_behind(head) or camera.global_position.distance_to(head) > KEY_RANGE:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(camera.global_position, head)
+		query.exclude = [player.get_rid(), (guard as CollisionObject3D).get_rid()]
+		if player.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			text_at(camera.unproject_position(head) + Vector2(0, -16), "KEY", 14, FieldHud.AMBER)
+
+# The few guards who get a full marker; a whole garrison on alert gets dots.
+func serious_guards() -> Dictionary:
+	var readings := []
+	for guard in guards:
+		if not is_instance_valid(guard) or mood_of(guard).is_empty():
+			continue
+		var rank: float = {"alert": 3.0, "searching": 2.0, "curious": 1.0}[mood_of(guard)]
+		readings.append({"value": rank + (1.0 if bool(guard.get("watching")) else 0.0), "distance": player.global_position.distance_to((guard as Node3D).global_position), "id": guard.get_instance_id()})
+	var picked := {}
+	for reading in AwarenessHud.most_serious(readings):
+		picked[reading["id"]] = true
+	return picked
+
+func draw_objective(camera: Camera3D) -> void:
+	if not objective.is_finite():
+		return
+	var behind := camera.is_position_behind(objective)
+	var projected := camera.unproject_position(objective + Vector3(0, 0.75, 0))
+	var at := objective_anchor(projected, behind, size)
+	var metres := player.global_position.distance_to(objective)
+	var line := "%s  %d m" % [objective_name, roundi(metres)]
+	# In view it is a diamond on the spot; out of view, an arrow for which way to turn.
+	if not behind and Rect2(Vector2.ZERO, size).has_point(projected):
+		diamond(at, 8.0, objective_tint, true)
+	else:
+		arrow(at, turn_way(bearing(camera.global_transform.basis, player.global_position, objective), behind, at - size * 0.5), objective_tint)
+		if behind:
+			line += "  ·  BEHIND"
+	text_at(at + Vector2(0, 28), line, 13, objective_tint)
+
+# Which way an arrow points for something out of view: toward the side to turn to
+# when it is behind, straight down only when it is dead astern.
+static func turn_way(angle: float, behind: bool, outward: Vector2) -> Vector2:
+	if not behind:
+		return outward.normalized()
+	if absf(angle) > deg_to_rad(165.0):
+		return Vector2.DOWN
+	return Vector2.RIGHT if angle > 0.0 else Vector2.LEFT
+
+func arrow(at: Vector2, way: Vector2, tint: Color) -> void:
+	var side := way.orthogonal() * 10.0
+	var points := PackedVector2Array([at + way * 13.0, at - way * 7.0 + side, at - way * 7.0 - side])
+	draw_colored_polygon(points, tint)
+	points.append(points[0])
+	draw_polyline(points, Color(0, 0, 0, 0.8), 2.0, true)
+
+func draw_guard(camera: Camera3D, guard: Node, full := true) -> void:
+	var mood := mood_of(guard)
+	if mood.is_empty():
+		search_spans.erase(guard.get_instance_id())
+		return
+	var body := guard as Node3D
+	var tint := FieldHud.CRITICAL if mood == "alert" else FieldHud.AMBER
+	var suspicion := clampf(float(guard.get("suspicion")), 0.0, 1.0)
+	# Somebody who has eyes on the agent is flagged around the crosshair.
+	if full and bool(guard.get("watching")):
+		var turn := bearing(camera.global_transform.basis, player.global_position, body.global_position) - PI * 0.5
+		var spread := 0.16 + 0.30 * suspicion
+		draw_arc(size * 0.5, ARC_RADIUS, turn - spread, turn + spread, 20, Color(0, 0, 0, 0.6), 9.0, true)
+		draw_arc(size * 0.5, ARC_RADIUS, turn - spread, turn + spread, 20, tint, 5.0, true)
+	var head := body.global_position + Vector3(0, MARK_HEIGHT, 0)
+	var behind := camera.is_position_behind(head)
+	var projected := camera.unproject_position(head)
+	var on_screen := not behind and Rect2(Vector2.ZERO, size).has_point(projected)
+	# Calm searches out of view stay out of the way.
+	if mood == "searching" and walled.has(guard.get_instance_id()):
+		return
+	# Off screen is the edge arrows' job (awareness_hud.gd), which caps them.
+	if not on_screen:
+		return
+	var at := projected
+	if not full:
+		diamond(at, 5.0, tint, true)
+		return
+	diamond(at, 13.0, tint, mood == "alert")
+	match mood:
+		"curious":
+			draw_rect(Rect2(at + Vector2(-13, 17), Vector2(26, 4)), Color(0, 0, 0, 0.6))
+			draw_rect(Rect2(at + Vector2(-13, 17), Vector2(26 * suspicion, 4)), tint)
+		"searching":
+			# The ring runs down with the time the guard keeps looking.
+			var id := guard.get_instance_id()
+			var left := float(guard.get("search_remaining"))
+			search_spans[id] = maxf(left, float(search_spans.get(id, 0.001)))
+			var share := left / float(search_spans[id])
+			draw_arc(at, 18.0, -PI * 0.5, -PI * 0.5 + TAU * share, 32, tint, 2.5, true)
+	text_at(at + Vector2(0, 6), "!" if mood == "alert" else "?", 17, Color(0.06, 0.05, 0.04) if mood == "alert" else tint)
+
+func diamond(at: Vector2, radius: float, tint: Color, filled: bool) -> void:
+	var points := PackedVector2Array([at + Vector2(0, -radius), at + Vector2(radius, 0), at + Vector2(0, radius), at + Vector2(-radius, 0)])
+	draw_colored_polygon(points, tint if filled else Color(0.035, 0.06, 0.075, 0.85))
+	points.append(points[0])
+	draw_polyline(points, tint, 2.0, true)
+
+func text_at(at: Vector2, line: String, font_size: int, tint: Color) -> void:
+	var font := ThemeDB.fallback_font
+	font_size = FieldHud.sized(font_size)
+	var width := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var origin := at - Vector2(width * 0.5, 0)
+	draw_string_outline(font, origin, line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(0, 0, 0, 0.8))
+	draw_string(font, origin, line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tint)

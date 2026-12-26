@@ -8,13 +8,23 @@ var voice: AudioStreamPlayer3D
 var applied_volume := -1.0
 
 static func profile_for(operation: String) -> String:
+	if preload("res://scripts/job_board.gd").is_job(operation):
+		return preload("res://scripts/job_board.gd").offer(operation)["site"]
 	match operation:
 		"unexpected_guest":
 			return "hotel"
-		"silent_archive":
+		"silent_archive", "open_line":
 			return "archive"
 		"night_relay":
 			return "relay"
+		"counting_room", "last_orders":
+			return "casino"
+		"pier_nine", "loose_wheel":
+			return "docks"
+		"salt_villa":
+			return "villa"
+		"saints_eve":
+			return "old_town"
 	return "safehouse"
 
 # Integer frequencies and periodic modulation keep the loop boundary continuous.
@@ -35,6 +45,22 @@ static func make_loop(kind: String) -> AudioStreamWAV:
 			fundamental = 60.0
 			overtone = 180.0
 			texture = 301.0
+		"docks":
+			fundamental = 46.0
+			overtone = 92.0
+			texture = 199.0
+		"villa":
+			fundamental = 40.0
+			overtone = 100.0
+			texture = 163.0
+		"old_town":
+			fundamental = 49.0
+			overtone = 147.0
+			texture = 251.0
+		"casino":
+			fundamental = 55.0
+			overtone = 110.0
+			texture = 277.0
 	var samples := PackedByteArray()
 	samples.resize(FRAMES * 2)
 	for i in range(FRAMES):

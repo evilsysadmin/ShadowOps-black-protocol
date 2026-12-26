@@ -1,28 +1,44 @@
 extends Node3D
 
+const Typography = preload("res://scripts/typography.gd")
+const MeshKit = preload("res://scripts/mesh_kit.gd")
+const SurfaceKit = preload("res://scripts/surface_kit.gd")
+
 # Scene-local immutable resources shared by identical decorative and solid blocks.
 var box_mesh_cache: Dictionary = {}
 var opaque_material_cache: Dictionary = {}
-var emissive_material_cache: Dictionary = {}
 
 const TERMINAL := Vector3(0, 1.25, -3.0)
 const DOSSIER := Vector3(2.65, 1.25, -3.6)
 const ARMORY := Vector3(-2.65, 1.25, -3.6)
-const WALL := Color(0.19, 0.22, 0.25)
+const LOCKERS := Vector3(2.95, 1.25, 1.0)
+const BED := Vector3(-2.2, 1.25, 1.5)
+const Hideout = preload("res://scripts/hideout.gd")
+const LevelMap = preload("res://scripts/level_map.gd")
+const Reputation = preload("res://scripts/reputation.gd")
+const Progress = preload("res://scripts/progress.gd")
+const SkillsPanel = preload("res://scripts/skills_panel.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
+const SET_MAP := "res://data/maps/safehouse.json"
+const PLATE := Color(0.06, 0.09, 0.10)
+const TAPE := Color(0.45, 0.42, 0.30)
+const WALL := Color(0.34, 0.34, 0.33)
+# Flat paint: the joists across it give it its scale.
+const CEILING := Color(0.185, 0.215, 0.245)
 const WOOD := Color(0.29, 0.19, 0.13)
-const METAL := Color(0.13, 0.17, 0.19)
 const BRASS := Color(0.60, 0.43, 0.23)
 const TEAL := Color(0.24, 0.70, 0.64)
 const AMBER := Color(0.92, 0.65, 0.29)
-const NIGHT_GLASS := Color(0.035, 0.075, 0.12)
 const INK := Color(0.055, 0.075, 0.085)
 const PAPER := Color(0.72, 0.69, 0.57)
-var art_details: Node3D
 var station_lights: Array[MeshInstance3D] = []
 var active_station_index := -2
 var player: CharacterBody3D
 var prompt: Label
 var requested := false
+var hud: CanvasLayer
+var sheet_button: Button
+var sheet: Control
 
 func _ready() -> void:
 	var world := WorldEnvironment.new()
@@ -32,53 +48,28 @@ func _ready() -> void:
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = Color(0.66, 0.76, 0.88)
 	world.environment.ambient_light_energy = 0.38
+	SurfaceKit.grade(world.environment)
 	add_child(world)
 	block(Vector3(0, -0.15, 0), Vector3(8, 0.3, 10), WOOD)
-	block(Vector3(0, 3.2, 0), Vector3(8, 0.2, 10), WALL)
+	block(Vector3(0, 3.2, 0), Vector3(8, 0.2, 10), CEILING)
 	for side in [-1.0, 1.0]:
 		block(Vector3(side * 4, 1.6, 0), Vector3(0.2, 3.2, 10), WALL)
 		block(Vector3(0, 1.6, side * 5), Vector3(8, 3.2, 0.2), WALL)
-	block(Vector3(0, 0.52, -3.65), Vector3(2.5, 1.04, 0.95), METAL)
-	block(Vector3(0, 1.08, -3.65), Vector3(2.65, 0.10, 1.05), WOOD)
-	block(Vector3(0, 1.38, -3.75), Vector3(0.85, 0.5, 0.12), METAL, false)
-	block(Vector3(0, 1.38, -3.68), Vector3(0.75, 0.4, 0.02), Color(0.18, 0.65, 0.62), false, true)
-	block(Vector3(-2.9, 0.36, 1.5), Vector3(1.1, 0.72, 2.4), Color(0.18, 0.27, 0.28))
-	block(Vector3(-3.38, 0.86, 1.5), Vector3(0.22, 0.7, 2.4), Color(0.18, 0.27, 0.28))
-	block(Vector3(2.95, 0.95, -1.4), Vector3(1.1, 1.9, 1.6), METAL)
-	block(Vector3(2.95, 0.95, 1.0), Vector3(1.1, 1.9, 1.6), METAL)
-	block(Vector3(0, 0.02, 0), Vector3(2.8, 0.03, 4.0), Color(0.11, 0.19, 0.20), false)
 	for z in [-2.5, 2.5]:
 		var light := OmniLight3D.new()
-		light.position = Vector3(0, 2.85, z)
+		light.position = Vector3(0, 2.7, z)
 		light.light_color = Color(1.0, 0.78, 0.52)
 		light.light_energy = 1.9
-		light.shadow_enabled = z < 0.0
+		light.shadow_enabled = z < 0.0 and not GameSettings.light_graphics
 		light.omni_range = 7.0
 		add_child(light)
-		block(Vector3(0, 3.04, z), Vector3(2.0, 0.08, 0.15), Color(1.0, 0.78, 0.52), false, true)
-	block(Vector3(2.65, 0.52, -4.25), Vector3(1.55, 1.04, 0.8), METAL)
-	block(Vector3(2.65, 1.18, -4.32), Vector3(1.35, 0.26, 0.10), Color(0.18, 0.55, 0.52), false, true)
-	block(Vector3(-2.65, 0.52, -4.25), Vector3(1.55, 1.04, 0.8), METAL)
-	block(Vector3(-2.65, 1.16, -4.25), Vector3(1.4, 0.2, 0.55), Color(0.36, 0.40, 0.35), false)
-	var armory_sign := Label3D.new()
-	armory_sign.text = "ARMORY"
-	armory_sign.position = Vector3(-2.65, 2.05, -4.72)
-	armory_sign.font_size = 36
-	armory_sign.pixel_size = 0.004
-	add_child(armory_sign)
-	var dossier_sign := Label3D.new()
-	dossier_sign.text = "FIELD RECORDS"
-	dossier_sign.position = Vector3(2.65, 2.05, -4.72)
-	dossier_sign.font_size = 36
-	dossier_sign.pixel_size = 0.004
-	add_child(dossier_sign)
-	var sign_label := Label3D.new()
-	sign_label.text = "OPERATIONS"
-	sign_label.position = Vector3(0, 2.25, -4.75)
-	sign_label.font_size = 54
-	sign_label.pixel_size = 0.006
-	add_child(sign_label)
-	build_visual_details()
+	build_set()
+	# What a station is called: stencilled on a plate once it exists, scrawled on
+	# a taped-up note while it is still only a plan.
+	wall_sign("ARMORY" if Hideout.has("armory_bench") else "EMPTY CORNER", -2.65, 2.28, Hideout.has("armory_bench"))
+	wall_sign("FIELD RECORDS" if Hideout.has("records_board") else "BARE WALL", 2.65, 2.28, Hideout.has("records_board"))
+	wall_sign("OPERATIONS", 0.0, 2.84, true)
+	build_station_lights()
 	build_nocturnal_details()
 	var ambience := preload("res://scripts/scene_ambience.gd").new()
 	ambience.name = "SceneAmbience"
@@ -90,7 +81,7 @@ func _ready() -> void:
 	player.set("field_mode", false)
 	player.position = Vector3(0, 0.05, 2)
 	add_child(player)
-	var hud := CanvasLayer.new()
+	hud = CanvasLayer.new()
 	hud.layer = 2
 	add_child(hud)
 	var dossier := Label.new()
@@ -99,81 +90,204 @@ func _ready() -> void:
 	dossier.text = "CAMPAIGN | Trust %+d | Leverage %+d" % [Campaign.handler_trust(), Campaign.independent_leverage()]
 	if not Campaign.specialization.is_empty():
 		dossier.text += " | " + Campaign.specialization.capitalize()
+	Reputation.ensure()
+	if Reputation.heat > 0:
+		dossier.text += " | Name: %s (clients hold back %d%%)" % [Reputation.name_for(Reputation.heat), roundi(Reputation.cut_for(Reputation.heat) * 100.0)]
 	hud.add_child(dossier)
+	sheet_button = Button.new()
+	sheet_button.position = Vector2(24, 122)
+	sheet_button.focus_mode = Control.FOCUS_NONE
+	sheet_button.pressed.connect(open_sheet)
+	hud.add_child(sheet_button)
+	refresh_sheet_button()
 	prompt = Label.new()
 	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(prompt)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	prompt.offset_left = -260
-	prompt.offset_right = 260
+	prompt.offset_left = -420
+	prompt.offset_right = 420
 	prompt.offset_top = -70
 	prompt.offset_bottom = -20
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_font_size_override("font_size", 22)
 
-func build_visual_details() -> void:
-	# Render-only details, attached to the existing walls and furniture.
+# Furniture and clutter are level data (tools/build_safehouse.py). Entries tagged
+# "when" or "unless" follow what has been bought for the hideout.
+func build_set() -> void:
+	var map := LevelMap.read(SET_MAP)
+	var shown: Array = []
+	for entry in map.get("place", []):
+		if entry.has("when") and not Hideout.has(entry["when"]):
+			continue
+		if entry.has("unless") and Hideout.has(entry["unless"]):
+			continue
+		shown.append(entry)
+	map["place"] = shown
+	LevelMap.new().build(self, map, LevelMap.read(map.get("tiles", "")), "SafehouseSet")
+
+func wall_sign(text: String, x: float, y: float, fixed: bool) -> void:
+	var width := 0.11 * float(text.length()) + 0.14
+	block(Vector3(x, y, -4.885), Vector3(width, 0.22, 0.02), PLATE if fixed else PAPER, false)
 	for side in [-1.0, 1.0]:
-		block(Vector3(side * 3.87, 0.18, 0), Vector3(0.04, 0.25, 9.7), WOOD, false)
-		block(Vector3(side * 3.86, 2.65, 0), Vector3(0.04, 0.08, 9.7), BRASS, false)
-		block(Vector3(side * 1.34, 0.04, 0), Vector3(0.045, 0.01, 3.92), BRASS, false)
-	for z in [-1.4, 1.0]:
-		for offset in [-0.37, 0.37]:
-			block(Vector3(2.39, 0.97, z + offset), Vector3(0.035, 1.65, 0.69), WALL, false)
-			block(Vector3(2.36, 0.97, z + offset + 0.21), Vector3(0.04, 0.22, 0.035), BRASS, false)
-	for z in [0.82, 1.5, 2.18]:
-		block(Vector3(-2.85, 0.76, z), Vector3(0.83, 0.10, 0.59), Color(0.22, 0.34, 0.34), false)
-	# Operations board: abstract charts, not fictional campaign statistics.
-	block(Vector3(0, 2.72, -4.84), Vector3(2.65, 0.50, 0.08), METAL, false)
-	for x in [-0.84, 0.0, 0.84]:
-		block(Vector3(x, 2.72, -4.78), Vector3(0.73, 0.37, 0.025), Color(0.10, 0.26, 0.27), false, true)
-		for y in [2.62, 2.72, 2.82]:
-			block(Vector3(x, y, -4.76), Vector3(0.52, 0.018, 0.01), TEAL, false, true)
+		var corner := Vector3(x + side * (width * 0.5 - 0.05), y + 0.075 * (1.0 if fixed else 1.45), -4.872)
+		block(corner, Vector3(0.025, 0.025, 0.008) if fixed else Vector3(0.11, 0.06, 0.006), BRASS if fixed else TAPE, false)
+	var label := Label3D.new()
+	label.text = text
+	label.position = Vector3(x, y, -4.868)
+	label.font_size = 30
+	label.font = Typography.HEADING
+	label.pixel_size = 0.0045
+	label.outline_size = 0
+	label.double_sided = false
+	label.modulate = PAPER if fixed else INK
+	add_child(label)
+
+func build_station_lights() -> void:
 	for x in [-2.65, 0.0, 2.65]:
-		block(Vector3(x, 1.40, -4.83), Vector3(1.40, 0.055, 0.03), BRASS, false)
 		var marker := MeshInstance3D.new()
 		var shape := BoxMesh.new()
-		shape.size = Vector3(0.40, 0.045, 0.035)
+		shape.size = Vector3(0.18, 0.022, 0.016)
 		marker.mesh = shape
-		var material := StandardMaterial3D.new()
+		var material := Kinds.standard()
 		material.albedo_color = TEAL
 		material.emission_enabled = true
 		material.emission = TEAL
 		marker.material_override = material
-		marker.position = Vector3(x, 1.48, -4.80)
+		# A little lamp under each station's name.
+		marker.position = Vector3(x, 2.13 if x != 0.0 else 2.705, -4.875)
 		add_child(marker)
 		station_lights.append(marker)
 	var accent := OmniLight3D.new()
 	accent.name = "OperationsAccent"
 	accent.position = Vector3(0, 2.15, -3.9)
 	accent.light_color = TEAL
-	accent.light_energy = 0.7
+	accent.light_energy = 0.45
 	accent.omni_range = 3.5
 	add_child(accent)
 
 # Original generated floor texture: deterministic, no network or asset imports.
+# Old boards running the length of the room: uneven tones, butt ends with their
+# nails, knots, and the paler track where people walk.
 static func parquet_image() -> Image:
-	var image := Image.create(128, 160, false, Image.FORMAT_RGB8)
-	for y in range(160):
-		for x in range(128):
-			var row := floori(float(y) / 8.0)
-			var plank := floori(float(x + (row % 3) * 13) / 39.0)
-			var longitudinal := (x + (row % 3) * 13) % 39
-			var grain := float((y * 17 + floori(float(x) / 7.0) * 11 + row * 23) % 19) / 19.0
-			var tone := float((row * 13 + plank * 7) % 9) * 0.009
-			var wood := Color(0.30 + tone + grain * 0.035, 0.19 + tone * 0.7 + grain * 0.022, 0.115 + tone * 0.45)
-			if y % 8 == 0 or longitudinal == 0:
-				wood = wood.darkened(0.48)
-			image.set_pixel(x, y, wood)
+	var width := 128
+	var length := 256
+	var across := 9
+	var image := Image.create(width, length, false, Image.FORMAT_RGB8)
+	var random := RandomNumberGenerator.new()
+	random.seed = 58
+	var grain := FastNoiseLite.new()
+	grain.seed = 7
+	grain.frequency = 0.09
+	var left := 0
+	for board in range(across):
+		var right := width * (board + 1) / across
+		# Each board is two or three lengths, cut wherever the last one ran out.
+		var cuts: Array[int] = [random.randi_range(0, length - 1)]
+		cuts.append((cuts[0] + random.randi_range(70, 150)) % length)
+		var tones: Array[float] = [random.randf_range(-0.035, 0.035), random.randf_range(-0.035, 0.035)]
+		var knot := Vector2(random.randf_range(left + 3, right - 3), random.randf_range(0, length))
+		for y in range(length):
+			var piece := 0 if posmod(y - cuts[0], length) < posmod(cuts[1] - cuts[0], length) else 1
+			for x in range(left, right):
+				var streak := grain.get_noise_2d(x * 4.0 + piece * 31.0, y * 0.35 + board * 17.0)
+				var tone := tones[piece] + streak * 0.055
+				var wood := Color(0.255 + tone, 0.180 + tone * 0.78, 0.125 + tone * 0.55)
+				var from_knot := Vector2(x - knot.x, (y - knot.y) * 0.45).length()
+				if from_knot < 2.6:
+					wood = wood.darkened(0.42 * (1.0 - from_knot / 2.6))
+				if x == left:
+					wood = wood.darkened(0.62)
+				for cut in cuts:
+					var from_cut := absi(y - cut)
+					if from_cut == 0:
+						wood = wood.darkened(0.55)
+					elif from_cut == 3 and (x == left + 3 or x == right - 3):
+						wood = Color(0.07, 0.06, 0.06)
+				image.set_pixel(x, y, wood)
+		left = right
 	image.generate_mipmaps()
 	return image
 
-func detail(at: Vector3, dimensions: Vector3, tint: Color, glow := false) -> void:
-	block(at, dimensions, tint, false, glow, art_details)
+# Grime and the dark that gathers in corners, painted on: nothing here lights
+# or collides.
+func build_grime(parent: Node3D) -> void:
+	var grime := Node3D.new()
+	grime.name = "Grime"
+	parent.add_child(grime)
+	var fade := shade_material(corner_shade(), 0.62)
+	# Along the foot of each wall (floor and wall), under the ceiling and up the corners.
+	for side in [-1.0, 1.0]:
+		decal(grime, fade, Vector2(9.8, 0.55), Vector3(side * (3.9 - 0.275), 0.022, 0), Vector3(0, -side * PI * 0.5, 0), true)
+		decal(grime, fade, Vector2(7.8, 0.55), Vector3(0, 0.022, side * (4.9 - 0.275)), Vector3(0, PI if side > 0.0 else 0.0, 0), true)
+		for edge in [[0.33, 0.30, PI], [2.84, 0.62, 0.0]]:
+			decal(grime, fade, Vector2(9.8, edge[1]), Vector3(side * 3.868, edge[0], 0), Vector3(0, -side * PI * 0.5, edge[2]))
+			decal(grime, fade, Vector2(7.8, edge[1]), Vector3(0, edge[0], side * 4.868), Vector3(0, PI if side > 0.0 else 0.0, edge[2]))
+		for end in [-1.0, 1.0]:
+			decal(grime, fade, Vector2(3.1, 0.5), Vector3(side * 3.865, 1.55, end * (4.9 - 0.25)), Vector3(0, -side * PI * 0.5, side * end * PI * 0.5))
+			decal(grime, fade, Vector2(3.1, 0.5), Vector3(side * (3.9 - 0.25), 1.55, end * 4.865), Vector3(0, PI if end > 0.0 else 0.0, -side * end * PI * 0.5))
+	# Damp and old marks, where the pipes sweat and by the sink.
+	var random := RandomNumberGenerator.new()
+	random.seed = 91
+	for mark in [[-1, 2.45, -3.6, 1.6], [-1, 0.55, -3.1, 1.3], [-1, 1.9, 3.9, 1.2], [1, 2.4, -3.9, 1.7], [1, 0.5, 3.0, 1.4], [1, 2.3, 4.1, 1.1], [0, 2.3, -1.4, 1.1], [0, 0.5, 1.6, 1.0]]:
+		var blot := shade_material(stain(random.randi()), random.randf_range(0.30, 0.5), Color(0.10, 0.08, 0.04))
+		if mark[0] == 0:
+			decal(grime, blot, Vector2(mark[3], mark[3] * 0.8), Vector3(mark[2], mark[1], -4.866), Vector3.ZERO)
+		else:
+			decal(grime, blot, Vector2(mark[3], mark[3] * 0.8), Vector3(mark[0] * 3.862, mark[1], mark[2]), Vector3(0, -mark[0] * PI * 0.5, 0))
+	# The floor: scuffs in front of the desk, the sink and the lockers.
+	for spot in [[0.0, -2.6, 1.5], [-2.6, 3.8, 1.2], [1.7, 0.2, 1.3], [0.5, 4.1, 1.0]]:
+		decal(grime, shade_material(stain(random.randi()), 0.34), Vector2(spot[2], spot[2]), Vector3(spot[0], 0.026, spot[1]), Vector3(0, random.randf() * TAU, 0), true)
+
+# Dark at the bottom edge, gone by the top.
+static func corner_shade() -> Image:
+	var image := Image.create(4, 64, false, Image.FORMAT_RGBA8)
+	for y in range(64):
+		var near := float(y) / 63.0
+		for x in range(4):
+			image.set_pixel(x, y, Color(1, 1, 1, near * near))
+	return image
+
+# A blotch with a ragged edge and a darker tide line.
+static func stain(seed_value: int) -> Image:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 0.045
+	var image := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	for y in range(96):
+		for x in range(96):
+			var out := Vector2(x - 47.5, y - 47.5).length() / 47.5
+			var body := clampf((0.78 - out + noise.get_noise_2d(x, y) * 0.55) * 3.2, 0.0, 1.0)
+			var tide := 1.0 - clampf(absf(body - 0.45) * 3.0, 0.0, 1.0)
+			image.set_pixel(x, y, Color(1, 1, 1, clampf(body * (0.6 + noise.get_noise_2d(x * 3.0, y * 3.0) * 0.5) + tide * 0.35, 0.0, 1.0)))
+	image.generate_mipmaps()
+	return image
+
+func shade_material(image: Image, strength: float, tint := Color.BLACK) -> StandardMaterial3D:
+	var material := Kinds.flat()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	material.albedo_texture = ImageTexture.create_from_image(image)
+	material.albedo_color = Color(tint.r, tint.g, tint.b, strength)
+	material.texture_repeat = false
+	return material
+
+# A flat card, facing +z before "turn"; "flat" lays it on the floor, its lower
+# edge towards where "turn" leaves -z.
+func decal(parent: Node3D, material: Material, size: Vector2, at: Vector3, turn: Vector3, flat := false) -> void:
+	var card := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = size
+	card.mesh = quad
+	card.material_override = material
+	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	card.position = at
+	card.basis = Basis(Vector3.UP, turn.y) * (Basis(Vector3.RIGHT, -PI * 0.5) if flat else Basis(Vector3.BACK, turn.z))
+	parent.add_child(card)
 
 func build_nocturnal_details() -> void:
 	# Presentation-only: no new StaticBody3D or physics shapes.
-	art_details = Node3D.new()
+	var art_details := Node3D.new()
 	art_details.name = "NocturnalDetails"
 	add_child(art_details)
 	var floor_visual := MeshInstance3D.new()
@@ -181,31 +295,18 @@ func build_nocturnal_details() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(7.78, 9.78)
 	floor_visual.mesh = plane
-	var wood_material := StandardMaterial3D.new()
+	var wood_material := Kinds.standard()
 	wood_material.albedo_texture = ImageTexture.create_from_image(parquet_image())
-	wood_material.roughness = 0.85
-	wood_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# Laid three times over, so a board is the size of a board.
+	wood_material.uv1_scale = Vector3(2.0, 1.4, 1.0)
+	wood_material.albedo_color = Color(0.88, 0.86, 0.86)
+	wood_material.roughness = 0.62
+	wood_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	floor_visual.material_override = wood_material
-	floor_visual.position.y = 0.003
+	floor_visual.position.y = 0.001
 	floor_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	art_details.add_child(floor_visual)
-	# Rug inlay and seams. Preserve the existing flat walkable floor.
-	for side in [-1.0, 1.0]:
-		detail(Vector3(0, 0.039, side * 1.91), Vector3(2.6, 0.006, 0.025), BRASS)
-		detail(Vector3(side * 1.23, 0.039, 0), Vector3(0.02, 0.006, 3.80), Color(0.27, 0.35, 0.33))
-	# Shallow architectural illusion, not an actual opening in the wall.
-	detail(Vector3(-3.865, 2.18, 1.40), Vector3(0.035, 1.25, 2.88), NIGHT_GLASS, true)
-	for i in range(7):
-		var height := 0.29 + float((i * 13) % 5) * 0.115
-		var z := 0.23 + float(i) * 0.39
-		detail(Vector3(-3.827, 1.57 + height * 0.5, z), Vector3(0.025, height, 0.32), INK)
-		for j in range(2):
-			if height > 0.37 + float(j) * 0.17:
-				detail(Vector3(-3.81, 1.73 + float(j) * 0.17, z - 0.06), Vector3(0.008, 0.045, 0.045), AMBER, true)
-	for z in [-0.08, 1.4, 2.88]:
-		detail(Vector3(-3.775, 2.18, z), Vector3(0.10, 1.35, 0.07), METAL)
-	for y in [1.50, 2.18, 2.86]:
-		detail(Vector3(-3.775, y, 1.4), Vector3(0.10, 0.07, 3.03), METAL)
+	build_grime(art_details)
 	var moon := OmniLight3D.new()
 	moon.name = "WindowBlueFill"
 	moon.position = Vector3(-3.30, 2.25, 1.4)
@@ -213,33 +314,13 @@ func build_nocturnal_details() -> void:
 	moon.light_energy = 0.92
 	moon.omni_range = 4.6
 	art_details.add_child(moon)
-	# A working desk: keyboard, paper folder, monitor detail and warm lamp.
-	detail(Vector3(0, 1.145, -3.35), Vector3(0.57, 0.03, 0.19), INK)
-	for i in range(8):
-		for j in range(3):
-			detail(Vector3(-0.23 + float(i) * 0.065, 1.164, -3.40 + float(j) * 0.049), Vector3(0.042, 0.007, 0.030), WALL)
-	for i in range(4):
-		detail(Vector3(-0.16, 1.26 + float(i) * 0.067, -3.664), Vector3(0.27 - float(i % 2) * 0.07, 0.018, 0.007), NIGHT_GLASS)
-	detail(Vector3(0.19, 1.39, -3.664), Vector3(0.18, 0.19, 0.007), NIGHT_GLASS)
-	detail(Vector3(-0.92, 1.145, -3.48), Vector3(0.36, 0.025, 0.27), PAPER)
-	detail(Vector3(-0.92, 1.161, -3.46), Vector3(0.24, 0.007, 0.17), Color(0.36, 0.30, 0.22))
-	detail(Vector3(0.98, 1.15, -3.85), Vector3(0.29, 0.04, 0.24), BRASS)
-	detail(Vector3(0.98, 1.37, -3.90), Vector3(0.045, 0.43, 0.045), METAL)
-	detail(Vector3(0.98, 1.59, -3.82), Vector3(0.32, 0.10, 0.24), METAL)
-	detail(Vector3(0.98, 1.535, -3.82), Vector3(0.27, 0.018, 0.19), AMBER, true)
 	var desk_light := OmniLight3D.new()
 	desk_light.name = "DeskLamp"
-	desk_light.position = Vector3(0.98, 1.48, -3.80)
+	desk_light.position = Vector3(0.95, 1.46, -3.80)
 	desk_light.light_color = Color(1.0, 0.75, 0.42)
-	desk_light.light_energy = 0.65
+	desk_light.light_energy = 0.8
 	desk_light.omni_range = 1.8
 	art_details.add_child(desk_light)
-	# Records and armory have recognizable silhouettes at a glance.
-	for i in range(5):
-		detail(Vector3(2.55 + float(i) * 0.14, 1.98, -1.60), Vector3(0.11, 0.16 + float(i % 3) * 0.035, 0.31), PAPER if i % 2 == 0 else INK)
-	for x in [-3.02, -2.29]:
-		detail(Vector3(x, 1.27, -4.25), Vector3(0.075, 0.026, 0.53), INK)
-	detail(Vector3(-2.65, 1.17, -3.962), Vector3(0.31, 0.075, 0.065), BRASS)
 
 func update_station_lights(active: int) -> void:
 	if active_station_index == active:
@@ -253,29 +334,66 @@ func update_station_lights(active: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		requested = true
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
+		open_sheet()
+
+func refresh_sheet_button() -> void:
+	sheet_button.text = "[K] Agent  ·  " + Progress.summary()
+
+func open_sheet() -> void:
+	if is_instance_valid(sheet):
+		return
+	var captured := Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	player.set("controls_enabled", false)
+	sheet = SkillsPanel.new()
+	sheet.closed.connect(func():
+		sheet = null
+		player.set("controls_enabled", true)
+		Input.mouse_mode = captured
+		refresh_sheet_button())
+	hud.add_child(sheet)
 
 func _physics_process(_delta: float) -> void:
 	var origin := player.global_position + Vector3(0, 1.25, 0)
 	var operations_distance := origin.distance_to(TERMINAL)
 	var dossier_distance := origin.distance_to(DOSSIER)
 	var armory_distance := origin.distance_to(ARMORY)
+	var locker_distance := origin.distance_to(LOCKERS)
+	var bed_distance := origin.distance_to(BED)
 	var destination := ""
 	var active_station := -1
-	prompt.text = "Approach operations, field records or armory"
-	if armory_distance <= 1.65 and armory_distance < minf(operations_distance, dossier_distance):
-		active_station = 0
-		prompt.text = "[E] Armory"
-		destination = "res://scenes/armory.tscn"
+	var has_bench := Hideout.has("armory_bench")
+	var has_board := Hideout.has("records_board")
+	prompt.text = "Approach operations, your locker or the bed"
+	if has_bench or has_board:
+		prompt.text = "Approach operations, field records, armory, your locker or the bed"
+	if bed_distance <= 1.5 and bed_distance < minf(locker_distance, operations_distance):
+		prompt.text = "[E] The bed: fit out the place"
+		destination = "res://scenes/hideout.tscn"
+	elif locker_distance <= 1.45 and locker_distance < minf(minf(operations_distance, dossier_distance), armory_distance):
+		prompt.text = "[E] Footlocker" if not has_bench else "[E] Locker"
+		destination = "res://scenes/locker.tscn"
+	elif armory_distance <= 1.65 and armory_distance < minf(operations_distance, dossier_distance):
+		if has_bench:
+			active_station = 0
+			prompt.text = "[E] Armory"
+			destination = "res://scenes/armory.tscn"
+		else:
+			prompt.text = "An empty corner. Buy a bench from the bed."
 	elif dossier_distance <= 1.65 and dossier_distance < operations_distance:
-		active_station = 2
-		prompt.text = "[E] Field records"
-		destination = "res://scenes/dossier.tscn"
+		if has_board:
+			active_station = 2
+			prompt.text = "[E] Field records"
+			destination = "res://scenes/dossier.tscn"
+		else:
+			prompt.text = "Bare wall. Pin up a board from the bed."
 	elif operations_distance <= 1.65:
 		active_station = 1
 		prompt.text = "[E] Operations terminal"
 		destination = "res://scenes/briefing.tscn"
 	update_station_lights(active_station)
-	if requested and not destination.is_empty() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if requested and not destination.is_empty() and TouchControls.engaged():
 		requested = false
 		var result := SceneTransition.request(destination, navigation_failed)
 		if result != OK:
@@ -286,22 +404,17 @@ func _physics_process(_delta: float) -> void:
 func navigation_failed(_result: int) -> void:
 	prompt.text = "Unable to open station. Try again."
 
-func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow := false, parent: Node3D = null) -> void:
+func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true) -> void:
 	var root := Node3D.new()
 	if solid:
 		root = StaticBody3D.new()
 	root.position = at
-	if parent == null:
-		add_child(root)
-	else:
-		parent.add_child(root)
+	add_child(root)
 	var mesh := MeshInstance3D.new()
 	if not box_mesh_cache.has(dimensions):
-		var geometry := BoxMesh.new()
-		geometry.size = dimensions
-		box_mesh_cache[dimensions] = geometry
+		box_mesh_cache[dimensions] = MeshKit.beveled_box(dimensions)
 	mesh.mesh = box_mesh_cache[dimensions]
-	mesh.material_override = block_material(tint, glow)
+	mesh.material_override = block_material(tint)
 	if not solid:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mesh)
@@ -312,16 +425,20 @@ func block(at: Vector3, dimensions: Vector3, tint: Color, solid := true, glow :=
 		collider.shape = bounds
 		root.add_child(collider)
 
-func block_material(tint: Color, glow: bool) -> StandardMaterial3D:
-	var materials := emissive_material_cache if glow else opaque_material_cache
-	if materials.has(tint):
-		return materials[tint] as StandardMaterial3D
-	var mat := StandardMaterial3D.new()
+func block_material(tint: Color) -> StandardMaterial3D:
+	if opaque_material_cache.has(tint):
+		return opaque_material_cache[tint] as StandardMaterial3D
+	var mat := Kinds.standard()
 	mat.albedo_color = tint
-	mat.roughness = 0.85 if tint == WOOD else 0.6
-	mat.metallic = 0.25 if tint == METAL or tint == BRASS else 0.0
-	if glow:
-		mat.emission_enabled = true
-		mat.emission = tint
-	materials[tint] = mat
+	mat.roughness = 0.85 if tint == WOOD or tint == WALL else 0.6
+	mat.metallic = 0.25 if tint == BRASS else 0.0
+	var surface := ""
+	if tint == WOOD:
+		surface = "wood_planks"
+	elif tint == WALL:
+		surface = "limewash"
+	# The ceiling stays flat paint: any grain reads as cloud overhead.
+	if tint != CEILING:
+		SurfaceKit.finish(mat, surface)
+	opaque_material_cache[tint] = mat
 	return mat

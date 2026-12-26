@@ -1,9 +1,69 @@
 extends Node3D
+const Typography = preload("res://scripts/typography.gd")
+const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 const SceneAmbience = preload("res://scripts/scene_ambience.gd")
+const Jobs = preload("res://scripts/job_board.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const IncidentLog = preload("res://scripts/incident_log.gd")
+const FieldOverlay = preload("res://scripts/field_overlay.gd")
+const SideObjectives = preload("res://scripts/side_objectives.gd")
+const Alarm = preload("res://scripts/alarm.gd")
+const PoliceResponse = preload("res://scripts/police_response.gd")
+const Reputation = preload("res://scripts/reputation.gd")
+const LevelMap = preload("res://scripts/level_map.gd")
+const Score = preload("res://scripts/score.gd")
+const Windows = preload("res://scripts/windows.gd")
+const TraceWatch = preload("res://scripts/trace_watch.gd")
+const Earshot = preload("res://scripts/noise.gd")
+const FirstAid = preload("res://scripts/first_aid.gd")
+const LampWatch = preload("res://scripts/lamp_watch.gd")
+const Doors = preload("res://scripts/doors.gd")
+const Checkpoint = preload("res://scripts/checkpoint.gd")
+const Challenges = preload("res://scripts/challenges.gd")
+const MissionTrace = preload("res://scripts/mission_trace.gd")
+const DebriefScreen = preload("res://scripts/debrief_screen.gd")
+const Progress = preload("res://scripts/progress.gd")
+var trace := MissionTrace.new()
+var debrief_screen: CanvasLayer
+var debrief_shown := false
+const GuardRoutines = preload("res://scripts/guard_routines.gd")
+const FieldRecords = preload("res://scripts/field_records.gd")
+const Footage = preload("res://scripts/footage.gd")
+const AwarenessHud = preload("res://scripts/awareness_hud.gd")
+var side_entries: Array = []
+var alarm_entries: Array = []
+var alarm: Node3D
+var police: Node3D
+# Cameras that have a clear clip of the agent this job (by camera name).
+var footage: Array[String] = []
+var side: Node3D
+var supply_entries: Array = []
+var supplies: Node3D
+var drops: Node3D
+var doors: Node3D
+var door_entries: Array = []
+const BodyDrag = preload("res://scripts/body_drag.gd")
+const BodyLoot = preload("res://scripts/body_loot.gd")
+const LootPanel = preload("res://scripts/loot_panel.gd")
+const Inventory = preload("res://scripts/inventory.gd")
+var drag := BodyDrag.new()
+var stash_entries: Array = []
+# The backs of the parked vehicles, which take a body as well as any cupboard.
+var boot_entries: Array = []
+var failure_veil: ColorRect
+var overlay: Control
+var incident_log := IncidentLog.new()
+const Hideout = preload("res://scripts/hideout.gd")
+const GuardNet = preload("res://scripts/guard_net.gd")
+const NavGrid = preload("res://scripts/nav_grid.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
+var guard_net := GuardNet.new()
+var net_label: Label
+var net_heard := 0
+var incident_panel: Label
 var radio_label: Label
 var radio_remaining := 0.0
 const INTRO_DURATION := 2.8
@@ -18,6 +78,8 @@ enum Stage { RECOVER, EXTRACT, COMPLETE, FAILED, DEBRIEF }
 enum IntelDecision { UNDECIDED, SHARE, RETAIN }
 var intel_decision: IntelDecision = IntelDecision.UNDECIDED
 var campaign_replay := false
+# What this job did to the agent's name, once it is over.
+var reputation_change: Dictionary = {}
 var favour_assignment := false
 var favour_condition_met := false
 var relay_entry_route := ""
@@ -30,6 +92,8 @@ var final_field_report: Dictionary = {}
 
 var intel_point := Vector3(-3.65, 1.38, -3.92)
 var exit_point := Vector3(0, 0.65, 9)
+# Where outsiders called to the site turn up, when that is not the way out.
+var arrival_point := Vector3.INF
 var operation_id := Operations.HOTEL
 const REACH := 1.85
 var stage: Stage = Stage.RECOVER
@@ -41,6 +105,22 @@ var security_label: Label
 var alert_announced := false
 var prompt: Label
 var interact_requested := false
+var search_requested := false
+# What the job just done taught, for the last screen.
+var lesson: Dictionary = {}
+var challenges: Dictionary = {}
+var loot_body: Node3D
+var loot_index := 0
+var loot_panel: PanelContainer
+var loot_notice := ""
+var loot_notice_remaining := 0.0
+var score: Score
+var windows: Windows
+var failure_reason := "Agent incapacitated"
+# A quiet contract is done on the spot: how far along, and when it next clinks.
+const CLINK_EVERY := 1.6
+var work_done := 0.0
+var clink_in := 0.0
 
 func _ready() -> void:
 	player = get_parent().get_node("Agent") as CharacterBody3D
@@ -49,31 +129,109 @@ func _ready() -> void:
 	ambience.profile = SceneAmbience.profile_for(operation_id)
 	ambience.position = Vector3(0, 2.4, -3.0)
 	add_child(ambience)
+	score = Score.new()
+	score.name = "Score"
+	add_child(score)
 	campaign_replay = not favour_assignment and Campaign.operation_completed(operation_id)
-	intel = marker(intel_point, "PACKAGE" if favour_assignment else ("DRIVE" if operation_id == Operations.RELAY else ("LEDGER" if operation_id == Operations.ARCHIVE else "INTEL")), Color(0.28, 0.85, 0.78), false)
+	boot_entries = LevelMap.boots(LevelMap.read(Operations.map_for(operation_id)))
+	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.90, 0.30, 0.24) if operation_id in Operations.CONTRACTS or Jobs.is_job(operation_id) else Color(0.28, 0.85, 0.78), false)
 	exit = marker(exit_point, "EXTRACTION", Color(0.93, 0.72, 0.31), true)
 	exit.hide()
 	var hud := CanvasLayer.new()
 	hud.layer = 2
+	# Red edges close in when the agent goes down; behind every label.
+	failure_veil = ColorRect.new()
+	failure_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	failure_veil.color = Color(0.32, 0.03, 0.03, 0.34)
+	hud.add_child(failure_veil)
+	failure_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	failure_veil.hide()
 	add_child(hud)
+	# First, so every written panel stays on top of the markers.
+	overlay = FieldOverlay.new()
+	overlay.set("player", player)
+	hud.add_child(overlay)
+	side = SideObjectives.new()
+	add_child(side)
+	if Jobs.is_job(operation_id):
+		var at: Vector3 = Jobs.offer(operation_id)["at"]
+		side_entries = side_entries.filter(func(job): return LevelMap.vec(job["at"]).distance_to(at) > 1.0)
+	side.call("setup", side_entries, hud)
+	alarm = Alarm.new()
+	alarm.name = "Alarm"
+	add_child(alarm)
+	var consoles := side_entries.filter(func(job): return job.get("effect", "") == "alarm_off")
+	alarm.call("setup", alarm_entries, consoles[0] if not consoles.is_empty() else {}, hud)
+	police = PoliceResponse.new()
+	police.name = "Police"
+	add_child(police)
+	police.call("setup", self, player, hud)
+	if preload("res://scripts/site_intel.gd").has(operation_id):
+		place_tip_beacons()
+	drops = preload("res://scripts/floor_drops.gd").new()
+	drops.name = "Drops"
+	add_child(drops)
+	supplies = FirstAid.new()
+	supplies.name = "Supplies"
+	add_child(supplies)
+	supplies.call("setup", supply_entries)
+	doors = Doors.new()
+	doors.name = "Doors"
+	add_child(doors)
+	doors.set("player", player)
+	doors.call("setup", door_entries)
+	windows = Windows.new()
+	windows.name = "Windows"
+	add_child(windows)
+	# A side job on the same ground has no map of its own and no windows.
+	if not favour_assignment:
+		windows.setup(LevelMap.read(Operations.map_for(operation_id)).get("windows", []))
+	# Once the level has lit itself.
+	var lamp_watch := LampWatch.new()
+	lamp_watch.name = "LampWatch"
+	add_child(lamp_watch)
+	lamp_watch.watch.call_deferred(get_parent())
+	var trace_watch := TraceWatch.new()
+	trace_watch.name = "TraceWatch"
+	trace_watch.windows = windows
+	trace_watch.doors = doors
+	trace_watch.mission = self
+	add_child(trace_watch)
+	var routines := GuardRoutines.new()
+	routines.name = "Routines"
+	routines.doors = doors
+	add_child(routines)
+	# The first time through the first job.
+	if operation_id == "unexpected_guest" and not favour_assignment and not campaign_replay:
+		var coach := preload("res://scripts/coach.gd").new()
+		coach.name = "Coach"
+		coach.mission = self
+		add_child(coach)
 	objective = Label.new()
-	objective.position = Vector2(24, 88)
-	objective.size.x = 480
+	objective.position = Vector2(24, 20)
+	# Narrow enough to leave the top centre to the alarm and police notices.
+	objective.size.x = 370
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	FieldHud.dress(objective, 17, FieldHud.ACCENT, true)
+	FieldHud.dress(objective, 16, FieldHud.ACCENT, true)
 	hud.add_child(objective)
 	security_label = Label.new()
 	security_label.position = Vector2(24, 147)
 	FieldHud.dress(security_label, 14, FieldHud.MUTED)
 	security_label.text = "SECURITY | No full alert recorded"
+	# Silence is the normal case; the line appears when it stops being true.
+	security_label.hide()
 	hud.add_child(security_label)
+	objective.resized.connect(place_security_label)
 	prompt = Label.new()
 	hud.add_child(prompt)
+	loot_panel = LootPanel.new()
+	hud.add_child(loot_panel)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	prompt.offset_left = -280
 	prompt.offset_right = 280
-	prompt.offset_top = -75
-	prompt.offset_bottom = -25
+	# Clear of the exposure bar, which sits along the very bottom edge.
+	prompt.offset_top = -124
+	prompt.offset_bottom = -74
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	FieldHud.dress(prompt, 20, FieldHud.TEXT)
 	prompt.add_theme_color_override("font_shadow_color", Color.BLACK)
@@ -83,8 +241,8 @@ func _ready() -> void:
 	decision_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(decision_label)
 	decision_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	decision_label.offset_left = -420
-	decision_label.offset_right = 420
+	decision_label.offset_left = -240
+	decision_label.offset_right = 240
 	decision_label.offset_top = -122
 	decision_label.offset_bottom = 122
 	decision_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -111,18 +269,35 @@ func _ready() -> void:
 	radio_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(radio_label)
 	radio_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	radio_label.offset_left = -390
+	radio_label.offset_left = -450
 	radio_label.offset_right = -24
 	radio_label.offset_top = 24
 	radio_label.offset_bottom = 120
 	radio_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	Typography.typed(radio_label)
 	radio_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	FieldHud.dress(radio_label, 17, FieldHud.ACCENT, true)
+	FieldHud.dress(radio_label, 14, FieldHud.ACCENT, true)
 	radio_label.add_theme_color_override("font_shadow_color", Color.BLACK)
 	radio_label.add_theme_constant_override("shadow_offset_x", 2)
 	radio_label.add_theme_constant_override("shadow_offset_y", 2)
 	if favour_assignment:
 		show_radio(Campaign.relay_recorded_route.to_upper() + " / Recover my package. " + Campaign.favour_assignment_condition())
+	elif operation_id == Operations.NIGHT_VISIT:
+		show_radio("AGENT / Somebody is in the flat. Bag first, then the fire escape.")
+	elif operation_id == Operations.VILLA:
+		show_radio("HANDLER / Varga's drive is in the study, behind the hall. His security chief carries the key, or work the lock. Your boat is at the jetty on the far side, so do not come back the way you went in.")
+	elif operation_id == Operations.FEAST:
+		show_radio("HANDLER / The whole town is in the square, so walk with it. Keep the gun away. The deeds are in the notary's safe at the back of the palazzo; his steward carries the key. A car waits in the lane behind.")
+	elif operation_id == Operations.DOCKS:
+		show_radio("HANDLER / The manifest is in the harbour master's office, in the admin block on the far side of the yard. The foreman carries the key; the records keyholder carries another. Or work the lock. Mind the cameras.")
+	elif Operations.is_quiet(operation_id):
+		show_radio(Operations.quiet_of(operation_id)["radio"])
+	elif Jobs.is_job(operation_id):
+		show_radio(Jobs.offer(operation_id)["radio"])
+	elif operation_id == Operations.CONTRACT:
+		show_radio("AGENT / Ferrant. Pale suit, one bodyguard. He never stays anywhere long, and if he bolts it is for his car out front.")
+	elif operation_id == Operations.CASINO:
+		show_radio("HANDLER / The Corvo family keeps the real books in the counting room safe. Quiet in, quiet out.")
 	elif operation_id == Operations.RELAY:
 		relay_entry_route = Campaign.relay_route()
 		var route := relay_entry_route
@@ -130,16 +305,101 @@ func _ready() -> void:
 		show_radio(sender + " / Locate the relay drive and return to the entry point.")
 	else:
 		show_radio(Handler.deployment_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))
+	build_guard_net(hud)
 	build_operation_intro(hud)
+	build_incident_panel(hud)
 	refresh_objective()
+	# Back from the checkpoint: put things right once the whole level is in.
+	if Checkpoint.resume and Checkpoint.has_for(get_parent()):
+		restore_checkpoint.call_deferred()
+	else:
+		Checkpoint.clear()
+	Checkpoint.resume = false
+
+# Bottom left, clear of the health bar and narrower than the intro card's margin.
+func build_guard_net(hud: CanvasLayer) -> void:
+	net_label = Label.new()
+	net_label.name = "GuardNet"
+	net_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	net_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	FieldHud.dress(net_label, 14, FieldHud.TEXT)
+	net_label.add_theme_stylebox_override("normal", FieldHud.surface(FieldHud.AMBER, 0.82))
+	hud.add_child(net_label)
+	net_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	net_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	net_label.offset_left = 24
+	net_label.offset_right = 344
+	net_label.offset_bottom = -92
+	net_label.offset_top = -92
+	if TouchControls.active:
+		# The stick lives in that corner.
+		net_label.offset_bottom = -340
+		net_label.offset_top = -340
+	net_label.hide()
+
+func advance_guard_net(delta: float) -> void:
+	if not bool(player.get("controls_enabled")):
+		return
+	guard_net.advance(delta, get_parent())
+	# Their private channel stays private unless the hideout has a scanner.
+	if guard_net.text.is_empty() or not Hideout.hears_guard_net():
+		net_label.hide()
+		return
+	net_label.text = "INTERCEPT · GUARD NET\n%s / %s" % [guard_net.speaker, guard_net.text]
+	net_label.show()
+	if guard_net.exchanges_started > net_heard:
+		net_heard = guard_net.exchanges_started
+		player.call("play_cue", "squelch")
+
+func build_incident_panel(hud: CanvasLayer) -> void:
+	incident_panel = Label.new()
+	incident_panel.name = "IncidentReview"
+	incident_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	incident_panel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	FieldHud.dress(incident_panel, 17, FieldHud.TEXT, true)
+	incident_panel.add_theme_stylebox_override("normal", FieldHud.surface(FieldHud.CRITICAL, 0.97))
+	hud.add_child(incident_panel)
+	incident_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	incident_panel.offset_left = -360
+	incident_panel.offset_right = 360
+	incident_panel.offset_top = -230
+	incident_panel.offset_bottom = 230
+	incident_panel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	incident_panel.hide()
+
+func toggle_incident_review() -> void:
+	if stage != Stage.COMPLETE and stage != Stage.FAILED and stage != Stage.DEBRIEF:
+		return
+	if incident_panel.visible:
+		incident_panel.hide()
+		return
+	incident_log.observe(elapsed_seconds, get_parent())
+	incident_panel.text = incident_log.compose(Operations.title_for(operation_id), elapsed_seconds, stage == Stage.FAILED)
+	incident_panel.show()
 
 static func intro_heading(operation: String, is_favour: bool) -> String:
 	return "RETURN FAVOUR" if is_favour else Operations.title_for(operation)
 
 static func intro_context(operation: String, is_favour: bool, intel_choice: String, route: String, replay: bool) -> String:
-	var context := "HOTEL / RECEPTION"
+	var context := "HOTEL / ARRIVAL"
 	if is_favour:
 		context = "CONTACT ASSIGNMENT / " + route.to_upper()
+	elif operation == Operations.NIGHT_VISIT:
+		context = "YOUR FLAT / 3 AM"
+	elif operation == Operations.VILLA:
+		context = "SALT VILLA / COAST ROAD"
+	elif operation == Operations.FEAST:
+		context = "SAN AURELIO / THE SOUTH GATE"
+	elif operation == Operations.DOCKS:
+		context = "PIER NINE / SOUTH GATE"
+	elif operation == Operations.CASINO:
+		context = "GILDED LILY / SERVICE ENTRANCE"
+	elif Operations.is_quiet(operation):
+		context = Operations.quiet_of(operation)["context"]
+	elif Jobs.is_job(operation):
+		context = Jobs.offer(operation)["context"]
+	elif operation == Operations.CONTRACT:
+		context = "GILDED LILY / A PAID JOB"
 	elif operation == Operations.ARCHIVE:
 		context = "RESTRICTED ARCHIVE / " + ("SERVICE ACCESS" if intel_choice == "share" else "MAIN ACCESS")
 	elif operation == Operations.RELAY:
@@ -156,13 +416,15 @@ func build_operation_intro(hud: CanvasLayer) -> void:
 	intro_card = PanelContainer.new()
 	intro_card.name = "OperationTitle"
 	intro_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	intro_card.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.78))
+	intro_card.add_theme_stylebox_override("panel", FieldHud.surface(FieldHud.ACCENT, 0.92))
 	hud.add_child(intro_card)
-	intro_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	intro_card.offset_left = -270
-	intro_card.offset_right = 270
-	intro_card.offset_top = -202
-	intro_card.offset_bottom = -105
+	# Upper third: clear of the agent standing at screen centre, the health
+	# bar and the controls hint in the corners.
+	intro_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	intro_card.offset_left = -240
+	intro_card.offset_right = 240
+	intro_card.offset_top = 186
+	intro_card.offset_bottom = 268
 	var lines := VBoxContainer.new()
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.add_theme_constant_override("separation", 3)
@@ -194,6 +456,18 @@ func advance_operation_intro(delta: float) -> void:
 	else:
 		intro_card.modulate.a = minf(1.0, intro_remaining / INTRO_FADE)
 
+# A tip-off marks every side job in the level, readable through walls.
+func place_tip_beacons() -> void:
+	for entry in side_entries:
+		var beacon := marker(LevelMap.vec(entry["at"]) + Vector3(0, 0.3, 0), str(entry.get("label", "")), Color(0.55, 0.9, 0.6), false)
+		for child in beacon.get_children():
+			var label := child as Label3D
+			if label != null:
+				label.no_depth_test = true
+				label.font_size = 28
+				label.font = Typography.HEADING
+				label.position.y = 0.6
+
 func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node3D:
 	var root := Node3D.new()
 	root.position = at
@@ -203,7 +477,7 @@ func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node
 	geometry.size = Vector3(1.45, 0.035, 1.45) if floor_marker else Vector3(0.22, 0.06, 0.16)
 	mesh.mesh = geometry
 	mesh.position.y = -0.62 if floor_marker else 0.0
-	var mat := StandardMaterial3D.new()
+	var mat := Kinds.standard()
 	mat.albedo_color = tint
 	mat.emission_enabled = true
 	mat.emission = tint
@@ -213,14 +487,41 @@ func marker(at: Vector3, title: String, tint: Color, floor_marker: bool) -> Node
 	label.text = title
 	label.position.y = 0.45
 	label.font_size = 38
+	label.font = Typography.HEADING
 	label.pixel_size = 0.004
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.modulate = tint
 	root.add_child(label)
 	return root
 
+# The corner stacks downwards: the objective, the F1 reminder, then the alert line.
+# The reminder is the agent's, so it is moved out of the way from here.
+func place_security_label() -> void:
+	var top := objective.position.y + objective.size.y + 6.0
+	var agent := get_parent().get_node_or_null("Agent")
+	var hud: CanvasLayer = agent.get("field_hud") if agent != null else null
+	var hint: Label = hud.get_node_or_null("ControlsHint") if hud != null else null
+	if hint != null and hint.visible:
+		hint.position.y = top
+		top += hint.get_combined_minimum_size().y + 4.0
+	security_label.position.y = top
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if debrief_open():
+		# Nothing underneath is chosen blind: put the screen away first.
+		if event.physical_keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_I]:
+			debrief_screen.hide()
+		elif event.physical_keycode == KEY_R:
+			return_to_safehouse()
+		if event.physical_keycode != KEY_I:
+			return
+	if event.physical_keycode == KEY_I:
+		toggle_incident_review()
+		return
+	# The review covers the debrief; no blind choices underneath it.
+	if incident_panel.visible and event.physical_keycode != KEY_R:
 		return
 	if stage == Stage.DEBRIEF:
 		if favour_assignment:
@@ -252,46 +553,292 @@ func _unhandled_input(event: InputEvent) -> void:
 			specialization_save_failed = not Campaign.choose_specialization(skill)
 			refresh_objective()
 			return
-	if event.physical_keycode == KEY_R and (stage == Stage.COMPLETE or stage == Stage.FAILED):
+	if event.physical_keycode == KEY_C and stage == Stage.FAILED and Checkpoint.has_for(get_parent()):
+		resume_from_checkpoint()
+	elif event.physical_keycode == KEY_T and stage == Stage.FAILED:
+		retry_operation()
+	elif event.physical_keycode == KEY_R and (stage == Stage.COMPLETE or stage == Stage.FAILED):
 		return_to_safehouse()
-	elif event.physical_keycode == KEY_E and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event.physical_keycode == KEY_E and pointer_captured():
 		interact_requested = true
+	elif event.physical_keycode == KEY_G and pointer_captured():
+		search_requested = true
+	elif loot_body != null and pointer_captured() and event.physical_keycode == KEY_T:
+		loot_everything()
+	elif loot_body != null and pointer_captured() and event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9:
+		loot_slot(event.physical_keycode - KEY_1)
+
+# The keys that currently do something on the debrief, for touch screens.
+func touch_choices() -> Array:
+	if debrief_open():
+		return [["Continue", KEY_SPACE], ["Safehouse", KEY_R]]
+	if incident_panel.visible:
+		return [["Close report", KEY_I], ["Safehouse", KEY_R]]
+	var result: Array = []
+	if stage == Stage.DEBRIEF:
+		if favour_assignment:
+			result = [["1 · Honour", KEY_1], ["2 · Divert", KEY_2], ["3 · Retain", KEY_3], ["Leave", KEY_R]]
+		else:
+			result = [["1 · Share file", KEY_1], ["2 · Retain file", KEY_2]]
+	elif stage == Stage.COMPLETE or stage == Stage.FAILED:
+		if stage == Stage.COMPLETE and not favour_assignment and Campaign.has_skill_point():
+			result = [["3 · Resilience", KEY_3], ["4 · Infiltration", KEY_4], ["5 · Mobility", KEY_5]]
+		if stage == Stage.FAILED:
+			if Checkpoint.has_for(get_parent()):
+				result.append(["Checkpoint", KEY_C])
+			result.append(["Try again", KEY_T])
+		result.append(["Safehouse", KEY_R])
+	if not result.is_empty() and report_label.visible and report_label.text.contains("[I]"):
+		result.append(["Enemy report", KEY_I])
+	return result
+
+func open_loot(body: Node3D, index: int) -> void:
+	if player.get("field_inventory") != null:
+		player.get("field_inventory").call("close")
+	loot_body = body
+	loot_index = index
+	# Silent, but still nothing a bystander would take for minding your own business.
+	player.call("act_openly")
+	refresh_loot()
+
+func close_loot() -> void:
+	loot_body = null
+	if is_instance_valid(loot_panel):
+		loot_panel.hide()
+
+func refresh_loot() -> void:
+	if loot_body == null or not is_instance_valid(loot_panel):
+		return
+	var kind := str(loot_body.get("kind"))
+	var weight := Inventory.carried_weight(BodyLoot.spare_rounds(player), BodyLoot.spare_lures(player))
+	loot_panel.call("show_items", "SEARCHING  ·  %s" % ("HEAVY GUARD" if kind == "heavy" else "GUARD"), BodyLoot.items(loot_body, loot_index), str(player.get("combat").get("weapon_id")),
+		"Carrying %.1f / %.1f kg" % [weight, Inventory.capacity()], weight, Inventory.capacity())
+
+func loot_slot(shown: int) -> void:
+	# The panel lists only what is left, so key N is the Nth row shown.
+	var slot: int = int(loot_panel.call("slot_for", shown)) if is_instance_valid(loot_panel) else shown
+	if slot < 0:
+		return
+	var note := BodyLoot.take(loot_body, loot_index, slot, player)
+	if not note.is_empty():
+		loot_notice = note
+		loot_notice_remaining = 3.0
+		player.call("act_openly")
+	refresh_loot()
+
+func loot_everything() -> void:
+	var note := BodyLoot.take_all(loot_body, loot_index, player)
+	if not note.is_empty():
+		loot_notice = note
+		loot_notice_remaining = 3.0
+		player.call("act_openly")
+	refresh_loot()
 
 func return_to_safehouse() -> void:
 	var result := SceneTransition.request("res://scenes/safehouse.tscn", return_failed)
 	if result != OK:
 		return_failed(result)
 
+# A failed run changes nothing in the campaign, so the same job can start again.
+func retry_path() -> String:
+	var scene := get_tree().current_scene
+	return scene.scene_file_path if is_instance_valid(scene) else ""
+
+func retry_operation() -> void:
+	var result := SceneTransition.request(retry_path(), return_failed)
+	if result != OK:
+		return_failed(result)
+
 func return_failed(_result: int) -> void:
-	prompt.text = "Unable to return to safehouse. Press R to retry."
+	prompt.text = "Unable to leave the operation. Press R to return to the safehouse."
+
+var ticks_run := 0
+
+# The navigation grid takes most of a second on a big site: it is built as the
+# level opens, not on the first shot. The second tick, when physics has every wall.
+func warm_navigation() -> void:
+	if ticks_run >= 2:
+		return
+	ticks_run += 1
+	if ticks_run == 2:
+		NavGrid.for_level(get_parent())
 
 func _physics_process(delta: float) -> void:
+	warm_navigation()
+	advance_score(delta)
 	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:
 		interact_requested = false
 		return
 	elapsed_seconds += delta
+	incident_log.observe(elapsed_seconds, get_parent())
+	trace.advance(delta, get_parent(), player)
 	if stage != Stage.RECOVER or alert_announced or bool(player.get("aiming")) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or interact_requested:
 		hide_operation_intro()
 	else:
 		advance_operation_intro(delta)
 	advance_radio(delta)
+	advance_guard_net(delta)
+	refresh_overlay()
+	var mark := takedown_target()
+	if is_instance_valid(mark) and interact_requested and pointer_captured():
+		perform_takedown(mark)
+		mark = null
+		interact_requested = false
+	if is_instance_valid(mark) and search_requested and pointer_captured() and lift_keys(mark):
+		search_requested = false
+	# A downed guard can be dragged out of sight; E picks one up and puts it down.
+	if drag.active():
+		var motion := Vector3(player.velocity.x, 0, player.velocity.z)
+		var toward_agent: Vector3 = player.global_position - drag.carried.global_position
+		toward_agent.y = 0.0
+		# Standing still, the body stays where it lies instead of swinging round.
+		drag.follow(player, motion if motion.length() > 0.2 else toward_agent, delta)
+	player.set("dragging", drag.active())
+	var body_target := drag.target(player.global_position, security_roster() + contract_targets()) if not drag.active() else null
+	var roster := security_roster()
+	var loot_target: Node3D = BodyLoot.target(player.global_position, roster) if not drag.active() and loot_body == null else null
+	loot_notice_remaining = maxf(0.0, loot_notice_remaining - delta)
+	# With nobody to search, G is a boot for a door.
+	var kick := search_requested and pointer_captured() and loot_body == null and loot_target == null
+	if search_requested:
+		search_requested = false
+		if loot_body != null:
+			close_loot()
+		elif loot_target != null and pointer_captured():
+			open_loot(loot_target, roster.find(loot_target))
+	if loot_body != null:
+		# Only the agent ends a search (G or Esc), walking off the body or picking
+		# one up. Being seen or shot never closes it: that is the player's call.
+		var gap: Vector3 = loot_body.global_position - player.global_position
+		gap.y = 0.0
+		if not is_instance_valid(loot_body) or gap.length() > BodyLoot.REACH + 0.9 or drag.active():
+			close_loot()
+		loot_target = null
+	follow_contract()
 	var target := intel_point if stage == Stage.RECOVER else exit_point
-	var reachable := can_reach(target)
+	# Nothing to pick up on a contract: the man has to be put down.
+	var reachable := can_reach(target) and not (stage == Stage.RECOVER and contract_target() != null)
 	prompt.text = ""
-	if reachable:
-		prompt.text = ("[E] Recover package" if favour_assignment else ("[E] Recover drive" if operation_id == Operations.RELAY else ("[E] Recover ledger" if operation_id == Operations.ARCHIVE else "[E] Recover intel"))) if stage == Stage.RECOVER else "[E] Extract"
-	if interact_requested and reachable and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	# A thing on the floor that is nearer than the body gets E first.
+	if body_target != null and not drag.active():
+		var lying: int = drops.call("nearest", player.global_position)
+		if lying >= 0 and (drops.get("things")[lying]["at"] as Vector3).distance_to(player.global_position) < body_target.global_position.distance_to(player.global_position):
+			body_target = null
+	var cupboard := drag.stash_near(player.global_position, stash_entries) if drag.active() else Vector3.INF
+	var boot := drag.stash_near(player.global_position, boot_entries) if drag.active() and cupboard == Vector3.INF else Vector3.INF
+	if not is_instance_valid(mark) and interact_requested and pointer_captured() and (drag.active() or body_target != null):
+		if drag.active():
+			if cupboard != Vector3.INF or boot != Vector3.INF:
+				drag.stash(drag.carried)
+				player.call("play_cue", "takedown")
+			else:
+				drag.release()
+			player.set("dragging", false)
+		else:
+			drag.grab(body_target)
+		interact_requested = false
+		reachable = false
+		body_target = null
+	if is_instance_valid(mark):
+		# A guard within arm's reach comes before anything on the desk.
+		prompt.text = "[E] Silent takedown" + ("  ·  [G] Lift his key" if can_lift(mark) else "")
+		interact_requested = false
+		reachable = false
+	elif drag.active():
+		prompt.text = "[E] Stash body" if cupboard != Vector3.INF else ("[E] Load body into the back" if boot != Vector3.INF else "[E] Drop body")
+		interact_requested = false
+		reachable = false
+	elif body_target != null and not reachable:
+		prompt.text = "[E] Drag body" + ("   [G] Search body" if loot_target != null else "")
+		interact_requested = false
+	elif reachable:
+		prompt.text = ("[E] Recover package" if favour_assignment else Operations.recover_prompt(operation_id)) if stage == Stage.RECOVER else "[E] Extract"
+	if prompt.text.is_empty() and loot_notice_remaining > 0.0:
+		prompt.text = loot_notice
+	elif loot_target != null and not reachable and body_target == null:
+		prompt.text = "[G] Search body"
+	var fighting := under_fire()
+	if fighting and not bool(side.get("fighting")):
+		player.call("close_help")
+	side.call("set_fighting", fighting)
+	var asked := interact_requested and pointer_captured()
+	if not is_instance_valid(mark) and not reachable:
+		var rigs := get_parent().get_node_or_null("Accidents")
+		var offer: String = rigs.call("offer", asked) if rigs != null else ""
+		if offer.is_empty() and not door_before_task():
+			offer = side.call("advance", delta, player, asked)
+		if not offer.is_empty():
+			prompt.text = offer
+		else:
+			var left: String = drops.call("offer", player, asked)
+			var aid: String = supplies.call("offer", player, asked) if left.is_empty() else ""
+			if not left.is_empty():
+				prompt.text = left
+			elif not aid.is_empty():
+				prompt.text = aid
+			else:
+				var held := Input.is_physical_key_pressed(KEY_E) and pointer_captured()
+				var at_window := windows.offer(player, asked, held, delta)
+				var at_door: String = at_window if not at_window.is_empty() else doors.call("offer", player, asked, held, delta, kick)
+				if not at_door.is_empty():
+					prompt.text = at_door
+				else:
+					# Nothing else in reach: E may be the camera.
+					var camera := get_parent().get_node_or_null("Surveillance")
+					if camera != null:
+						prompt.text = camera.call("offer", asked)
+	# A wire or a wheel is not picked up: E is held on the spot until it is done.
+	if reachable and stage == Stage.RECOVER and Operations.is_quiet(operation_id):
+		var holding := Input.is_physical_key_pressed(KEY_E) and pointer_captured()
+		interact_requested = work_quietly(delta, holding)
+		var share := roundi(100.0 * work_done / float(Operations.quiet_of(operation_id)["seconds"]))
+		prompt.text = "%s… %d%%" % [Operations.quiet_of(operation_id)["working"], share] if holding else Operations.recover_prompt(operation_id)
+	if interact_requested and reachable and pointer_captured():
 		player.call("play_cue", "objective")
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
-			show_radio("AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice)))
+			trace.mark_objective(player.global_position)
+			show_radio(Operations.quiet_of(operation_id)["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / Deeds in my coat. Out the back." if operation_id == Operations.FEAST else "AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
 			intel.hide()
 			exit.show()
+			save_checkpoint()
 		else:
+			incident_log.observe(elapsed_seconds, get_parent())
+			trace.clock = 0.0
+			trace.advance(0.0, get_parent(), player)
 			final_field_report = measure_field_report()
+			# Getting out is what makes the loot yours.
+			var combat: Node = player.get("combat")
+			combat.call("stow_to_default")
+			Inventory.commit(BodyLoot.spare_default(player), BodyLoot.spare_lures(player), combat.get("shelved"), combat.get("fired_by_grade"))
+			# Whatever the cameras kept of the agent goes out into the world with them.
+			if not campaign_replay and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
+				Footage.file(operation_id, footage.size())
 			if favour_assignment:
 				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
 				stage = Stage.DEBRIEF if favour_condition_met else Stage.COMPLETE
+			elif operation_id == Operations.NIGHT_VISIT:
+				# Whoever came for the agent is dealt with, and what they had on tape goes with them.
+				record_failed = not Footage.clear()
+				stage = Stage.COMPLETE
+			elif Jobs.is_job(operation_id):
+				record_failed = not Campaign.record_job(final_field_report, operation_id, accident_bonus())
+				stage = Stage.COMPLETE
+			elif operation_id in Operations.CONTRACTS:
+				record_failed = not Campaign.record_contract(final_field_report, operation_id)
+				stage = Stage.COMPLETE
+			elif operation_id == Operations.FEAST:
+				record_failed = not Campaign.record_feast(final_field_report)
+				stage = Stage.COMPLETE
+			elif operation_id == Operations.VILLA:
+				record_failed = not Campaign.record_villa(final_field_report)
+				stage = Stage.COMPLETE
+			elif operation_id == Operations.DOCKS:
+				record_failed = not Campaign.record_docks(final_field_report)
+				stage = Stage.COMPLETE
+			elif operation_id == Operations.CASINO:
+				record_failed = not Campaign.record_casino(final_field_report)
+				stage = Stage.COMPLETE
 			elif operation_id == Operations.RELAY:
 				record_failed = not Campaign.record_relay(final_field_report, relay_entry_route)
 				stage = Stage.COMPLETE
@@ -300,6 +847,17 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.COMPLETE
 			else:
 				stage = Stage.DEBRIEF
+			if not record_failed and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
+				lesson = Progress.award(operation_id, final_field_report, accident_bonus() > 1.0, side.call("done_labels"))
+				if not final_field_report.is_empty():
+					challenges = Challenges.award(operation_id, {"seconds": int(elapsed_seconds), "guard_down": final_field_report.get("guard_down", true),
+						"extras_done": side.call("done_count"), "extras_total": side.jobs.size(), "accident": accident_bonus() > 1.0})
+					lesson["xp"] = int(lesson["xp"]) + int(challenges["xp"])
+					lesson["level"] = Progress.level()
+			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
+				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
+			settle_reputation(true)
+			side.checklist.hide()
 			player.set("controls_enabled", false)
 			exit.hide()
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -307,6 +865,20 @@ func _physics_process(delta: float) -> void:
 		if stage == Stage.EXTRACT:
 			prompt.text = ""
 	interact_requested = false
+
+# Once per job: how loud it got, and what that costs out of the fee.
+func settle_reputation(paid: bool) -> void:
+	if not reputation_change.is_empty():
+		return
+	var dead := 0
+	for person in get_tree().get_nodes_in_group("civilians"):
+		if is_ancestor_of(person) and int(person.get("health")) <= 0 and not person.is_in_group("targets"):
+			dead += 1
+	var fee := 0
+	if paid and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
+		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * accident_bonus() * Jobs.terms_factor(operation_id, final_field_report))
+	var response: int = police.call("reached") if is_instance_valid(police) else 0
+	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee)
 
 func resolve_favour_outcome(outcome: String) -> void:
 	if not favour_assignment or stage != Stage.DEBRIEF or not favour_condition_met:
@@ -332,17 +904,56 @@ func resolve_intel(choice: IntelDecision) -> void:
 	stage = Stage.COMPLETE
 	refresh_objective()
 
+func save_checkpoint() -> void:
+	Checkpoint.take(self)
+	if not Checkpoint.kept.is_empty():
+		loot_notice = "Checkpoint saved"
+		loot_notice_remaining = 3.0
+
+func restore_checkpoint() -> void:
+	Checkpoint.apply(self)
+	stage = Stage.EXTRACT
+	intel.hide()
+	exit.show()
+	hide_operation_intro()
+	refresh_objective()
+	loot_notice = "Back at the checkpoint"
+	loot_notice_remaining = 3.0
+
+func resume_from_checkpoint() -> void:
+	Checkpoint.resume = true
+	var result := SceneTransition.request(retry_path(), return_failed)
+	if result != OK:
+		Checkpoint.resume = false
+		return_failed(result)
+
 func agent_incapacitated() -> void:
 	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:
 		return
 	stage = Stage.FAILED
+	settle_reputation(false)
 	player.call("play_cue", "failure")
 	interact_requested = false
 	player.set("controls_enabled", false)
+	side.checklist.hide()
 	intel.hide()
 	exit.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	refresh_objective()
+
+# Headless runs have no pointer to capture; the flow regression sets the override.
+var assume_pointer_captured := false
+
+func pointer_captured() -> bool:
+	return assume_pointer_captured or TouchControls.engaged()
+
+# A side task beside a shut door used to take the prompt, and the door could
+# not be opened or picked from there.
+func door_before_task() -> bool:
+	if int(side.get("active")) >= 0:
+		return false
+	var job: int = side.call("reachable", player)
+	return job >= 0 and bool(doors.call("nearer_than", player.global_position, side.get("jobs")[job]["at"]))
 
 func can_reach(target: Vector3) -> bool:
 	var origin := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
@@ -353,16 +964,68 @@ func can_reach(target: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func refresh_objective() -> void:
+	compose_objective()
+	# Heading on one line, instruction under it.
+	objective.text = objective.text.replace(" | ", "\n")
+	if stage == Stage.COMPLETE and not debrief_shown:
+		show_debrief()
+
+# Once per job, over the written report: Space puts it away.
+func show_debrief() -> void:
+	debrief_shown = true
+	if debrief_screen == null:
+		debrief_screen = DebriefScreen.new()
+		debrief_screen.name = "DebriefScreen"
+		add_child(debrief_screen)
+	debrief_screen.call("open", get_parent(), debrief_facts())
+
+func debrief_open() -> bool:
+	return debrief_screen != null and debrief_screen.visible
+
+func debrief_facts() -> Dictionary:
+	var combat: Node = player.get("combat")
+	var shots := int(combat.get("shots_fired"))
+	var security := security_summary()
+	var stats: Array = [["TIME", DebriefScreen.clock(int(elapsed_seconds))]]
+	stats.append(["SHOTS", "0" if shots == 0 else "%d  ·  %d%% on target" % [shots, roundi(100.0 * float(combat.get("target_hits")) / float(shots))]])
+	stats.append(["DAMAGE TAKEN", str(maxi(0, int(player.get("maximum_health")) - int(player.get("health"))))])
+	stats.append(["GUARDS DOWN", "%d of %d" % [security["down"], security["count"]]])
+	if not side.jobs.is_empty():
+		stats.append(["OPTIONAL", "%d of %d" % [side.call("done_count"), side.jobs.size()]])
+	stats.append(["TIMES SEEN", str(trace.seen.filter(func(mark): return mark["kind"] == "spotted").size())])
+	for result in challenges.get("results", []):
+		var word := "—"
+		if result["met"]:
+			word = "+%d XP" % Challenges.XP if result["new"] else "done before"
+		stats.append([result["name"], word])
+	var bodies: Array = []
+	for member in security_roster() + contract_targets():
+		# A man put away in a cupboard is nowhere to be marked.
+		if int(member.get("health")) <= 0 and member.get("stashed") != true:
+			bodies.append(MissionTrace.flat((member as Node3D).global_position))
+	var rating := -1 if final_field_report.is_empty() else FieldRecords.rating(final_field_report)
+	return {"title": "RETURN FAVOUR" if favour_assignment else Operations.title_for(operation_id), "rating": rating,
+		"stats": stats, "path": trace.path, "seen": trace.seen, "taken": trace.taken,
+		"exit": MissionTrace.flat(exit_point), "bodies": bodies}
+
+const FAILURE_TINT := Color(1.0, 0.46, 0.40)
+
+func compose_objective() -> void:
+	# A failed run reads as one: red heading and text, calm teal otherwise.
+	var failed := stage == Stage.FAILED
+	objective.add_theme_color_override("font_color", FAILURE_TINT if failed else FieldHud.ACCENT)
+	decision_label.add_theme_color_override("font_color", FAILURE_TINT if failed else FieldHud.TEXT)
 	if stage == Stage.DEBRIEF or stage == Stage.COMPLETE or stage == Stage.FAILED:
 		hide_operation_intro()
 		clear_radio()
+		net_label.hide()
 		security_label.hide()
 		refresh_report()
 	match stage:
 		Stage.RECOVER:
-			objective.text = ("RETURN FAVOUR | Recover the package. " + Campaign.favour_assignment_condition()) if favour_assignment else ("OPERATION: NIGHT RELAY | Recover the drive" if operation_id == Operations.RELAY else ("OPERATION: SILENT ARCHIVE | Recover the ledger" if operation_id == Operations.ARCHIVE else "OPERATION: UNEXPECTED GUEST | Recover the intel at reception"))
+			objective.text = ("RETURN FAVOUR | Recover the package. " + Campaign.favour_assignment_condition()) if favour_assignment else Operations.recover_objective(operation_id)
 		Stage.EXTRACT:
-			objective.text = "PACKAGE SECURED | Return to extraction" if favour_assignment else ("DRIVE SECURED | Return to extraction" if operation_id == Operations.RELAY else ("LEDGER SECURED | Return to extraction" if operation_id == Operations.ARCHIVE else "INTEL SECURED | Return to the starting area"))
+			objective.text = "PACKAGE SECURED | Return to extraction" if favour_assignment else Operations.secured_objective(operation_id)
 		Stage.DEBRIEF:
 			if favour_assignment:
 				objective.text = "PACKAGE EXTRACTED | Conflicting loyalties"
@@ -387,13 +1050,18 @@ func refresh_objective() -> void:
 				decision_label.show()
 				prompt.text = "Press R to return to safehouse"
 				return
-			objective.text = "OPERATION COMPLETE | Relay drive recovered" if operation_id == Operations.RELAY else ("OPERATION COMPLETE | Ledger recovered" if operation_id == Operations.ARCHIVE else "OPERATION COMPLETE | Intel recovered and agent extracted")
+			objective.text = Operations.complete_objective(operation_id)
+			if Jobs.is_job(operation_id) and accident_bonus() > 1.0:
+				objective.text = "JOB COMPLETE | Nobody will ever ask (+50%)"
 			if record_failed:
 				decision_label.text = "Operation complete locally — campaign save unavailable"
 			else:
 				decision_label.text = "CAMPAIGN | HANDLER TRUST  %+d   |   LEVERAGE  %+d" % [Campaign.handler_trust(), Campaign.independent_leverage()]
 				if campaign_replay:
 					decision_label.text += "\nReplay — original campaign record preserved"
+			if not lesson.is_empty():
+				var extra := " (%d from extras)" % lesson["extra"] if int(lesson["extra"]) > 0 else ""
+				decision_label.text += "\n\n+%d XP%s  ·  %s%s" % [lesson["xp"], extra, "LEVEL UP  ·  " if int(lesson["level"]) > int(lesson["before"]) else "", Progress.summary()]
 			if Campaign.has_skill_point():
 				decision_label.text += "\n\n1 skill point — choose your specialization:\n[3] Resilience (+20 health)  [4] Infiltration (faster crouch)\n[5] Mobility (faster sprint)"
 				if specialization_save_failed:
@@ -403,36 +1071,322 @@ func refresh_objective() -> void:
 			decision_label.show()
 			prompt.text = "Mission complete — press R to return to safehouse"
 		Stage.FAILED:
-			objective.text = "OPERATION FAILED | Agent incapacitated"
-			prompt.text = "Compromised — press R to return to safehouse"
+			objective.text = "OPERATION FAILED | " + failure_reason
+			failure_veil.show()
+			var choices := "[C] From the checkpoint      [T] Start over\n[R] Return to safehouse" if Checkpoint.has_for(get_parent()) else "[T] Try again      [R] Return to safehouse"
+			# A touch screen has buttons for these, under the words.
+			decision_label.text = "COMPROMISED" if TouchControls.active else "COMPROMISED\n\n" + choices
+			decision_label.show()
+			prompt.text = ""
+			stage_failure()
 
-func security_roster() -> Array[Node]:
+# Seconds he is left to be seen falling before the words come up.
+const FAILURE_PAUSE := 1.4
+
+# Low on the screen and late, so the fall is what is watched.
+func stage_failure() -> void:
+	overlay.hide()
+	var awareness := get_parent().get_node_or_null("Agent/HUD/Awareness")
+	if awareness == null:
+		awareness = get_parent().find_child("Awareness", true, false)
+	if awareness != null:
+		awareness.hide()
+	radio_label.hide()
+	for banner in [alarm.get("banner") if is_instance_valid(alarm) else null, police.get("banner") if is_instance_valid(police) else null]:
+		if banner != null:
+			banner.hide()
+	if decision_label.offset_top > 0.0:
+		return
+	decision_label.offset_left = -280
+	decision_label.offset_right = 280
+	decision_label.offset_top = 120
+	decision_label.offset_bottom = 250
+	decision_label.add_theme_font_size_override("font_size", 26)
+	Typography.title(decision_label, 26)
+	decision_label.modulate.a = 0.0
+	failure_veil.color.a = 0.22
+	failure_veil.modulate.a = 0.0
+	var fade := create_tween().set_parallel(true)
+	fade.tween_property(failure_veil, "modulate:a", 1.0, 0.8)
+	fade.tween_property(decision_label, "modulate:a", 1.0, 0.5).set_delay(FAILURE_PAUSE)
+
+# Somebody is shooting at the agent or hunting them after an alert.
+func under_fire() -> bool:
+	var reading: Dictionary = AwarenessHud.worst(security_roster())
+	var state := int(reading["state"])
+	return state == AwarenessHud.Guard.GuardState.ALERT or state == AwarenessHud.Guard.GuardState.COVER or (state == AwarenessHud.Guard.GuardState.SEARCH and bool(reading["hunting"]))
+
+# The music follows the most aware man on site, and the klaxon.
+func advance_score(delta: float) -> void:
+	if stage == Stage.COMPLETE or stage == Stage.FAILED or stage == Stage.DEBRIEF:
+		score.held = 0.0
+		score.advance(delta, 0.0, false, false)
+		return
+	var reading: Dictionary = AwarenessHud.worst(security_roster())
+	var state := int(reading["state"])
+	var fighting := state == AwarenessHud.Guard.GuardState.ALERT or state == AwarenessHud.Guard.GuardState.COVER or bool(alarm.get("ringing"))
+	score.advance(delta, float(reading["level"]), bool(reading["hunting"]), fighting)
+
+# The guard the agent could drop from where they stand, if any.
+func takedown_target() -> Node3D:
+	var origin := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
+	for member in security_roster() + contract_targets():
+		if not member.has_method("open_to_takedown") or not bool(member.call("open_to_takedown", player.global_position)):
+			continue
+		# Not through a wall or a door frame.
+		var query := PhysicsRayQueryParameters3D.create(origin, (member as Node3D).global_position + Vector3(0, 1.0, 0))
+		query.exclude = [player.get_rid()]
+		if get_world_3d().direct_space_state.intersect_ray(query).get("collider") == member:
+			return member as Node3D
+	return null
+
+func perform_takedown(mark: Node3D) -> bool:
+	if not bool(mark.call("take_down", player.global_position)):
+		return false
+	player.call("play_cue", "takedown")
+	return true
+
+# With the hands for it, his keys can be had without him ever knowing.
+func can_lift(mark: Node3D) -> bool:
+	return Progress.has("pickpocket") and mark.get_meta("keys", []).any(func(key): return not Inventory.has_key(str(key["id"])))
+
+func lift_keys(mark: Node3D) -> bool:
+	if not can_lift(mark):
+		return false
+	for key in mark.get_meta("keys", []):
+		Inventory.add_key(str(key["id"]))
+		show_radio("AGENT / %s. He felt nothing." % str(key["label"]))
+	mark.set_meta("keys", [])
+	player.call("play_cue", "latch", 0.4)
+	player.call("act_openly", 0.8)
+	return true
+
+# The overlay only reads; the mission decides what it is allowed to show.
+func refresh_overlay() -> void:
+	overlay.set("guards", security_roster())
+	if is_instance_valid(doors):
+		overlay.set("wanted_keys", doors.get("wanted"))
+	var playing := stage == Stage.RECOVER or stage == Stage.EXTRACT
+	overlay.set("objective", (intel_point if stage == Stage.RECOVER else exit_point) if playing else FieldOverlay.OBJECTIVE_HIDDEN)
+	overlay.set("objective_name", ("TARGET" if contract_target() != null else "OBJECTIVE") if stage == Stage.RECOVER else "EXIT")
+	overlay.set("objective_tint", FieldHud.ACCENT if stage == Stage.RECOVER else FieldHud.AMBER)
+
+# --- contracts ---------------------------------------------------------------
+
+# One frame of work on a quiet contract; true on the frame it is finished. It
+# only counts standing still, it looks as bad as it is, and a noisy one is heard.
+func work_quietly(delta: float, holding: bool) -> bool:
+	var job: Dictionary = Operations.quiet_of(operation_id)
+	var still: bool = Vector2(player.velocity.x, player.velocity.z).length() < Doors.PICK_STILL
+	if not holding or not still:
+		clink_in = 0.0
+		return false
+	player.call("act_openly", 0.3)
+	work_done = minf(work_done + delta / Progress.hand_factor(), float(job["seconds"]))
+	if float(job["noise"]) > 0.0:
+		clink_in -= delta
+		if clink_in <= 0.0:
+			clink_in = CLINK_EVERY
+			Earshot.emit(get_parent(), player.global_position, float(job["noise"]))
+			player.call("play_cue", "latch", 0.6)
+	return work_done >= float(job["seconds"])
+
+# Once they know somebody has been, there is nothing left to sell.
+func blow_quiet_job() -> void:
+	if not Operations.must_stay_unseen(operation_id) or (stage != Stage.RECOVER and stage != Stage.EXTRACT):
+		return
+	failure_reason = "They know someone was here"
+	agent_incapacitated()
+
+func contract_targets() -> Array[Node]:
 	var result: Array[Node] = []
-	for member in get_parent().get_children():
-		if member.is_in_group("field_security") and not member.is_queued_for_deletion():
+	for member in SceneGroups.under(get_parent(), ["targets"]):
+		if not member.is_queued_for_deletion():
 			result.append(member)
 	return result
 
-func notify_security_alert(source: Node) -> void:
+# The man this job is on, or null on any other kind of job.
+func contract_target() -> Node3D:
+	var found := contract_targets()
+	return null if found.is_empty() else found[0] as Node3D
+
+# The marker rides above him; the job turns round the moment he is down.
+func follow_contract() -> void:
+	var mark := contract_target()
+	if mark == null or stage != Stage.RECOVER:
+		return
+	if int(mark.get("health")) <= 0:
+		if get_parent().has_node("Surveillance"):
+			failure_reason = "They wanted him breathing"
+			agent_incapacitated()
+			return
+		mark_done(("AGENT / Shocking luck for %s. Walk, do not run." if mark.has_meta("accident") else "AGENT / %s is done. Walk, do not run.") % mark_name())
+		return
+	intel_point = mark.global_position + Vector3(0, 2.35, 0)
+	intel.global_position = intel_point
+	# The overlay marks him; the thing-on-a-desk marker would sit on top of it.
+	intel.hide()
+
+func mark_name() -> String:
+	return str(Jobs.offer(operation_id)["mark"]) if Jobs.is_job(operation_id) else "Ferrant"
+
+# The work on the mark is over, whichever it was: all that is left is the way out.
+func mark_done(line: String) -> void:
+	if stage != Stage.RECOVER:
+		return
+	stage = Stage.EXTRACT
+	trace.mark_objective(player.global_position)
+	player.call("play_cue", "objective")
+	show_radio(line)
+	intel.hide()
+	exit.show()
+	refresh_objective()
+	save_checkpoint()
+
+# Paid on top when the mark's death passes for bad luck and nobody was wise to
+# anyone being there.
+func accident_bonus() -> float:
+	var mark := contract_target()
+	if mark == null or not mark.has_meta("accident") or bool(security_summary()["alerted"]):
+		return 1.0
+	return Jobs.ACCIDENT_PAY
+
+# Out of the gate in his own car: there is no job left to do.
+func target_escaped() -> void:
+	if stage != Stage.RECOVER:
+		return
+	failure_reason = "%s got away" % mark_name()
+	agent_incapacitated()
+
+func security_roster() -> Array[Node]:
+	var result: Array[Node] = []
+	for member in SceneGroups.under(get_parent(), ["field_security"]):
+		if not member.is_queued_for_deletion():
+			result.append(member)
+	return result
+
+# A guard found a way in that had been left showing.
+func note_breach(kind: String) -> void:
+	incident_log.record(elapsed_seconds, "breach", kind, "Site security finds a %s that should be shut." % kind)
+
+func record_security_alert() -> void:
 	hide_operation_intro()
 	if not alert_announced:
 		alert_announced = true
 		if is_instance_valid(security_label):
-			security_label.text = "SECURITY | Full alert recorded"
+			security_label.show()
+			security_label.text = "SECURITY | Full alert recorded, guards on edge"
 			security_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.32))
+		blow_quiet_job.call_deferred()
+
+# Seconds a backup call keeps further calls from being made.
+const BACKUP_COOLDOWN := 25.0
+# A call brings the nearest few within this distance; the rest of the site only goes on edge.
+const BACKUP_RESPONDERS := 4
+const BACKUP_RANGE := 45.0
+# How far a guard's shout carries. A sergeant's carries further.
+const SHOUT_RANGE := 16.0
+var last_backup := -1000.0
+var backups_called := 0
+
+func notify_security_alert(source: Node) -> void:
+	record_security_alert()
+	var tactical: bool = preload("res://scripts/guard.gd").tactics
+	var origin := (source as Node3D).global_position if source is Node3D else Vector3.ZERO
+	var seen_at: Vector3 = source.get("last_seen_position") if source != null and source.get("has_last_seen") == true else origin
+	var reach := SHOUT_RANGE * (1.5 if source != null and source.get("rank") == "sergeant" else 1.0)
 	for member in security_roster():
-		if member != source and member.has_method("receive_security_alert"):
+		if member == source or not member.has_method("receive_security_alert"):
+			continue
+		if not tactical:
 			member.call("receive_security_alert")
+			continue
+		# Without the radio only those within earshot of the shout know.
+		var offset: Vector3 = (member as Node3D).global_position - origin
+		if Vector2(offset.x, offset.z).length() <= reach:
+			member.call("receive_security_alert", seen_at, source != null and source.get("rank") == "sergeant")
+
+func backup_recent() -> bool:
+	return elapsed_seconds - last_backup < BACKUP_COOLDOWN
+
+# A guard got a call through: everyone else goes to see, cautiously.
+func call_backup(source: Node, at: Vector3) -> bool:
+	if backup_recent():
+		return false
+	last_backup = elapsed_seconds
+	backups_called += 1
+	record_security_alert()
+	show_radio("DISPATCH / Shots fired. Nearest units respond.")
+	sound_alarm(at)
+	# The few closest (and not too far) come to look; everyone else only goes on edge.
+	var candidates: Array[Node] = []
+	for member in security_roster():
+		if member != source and int(member.get("health")) > 0:
+			candidates.append(member)
+	candidates.sort_custom(func(a: Node, b: Node) -> bool: return planar_gap(a, at) < planar_gap(b, at))
+	var sent := 0
+	for member in candidates:
+		if sent < BACKUP_RESPONDERS and planar_gap(member, at) <= BACKUP_RANGE and member.has_method("answer_backup"):
+			member.call("answer_backup", at)
+			sent += 1
+		elif member.has_method("receive_security_alert"):
+			member.call("receive_security_alert")
+	return true
+
+func planar_gap(member: Node, at: Vector3) -> float:
+	var offset: Vector3 = (member as Node3D).global_position - at
+	return Vector2(offset.x, offset.z).length()
+
+# Witness and camera alarms send guards to what was actually reported.
+# A camera has a usable clip of the agent's face.
+func record_clip(camera_name: String) -> void:
+	if footage.has(camera_name):
+		return
+	footage.append(camera_name)
+	show_radio("AGENT / %s has my face on tape." % camera_name)
+	if is_instance_valid(side):
+		side.call("refresh")
+
+# The recorder rack is wiped: what the cameras kept so far is gone.
+func wipe_footage() -> void:
+	var count := footage.size()
+	footage.clear()
+	show_radio("AGENT / Recordings wiped. Nothing of me on tape." if count > 0 else "AGENT / Rack wiped. There was nothing of me on it.")
+	if is_instance_valid(side):
+		side.call("refresh")
+
+# Sets the klaxon off if the site still has one. Whoever calls this has already
+# told the guards; this is for everybody else.
+func sound_alarm(at: Vector3) -> void:
+	if not is_instance_valid(alarm) or not alarm.call("trigger"):
+		return
+	var level := get_parent()
+	for person in get_tree().get_nodes_in_group("civilians"):
+		if level.is_ancestor_of(person) and person.has_method("hear_alarm"):
+			person.call("hear_alarm", at)
+
+func raise_external_alarm(at: Vector3, message: String) -> void:
+	record_security_alert()
+	show_radio(message)
+	for member in security_roster():
+		if member.has_method("investigate_alarm"):
+			member.call("investigate_alarm", at)
+	sound_alarm(at)
 
 func security_summary() -> Dictionary:
 	var roster := security_roster()
 	var alerted := false
 	var down := 0
+	var on_site := 0
 	for member in roster:
+		# Officers called in are not part of the job's security.
+		if member.has_meta("reinforcement"):
+			continue
+		on_site += 1
 		alerted = alerted or bool(member.get("ever_alerted"))
 		if int(member.get("health")) <= 0:
 			down += 1
-	return {"count": roster.size(), "alerted": alerted, "down": down}
+	return {"count": on_site, "alerted": alerted, "down": down}
 
 func measure_field_report() -> Dictionary:
 	var combat: Node = player.get("combat")
@@ -465,7 +1419,31 @@ func refresh_report() -> void:
 		if not contract.is_empty():
 			report_label.text += "\n" + ("Archived contract: " if campaign_replay else "Contract: ") + contract
 			report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if stage != Stage.FAILED and not final_field_report.is_empty():
+		var earned := FieldRecords.rating(final_field_report)
+		report_label.text += "\nRating: %s — %s" % [FieldRecords.NAMES[earned], FieldRecords.HINTS[earned]]
+		if not side.jobs.is_empty():
+			report_label.text += "\nOptional: %d of %d" % [side.call("done_count"), side.jobs.size()]
+	if not reputation_change.is_empty():
+		var standing := Reputation.debrief_line(reputation_change)
+		if not standing.is_empty():
+			report_label.text += "\n" + standing
+	if not footage.is_empty():
+		report_label.text += "\nOn tape: %d clip%s of you" % [footage.size(), "" if footage.size() == 1 else "s"]
+	report_label.text += "\n[I] Intercepted enemy report"
 	report_label.show()
+	stack_side_checklist()
+
+# The report grows with rating/contract lines; the optional checklist sits right under it
+# instead of at a fixed spot where the two used to overlap.
+func stack_side_checklist() -> void:
+	var checklist: Label = side.get("checklist")
+	if checklist == null:
+		return
+	var height := report_label.get_combined_minimum_size().y
+	report_label.offset_bottom = report_label.offset_top + height
+	checklist.offset_top = report_label.offset_bottom + 8.0
+	checklist.offset_bottom = checklist.offset_top
 
 func show_radio(message: String) -> void:
 	radio_label.text = message

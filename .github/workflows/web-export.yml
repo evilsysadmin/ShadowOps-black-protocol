@@ -1,0 +1,106 @@
+name: Black Protocol · Web export feasibility
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/web-export.yml'
+      - 'export_presets.cfg'
+      - 'project.godot'
+      - 'scripts/**'
+      - 'scenes/**'
+      - 'data/**'
+      - 'assets/**'
+      - 'tools/web_smoke/**'
+      - 'tools/bake.*'
+  # Every push to main is a release candidate, whatever it touches.
+  push:
+    branches: [main]
+  workflow_dispatch:
+# Newest wins: a second push cancels the export of the first.
+concurrency:
+  group: web-export-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_RELEASE: '4.7.2-stable'
+      GODOT_EDITOR_SHA256: 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4'
+      GODOT_TEMPLATES_SHA256: 'f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install verified editor and single-thread Web templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          editor="Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          templates="Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_RELEASE"
+          curl -fL --retry 3 --max-time 240 "$base/$editor" -o "$editor"
+          echo "$GODOT_EDITOR_SHA256  $editor" | sha256sum -c -
+          unzip -q "$editor"
+          install -m 0755 "Godot_v${GODOT_RELEASE}_linux.x86_64" "$RUNNER_TEMP/godot"
+          curl -fL --retry 3 --max-time 420 "$base/$templates" -o "$templates"
+          echo "$GODOT_TEMPLATES_SHA256  $templates" | sha256sum -c -
+          dest="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$dest"
+          unzip -q "$templates" templates/web_nothreads_debug.zip templates/web_nothreads_release.zip
+          install -m 0644 templates/web_nothreads_debug.zip templates/web_nothreads_release.zip "$dest/"
+      - name: Import and export a non-published candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/black-protocol-web"
+          mkdir -p "$out"
+          "$RUNNER_TEMP/godot" --headless --editor --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          # Sounds and far-away meshes are worked out here once, not by each player.
+          "$RUNNER_TEMP/godot" --headless --path . res://tools/bake.tscn 2>&1 | tee "$RUNNER_TEMP/bake.log"
+          grep -q '^BAKED ' "$RUNNER_TEMP/bake.log"
+          "$RUNNER_TEMP/godot" --headless --export-release Web "$out/index.html" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          if grep -Ei 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/import.log" "$RUNNER_TEMP/bake.log" "$RUNNER_TEMP/export.log"; then
+            exit 1
+          fi
+          for name in index.html index.js index.wasm index.pck; do
+            test -s "$out/$name"
+          done
+          echo "BLACK_PROTOCOL_WEB_OUT=$out" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Stamp the exact source SHA and test release notice
+        run: |
+          node --test tools/web_smoke/release-notice.test.mjs
+          node tools/web_smoke/stamp-version.mjs "$BLACK_PROTOCOL_WEB_OUT/index.html" "$GITHUB_SHA"
+      - name: Boot the export in Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix tools/web_smoke --ignore-scripts --no-audit --no-fund
+          ./tools/web_smoke/node_modules/.bin/playwright install --with-deps chromium
+          node tools/web_smoke/boot.mjs "$BLACK_PROTOCOL_WEB_OUT" "$RUNNER_TEMP/web-boot"
+          echo "Chromium booted the export: no errors and a non-blank first frame. Gameplay and protected hosting are not verified here." >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish boot screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: black-protocol-web-boot
+          path: ${{ runner.temp }}/web-boot/
+          if-no-files-found: warn
+          retention-days: 7
+      # Main produces the candidate Infra admits and delivers to staging
+      # (shadowops-infra private R2 profile). PR runs upload nothing playable.
+      # The repository is public, so keep retention short.
+      - name: Upload SHA-bound Web candidate for Infra admission
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: blackprotocol-staging-${{ github.sha }}
+          path: ${{ env.BLACK_PROTOCOL_WEB_OUT }}/
+          if-no-files-found: error
+          retention-days: 5
+      # No deploy, Pages, R2, secrets, or cloud write permissions here.

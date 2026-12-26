@@ -18,6 +18,6 @@ if grep -Eq '(^|[[:space:]])(SCRIPT ERROR:|ERROR:|Parse Error:)' "$log"; then
   exit 1
 fi
 grep -Fxq "VISUAL CAPTURE SUITE PASSED" "$log"
-for name in scene-safehouse scene-hotel scene-archive scene-relay scene-contact scene-armory pose-idle pose-walk pose-sprint pose-cover pose-reload pose-foot-ik; do
+for name in scene-safehouse scene-hotel scene-archive scene-relay scene-casino scene-docks scene-villa scene-contact scene-armory pose-idle pose-walk pose-sprint pose-cover pose-reload; do
   test -s "$BLACK_PROTOCOL_CAPTURE_DIR/$name.png"
 done

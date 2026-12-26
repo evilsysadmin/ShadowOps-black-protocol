@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/godot-validation.yml'
       - 'project.godot'
+      - 'data/**'
       - 'scenes/**'
       - 'scripts/**'
       - 'tests/**'

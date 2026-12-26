@@ -1,5 +1,6 @@
 extends Node
 
+const Reputation = preload("res://scripts/reputation.gd")
 const SAVE_PATH := "user://campaign.cfg"
 const TEMP_PATH := "user://campaign.tmp"
 const SCHEMA := 1
@@ -23,6 +24,20 @@ var handler_contract_accepted := false
 const HANDLER_CONTRACT_REWARD := 30
 const ROOK_CONTRACT_REWARD := 35
 var equipment_owned: Array[String] = []
+const Weapons = preload("res://scripts/weapons.gd")
+const Jobs = preload("res://scripts/job_board.gd")
+const Brokers = preload("res://scripts/brokers.gd")
+const Inventory = preload("res://scripts/inventory.gd")
+const Hideout = preload("res://scripts/hideout.gd")
+const SiteIntel = preload("res://scripts/site_intel.gd")
+const Gear = preload("res://scripts/gear.gd")
+# Bought sidearms; the starter is always owned and never stored. An empty
+# equipped id means the starter.
+var weapons_owned: Array[String] = []
+var weapon_equipped := ""
+# Ammunition grades and accessories bought, and the ones currently fitted (one per slot).
+var gear_owned: Array[String] = []
+var gear_fitted: Array[String] = []
 const EQUIPMENT_COSTS := {"light_armor": 80, "utility_rig": 70, "quiet_kit": 65}
 const INTEL_STANDARD_COST := 60
 const INTEL_COORDINATED_COST := 40
@@ -64,7 +79,8 @@ func load_campaign() -> void:
 		save_blocked = true
 		return
 	for operation in reports:
-		if (operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay") or (operation == MISSION_ID and saved == "") or (operation in ["silent_archive", "night_relay"] and not archive) or not valid_field_report(reports[operation]):
+		var side_job: bool = operation in Operations.CONTRACTS
+		if (not side_job and operation != MISSION_ID and operation != "silent_archive" and operation != "night_relay" and operation != "counting_room" and operation != "pier_nine" and operation != "salt_villa" and operation != "saints_eve") or ((side_job or operation == MISSION_ID) and saved == "") or (operation in ["silent_archive", "night_relay", "counting_room", "pier_nine", "salt_villa", "saints_eve"] and not archive) or (operation == "counting_room" and not reports.has("night_relay")) or (operation == "pier_nine" and not reports.has("counting_room")) or (operation == "salt_villa" and not reports.has("pier_nine")) or (operation == "saints_eve" and not reports.has("salt_villa")) or not valid_field_report(reports[operation]):
 			save_blocked = true
 			return
 	var agreement: Variant = config.get_value("contacts", "handler_agreement", "")
@@ -98,6 +114,43 @@ func load_campaign() -> void:
 			return
 		validated.append(item)
 		spent += int(EQUIPMENT_COSTS[item])
+	var armed: Variant = config.get_value("economy", "weapons_owned", [])
+	if not armed is Array or (not armed.is_empty() and saved == ""):
+		save_blocked = true
+		return
+	var validated_weapons: Array[String] = []
+	for id in armed:
+		if not id is String or id == Weapons.STARTER or not Weapons.known(id) or validated_weapons.has(id):
+			save_blocked = true
+			return
+		if Weapons.restricted(id) and saved != "retain" and agreement != "autonomy" and favour_state != "retained":
+			save_blocked = true
+			return
+		validated_weapons.append(id)
+		spent += Weapons.cost(id)
+	var equipped: Variant = config.get_value("economy", "weapon_equipped", "")
+	if not equipped is String or (equipped != "" and not validated_weapons.has(equipped)):
+		save_blocked = true
+		return
+	var kit: Variant = config.get_value("economy", "gear_owned", [])
+	if not kit is Array or (not kit.is_empty() and saved == ""):
+		save_blocked = true
+		return
+	var validated_gear: Array[String] = []
+	for id in kit:
+		if not id is String or id == Gear.DEFAULT_AMMO or not Gear.known(id) or validated_gear.has(id):
+			save_blocked = true
+			return
+		if Gear.restricted(id) and saved != "retain" and agreement != "autonomy" and favour_state != "retained":
+			save_blocked = true
+			return
+		validated_gear.append(id)
+		spent += Gear.cost(id)
+	var fitted_gear: Array[String] = []
+	var fitted: Variant = config.get_value("economy", "gear_fitted", [])
+	if not fitted is Array or not valid_gear_fit(validated_gear, fitted, fitted_gear):
+		save_blocked = true
+		return
 	var contract: Variant = config.get_value("contacts", "rook_contract_accepted", false)
 	if not contract is bool or (contract and (saved == "" or (saved != "retain" and agreement != "autonomy"))):
 		save_blocked = true
@@ -136,8 +189,15 @@ func load_campaign() -> void:
 		return
 	if favour_state == "paid":
 		spent += RELAY_FAVOUR_COST
-	var earnings := reward_for_completion(saved != "", reports.get(MISSION_ID, {})) + reward_for_completion(archive, reports.get("silent_archive", {}))
-	earnings += reward_for_completion(reports.has("night_relay"), reports.get("night_relay", {}))
+	# Everything that could have paid for what is owned: every completed job, at no
+	# less than the flat rate older saves were paid, and whatever the fence bought.
+	# Leave a source out and a perfectly honest save reads as tampered with.
+	var earnings := reward_for_completion(saved != "", reports.get(MISSION_ID, {}), maxf(1.0, Operations.pay_scale(MISSION_ID)))
+	earnings += reward_for_completion(archive, reports.get(Operations.ARCHIVE, {}), maxf(1.0, Operations.pay_scale(Operations.ARCHIVE)))
+	for operation in [Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
+		earnings += reward_for_completion(reports.has(operation), reports.get(operation, {}), maxf(1.0, Operations.pay_scale(operation)))
+	earnings += maxi(0, Inventory.sales_total())
+	earnings += Jobs.earned()
 	earnings += contract_reward_for(contract, archive, reports.get("silent_archive", {}))
 	earnings += handler_reward_for(official_contract, archive, reports.get("silent_archive", {}))
 	if favour_state == "diverted":
@@ -150,6 +210,10 @@ func load_campaign() -> void:
 	rook_trust_penalty_enabled = penalty
 	handler_contract_accepted = official_contract
 	equipment_owned = validated
+	weapons_owned = validated_weapons
+	weapon_equipped = equipped
+	gear_owned = validated_gear
+	gear_fitted = fitted_gear
 	archive_intel_cost = paid
 	handler_agreement = agreement
 	handler_agreement_attitude = attitude
@@ -179,7 +243,7 @@ func choose_specialization(value: String) -> bool:
 		return false
 	return write_campaign(intel_choice, value, archive_completed, field_reports, handler_agreement)
 
-func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null, new_rook_attitude: Variant = null, new_relay_route: Variant = null, new_favour_state: Variant = null, new_favour_report: Variant = null) -> bool:
+func write_campaign(choice: String, skill: String, completed_archive: bool, reports: Dictionary, agreement: String, intel_cost: int = -1, new_equipment: Variant = null, contract: Variant = null, official_contract: Variant = null, new_attitude: Variant = null, new_rook_attitude: Variant = null, new_relay_route: Variant = null, new_favour_state: Variant = null, new_favour_report: Variant = null, new_weapons: Variant = null, new_weapon_equipped: Variant = null, new_gear: Variant = null, new_gear_fitted: Variant = null) -> bool:
 	var attitude: String = handler_agreement_attitude if new_attitude == null else str(new_attitude)
 	if attitude != "" and (agreement == "" or not HandlerDialogue.ATTITUDES.has(attitude)):
 		return false
@@ -193,6 +257,16 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	var owned: Array[String] = equipment_owned.duplicate()
 	if new_equipment != null:
 		owned.assign(new_equipment)
+	var armed: Array[String] = weapons_owned.duplicate()
+	if new_weapons != null:
+		armed.assign(new_weapons)
+	var equipped: String = weapon_equipped if new_weapon_equipped == null else str(new_weapon_equipped)
+	var kit: Array[String] = gear_owned.duplicate()
+	if new_gear != null:
+		kit.assign(new_gear)
+	var fitted: Array[String] = []
+	if not valid_gear_fit(kit, gear_fitted if new_gear_fitted == null else new_gear_fitted, fitted):
+		return false
 	var recorded_route: String = relay_recorded_route if new_relay_route == null else str(new_relay_route)
 	var favour_state: String = relay_favour_state if new_favour_state == null else str(new_favour_state)
 	var assignment_report: Dictionary = favour_field_record if new_favour_report == null else new_favour_report
@@ -215,6 +289,10 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	config.set_value("contacts", "handler_contract_accepted", official_accepted)
 	config.set_value("economy", "archive_intel_cost", paid)
 	config.set_value("economy", "equipment_owned", owned)
+	config.set_value("economy", "weapons_owned", armed)
+	config.set_value("economy", "weapon_equipped", equipped)
+	config.set_value("economy", "gear_owned", kit)
+	config.set_value("economy", "gear_fitted", fitted)
 	if config.save(TEMP_PATH) != OK:
 		return false
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(TEMP_PATH), ProjectSettings.globalize_path(SAVE_PATH)) != OK:
@@ -230,6 +308,10 @@ func write_campaign(choice: String, skill: String, completed_archive: bool, repo
 	rook_trust_penalty_enabled = penalty
 	handler_contract_accepted = official_accepted
 	equipment_owned = owned
+	weapons_owned = armed
+	weapon_equipped = equipped
+	gear_owned = kit
+	gear_fitted = fitted
 	archive_intel_cost = paid
 	handler_agreement = agreement
 	handler_agreement_attitude = attitude
@@ -305,7 +387,13 @@ const Operations = preload("res://scripts/operation_catalog.gd")
 var selected_operation := Operations.HOTEL
 
 func available_operations() -> Array[String]:
-	return Operations.available_operations(not intel_choice.is_empty(), archive_completed)
+	var result := Operations.available_operations(not intel_choice.is_empty(), archive_completed, field_reports.has(Operations.RELAY), field_reports.has(Operations.CASINO), field_reports.has(Operations.DOCKS), field_reports.has(Operations.VILLA))
+	if not intel_choice.is_empty():
+		# The board sits ahead of the story, like the other side work.
+		var offers := Jobs.listing(jobs_done())
+		for index in offers.size():
+			result.insert(1 + index, offers[index])
+	return result
 
 func select_operation(operation: String) -> bool:
 	if not available_operations().has(operation):
@@ -315,6 +403,8 @@ func select_operation(operation: String) -> bool:
 
 # Earned credits are derived from canonical completions, never from replay counts.
 func operation_completed(operation: String) -> bool:
+	if Jobs.is_job(operation):
+		return Jobs.is_settled(operation)
 	match operation:
 		Operations.HOTEL:
 			return not intel_choice.is_empty()
@@ -322,12 +412,24 @@ func operation_completed(operation: String) -> bool:
 			return archive_completed
 		Operations.RELAY:
 			return field_reports.has(Operations.RELAY)
+		Operations.CASINO:
+			return field_reports.has(Operations.CASINO)
+		Operations.DOCKS:
+			return field_reports.has(Operations.DOCKS)
+		Operations.VILLA:
+			return field_reports.has(Operations.VILLA)
+		Operations.FEAST:
+			return field_reports.has(Operations.FEAST)
+		Operations.CONTRACT, Operations.WIRE, Operations.BRAKES:
+			return field_reports.has(operation)
 	return false
 
 func operation_reward(operation: String) -> int:
-	return reward_for_completion(operation_completed(operation), field_report(operation))
+	return reward_for_completion(operation_completed(operation), field_report(operation), Operations.pay_scale(operation))
 
-func reward_for_completion(completed: bool, report: Dictionary) -> int:
+# scale 1.0 is the full rate. Saves are checked against it: pay used to be
+# flat, so a save made then must never read as having overspent.
+func reward_for_completion(completed: bool, report: Dictionary, scale := 1.0) -> int:
 	if not completed:
 		return 0
 	var reward := 100
@@ -338,16 +440,33 @@ func reward_for_completion(completed: bool, report: Dictionary) -> int:
 			reward += 20
 		if int(report["shots"]) == 0 and not bool(report["guard_down"]):
 			reward += 20
-	return reward
+	return roundi(float(reward) * scale)
+
+# What rent and expenses took from the jobs completed so far.
+func living_costs() -> int:
+	var total := 0
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
+		if operation_completed(operation):
+			total += Operations.expenses_for(operation)
+	return total + Jobs.spent_on_living()
 
 func earned_credits() -> int:
-	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0)
+	return operation_reward(Operations.HOTEL) + operation_reward(Operations.ARCHIVE) + operation_reward(Operations.RELAY) + operation_reward(Operations.CASINO) + operation_reward(Operations.DOCKS) + operation_reward(Operations.VILLA) + operation_reward(Operations.FEAST) + Operations.CONTRACTS.reduce(func(total: int, job: String) -> int: return total + operation_reward(job), 0) + rook_contract_reward() + handler_contract_reward() + (FAVOUR_DIVERSION_REWARD if relay_favour_state == "diverted" else 0) + Jobs.earned()
 
-func available_credits() -> int:
+# Everything bought or paid for so far.
+func total_spent() -> int:
 	var spent := archive_intel_cost
 	for item in equipment_owned:
 		spent += int(EQUIPMENT_COSTS[item])
-	return earned_credits() - spent - (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
+	for id in weapons_owned:
+		spent += Weapons.cost(id)
+	for id in gear_owned:
+		spent += Gear.cost(id)
+	return spent + Hideout.spent() + SiteIntel.spent() + (RELAY_FAVOUR_COST if relay_favour_state == "paid" else 0)
+
+func available_credits() -> int:
+	# Someone who bought kit when pay was flat is never left in debt by the lower rates.
+	return maxi(0, earned_credits() - living_costs() + Inventory.sales_total() - total_spent() - Reputation.held_back())
 
 func archive_intel_price() -> int:
 	# Ownership freezes the historical price and supplier, not today's standing.
@@ -409,6 +528,103 @@ func buy_equipment(item: String) -> bool:
 	var next_owned: Array[String] = equipment_owned.duplicate()
 	next_owned.append(item)
 	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, next_owned)
+
+func owns_weapon(id: String) -> bool:
+	return id == Weapons.STARTER or weapons_owned.has(id)
+
+# What the agent is carrying: the equipped sidearm, or the starter.
+func current_weapon() -> String:
+	return weapon_equipped if weapons_owned.has(weapon_equipped) else Weapons.STARTER
+
+# How many jobs the agent has finished: what the better brokers ask about.
+func jobs_done() -> int:
+	var done := 0
+	for operation in [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST] + Operations.CONTRACTS:
+		if operation_completed(operation):
+			done += 1
+	return done + Jobs.count()
+
+# A broker deals only with a name he has heard enough of; restricted weapons
+# also need an independent supplier.
+func weapon_for_sale(id: String) -> bool:
+	return Weapons.known(id) and Brokers.jobs_missing(id, jobs_done()) == 0 and (not Weapons.restricted(id) or independent_supplier_available())
+
+func buy_weapon(id: String) -> bool:
+	if save_blocked or intel_choice.is_empty() or not weapon_for_sale(id) or owns_weapon(id) or available_credits() < Weapons.cost(id):
+		return false
+	var next_owned: Array[String] = weapons_owned.duplicate()
+	next_owned.append(id)
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, next_owned)
+
+# A bought weapon leaves the kit for good (sold or left behind). The caller settles the
+# credits: the cost it had counted as spent comes back through Inventory.written_off.
+func surrender_weapon(id: String) -> bool:
+	if save_blocked or id == Weapons.STARTER or not weapons_owned.has(id):
+		return false
+	var next_owned: Array[String] = weapons_owned.duplicate()
+	next_owned.erase(id)
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, next_owned, "")
+
+func equip_weapon(id: String) -> bool:
+	if id == Weapons.STARTER and Inventory.starter_is_gone():
+		return false
+	if save_blocked or not owns_weapon(id):
+		return false
+	if current_weapon() == id:
+		return true
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, null, "" if id == Weapons.STARTER else id)
+
+# Fitted gear must be owned, known, and at most one item per slot.
+static func valid_gear_fit(owned: Array, fitted: Array, out: Array[String]) -> bool:
+	var slots: Array[String] = []
+	for id in fitted:
+		if not id is String or not owned.has(id) or out.has(id) or slots.has(Gear.slot(id)):
+			return false
+		slots.append(Gear.slot(id))
+		out.append(id)
+	return true
+
+func owns_gear(id: String) -> bool:
+	return id == Gear.DEFAULT_AMMO or gear_owned.has(id)
+
+func gear_is_fitted(id: String) -> bool:
+	if id == Gear.DEFAULT_AMMO:
+		return not gear_fitted.any(func(other: String) -> bool: return Gear.is_ammo(other))
+	return gear_fitted.has(id)
+
+# What the carried weapon is like with the fitted gear (see gear.gd).
+func current_loadout() -> Dictionary:
+	return Gear.effective(current_weapon(), gear_fitted)
+
+# Restricted gear is only for sale through an independent supplier.
+func gear_for_sale(id: String) -> bool:
+	return Gear.known(id) and (not Gear.restricted(id) or independent_supplier_available())
+
+func buy_gear(id: String) -> bool:
+	if save_blocked or intel_choice.is_empty() or not gear_for_sale(id) or owns_gear(id) or available_credits() < Gear.cost(id):
+		return false
+	var next_owned: Array[String] = gear_owned.duplicate()
+	next_owned.append(id)
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, null, null, next_owned)
+
+# Fit an owned item, replacing what is in its slot; the default ammunition simply empties the slot.
+func fit_gear(id: String) -> bool:
+	if save_blocked or not owns_gear(id) or not Gear.known(id):
+		return false
+	var next: Array[String] = []
+	for other in gear_fitted:
+		if Gear.slot(other) != Gear.slot(id):
+			next.append(other)
+	if id != Gear.DEFAULT_AMMO:
+		next.append(id)
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, null, null, null, next)
+
+func remove_gear(id: String) -> bool:
+	if save_blocked or not gear_fitted.has(id):
+		return false
+	var next: Array[String] = gear_fitted.duplicate()
+	next.erase(id)
+	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, -1, null, null, null, null, null, null, null, null, null, null, null, next)
 
 # Rook's standing derives from recorded dealings, not general leverage.
 static func rook_attitude_reputation(attitude: String) -> int:
@@ -581,6 +797,57 @@ func relay_route() -> String:
 
 func relay_uses_favour(route: String) -> bool:
 	return route in ["handler", "rook"] and available_relay_routes().has(route) and not handler_contract_accepted and not rook_contract_accepted
+
+# The casino job has no sponsor and no route: one clean record, kept once.
+func record_casino(report: Dictionary) -> bool:
+	if save_blocked or not operation_completed(Operations.RELAY) or not valid_field_report(report):
+		return false
+	if operation_completed(Operations.CASINO):
+		return true
+	var reports := reports_with(Operations.CASINO, report)
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
+
+# A side contract: paid once, and nothing on the ladder waits on it.
+func record_contract(report: Dictionary, operation := Operations.CONTRACT) -> bool:
+	if save_blocked or intel_choice.is_empty() or not valid_field_report(report) or not operation in Operations.CONTRACTS:
+		return false
+	if operation_completed(operation):
+		return true
+	var reports := reports_with(operation, report)
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
+
+# A job off the board is paid once, at what it was offered for.
+func record_job(report: Dictionary, operation: String, bonus := 1.0) -> bool:
+	if save_blocked or intel_choice.is_empty() or not valid_field_report(report) or not Jobs.is_job(operation):
+		return false
+	return Jobs.settle(operation, reward_for_completion(true, report, Operations.pay_scale(operation) * bonus * Jobs.terms_factor(operation, report)), Operations.expenses_for(operation))
+
+# Pier Nine follows the casino: no sponsor, no route, one clean record.
+func record_docks(report: Dictionary) -> bool:
+	if save_blocked or not operation_completed(Operations.CASINO) or not valid_field_report(report):
+		return false
+	if operation_completed(Operations.DOCKS):
+		return true
+	var reports := reports_with(Operations.DOCKS, report)
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
+
+# Salt Villa follows the pier: the manifest is what named the buyer.
+func record_villa(report: Dictionary) -> bool:
+	if save_blocked or not operation_completed(Operations.DOCKS) or not valid_field_report(report):
+		return false
+	if operation_completed(Operations.VILLA):
+		return true
+	var reports := reports_with(Operations.VILLA, report)
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
+
+# Saint's Eve follows the villa: the ledger is what gives away the deeds.
+func record_feast(report: Dictionary) -> bool:
+	if save_blocked or not operation_completed(Operations.VILLA) or not valid_field_report(report):
+		return false
+	if operation_completed(Operations.FEAST):
+		return true
+	var reports := reports_with(Operations.FEAST, report)
+	return write_campaign(intel_choice, specialization, archive_completed, reports, handler_agreement)
 
 func record_relay(report: Dictionary, entry_route := "") -> bool:
 	if save_blocked or not archive_completed or not valid_field_report(report):

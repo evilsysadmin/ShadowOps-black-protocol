@@ -1,5 +1,6 @@
 extends Control
 
+const Typography = preload("res://scripts/typography.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
 var portrait_viewport: SubViewport
@@ -11,6 +12,7 @@ var reaction_elapsed := 0.0
 var reaction_duration := 0.0
 const BASE_FOV := 27.0
 const FieldHud = preload("res://scripts/field_hud_style.gd")
+const Kinds = preload("res://scripts/material_kinds.gd")
 var panel: VBoxContainer
 var message: Label
 var status: Label
@@ -47,7 +49,8 @@ func _ready() -> void:
 	shell.add_child(panel)
 	add_line("SHADOWOPS / ENCRYPTED CHANNEL", 18, Color(0.50, 0.80, 0.75))
 	add_line("HANDLER", 34, Color(0.94, 0.94, 0.90))
-	message = add_line("", 22, Color(0.85, 0.89, 0.89))
+	message = add_line("", 20, Color(0.85, 0.89, 0.89))
+	Typography.typed(message)
 	status = add_line("", 18, Color(0.66, 0.83, 0.80))
 	build_attitudes()
 	choices = VBoxContainer.new()
@@ -100,6 +103,7 @@ func build_portrait(parent: HBoxContainer) -> void:
 	portrait_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	display.add_child(portrait_viewport)
 	var stage := Node3D.new()
+	stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	portrait_viewport.add_child(stage)
 	var environment_node := WorldEnvironment.new()
 	var env := Environment.new()
@@ -111,8 +115,9 @@ func build_portrait(parent: HBoxContainer) -> void:
 	environment_node.environment = env
 	stage.add_child(environment_node)
 	portrait_rig = VisualRig.new()
+	portrait_rig.look = "handler"
 	stage.add_child(portrait_rig)
-	portrait_rig.build(Color(0.12, 0.17, 0.21), Color(0.08, 0.11, 0.13), false, "", "handler")
+	portrait_rig.build(Color(0.12, 0.17, 0.21), Color(0.08, 0.11, 0.13))
 	portrait_rig.rotation.y = -0.18
 	var key := OmniLight3D.new()
 	key.position = Vector3(-1.0, 2.3, -1.6)
@@ -149,7 +154,7 @@ func build_feed_backdrop(stage: Node3D) -> void:
 	var geometry := BoxMesh.new()
 	geometry.size = Vector3(3.2, 2.8, 0.08)
 	wall.mesh = geometry
-	var material := StandardMaterial3D.new()
+	var material := Kinds.standard()
 	material.albedo_color = Color(0.045, 0.075, 0.09)
 	material.roughness = 0.92
 	wall.material_override = material
@@ -157,7 +162,7 @@ func build_feed_backdrop(stage: Node3D) -> void:
 	stage.add_child(wall)
 	var strip_mesh := BoxMesh.new()
 	strip_mesh.size = Vector3(0.026, 1.8, 0.035)
-	var strip_mat := StandardMaterial3D.new()
+	var strip_mat := Kinds.standard()
 	strip_mat.albedo_color = Color(0.13, 0.37, 0.36)
 	strip_mat.emission_enabled = true
 	strip_mat.emission = strip_mat.albedo_color
@@ -241,6 +246,7 @@ func add_line(content: String, size: int, tint: Color) -> Label:
 	label.text = content
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", size)
+	Typography.title(label, size)
 	label.add_theme_color_override("font_color", tint)
 	panel.add_child(label)
 	return label

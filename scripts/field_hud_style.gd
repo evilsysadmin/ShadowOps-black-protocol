@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Shared, input-transparent presentation for field overlays.
+const Typography = preload("res://scripts/typography.gd")
 const TEXT := Color(0.86, 0.92, 0.91)
 const ACCENT := Color(0.49, 0.83, 0.77)
 const MUTED := Color(0.68, 0.76, 0.78)
@@ -18,9 +19,21 @@ static func surface(tint: Color, opacity := 0.88) -> StyleBoxFlat:
 	style.content_margin_bottom = 7.0
 	return style
 
+# A phone held at arm's length shows this HUD at about a tenth of a millimetre a
+# unit: the small print grows there, the headings are big enough already.
+const PHONE_GROWTH := 1.3
+const PHONE_FLOOR := 17
+const PHONE_HEADING := 22
+
+static func sized(font_size: int) -> int:
+	if not TouchControls.active or font_size >= PHONE_HEADING:
+		return font_size
+	return maxi(PHONE_FLOOR, roundi(font_size * PHONE_GROWTH))
+
 static func dress(label: Label, font_size: int, tint: Color, framed := false) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", sized(font_size))
+	Typography.title(label, font_size)
 	label.add_theme_color_override("font_color", tint)
 	label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
 	label.add_theme_constant_override("shadow_offset_x", 1)

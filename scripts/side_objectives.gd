@@ -3,6 +3,7 @@ extends Node3D
 # to it for a moment, so doing all of them means picking the moment.
 
 const Progress = preload("res://scripts/progress.gd")
+const Inventory = preload("res://scripts/inventory.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
 
@@ -15,8 +16,11 @@ const BLACKOUT_SECONDS := 45.0
 const FUSE_CALL := 35.0
 # Rigged by somebody who knows how, it fails like a fault and stays failed.
 const RIGGED_SECONDS := 120.0
-# What it takes to work some of these. Anything else, anybody can do.
-const NEEDS := {"alarm_off": "hacking", "cctv_off": "hacking"}
+# Terminals: hacked by somebody good enough for their level, or worked by anybody
+# holding the site's codes, which one of its guards carries. No job is shut to an
+# agent for want of a skill.
+const TERMINALS := ["alarm_off", "cctv_off"]
+const CODES := "codes"
 
 var jobs: Array[Dictionary] = []
 var active := -1
@@ -46,7 +50,7 @@ func set_fighting(value: bool) -> void:
 func setup(entries: Array, hud: CanvasLayer) -> void:
 	for entry in entries:
 		var at := Vector3(entry["at"][0], entry["at"][1], entry["at"][2])
-		jobs.append({"label": entry["label"], "action": entry["action"], "at": at, "seconds": float(entry["seconds"]), "done": false, "effect": str(entry.get("effect", "")), "glint": build_glint(at)})
+		jobs.append({"label": entry["label"], "action": entry["action"], "at": at, "seconds": float(entry["seconds"]), "done": false, "effect": str(entry.get("effect", "")), "level": int(entry.get("level", 1)), "glint": build_glint(at)})
 		if str(entry.get("effect", "")) == "blackout":
 			var face: Array = entry.get("face", [0, 1])
 			build_cabinet(at, Vector3(face[0], 0, face[1]))
@@ -128,10 +132,10 @@ func reachable(player: CharacterBody3D) -> int:
 			return i
 	return -1
 
-# The skill a job still wants from the agent, by name, or "".
-func lacks(job: Dictionary) -> String:
-	var skill := str(NEEDS.get(job["effect"], ""))
-	return "" if skill == "" or Progress.has(skill) else str(Progress.SKILLS[skill]["name"])
+# Whether a terminal is still shut to him: too good for his hacking, and he has
+# not got the codes.
+func shut_out(job: Dictionary) -> bool:
+	return str(job["effect"]) in TERMINALS and Progress.hack_rank() < int(job.get("level", 1)) and not Inventory.has_key(CODES)
 
 # Returns what the prompt should say; "" leaves it to the mission.
 func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
@@ -142,13 +146,18 @@ func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 	if active < 0:
 		if here < 0:
 			return ""
-		var lacking := lacks(jobs[here])
-		if lacking != "":
-			return "%s: needs %s" % [jobs[here]["action"], lacking]
+		if shut_out(jobs[here]):
+			# The overlay picks out whoever has them, as it does for a door key.
+			var doors: Variant = get_parent().get("doors") if get_parent() != null else null
+			if is_instance_valid(doors):
+				doors.wanted[CODES] = true
+			var rank := Progress.hack_rank()
+			return "%s: level %d terminal (%s)  ·  a guard carries the codes" % [jobs[here]["action"], jobs[here]["level"], "you hack level %d" % rank if rank > 0 else "no Hacking"]
 		if requested:
 			active = here
 		return "[E] " + str(jobs[here]["action"])
-	progress += delta / Progress.hand_factor()
+	var quicker := Progress.hack_factor(int(jobs[active]["level"])) if str(jobs[active]["effect"]) in TERMINALS else 1.0
+	progress += delta / (Progress.hand_factor() * quicker)
 	if player.has_method("act_openly"):
 		player.call("act_openly", 0.3)
 	var job := jobs[active]
@@ -274,8 +283,8 @@ func refresh() -> void:
 				hidden_jobs += 1
 			continue
 		shown_jobs += 1
-		var lacking := "" if job["done"] else lacks(job)
-		lines.append(("× " if job["done"] else "• ") + str(job["label"]) + ("" if lacking == "" else "  (%s)" % lacking))
+		var locked := not bool(job["done"]) and shut_out(job)
+		lines.append(("× " if job["done"] else "• ") + str(job["label"]) + ("  (codes or Hacking %d)" % job["level"] if locked else ""))
 	if not expanded and hidden_jobs > 0:
 		lines.append("+ %d more" % hidden_jobs)
 	var header := "OPTIONAL  %d/%d" % [done_count(), jobs.size()]

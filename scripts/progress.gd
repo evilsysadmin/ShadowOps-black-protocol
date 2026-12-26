@@ -41,7 +41,9 @@ const SKILLS := {
 	"quick_reload": {"name": "Quick reload", "cost": 1, "level": 2, "needs": "", "tell": "Reload 25% faster"},
 	"field_medic": {"name": "Field medic", "cost": 1, "level": 2, "needs": "", "tell": "A first-aid kit or a dressing gives back 20 more"},
 	"medicine": {"name": "Medicine", "cost": 2, "level": 3, "needs": "field_medic", "tell": "Once a job, patch yourself up with no kit: 5 seconds standing still"},
-	"hacking": {"name": "Hacking", "cost": 1, "level": 2, "needs": "", "tell": "Work security terminals: cut the alarm and the camera feed"},
+	"hacking_1": {"name": "Hacking I", "cost": 1, "level": 2, "needs": "", "tell": "Hack level 1 terminals without their codes"},
+	"hacking_2": {"name": "Hacking II", "cost": 1, "level": 4, "needs": "hacking_1", "tell": "Level 2 terminals; level 1 ones go much quicker"},
+	"hacking_3": {"name": "Hacking III", "cost": 2, "level": 7, "needs": "hacking_2", "tell": "Level 3 terminals; lesser ones go much quicker"},
 	"electronics": {"name": "Electronics", "cost": 2, "level": 3, "needs": "", "tell": "A rigged fuse box stays dark 2 minutes and passes for a fault: nobody comes to look"},
 	"deep_pockets": {"name": "Deep pockets", "cost": 1, "level": 3, "needs": "", "tell": "Two more lures every job"},
 	"strong_back": {"name": "Strong back", "cost": 1, "level": 2, "needs": "", "tell": "Drag a body 40% faster"},
@@ -56,6 +58,8 @@ const LOCKS := {"yard": 1, "service": 1, "staff": 1, "laundry": 1, "pump": 1,
 const PICK_SECONDS := [4.5, 6.0, 8.0]
 # A boot takes a level 1 lock and nothing better, whatever he learns.
 const KICK_LEVEL := 1
+# Each rank a hacker has over a terminal's level takes this much off the time.
+const HACK_QUICKER := 0.6
 const BREACH_NOISE := 22.0
 
 const STORY_XP := 200
@@ -235,6 +239,12 @@ static func lock_level(key: String) -> int:
 # The best lock the agent can pick.
 static func lock_rank() -> int:
 	return 1 + (1 if has("lockpick_1") else 0) + (1 if has("lockpick_2") else 0)
+
+static func hack_rank() -> int:
+	return int(has("hacking_1")) + int(has("hacking_2")) + int(has("hacking_3"))
+
+static func hack_factor(terminal: int) -> float:
+	return pow(HACK_QUICKER, maxi(0, hack_rank() - terminal))
 
 static func hand_factor() -> float:
 	return 0.7 if has("quick_fingers") else 1.0

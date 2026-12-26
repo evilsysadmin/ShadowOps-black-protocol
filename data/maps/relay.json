@@ -331,6 +331,7 @@
 	"guards": [
 		{
 			"name": "GuardHall",
+			"keys": [{"id": "codes", "label": "Security terminal codes"}],
 			"at": [
 				-10,
 				0.05,
@@ -1064,7 +1065,7 @@
 				0
 			]
 		},
-		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.22, 1.25, 2.6], "seconds": 3.0, "effect": "alarm_off", "face": [-1, 0]}
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.22, 1.25, 2.6], "seconds": 6.0, "effect": "alarm_off", "level": 2, "face": [-1, 0]}
 	],
 	"place": [
 		{

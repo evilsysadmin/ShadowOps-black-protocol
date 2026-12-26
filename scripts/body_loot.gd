@@ -153,6 +153,8 @@ static func describe(item: Dictionary, _current_weapon := "") -> String:
 		"gear":
 			return Worn.unknown_text(str(item["gear"]))
 		"key":
+			if str(item["key"]) == "codes":
+				return "Codes  ·  works the security terminals on this job"
 			return "Key  ·  %s  ·  opens a door on this job" % str(item["label"])
 		"uniform":
 			return "Uniform  ·  pass as one of them%s" % ("  ·  blood on it" if bool(item["stained"]) else "")

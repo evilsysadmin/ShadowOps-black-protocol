@@ -574,6 +574,7 @@
   },
   {
    "name": "GuardArchive",
+   "keys": [{"id": "codes", "label": "Security terminal codes"}],
    "at": [
     17.0,
     0.05,
@@ -2288,8 +2289,8 @@
     1.25,
     -25.0
    ],
-   "seconds": 3.0,
-   "effect": "alarm_off",
+   "seconds": 8.0,
+   "effect": "alarm_off", "level": 3,
    "face": [
     -1,
     0

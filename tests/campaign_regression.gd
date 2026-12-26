@@ -109,12 +109,21 @@ func check_trades() -> void:
 	var learnt: Array = Progress.owned.duplicate()
 	Progress.owned.clear()
 	var side: Node3D = preload("res://scripts/side_objectives.gd").new()
-	var job := {"effect": "alarm_off"}
-	check(side.lacks(job) == "Hacking" and side.lacks({"effect": "cctv_off"}) == "Hacking", "a terminal wants a hacker")
-	check(side.lacks({"effect": "blackout"}) == "" and side.lacks({"effect": "wipe_footage"}) == "", "a fuse box and a tape do not")
-	Progress.owned.assign(["hacking"])
-	check(side.lacks(job) == "", "and takes one")
+	var Inventory := preload("res://scripts/inventory.gd")
+	var keys: Array = Inventory.session["keys"].duplicate()
+	Inventory.session["keys"].clear()
+	var job := {"effect": "alarm_off", "level": 2}
+	check(side.shut_out(job) and not side.shut_out({"effect": "blackout"}) and not side.shut_out({"effect": "wipe_footage"}), "a terminal shuts out the untrained, a fuse box and a tape do not")
+	Progress.owned.assign(["hacking_1"])
+	check(side.shut_out(job) and not side.shut_out({"effect": "cctv_off", "level": 1}), "a rank short of its level is not enough")
+	Progress.owned.assign(["hacking_1", "hacking_2"])
+	check(not side.shut_out(job) and is_equal_approx(Progress.hack_factor(2), 1.0) and Progress.hack_factor(1) < 1.0, "its level works it, and a higher one hurries a lesser terminal")
+	Progress.owned.clear()
+	Inventory.add_key("codes")
+	check(not side.shut_out(job), "and so do the codes, with no skill at all")
+	Inventory.session["keys"].assign(keys)
 	side.free()
+	check_no_skill_walls()
 	var supplies: Node3D = preload("res://scripts/first_aid.gd").new()
 	var agent := CharacterBody3D.new()
 	agent.set_script(preload("res://scripts/agent.gd"))
@@ -134,6 +143,24 @@ func check_trades() -> void:
 	agent.queue_free()
 	supplies.free()
 	Progress.owned.assign(learnt)
+
+# On every site, whatever a skill opens can also be had another way.
+func check_no_skill_walls() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	for file in DirAccess.get_files_at("res://data/maps"):
+		if not file.ends_with(".json"):
+			continue
+		var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/" + file))
+		var carried := {}
+		for guard in map.get("guards", []):
+			for key in guard.get("keys", []):
+				carried[str(key["id"])] = true
+		for door in map.get("doors", []):
+			var key := str(door.get("key", ""))
+			if key != "" and Progress.lock_level(key) > 1:
+				check(carried.has(key), "%s: the key to %s is on somebody" % [file, door.get("label", key)])
+		if map.get("side_objectives", []).any(func(job): return job.get("effect", "") in ["alarm_off", "cctv_off"]):
+			check(carried.has("codes"), file + ": the terminal codes are on somebody")
 
 func check_authored_agent() -> void:
 	var script := preload("res://scripts/character_visual.gd")
@@ -3764,7 +3791,7 @@ func check_level_jobs(level: String, expected: int) -> void:
 	var Progress := preload("res://scripts/progress.gd")
 	Progress.ensure()
 	var learnt: Array = Progress.owned.duplicate()
-	Progress.owned.assign(["hacking"])
+	Progress.owned.assign(["hacking_1", "hacking_2", "hacking_3"])
 	check(side.checklist.visible == (expected > 0), level + " shows a checklist only when there are jobs")
 	var body: CollisionShape3D = agent.find_children("*", "CollisionShape3D", false, false)[0]
 	for i in range(side.jobs.size()):

@@ -17,6 +17,14 @@ func _ready() -> void:
 	actions.add_child(apply)
 	status = Label.new()
 	actions.add_child(status)
+	var sirens := CheckButton.new()
+	sirens.name = "SirenSound"
+	sirens.text = "Hear alarm and police sirens  (N in the field)"
+	sirens.button_pressed = GameSettings.siren_sound
+	sirens.toggled.connect(func(on: bool) -> void:
+		status.text = "Saved" if GameSettings.save_siren_sound(on) else "Save failed"
+	)
+	add_child(sirens)
 	var light := CheckButton.new()
 	light.name = "LightGraphics"
 	light.text = "Light graphics (faster: softer picture, no bloom)"

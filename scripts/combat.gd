@@ -23,6 +23,10 @@ var damage_carry := 0.0
 var pending := false
 # A click a moment early (cooling down, sights still coming up) is not lost.
 const SHOT_BUFFER := 0.22
+# A press made while the action is still cycling is kept until it has, up to this
+# long, so a click a touch early is not thrown away.
+const SHOT_GRACE := 0.08
+const SHOT_HELD_MAX := 0.55
 var pending_time := 0.0
 # Recoil still to settle, and its own dice so a miss never changes when a gun jams.
 var bloom := 0.0
@@ -217,7 +221,14 @@ func holding_fire(aiming: bool) -> bool:
 
 func request_shot() -> void:
 	pending = true
-	pending_time = SHOT_BUFFER
+	pending_time = clampf(cooldown + SHOT_GRACE, SHOT_BUFFER, SHOT_HELD_MAX)
+
+# Drawn, but the hand has not yet got it where the sights can come up.
+func raising_gun() -> bool:
+	if agent.get("weapon_drawn") != true or bool(agent.get("aiming")) or weapon_id == Weapons.UNARMED:
+		return false
+	var model: Variant = agent.get("model")
+	return is_instance_valid(model) and not bool(model.call("gun_ready"))
 
 func request_reload() -> void:
 	reload_requested = true
@@ -225,16 +236,34 @@ func request_reload() -> void:
 # The stoppage is worked out by hand: the agent's arms, then the sound of the slide.
 const RACK_AT := 0.43
 var rack_in := -1.0
+# Run dry, and after the new magazine the action has still to be worked.
+const RACK_SECONDS := 0.65
+var rack_seconds := 0.0
+var racking := false
 
-func start_clearing() -> void:
-	rack_in = Gear.JAM_RECOVERY * RACK_AT
+func start_clearing(seconds := Gear.JAM_RECOVERY) -> void:
+	rack_in = seconds * RACK_AT
 	if is_instance_valid(agent.get("model")):
-		agent.get("model").call("trigger_clear", Gear.JAM_RECOVERY)
+		agent.get("model").call("trigger_clear", seconds)
+
+# How long this reload takes, and how much of its end is the rack. A revolver
+# has nothing to work.
+func begin_reload(seconds: float) -> void:
+	var factor := (1.0 - Inventory.reload_cut()) * Progress.reload_factor() * arm_slowdown(HitZones.ARM_RELOAD)
+	rack_seconds = RACK_SECONDS * factor if rounds == 0 and not bool(weapon.get("no_magazine", false)) else 0.0
+	racking = false
+	reload_total = seconds * factor + rack_seconds
+	reload_remaining = reload_total
+	agent.call("play_cue", "reload")
+
+# The part of a reload the free hand spends on the magazine.
+func changing_magazine() -> bool:
+	return reload_remaining > rack_seconds
 
 func reload_progress() -> float:
 	if reload_remaining <= 0.0:
 		return 0.0
-	return clampf(1.0 - reload_remaining / maxf(reload_total, 0.01), 0.0, 1.0)
+	return clampf(1.0 - (reload_remaining - rack_seconds) / maxf(reload_total - rack_seconds, 0.01), 0.0, 1.0)
 
 # The sidearm's name, its state, and the ammunition fitted.
 func weapon_text() -> String:
@@ -253,6 +282,8 @@ func swap_weapon(id: String) -> void:
 	refit()
 	if heavy_held():
 		reload_remaining = 0.0
+		rack_seconds = 0.0
+		racking = false
 		swap_pending = false
 		quick_load = false
 		cooldown = 0.4
@@ -268,6 +299,8 @@ func swap_weapon(id: String) -> void:
 		rounds -= 1
 		add_rounds(back, 1)
 	reload_remaining = 0.0
+	rack_seconds = 0.0
+	racking = false
 	cooldown = 0.4
 	if is_instance_valid(weapon_label):
 		weapon_label.text = weapon_text()
@@ -329,7 +362,7 @@ func _physics_process(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
 	if rack_in > 0.0:
 		rack_in -= delta
-		if rack_in <= 0.0 and reload_remaining <= 0.0 and agent.get("weapon_drawn") == true:
+		if rack_in <= 0.0 and (reload_remaining <= 0.0 or racking) and agent.get("weapon_drawn") == true:
 			agent.call("play_cue", "reload_done")
 	bloom = move_toward(bloom, 0.0, delta * Weapons.SETTLE)
 	feedback_time = maxf(0.0, feedback_time - delta)
@@ -349,10 +382,15 @@ func _physics_process(delta: float) -> void:
 		pending = false
 		reload_requested = false
 		reload_remaining = 0.0
+		rack_seconds = 0.0
+		racking = false
 		update_ammo()
 		return
 	if reload_remaining > 0.0:
 		reload_remaining = maxf(0.0, reload_remaining - delta)
+		if rack_seconds > 0.0 and not racking and reload_remaining > 0.0 and reload_remaining <= rack_seconds:
+			racking = true
+			start_clearing(rack_seconds)
 		if reload_remaining <= 0.0:
 			var thumbed := quick_load
 			if swap_pending:
@@ -367,19 +405,18 @@ func _physics_process(delta: float) -> void:
 				reserve -= transferred
 				for i in transferred:
 					mag_grades.append(grade)
-			if not thumbed:
+			# A rack has already been heard.
+			if not thumbed and not racking:
 				agent.call("play_cue", "reload_done")
+			rack_seconds = 0.0
+			racking = false
 	elif reload_requested and heavy_held():
 		notice("NO RELOAD FOR ARMY ISSUE")
 	elif reload_requested and locked and not spare_mags.is_empty():
-		reload_total = reload_duration * 0.8 * (1.0 - Inventory.reload_cut()) * Progress.reload_factor() * arm_slowdown(HitZones.ARM_RELOAD)
-		reload_remaining = reload_total
+		begin_reload(reload_duration * 0.8)
 		swap_pending = true
-		agent.call("play_cue", "reload")
 	elif reload_requested and not locked and rounds < magazine_size and reserve > 0:
-		reload_total = reload_duration * (1.0 - Inventory.reload_cut()) * Progress.reload_factor() * arm_slowdown(HitZones.ARM_RELOAD)
-		reload_remaining = reload_total
-		agent.call("play_cue", "reload")
+		begin_reload(reload_duration)
 	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
 		pending = false
 		if heavy_held():
@@ -416,7 +453,9 @@ func _physics_process(delta: float) -> void:
 			feedback.text = empty_message()
 			agent.call("play_cue", "dry")
 			feedback_time = 0.65
-	pending_time -= delta
+	# Nor is one made while the gun is still coming up out of the holster.
+	if not (pending and raising_gun()):
+		pending_time -= delta
 	if pending_time <= 0.0:
 		pending = false
 	reload_requested = false
@@ -565,6 +604,7 @@ func load_grade(id: String) -> bool:
 	mag_grades.clear()
 	sync_mag()
 	shelved = Inventory.clean_counts(shelved)
+	rack_seconds = 0.0
 	reload_total = reload_duration * 0.6 * (1.0 - Inventory.reload_cut()) * Progress.reload_factor()
 	reload_remaining = reload_total
 	agent.call("play_cue", "reload")
@@ -740,6 +780,7 @@ func load_rounds(id: String, count := 1) -> int:
 		mag_grades.append(id)
 	rounds += n
 	quick_load = true
+	rack_seconds = 0.0
 	reload_total = 0.3 * n * (1.0 - Inventory.reload_cut()) * Progress.reload_factor()
 	reload_remaining = reload_total
 	agent.call("play_cue", "load_rounds")
@@ -761,6 +802,7 @@ func unload_magazine() -> int:
 	mag_grades.clear()
 	rounds = 0
 	quick_load = true
+	rack_seconds = 0.0
 	reload_total = 0.4 * (1.0 - Inventory.reload_cut()) * Progress.reload_factor()
 	reload_remaining = reload_total
 	agent.call("play_cue", "load_rounds")

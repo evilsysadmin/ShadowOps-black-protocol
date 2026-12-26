@@ -678,7 +678,7 @@ func _physics_process(delta: float) -> void:
 	advance_flinch(delta)
 	# Use the model's orientation, not the camera or requested input.
 	var local_motion := model.global_transform.basis.inverse() * planar_motion
-	var reloading := is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0 and controls_enabled
+	var reloading := is_instance_valid(combat) and bool(combat.call("changing_magazine")) and controls_enabled
 	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
 	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
 	advance_footsteps(actual_speed)

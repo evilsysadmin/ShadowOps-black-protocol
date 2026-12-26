@@ -37,6 +37,7 @@ func setup(entries: Array, console: Dictionary, hud: CanvasLayer) -> void:
 	siren.stream = loop
 	siren.volume_db = -13.0
 	add_child(siren)
+	GameSettings.add_siren(siren)
 	banner = Label.new()
 	FieldHud.dress(banner, 15, Color(1.0, 0.36, 0.28), true)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -73,7 +74,7 @@ func trigger() -> bool:
 		times_rung += 1
 		clock = 0.0
 		siren.play()
-		banner.text = "ALARM" + ("  ·  the security terminal can cut it" if terminal != null else "")
+		banner.text = "ALARM" + ("  ·  the security terminal can cut it" if terminal != null else "") + ("" if TouchControls.active else "  ·  [N] sound")
 		banner.show()
 		if mark != null:
 			mark.show()

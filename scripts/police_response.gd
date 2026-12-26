@@ -258,6 +258,7 @@ func sound_siren(at: Vector3) -> void:
 		siren.unit_size = 18.0
 		siren.volume_db = -9.0
 		add_child(siren)
+		GameSettings.add_siren(siren)
 	siren.global_position = at + Vector3(0, 1.6, 0)
 	siren.play()
 	siren_left = SIREN_SECONDS

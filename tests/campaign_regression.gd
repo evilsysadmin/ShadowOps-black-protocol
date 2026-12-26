@@ -1095,6 +1095,7 @@ func run_regression() -> void:
 	await check_progress()
 	check_handling()
 	check_trades()
+	check_sirens()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -3831,6 +3832,20 @@ func check_level_jobs(level: String, expected: int) -> void:
 	scene.queue_free()
 	await get_tree().process_frame
 
+func check_sirens() -> void:
+	var heard := GameSettings.siren_sound
+	var player := AudioStreamPlayer.new()
+	player.volume_db = -13.0
+	add_child(player)
+	GameSettings.siren_sound = true
+	GameSettings.add_siren(player)
+	GameSettings.save_siren_sound(false)
+	check(player.volume_db <= -80.0, "muted sirens are not heard")
+	GameSettings.save_siren_sound(true)
+	check(is_equal_approx(player.volume_db, -13.0), "and come back as loud as they were")
+	GameSettings.save_siren_sound(heard)
+	player.free()
+
 func check_stealth_tools() -> void:
 	var guard_script = preload("res://scripts/guard.gd")
 	var noise_script = preload("res://scripts/noise.gd")
@@ -4293,7 +4308,7 @@ func check_field_inventory(level: Node, mission: Node, agent: Node) -> void:
 	check(int(combat.get("rounds")) == 0 and not bool(combat.get("swap_pending")) and str(combat.call("empty_message")).begins_with("NO MAGAZINE"), "with no magazine left the reserve does not refill the gun")
 	combat.set("reload_requested", false)
 	check(combat.call("dump_spares") == null and not bool(combat.get("locked")), "stowing the pocket releases the lock")
-	# A click a touch early waits for the action; one on an empty gun reloads it.
+	# A click a touch early waits for the action; an empty gun is reloaded by hand.
 	var was_drawn: Variant = agent.get("weapon_drawn")
 	agent.set("aiming", true)
 	combat.set("forced_draw", 0.99)
@@ -4309,8 +4324,24 @@ func check_field_inventory(level: Node, mission: Node, agent: Node) -> void:
 	combat.call("request_shot")
 	combat.call("_physics_process", 0.016)
 	combat.call("_physics_process", 0.016)
-	check(float(combat.get("reload_remaining")) > 0.0, "a click on an empty gun starts the reload")
+	check(float(combat.get("reload_remaining")) == 0.0, "a click on an empty gun only clicks: reloading is R")
+	combat.call("request_reload")
+	combat.call("_physics_process", 0.016)
+	var from_dry := float(combat.get("reload_total"))
+	check(float(combat.get("rack_seconds")) > 0.0 and bool(combat.call("changing_magazine")), "from dry the magazine goes in and then the slide is worked")
+	combat.set("reload_remaining", float(combat.get("rack_seconds")) * 0.9)
+	combat.call("_physics_process", 0.016)
+	check(bool(combat.get("racking")) and not bool(combat.call("changing_magazine")), "the rack is its own movement")
+	combat.set("reload_remaining", 0.001)
+	combat.call("_physics_process", 0.016)
+	combat.set("rounds", 1)
+	combat.set("reserve", 5)
+	combat.call("request_reload")
+	combat.call("_physics_process", 0.016)
+	check(float(combat.get("rack_seconds")) == 0.0 and float(combat.get("reload_total")) < from_dry, "with a round still chambered it is quicker")
 	combat.set("reload_remaining", 0.0)
+	combat.set("rack_seconds", 0.0)
+	combat.get("mag_grades").clear()
 	combat.set("forced_draw", -1.0)
 	agent.set("weapon_drawn", was_drawn)
 	agent.set("aiming", false)

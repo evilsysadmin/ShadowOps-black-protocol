@@ -517,6 +517,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return_to_safehouse()
 		if event.physical_keycode != KEY_I:
 			return
+	if event.physical_keycode == KEY_N:
+		GameSettings.save_siren_sound(not GameSettings.siren_sound)
+		show_radio("SIRENS ON  ·  N to mute them" if GameSettings.siren_sound else "SIRENS MUTED  ·  N to hear them again")
+		return
 	if event.physical_keycode == KEY_I:
 		toggle_incident_review()
 		return

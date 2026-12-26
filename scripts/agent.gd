@@ -81,6 +81,11 @@ var dragging := false
 var openly_remaining := 0.0
 # While a kick lasts he squares up to the door he is kicking.
 var kick_left := 0.0
+# The sights wander while they are up, in a slow figure of eight.
+const SWAY_MOVING := 1.4
+const SWAY_WOUNDED := 0.006
+var sway_clock := 0.0
+var sway_part := 0.0
 var kick_at := Vector3.ZERO
 # Climbing through a window: a set path, with no say from the keys until over.
 const VAULT_RISE := 0.95
@@ -504,7 +509,29 @@ func _process(delta: float) -> void:
 	else:
 		place_view(get_global_transform_interpolated().origin)
 		var turn := recoil.advance(delta)
-		camera.rotation = Vector3(turn.x, turn.y, 0.0)
+		advance_sway(delta)
+		camera.rotation = Vector3(turn.x, turn.y, 0.0) + aim_sway()
+
+func advance_sway(delta: float) -> void:
+	var sighting := aiming and is_instance_valid(combat)
+	sway_part = move_toward(sway_part, 1.0 if sighting else 0.0, delta * 1.5)
+	sway_clock = sway_clock + delta if sway_part > 0.0 else 0.0
+
+# How far the sights stray now, in radians: the hand on this kind of gun, lower
+# from a crouch, worse on the move and with a holed arm.
+func sway_amount() -> float:
+	var amount := Progress.sway(Weapons.kind_of(str(combat.get("weapon_id"))))
+	if Vector2(velocity.x, velocity.z).length() > 0.3:
+		amount *= SWAY_MOVING
+	if arm_wounded:
+		amount += SWAY_WOUNDED
+	return amount * (0.5 if crouched else 1.0)
+
+func aim_sway() -> Vector3:
+	if sway_part <= 0.0 or not is_instance_valid(combat):
+		return Vector3.ZERO
+	var reach := sway_amount() * sway_part
+	return Vector3(sin(sway_clock * 2.3) * 0.7 * reach, sin(sway_clock * 1.15) * reach, 0.0)
 
 # Where the body is: the hips once it is falling, else about waist height.
 func body_spot() -> Vector3:

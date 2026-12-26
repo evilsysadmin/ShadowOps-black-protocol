@@ -132,6 +132,13 @@ static func precise(id: String) -> float:
 	return float(definition(id).get("precise", 10.0))
 
 # Recoil left behind by one shot.
+# Which weapon skill steadies it.
+static func kind_of(id: String) -> String:
+	var entry := definition(id)
+	if bool(entry.get("auto", false)):
+		return "automatics"
+	return "longarms" if bool(entry.get("heavy", false)) else "pistols"
+
 static func kick(id: String) -> float:
 	return float(definition(id).get("kick", 0.0))
 

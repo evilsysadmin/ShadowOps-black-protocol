@@ -553,6 +553,7 @@ static func commit(spare_rounds: int, spare_lures: int, spare_lots: Dictionary =
 # state itself (no job is running there) and write it straight back.
 const MAINTAIN_STEP := 0.15
 const MAINTAIN_CAP := 0.70
+const GUNSMITH_CAP := 0.90
 
 static func stored_weight() -> float:
 	if not loaded:
@@ -687,13 +688,19 @@ static func can_maintain(uid: int) -> bool:
 	if not loaded:
 		load_saved()
 	var w := stored_entry(uid)
-	return not w.is_empty() and float(w["condition"]) < MAINTAIN_CAP - 0.0001
+	return not w.is_empty() and float(w["condition"]) < maintain_cap() - 0.0001
+
+static func gunsmith() -> bool:
+	return load("res://scripts/progress.gd").has("gunsmith")
+
+static func maintain_cap() -> float:
+	return GUNSMITH_CAP if gunsmith() else MAINTAIN_CAP
 
 static func maintain(uid: int) -> bool:
 	if not can_maintain(uid):
 		return false
 	var w := stored_entry(uid)
-	w["condition"] = minf(MAINTAIN_CAP, float(w["condition"]) + MAINTAIN_STEP)
+	w["condition"] = minf(maintain_cap(), float(w["condition"]) + MAINTAIN_STEP * (2.0 if gunsmith() else 1.0))
 	return save()
 
 # Credits made selling loot. They add to what the campaign has earned.

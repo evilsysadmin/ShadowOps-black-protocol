@@ -272,7 +272,7 @@ func layout() -> void:
 	if more:
 		var lures := int(player.get("distraction_charges"))
 		var extra := [["holster", "HOLSTER"], ["torch", "TORCH"], ["weapon", "SWAP GUN"], ["lure", "LURE %d" % lures],
-			["shoulder", "SIDE"], ["dressing", "BANDAGE"], ["gear", "GEAR"], ["jobs", "JOBS"]]
+			["shoulder", "SIDE"], ["dressing", "BANDAGE"], ["gear", "GEAR"], ["jobs", "JOBS"], ["glasses", "GLASSES"]]
 		for i in extra.size():
 			var at := Vector2(area.x * 0.5 - 250.0 + 135.0 * (i % 4), 100.0 + 74.0 * floorf(i / 4.0))
 			buttons[extra[i][0]] = {"rect": Rect2(at, Vector2(125.0, 64.0)), "label": extra[i][1]}
@@ -413,10 +413,10 @@ func press(id: String) -> void:
 			fire()
 		"aim":
 			set_aim(not toggled.has("aim"))
-		"holster", "torch", "weapon", "shoulder", "dressing", "gear", "jobs":
+		"holster", "torch", "weapon", "shoulder", "dressing", "gear", "jobs", "glasses":
 			more = false
 			tap_key({"holster": KEY_H, "torch": KEY_L, "weapon": KEY_X, "shoulder": KEY_Q,
-				"dressing": KEY_B, "gear": KEY_Z, "jobs": KEY_O}[id])
+				"dressing": KEY_B, "gear": KEY_Z, "jobs": KEY_O, "glasses": KEY_P}[id])
 
 # With the gun up the trigger follows the thumb, so an automatic keeps firing.
 func fire() -> void:

@@ -1107,6 +1107,7 @@ func run_regression() -> void:
 	await check_coffee()
 	await check_failed_route()
 	await check_guard_dog()
+	await check_binoculars()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4140,6 +4141,46 @@ func check_failed_route() -> void:
 	mission.call("_unhandled_input", press)
 	check(not bool(mission.call("debrief_open")) and (mission.call("touch_choices") as Array).any(func(choice): return choice[1] == KEY_V), "and Space goes back to the choices")
 	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_binoculars() -> void:
+	var villa: Node3D = preload("res://scenes/villa.tscn").instantiate()
+	add_child(villa)
+	var mission: Node = villa.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	for i in 3:
+		await get_tree().physics_frame
+	var agent: CharacterBody3D = villa.get_node("Agent")
+	agent.set_physics_process(false)
+	agent.set("controls_enabled", true)
+	agent.velocity = Vector3.ZERO
+	var glasses: CanvasLayer = agent.get("binoculars")
+	glasses.set_process(false)
+	var man: Node3D = mission.call("security_roster")[0]
+	# High above the site, where nothing stands between them.
+	agent.global_position = Vector3(40.0, 30.0, 40.0)
+	man.global_position = Vector3(40.0, 30.0, 15.0)
+	var camera: Camera3D = agent.get("camera")
+	await get_tree().physics_frame
+	camera.look_at(glasses.call("chest", man))
+	glasses.call("toggle")
+	glasses.set_process(false)
+	check(bool(glasses.get("up")) and glasses.call("in_view") == man, "the glasses find the man in the middle of the view")
+	glasses.call("advance", 0.2)
+	check(not man.has_meta("marked"), "a glance is not enough to mark him")
+	glasses.call("advance", 2.0)
+	var map: CanvasLayer = load("res://scripts/tactical_map.gd").new()
+	villa.add_child(map)
+	check(man.has_meta("marked") and man in (map.call("marked", mission) as Array), "held in view, he is marked and on the map")
+	agent.velocity = Vector3(2.0, 0.0, 0.0)
+	glasses.call("advance", 0.1)
+	check(not bool(glasses.get("up")), "walking off lowers them")
+	glasses.call("toggle")
+	check(not bool(glasses.get("up")), "and they cannot be raised on the move")
+	map.queue_free()
+	villa.queue_free()
 	await get_tree().process_frame
 
 func check_guard_dog() -> void:

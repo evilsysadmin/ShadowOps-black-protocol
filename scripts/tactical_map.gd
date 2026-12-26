@@ -3,7 +3,8 @@ extends CanvasLayer
 # A top-down map of the level, read from the walls and furniture the level
 # actually collides with, so every map gets one without extra data. M opens it
 # and freezes the operation while it is up; it shows the layout, the
-# objective, the exit and the agent, never where the guards are.
+# objective, the exit and the agent, and no guard but those marked through the
+# binoculars.
 
 const Typography = preload("res://scripts/typography.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
@@ -238,6 +239,13 @@ func draw_markers(mission_node: Node, scale: float, origin: Vector2, font: Font)
 			var at := to_screen(flat(LevelMap.vec(entry["at"])), scale, origin)
 			canvas.draw_arc(at, 4.5, 0.0, TAU, 16, Color(0.55, 0.9, 0.6), 1.5)
 			canvas.draw_string(font, at + Vector2(8, 4), str(entry.get("label", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.55, 0.9, 0.6, 0.85))
+	for man: Node3D in marked(mission_node):
+		var spot := to_screen(flat(man.global_position), scale, origin)
+		var facing := flat(-man.global_basis.z).normalized()
+		canvas.draw_line(spot, spot + facing * 11.0, CCTV, 2.0)
+		canvas.draw_circle(spot, 4.0, CCTV)
+		if man.is_in_group("guard_dogs"):
+			canvas.draw_string(font, spot + Vector2(6, 4), "DOG", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, CCTV)
 	var exit_at := to_screen(flat(mission_node.get("exit_point")), scale, origin)
 	canvas.draw_rect(Rect2(exit_at - Vector2(6, 6), Vector2(12, 12)), FieldHud.ACCENT, false, 2.0)
 	canvas.draw_string(font, exit_at + Vector2(10, 4), "EXIT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.ACCENT)
@@ -246,6 +254,15 @@ func draw_markers(mission_node: Node, scale: float, origin: Vector2, font: Font)
 		var diamond := PackedVector2Array([goal + Vector2(0, -9), goal + Vector2(9, 0), goal + Vector2(0, 9), goal + Vector2(-9, 0)])
 		canvas.draw_colored_polygon(diamond, FieldHud.AMBER)
 		canvas.draw_string(font, goal + Vector2(13, 4), "OBJECTIVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.AMBER)
+
+# The living men (and dog) the agent has picked out through the glasses.
+func marked(mission_node: Node) -> Array:
+	var found: Array = mission_node.call("security_roster").filter(func(man: Node) -> bool:
+		return man.has_meta("marked") and int(man.get("health")) > 0)
+	for dog in get_tree().get_nodes_in_group("guard_dogs"):
+		if mission_node.get_parent().is_ancestor_of(dog) and dog.has_meta("marked") and dog.visible:
+			found.append(dog)
+	return found
 
 # A wedge for the agent, pointing the way the camera looks.
 func draw_agent(scale: float, origin: Vector2) -> void:
@@ -263,5 +280,8 @@ func draw_agent(scale: float, origin: Vector2) -> void:
 	canvas.draw_polyline(PackedVector2Array([wedge[0], wedge[1], wedge[2], wedge[3], wedge[0]]), FieldHud.ACCENT, 1.5)
 
 func draw_legend(frame: Rect2, font: Font) -> void:
-	var at := frame.position + Vector2(18, frame.size.y - 14)
-	canvas.draw_string(font, at, "Green: public  ·  Arrow: you  ·  Diamond: objective  ·  Square: exit  ·  +: first aid  ·  With a tip-off: box cupboard, ring side job  ·  Red fan: camera sweep  ·  M or ESC: close", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.MUTED)
+	var at := frame.position + Vector2(18, frame.size.y - 26)
+	var lines := ["Green: public  ·  Arrow: you  ·  Diamond: objective  ·  Square: exit  ·  +: first aid  ·  M or ESC: close",
+		"Red dot: marked through binoculars (P)  ·  Red fan: camera sweep  ·  With a tip-off: box cupboard, ring side job"]
+	for i in lines.size():
+		canvas.draw_string(font, at + Vector2(0, 16 * i), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FieldHud.MUTED)

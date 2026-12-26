@@ -96,6 +96,10 @@ var vault_to := Vector3.ZERO
 # H puts the weapon away or brings it out; raising the sights always brings it out.
 var weapon_drawn := false
 var aiming := false
+# A shot off the hip: for this long he squares up and holds the gun out, without
+# the sights or the camera coming in.
+const HIP_SECONDS := 0.45
+var hip_left := 0.0
 var boom: SpringArm3D
 var body_collider: CollisionShape3D
 var body_capsule: CapsuleShape3D
@@ -476,6 +480,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif field_mode and controls_enabled and not weapon_drawn and not dragging and health > 0 and str(combat.get("weapon_id")) != Weapons.UNARMED:
 			# A click with the gun put away only takes it out.
 			toggle_holster()
+		elif field_mode:
+			hip_fire()
 	elif event is InputEventMouseMotion and TouchControls.engaged():
 		var sensitivity := SENSITIVITY * GameSettings.look_sensitivity * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
 		# Through glass the same hand movement covers far less ground.
@@ -590,6 +596,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var axes := Vector2.ZERO
 	aiming = raise_weapon(field_mode and controls_enabled and TouchControls.engaged() and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+	advance_hip(delta)
 	if controls_enabled and TouchControls.engaged():
 		axes = Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
@@ -650,8 +657,8 @@ func _physics_process(delta: float) -> void:
 		air_time = 0.0
 	if cover_active and not cover_contact():
 		leave_cover()
-	if aiming:
-		model.rotation.y = lerp_angle(model.rotation.y, 0.0, 1.0 - exp(-22.0 * delta))
+	if aiming or hip_left > 0.0:
+		model.rotation.y = lerp_angle(model.rotation.y, 0.0, 1.0 - exp(-(32.0 if hip_left > 0.0 else 22.0) * delta))
 	elif cover_active:
 		var local_wall := transform.basis.inverse() * cover_normal
 		model.rotation.y = lerp_angle(model.rotation.y, cover_visual_yaw(local_wall, shoulder), 1.0 - exp(-10.0 * delta))
@@ -680,7 +687,7 @@ func _physics_process(delta: float) -> void:
 	var local_motion := model.global_transform.basis.inverse() * planar_motion
 	var reloading := is_instance_valid(combat) and bool(combat.call("changing_magazine")) and controls_enabled
 	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
-	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
+	model.animate_pose(delta, actual_speed, crouched, aiming or hip_left > 0.0, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
 	advance_footsteps(actual_speed)
 	place_view(global_position)
 
@@ -961,6 +968,27 @@ func raise_weapon(wanted: bool) -> bool:
 		weapon_drawn = true
 	model.drawn = weapon_drawn and (not dragging or wanted)
 	return wanted and (str(combat.get("weapon_id")) == Weapons.UNARMED or model.gun_ready())
+
+# Click without aiming: quick and wild, for a man met round a corner. Army
+# weapons are too much to loose off like that.
+func hip_fire() -> bool:
+	if not field_mode or not controls_enabled or not weapon_drawn or health <= 0 or fallen or dragging or vaulting():
+		return false
+	if str(combat.get("weapon_id")) == Weapons.UNARMED or bool(combat.call("heavy_held")) or not model.gun_ready():
+		return false
+	hip_left = HIP_SECONDS
+	combat.call("request_shot")
+	return true
+
+# The gun stays out while an automatic is still firing from there.
+func advance_hip(delta: float) -> void:
+	hip_left = maxf(0.0, hip_left - delta)
+	if hip_left <= 0.0:
+		return
+	if aiming or not weapon_drawn or dragging:
+		hip_left = 0.0
+	elif bool((combat.get("weapon") as Dictionary).get("auto", false)) and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		hip_left = HIP_SECONDS
 
 func vaulting() -> bool:
 	return vault_elapsed >= 0.0

@@ -14,7 +14,8 @@ const DOWN := Color(0.72, 0.76, 0.80)
 const EDGE := 36.0
 const SIDE := 340.0
 
-# title, rating (-1 none), stats ([label, value]), path, seen, taken, exit, bodies.
+# title, rating (-1 none), stats ([label, value]), path, seen, taken, exit, bodies
+# and, for a job that went wrong, failed (why).
 var facts: Dictionary = {}
 var plan: Dictionary = {}
 var canvas: Control
@@ -57,15 +58,16 @@ func text(at: Vector2, words: String, size: int, tint: Color, heading := false, 
 func draw_screen() -> void:
 	var view := canvas.size
 	canvas.draw_rect(Rect2(Vector2.ZERO, view), Color(0.012, 0.022, 0.030, 1.0))
-	text(Vector2(EDGE, 52), "MISSION COMPLETE", 32, ROUTE, true)
-	text(Vector2(EDGE, 76), str(facts.get("title", "")), 16, FieldHud.MUTED)
+	var failed := str(facts.get("failed", ""))
+	text(Vector2(EDGE, 52), "MISSION COMPLETE" if failed.is_empty() else "HOW IT WENT WRONG", 32, ROUTE if failed.is_empty() else SPOTTED, true)
+	text(Vector2(EDGE, 76), str(facts.get("title", "")) + ("" if failed.is_empty() else "  ·  " + failed), 16, FieldHud.MUTED)
 	# On a touch screen the buttons take the foot of the screen.
 	var foot := 112.0 if TouchControls.active else 76.0
 	var frame := Rect2(EDGE, 94, view.x - SIDE - EDGE * 3.0, view.y - 94 - foot)
 	draw_plan(frame)
 	draw_side(Vector2(frame.end.x + EDGE, 94))
 	if not TouchControls.active:
-		text(Vector2(EDGE, view.y - 28), "[Space] Continue        [R] Safehouse", 18, FieldHud.TEXT, true)
+		text(Vector2(EDGE, view.y - 28), "[Space] %s        [R] Safehouse" % ("Continue" if failed.is_empty() else "Back"), 18, FieldHud.TEXT, true)
 
 func draw_side(at: Vector2) -> void:
 	var earned := int(facts.get("rating", -1))
@@ -131,6 +133,11 @@ func draw_plan(frame: Rect2) -> void:
 		var spot := origin + taken * scale
 		canvas.draw_colored_polygon(PackedVector2Array([spot + Vector2(0, -8), spot + Vector2(8, 0), spot + Vector2(0, 8), spot + Vector2(-8, 0)]), ROUTE)
 		text(spot + Vector2(11, 5), "OBJECTIVE", 13, ROUTE, true)
+	# Where it ended.
+	if str(facts.get("failed", "")) != "" and not path.is_empty():
+		var last := origin + path[path.size() - 1] * scale
+		canvas.draw_line(last - Vector2(8, 8), last + Vector2(8, 8), SPOTTED, 4.0)
+		canvas.draw_line(last - Vector2(8, -8), last + Vector2(8, -8), SPOTTED, 4.0)
 	var way_out: Vector2 = origin + facts["exit"] * scale
 	canvas.draw_rect(Rect2(way_out - Vector2(7, 7), Vector2(14, 14)), ROUTE, false, 2.0)
 	text(way_out + Vector2(11, -6), "OUT", 13, ROUTE, true)

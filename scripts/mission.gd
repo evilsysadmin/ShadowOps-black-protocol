@@ -577,7 +577,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			specialization_save_failed = not Campaign.choose_specialization(skill)
 			refresh_objective()
 			return
-	if event.physical_keycode == KEY_C and stage == Stage.FAILED and Checkpoint.has_for(get_parent()):
+	if event.physical_keycode == KEY_V and stage == Stage.FAILED:
+		show_debrief()
+	elif event.physical_keycode == KEY_C and stage == Stage.FAILED and Checkpoint.has_for(get_parent()):
 		resume_from_checkpoint()
 	elif event.physical_keycode == KEY_T and stage == Stage.FAILED:
 		retry_operation()
@@ -611,6 +613,7 @@ func touch_choices() -> Array:
 			if Checkpoint.has_for(get_parent()):
 				result.append(["Checkpoint", KEY_C])
 			result.append(["Try again", KEY_T])
+			result.append(["Route", KEY_V])
 		result.append(["Safehouse", KEY_R])
 	if not result.is_empty() and report_label.visible and report_label.text.contains("[I]"):
 		result.append(["Enemy report", KEY_I])
@@ -1048,8 +1051,10 @@ func debrief_facts() -> Dictionary:
 		# A man put away in a cupboard is nowhere to be marked.
 		if int(member.get("health")) <= 0 and member.get("stashed") != true:
 			bodies.append(MissionTrace.flat((member as Node3D).global_position))
-	var rating := -1 if final_field_report.is_empty() else FieldRecords.rating(final_field_report)
-	return {"title": "RETURN FAVOUR" if favour_assignment else Operations.title_for(operation_id), "rating": rating,
+	var failed := stage == Stage.FAILED
+	var rating := -1 if failed or final_field_report.is_empty() else FieldRecords.rating(final_field_report)
+	return {"failed": failure_reason if failed else "",
+		"title": "RETURN FAVOUR" if favour_assignment else Operations.title_for(operation_id), "rating": rating,
 		"stats": stats, "path": trace.path, "seen": trace.seen, "taken": trace.taken,
 		"exit": MissionTrace.flat(exit_point), "bodies": bodies}
 
@@ -1118,7 +1123,7 @@ func compose_objective() -> void:
 		Stage.FAILED:
 			objective.text = "OPERATION FAILED | " + failure_reason
 			failure_veil.show()
-			var choices := "[C] From the checkpoint      [T] Start over\n[R] Return to safehouse" if Checkpoint.has_for(get_parent()) else "[T] Try again      [R] Return to safehouse"
+			var choices := "[C] From the checkpoint      [T] Start over\n[V] See the route      [R] Return to safehouse" if Checkpoint.has_for(get_parent()) else "[T] Try again      [V] See the route      [R] Return to safehouse"
 			# A touch screen has buttons for these, under the words.
 			decision_label.text = "COMPROMISED" if TouchControls.active else "COMPROMISED\n\n" + choices
 			decision_label.show()

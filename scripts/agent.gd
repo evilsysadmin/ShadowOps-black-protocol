@@ -79,6 +79,9 @@ var tactical_map: CanvasLayer
 var dragging := false
 # Seconds left in which something just done (a takedown, a rifled pocket) gives him away.
 var openly_remaining := 0.0
+# While a kick lasts he squares up to the door he is kicking.
+var kick_left := 0.0
+var kick_at := Vector3.ZERO
 # Climbing through a window: a set path, with no say from the keys until over.
 const VAULT_RISE := 0.95
 var vault_elapsed := -1.0
@@ -628,6 +631,10 @@ func _physics_process(delta: float) -> void:
 	elif direction.length_squared() > 0.01:
 		var local_direction := transform.basis.inverse() * direction
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-local_direction.x, -local_direction.z), 1.0 - exp(-18.0 * delta))
+	if kick_left > 0.0:
+		kick_left -= delta
+		var toward := global_transform.basis.inverse() * (kick_at - global_position)
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(-toward.x, -toward.z), 1.0 - exp(-30.0 * delta))
 	advance_torch()
 	var actual_motion := get_real_velocity()
 	var planar_motion := Vector3(actual_motion.x, 0.0, actual_motion.z)
@@ -1132,6 +1139,15 @@ func advance_flinch(delta: float) -> void:
 	var strength := flinch / FLINCH_TIME
 	camera.h_offset = sin(flinch_clock * 71.0) * 0.07 * strength
 	camera.v_offset = cos(flinch_clock * 83.0) * 0.06 * strength
+
+func kick_door(at: Vector3) -> void:
+	kick_at = at
+	kick_left = VisualRig.ACT_SECONDS["kick"]
+	act_openly(1.0)
+	if is_instance_valid(model):
+		model.trigger_act("kick")
+	if is_instance_valid(event_audio):
+		event_audio.cue("takedown", 1.0)
 
 func play_cue(key: String, loudness := 1.0) -> void:
 	if key == "whiz":

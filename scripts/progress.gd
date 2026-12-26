@@ -17,12 +17,14 @@ const STATS := {
 	"legs": {"name": "Mobility", "tell": "Move 3% faster a rank"},
 }
 # "level" is the agent's level it takes; "needs" a skill that comes first.
+# A skill that costs nothing is one he has from the start.
 const SKILLS := {
+	"kick": {"name": "Kick", "cost": 0, "level": 1, "needs": "", "tell": "[G] kicks in a level 1 lock: instant, and very loud"},
 	"lockpick_1": {"name": "Lockpicking I", "cost": 1, "level": 2, "needs": "", "tell": "Pick level 2 locks"},
 	"lockpick_2": {"name": "Lockpicking II", "cost": 2, "level": 5, "needs": "lockpick_1", "tell": "Pick level 3 locks"},
 	"quick_fingers": {"name": "Quick fingers", "cost": 1, "level": 3, "needs": "lockpick_1", "tell": "Locks and hand work take 30% less time"},
 	"pickpocket": {"name": "Pickpocket", "cost": 2, "level": 3, "needs": "", "tell": "[G] behind an unaware guard takes his keys and leaves him on his feet"},
-	"breacher": {"name": "Breacher", "cost": 2, "level": 4, "needs": "", "tell": "[G] kicks in a level 1 or 2 lock: instant, and very loud"},
+	"breacher": {"name": "Breacher", "cost": 2, "level": 4, "needs": "", "tell": "Your boot takes level 2 locks too"},
 	"soft_step": {"name": "Soft step", "cost": 2, "level": 3, "needs": "", "tell": "Running and landing carry 40% less far"},
 	"quick_reload": {"name": "Quick reload", "cost": 1, "level": 2, "needs": "", "tell": "Reload 25% faster"},
 	"field_medic": {"name": "Field medic", "cost": 1, "level": 2, "needs": "", "tell": "A first-aid kit gives back 60, not 40"},
@@ -35,7 +37,6 @@ const LOCKS := {"yard": 1, "service": 1, "staff": 1, "laundry": 1, "pump": 1,
 	"cold": 2, "stacks": 2, "lab": 2, "spa": 1, "office": 1, "records": 2, "guardroom": 2,
 	"counting": 3, "vault": 3, "security": 3, "study": 3, "server": 3, "bunker": 3, "harbour": 3, "notary": 3}
 const PICK_SECONDS := [4.5, 6.0, 8.0]
-const BREACH_LEVEL := 2
 const BREACH_NOISE := 22.0
 
 const STORY_XP := 200
@@ -130,7 +131,7 @@ static func rank(stat: String) -> int:
 
 static func has(skill: String) -> bool:
 	ensure()
-	return owned.has(skill)
+	return owned.has(skill) or (SKILLS.has(skill) and int(SKILLS[skill]["cost"]) == 0)
 
 static func raise_stat(stat: String) -> bool:
 	ensure()
@@ -143,7 +144,7 @@ static func raise_stat(stat: String) -> bool:
 static func why_not(skill: String) -> String:
 	ensure()
 	var entry: Dictionary = SKILLS[skill]
-	if owned.has(skill):
+	if has(skill):
 		return "Learned"
 	var first := str(entry["needs"])
 	if first != "" and not owned.has(first):
@@ -211,6 +212,10 @@ static func lock_level(key: String) -> int:
 # The best lock the agent can pick.
 static func lock_rank() -> int:
 	return 1 + (1 if has("lockpick_1") else 0) + (1 if has("lockpick_2") else 0)
+
+# The best lock a boot takes.
+static func kick_rank() -> int:
+	return 2 if has("breacher") else 1
 
 static func hand_factor() -> float:
 	return 0.7 if has("quick_fingers") else 1.0

@@ -101,6 +101,8 @@ var aiming := false
 const HIP_SECONDS := 0.45
 var hip_left := 0.0
 var boom: SpringArm3D
+const Binoculars = preload("res://scripts/binoculars.gd")
+var binoculars: CanvasLayer
 var body_collider: CollisionShape3D
 var body_capsule: CapsuleShape3D
 var crouched := false
@@ -228,6 +230,9 @@ func _ready() -> void:
 		combat.set_script(preload("res://scripts/combat.gd"))
 		add_child(combat)
 		build_lure_marker()
+		binoculars = Binoculars.new()
+		binoculars.name = "Binoculars"
+		add_child(binoculars)
 		add_child(NightSight.new(self))
 	screen_grade = ScreenGrade.new()
 	add_child(screen_grade)
@@ -461,6 +466,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_holster()
 		elif field_mode and event.physical_keycode == KEY_L:
 			toggle_torch()
+		elif field_mode and event.physical_keycode == KEY_P:
+			binoculars.toggle()
 		elif event.physical_keycode == KEY_F1:
 			toggle_help()
 		elif field_mode and event.physical_keycode == KEY_X and TouchControls.engaged():
@@ -472,8 +479,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and not event.pressed and field_mode and event.physical_keycode == KEY_F:
 		if TouchControls.engaged():
 			distraction_requested = true
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_MIDDLE and field_mode:
+		binoculars.toggle()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if not TouchControls.engaged():
+		if binoculars != null and binoculars.up:
+			# A click puts the glasses away; it does not fire.
+			binoculars.lower()
+		elif not TouchControls.engaged():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			combat.request_shot()
@@ -485,12 +497,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and TouchControls.engaged():
 		var sensitivity := SENSITIVITY * GameSettings.look_sensitivity * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
 		# Through glass the same hand movement covers far less ground.
-		if aiming and camera.fov < CAMERA_AIM_FOV:
+		if (aiming or glassing()) and camera.fov < CAMERA_AIM_FOV:
 			sensitivity *= camera.fov / CAMERA_AIM_FOV
 		# Looking is applied once per physics tick so the interpolated body and
 		# camera turn in even steps instead of whatever the event timing gives.
 		pending_yaw -= event.relative.x * sensitivity
 		pending_pitch -= event.relative.y * sensitivity * (-1.0 if GameSettings.invert_look else 1.0)
+
+# Looking through the field glasses.
+func glassing() -> bool:
+	return binoculars != null and binoculars.up
 
 func apply_pending_look() -> void:
 	if pending_yaw != 0.0:
@@ -680,6 +696,8 @@ func _physics_process(delta: float) -> void:
 	# A scoped weapon narrows the view far past the ordinary sights.
 	if aiming:
 		framing.y = float(Weapons.definition(Inventory.active_weapon()).get("scope_fov", framing.y))
+	if glassing():
+		framing = Vector2(0.0, Binoculars.FOV)
 	boom.spring_length = lerpf(boom.spring_length, framing.x, camera_blend)
 	camera.fov = lerpf(camera.fov, framing.y, camera_blend)
 	advance_flinch(delta)

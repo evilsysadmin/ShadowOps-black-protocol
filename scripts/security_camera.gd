@@ -150,7 +150,7 @@ func advance(delta: float, visible_target: bool, crouched: bool) -> void:
 	refresh()
 
 func passes_as_public() -> bool:
-	if is_instance_valid(mission) and mission.get("alert_announced") == true:
+	if is_instance_valid(mission) and mission.get("alert_announced") == true and mission.get("stood_down") != true:
 		return false
 	return player.has_method("blends_in") and bool(player.call("blends_in"))
 

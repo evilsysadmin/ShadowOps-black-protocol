@@ -111,6 +111,11 @@ var exit: Node3D
 var objective: Label
 var security_label: Label
 var alert_announced := false
+# A site cannot stay on its toes for ever. Give everybody the slip for this long
+# and it stands down: still sharper than it was, and who saw him still knows him.
+const CALM_AFTER := 60.0
+var stood_down := false
+var quiet_for := 0.0
 var prompt: Label
 var interact_requested := false
 var search_requested := false
@@ -692,6 +697,8 @@ func _physics_process(delta: float) -> void:
 		advance_operation_intro(delta)
 	advance_radio(delta)
 	advance_guard_net(delta)
+	if stage in [Stage.RECOVER, Stage.EXTRACT] and int(player.get("health")) > 0:
+		advance_calm(delta)
 	if stage in [Stage.RECOVER, Stage.EXTRACT] and bool(player.get("controls_enabled")):
 		radio_checks.advance(delta, self)
 		advance_hold_up(delta, aimed_man())
@@ -1359,13 +1366,49 @@ func note_breach(kind: String) -> void:
 
 func record_security_alert() -> void:
 	hide_operation_intro()
-	if not alert_announced:
+	quiet_for = 0.0
+	if not alert_announced or stood_down:
 		alert_announced = true
+		stood_down = false
 		if is_instance_valid(security_label):
 			security_label.show()
 			security_label.text = "SECURITY | Full alert recorded, guards on edge"
 			security_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.32))
 		blow_quiet_job.call_deferred()
+
+func on_alert() -> bool:
+	return alert_announced and not stood_down
+
+# Somebody is still after him, or somebody is on the way.
+func hunted() -> bool:
+	if is_instance_valid(police) and int(police.get("state")) != 0:
+		return true
+	for member in security_roster():
+		if int(member.get("health")) <= 0 or member.get("surrendered") == true:
+			continue
+		var state := int(member.get("state"))
+		if state == 2 or state == 5 or (state == 3 and member.get("search_from_alert") == true):
+			return true
+		if float(member.get("body_report_remaining")) > 0.0 or (member.get("watching") == true and float(member.get("suspicion")) > 0.0):
+			return true
+	return false
+
+func advance_calm(delta: float) -> void:
+	if not on_alert():
+		return
+	quiet_for = 0.0 if hunted() else quiet_for + delta
+	if quiet_for >= CALM_AFTER:
+		stand_down()
+
+func stand_down() -> void:
+	stood_down = true
+	if is_instance_valid(alarm):
+		alarm.call("silence")
+	show_radio("CONTROL / Nothing more. Back to your rounds, and stay sharp.")
+	if is_instance_valid(security_label):
+		security_label.show()
+		security_label.text = "SECURITY | Alert stood down · guards still wary"
+		security_label.add_theme_color_override("font_color", Color(1.0, 0.76, 0.35))
 
 # Seconds a backup call keeps further calls from being made.
 const BACKUP_COOLDOWN := 25.0

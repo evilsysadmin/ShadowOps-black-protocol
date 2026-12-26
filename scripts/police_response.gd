@@ -148,7 +148,7 @@ func _physics_process(delta: float) -> void:
 			if check_clock <= 0.0:
 				check_clock = 0.5
 				var now := mess()
-				if mission.get("alert_announced") == true and now >= MESS_LIMIT and now > forgiven:
+				if mission.get("alert_announced") == true and mission.get("stood_down") != true and now >= MESS_LIMIT and now > forgiven:
 					dial()
 		Call.DIALLING:
 			countdown = maxf(0.0, countdown - delta)

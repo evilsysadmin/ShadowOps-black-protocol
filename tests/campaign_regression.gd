@@ -1096,6 +1096,7 @@ func run_regression() -> void:
 	check_handling()
 	check_trades()
 	check_sirens()
+	await check_radio_checks()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -3856,6 +3857,50 @@ func check_figure_skin() -> void:
 	check(rig.figure_skin == null and rig.find_children("*", "Skeleton3D", true, false).is_empty() and drawn.call() == pieces, "a falling figure has its own pieces back")
 	rig.free()
 	GameSettings.light_graphics = was
+
+# A man put down stops answering: somebody goes to look, unless a negotiator
+# answers for him, and with nobody left a car comes.
+func check_radio_checks() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	var RadioCheck := preload("res://scripts/radio_check.gd")
+	Progress.ensure()
+	var learnt: Array = Progress.owned.duplicate()
+	Progress.owned.clear()
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	var roster: Array = mission.call("security_roster")
+	for member in roster:
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	var checks := RadioCheck.new()
+	var victim: Node3D = hotel.get_node("GuardBack")
+	victim.call("fall", Vector3.FORWARD)
+	checks.advance(0.1, mission)
+	checks.advance(RadioCheck.FIRST - 1.0, mission)
+	check(checks.calling == 0, "Control gives him a while")
+	checks.advance(2.0, mission)
+	check(checks.calling == victim.get_instance_id() and not checks.answerable(), "then asks, and the untrained cannot answer")
+	Progress.owned.assign(["negotiator"])
+	check(checks.answerable() and checks.answer(mission) and checks.calling == 0, "a negotiator answers for him")
+	checks.advance(RadioCheck.AGAIN + 1.0, mission)
+	check(checks.calling == victim.get_instance_id() and not checks.answerable(), "but only once")
+	checks.advance(RadioCheck.WAIT + 0.1, mission)
+	var sent := roster.filter(func(member) -> bool: return int(member.get("state")) == 3)
+	check(sent.size() == 1 and sent[0] != victim, "nobody answers, so one man goes to look")
+	for member in roster:
+		if int(member.get("health")) > 0:
+			member.call("fall", Vector3.FORWARD)
+	var lonely := RadioCheck.new()
+	lonely.advance(0.1, mission)
+	lonely.advance(RadioCheck.FIRST + 1.0, mission)
+	lonely.advance(RadioCheck.WAIT + 0.1, mission)
+	var alarm: Variant = mission.get("alarm")
+	check(is_instance_valid(alarm) and bool(alarm.get("ringing")), "with nobody left to send, the alarm goes and a car is called")
+	Progress.owned.assign(learnt)
+	hotel.queue_free()
+	await get_tree().process_frame
 
 func check_sirens() -> void:
 	var heard := GameSettings.siren_sound

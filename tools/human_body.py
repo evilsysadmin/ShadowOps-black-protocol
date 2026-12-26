@@ -10,6 +10,8 @@ Everything is in the game's axes: metres, Y up, facing -Z, feet on the ground.
 """
 from pathlib import Path
 
+import math
+
 import numpy as np
 
 SOURCE = Path(__file__).parent / "human_base/hm08.npz"
@@ -62,6 +64,45 @@ def about(axis, angle):
     axis = axis / np.linalg.norm(axis)
     k = np.array(((0, -axis[2], axis[1]), (axis[2], 0, -axis[0]), (-axis[1], axis[0], 0)))
     return np.eye(3) + np.sin(angle) * k + (1 - np.cos(angle)) * k @ k
+
+
+def finer(points, normals, faces):
+    """Splits every face in four, rounding the new points out along the normals.
+
+    Returns the new points, normals and faces, and a function that carries any
+    other per-vertex array over to them.
+    """
+    groups, made, out = [], {}, []
+    count = len(points)
+
+    def middle(members):
+        key = tuple(sorted(members))
+        if key not in made:
+            made[key] = count + len(groups)
+            groups.append(key)
+        return made[key]
+
+    for face in faces:
+        ring = [int(v) for v in face]
+        edges = [middle((ring[i], ring[(i + 1) % len(ring)])) for i in range(len(ring))]
+        if len(ring) == 3:
+            out += [(ring[i], edges[i], edges[i - 1]) for i in range(3)] + [tuple(edges)]
+        else:
+            centre = middle(ring)
+            out += [(ring[i], edges[i], centre, edges[i - 1]) for i in range(len(ring))]
+
+    def carry(values):
+        return np.concatenate((values, np.array([values[list(g)].mean(axis=0) for g in groups])))
+
+    bent = []
+    for g in groups:
+        flat = points[list(g)].mean(axis=0)
+        # Phong tessellation: the mean of the flat point laid on each parent's tangent plane.
+        laid = [flat - np.dot(flat - points[v], normals[v]) * normals[v] for v in g]
+        bent.append(flat + 0.75 * (np.mean(laid, axis=0) - flat))
+    turned = carry(normals)
+    turned /= np.maximum(np.linalg.norm(turned, axis=1, keepdims=True), 1e-9)
+    return np.concatenate((points, np.array(bent))), turned, np.array(out), carry
 
 
 def smooth_edge(vertices, faces, rounds=6):
@@ -431,10 +472,8 @@ class Body:
             return parts  # her hair hangs free of the scalp: the build shapes it
         scalp = ((y > 0.058) | ((z > 0.075) & (y > -0.015)) | ((z > 0.040) & (y > 0.012))) & ~ears
         piece("TacHair" + tag, where(scalp), "hair", 0.0032)
-        # A cut with some length on top, swept to one side.
-        lift = 0.0036 + smooth01(y, 0.065, 0.120) * (0.013 + 0.006 * smooth01(x, -0.05, 0.04))
-        longer = ((y > 0.056) | ((z > 0.070) & (y > -0.045)) | ((z > 0.040) & (y > 0.008))) & ~ears
-        piece("Hair" + tag, where(longer), "hair", lift, strands)
+        vertices, faces, colour = self.haircut(points, normals, middle, skin, strands, 2 if tag == "4" else 1)
+        parts["Hair" + tag] = (smooth_edge(vertices, faces), faces, "hair", colour, {})
         front = z < 0.015
         bare = self.lips < 0.25
         piece("Moustache" + tag, where((y > -0.066) & (y < -0.050) & (np.abs(x) < 0.031) & (z < -0.008) & bare, 0.5), "hair", 0.0030, strands, moves=True)
@@ -454,6 +493,41 @@ class Body:
         fit = np.minimum(1.0, most / np.maximum(np.linalg.norm(spread, axis=1), 1e-9))
         out[:, (0, 2)] = centre + spread * (1.0 - low * (1.0 - fit))[:, None]
         return out
+
+    def haircut(self, points, normals, middle, bare, strands, rounds):
+        """A man's hair: some length on top, swept to one side and combed.
+
+        The hairline recedes a little at the temples and drops into sideburns,
+        and the hair thins toward its edges: an even dome with a straight rim
+        reads as a pot. Returns what piece() needs, on a finer mesh of its own.
+        """
+        relative = points - (0.0, middle[1], middle[2])
+        near = bare & (relative[:, 1] > -0.05)[self.faces].any(axis=1) & (relative[:, 1][self.faces].max(axis=1) > -0.01)
+        used, index = np.unique(self.faces[near], return_inverse=True)
+        faces = index.reshape(self.faces[near].shape)
+        fine, turned, tone = points[used], normals[used], strands[used]
+        for _ in range(rounds):
+            fine, turned, faces, carry = finer(fine, turned, faces)
+            tone = carry(tone)
+        x, y, z = fine[:, 0], fine[:, 1] - middle[1], fine[:, 2] - middle[2]
+        side = np.abs(x)
+        line = 0.063 + 0.015 * smooth01(side, 0.024, 0.046) - 0.026 * smooth01(side, 0.056, 0.068)
+        longer = (((z < 0.045) & (y > line)) | ((z >= 0.045) & (y > 0.052 - 0.55 * (z - 0.045)))
+                  | ((z > 0.100) & (y > -0.030))
+                  | ((side > 0.055) & (z > 0.022 + 0.45 * np.maximum(0.030 - y, 0.0)) & (z < 0.054) & (y > 0.006)))
+        longer &= ~((side > 0.062) & (y < 0.028) & (y > -0.05) & (z > 0.052) & (z < 0.105))
+        kept = faces[longer.astype(float)[faces].mean(axis=1) > 0.5]
+        top = smooth01(y, 0.070, 0.116)
+        quiff = smooth01(y, 0.072, 0.098) * (1.0 - smooth01(z, 0.012, 0.070))
+        grown = np.where(z < 0.045, smooth01(y - line, 0.0, 0.022), 1.0)
+        comb = np.sin((x + 0.45 * z + 0.004 * np.sin(z * 70.0)) * math.tau / 0.019)
+        lift = 0.0012 + grown * (0.0016 + top * (0.007 + 0.009 * smooth01(x, -0.040, 0.035)) + 0.007 * quiff
+                                 + comb * (0.0004 + 0.0015 * top))
+        used, index = np.unique(kept, return_inverse=True)
+        vertices = fine[used] - joint_of("Hair", self.sex) + turned[used] * lift[used][:, None]
+        kept = index.reshape(kept.shape)
+        colour = np.minimum(tone * (0.84 + 0.16 * comb)[:, None], 1.0)[used]
+        return vertices, kept, colour
 
     def suit(self):
         """A townsman's or townswoman's limbs and hips: the jacket itself is tailored in the build."""

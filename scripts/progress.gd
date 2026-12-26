@@ -44,7 +44,7 @@ const SKILLS := {
 	"hacking_1": {"name": "Hacking I", "cost": 1, "level": 2, "needs": "", "tell": "Hack level 1 terminals without their codes"},
 	"hacking_2": {"name": "Hacking II", "cost": 1, "level": 4, "needs": "hacking_1", "tell": "Level 2 terminals; level 1 ones go much quicker"},
 	"hacking_3": {"name": "Hacking III", "cost": 2, "level": 7, "needs": "hacking_2", "tell": "Level 3 terminals; lesser ones go much quicker"},
-	"electronics": {"name": "Electronics", "cost": 2, "level": 3, "needs": "", "tell": "A rigged fuse box stays dark 2 minutes and passes for a fault: nobody comes to look"},
+	"electronics": {"name": "Electronics", "cost": 2, "level": 3, "needs": "", "tell": "A rigged fuse box or generator stays dead 2 minutes and passes for a fault: nobody comes"},
 	"deep_pockets": {"name": "Deep pockets", "cost": 1, "level": 3, "needs": "", "tell": "Two more lures every job"},
 	"strong_back": {"name": "Strong back", "cost": 1, "level": 2, "needs": "", "tell": "Drag a body 40% faster"},
 	"gunsmith": {"name": "Gunsmith", "cost": 2, "level": 3, "needs": "", "tell": "Cleaning a stored weapon takes it to 90%, not 70%, twice as fast"},

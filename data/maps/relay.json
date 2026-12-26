@@ -1051,23 +1051,17 @@
 			"effect": "wipe_footage"
 		},
 		{
-			"label": "Trip the station breakers",
-			"action": "Pull the fuses",
-			"at": [
-				7.74,
-				1.35,
-				-2.0
-			],
+			"label": "Shut down the generator",
+			"action": "Shut down the generator",
+			"at": [46.55, 1.0, 1.75],
 			"seconds": 2.0,
-			"effect": "blackout",
-			"face": [
-				-1,
-				0
-			]
+			"effect": "blackout", "source": "generator"
 		},
 		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.22, 1.25, 2.6], "seconds": 6.0, "effect": "alarm_off", "level": 2, "face": [-1, 0]}
 	],
 	"place": [
+		{"tile": "generator", "at": [46.0, 0.0, 1.0], "ext": true},
+		{"tile": "generator", "at": [51.0, 0.0, 1.0], "ext": true},
 		{
 			"box": [
 				0.9,

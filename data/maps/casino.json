@@ -1149,8 +1149,8 @@
 			"seconds": 3.0
 		},
 		{
-			"label": "Sabotage the generators",
-			"action": "Sabotage the generators",
+			"label": "Copy the fuel log",
+			"action": "Copy the fuel log",
 			"at": [
 				37.0,
 				1.2,
@@ -1170,19 +1170,11 @@
 			"effect": "wipe_footage"
 		},
 		{
-			"label": "Pull the floor fuses",
-			"action": "Pull the fuses",
-			"at": [
-				4.0,
-				1.35,
-				-7.74
-			],
+			"label": "Shut down the generator",
+			"action": "Shut down the generator",
+			"at": [39.55, 1.0, -28.75],
 			"seconds": 2.0,
-			"effect": "blackout",
-			"face": [
-				0,
-				1
-			]
+			"effect": "blackout", "source": "generator"
 		},
 		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [2.0, 1.25, -14.22], "seconds": 6.0, "effect": "alarm_off", "level": 2, "face": [0, -1]}
 	],

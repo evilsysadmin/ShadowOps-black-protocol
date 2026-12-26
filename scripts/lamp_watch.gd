@@ -31,6 +31,11 @@ func watch(level: Node) -> void:
 static func burning(lamp: OmniLight3D) -> bool:
 	return lamp.visible and lamp.light_energy >= Darkness.MIN_ENERGY
 
+# The whole grid going is not something to go and look at lamp by lamp.
+func power_cut() -> void:
+	for entry in lamps:
+		entry["handled"] = true
+
 func _physics_process(delta: float) -> void:
 	clock += delta
 	if clock >= CHECK_EVERY:

@@ -1310,7 +1310,7 @@
    "effect": "wipe_footage"
   },
   {
-   "label": "Cut the yard breakers",
+   "label": "Pull the villa's fuses",
    "action": "Pull the fuses",
    "at": [
     22.24,

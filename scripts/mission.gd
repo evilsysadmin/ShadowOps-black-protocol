@@ -114,6 +114,7 @@ var alert_announced := false
 # A site cannot stay on its toes for ever. Give everybody the slip for this long
 # and it stands down: still sharper than it was, and who saw him still knows him.
 const CALM_AFTER := 60.0
+var coffee: Node3D
 var stood_down := false
 var quiet_for := 0.0
 var prompt: Label
@@ -184,6 +185,10 @@ func _ready() -> void:
 	drops = preload("res://scripts/floor_drops.gd").new()
 	drops.name = "Drops"
 	add_child(drops)
+	coffee = preload("res://scripts/coffee.gd").new()
+	coffee.name = "Coffee"
+	coffee.call("setup", self, player)
+	add_child(coffee)
 	supplies = FirstAid.new()
 	supplies.name = "Supplies"
 	add_child(supplies)
@@ -805,6 +810,8 @@ func _physics_process(delta: float) -> void:
 			prompt.text = offer
 		else:
 			var left: String = drops.call("offer", player, asked)
+			if left.is_empty():
+				left = coffee.call("offer", asked)
 			var aid: String = supplies.call("offer", player, asked) if left.is_empty() else ""
 			if not left.is_empty():
 				prompt.text = left

@@ -3832,6 +3832,31 @@ func check_level_jobs(level: String, expected: int) -> void:
 	scene.queue_free()
 	await get_tree().process_frame
 
+# On light graphics a person is one skinned mesh per material; anything that
+# changes him gets his pieces back first.
+func check_figure_skin() -> void:
+	var was := GameSettings.light_graphics
+	GameSettings.light_graphics = true
+	var rig: Node3D = preload("res://scripts/character_visual.gd").new()
+	rig.merge_parts = true
+	add_child(rig)
+	rig.build(Color(0.2, 0.3, 0.25), Color(0.1, 0.12, 0.12))
+	var drawn := func() -> int:
+		return rig.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.is_visible_in_tree()).size()
+	var pieces: int = drawn.call()
+	rig._physics_process(0.016)
+	var skin: Skeleton3D = rig.figure_skin
+	check(skin != null and drawn.call() < pieces * 3 / 4, "a figure on light graphics is drawn in far fewer pieces")
+	if skin != null:
+		rig.torso.rotation.x = 0.4
+		skin.follow()
+		var at: Transform3D = rig.hips.transform * rig.torso.transform
+		check(skin.get_bone_pose(rig.joint_hosts().find(rig.torso)).is_equal_approx(at) or skin.get_bone_pose(rig.joint_hosts().find(rig.torso)).is_equal_approx(rig.torso.transform), "its bones follow the joints")
+	rig.begin_collapse()
+	check(rig.figure_skin == null and rig.find_children("*", "Skeleton3D", true, false).is_empty() and drawn.call() == pieces, "a falling figure has its own pieces back")
+	rig.free()
+	GameSettings.light_graphics = was
+
 func check_sirens() -> void:
 	var heard := GameSettings.siren_sound
 	var player := AudioStreamPlayer.new()
@@ -4723,6 +4748,7 @@ func check_civilians(hotel: Node) -> void:
 	var capped: bool = not guard_script.bareheaded_for("Guard")
 	check(rig_script.has_part(rigged_guard, "DropHolsterR") and rig_script.has_part(rigged_guard, "TacCapBadge") == capped and rig_script.has_part(rigged_guard, "Carrier"), "guards wear a holster and vest panel, and the cap badge unless bareheaded")
 	check(not rigged_guard.find_children("AuthoredMerged*", "MeshInstance3D", true, false).is_empty(), "scenery people draw their pieces merged")
+	check_figure_skin()
 	var bare := 0
 	for guard_name in ["Guard", "GuardRestaurant", "GuardService", "GuardBack", "GuardPlant", "GuardReading", "GuardLobby", "GuardHall", "GuardOffice", "GuardYard", "GuardGate", "GuardQuay"]:
 		bare += 1 if guard_script.bareheaded_for(guard_name) else 0

@@ -502,6 +502,7 @@ func strip_uniform() -> void:
 	if stripped:
 		return
 	stripped = true
+	release_skin()
 	# A ragdoll carries the limbs off with it, and bakes under its own root.
 	var roots: Array[Node3D] = [self]
 	if ragdoll != null and is_instance_valid(ragdoll):
@@ -693,6 +694,30 @@ func merge_all() -> void:
 # Set by the scenery's people (guards, civilians), who are drawn by the dozen: the
 # figure keeps its joints, only its pieces are merged. Portraits keep named pieces.
 var merge_parts := false
+
+const FigureSkin = preload("res://scripts/figure_skin.gd")
+var figure_skin: Skeleton3D
+var skin_tried := false
+
+# Built on the first tick, when the figure is fully dressed.
+func _physics_process(_delta: float) -> void:
+	if skin_tried or not merge_parts or not GameSettings.light_graphics or collapsing or stripped:
+		return
+	skin_tried = true
+	var hosts := joint_hosts()
+	hosts.append(hips)
+	var skipped: Array = []
+	skipped.append_array(hem_pieces)
+	skipped.append_array(face_pieces)
+	skipped.append_array(grip_hands)
+	skipped.append_array(idle_hands)
+	figure_skin = FigureSkin.attach(self, hosts, skipped)
+
+func release_skin() -> void:
+	skin_tried = true
+	if is_instance_valid(figure_skin):
+		figure_skin.release()
+	figure_skin = null
 
 # The player's own figure keeps the pieces that move by themselves (his jacket's
 # hem, his face); of the rest, those with one finish are one draw. He is always on
@@ -1458,6 +1483,7 @@ static func impact_angles(direction: Vector2) -> Vector3:
 func begin_collapse(local_travel := Vector2.ZERO, pose_seed := 0) -> void:
 	if collapsing:
 		return
+	release_skin()
 	collapsing = true
 	collapse_elapsed = 0.0
 	shot_pose = 0.0

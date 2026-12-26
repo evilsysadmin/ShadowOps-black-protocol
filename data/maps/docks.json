@@ -1116,8 +1116,8 @@
 			"effect": "wipe_footage"
 		},
 		{
-			"label": "Trip the office breakers",
-			"action": "Pull the fuses",
+			"label": "Pull the office fuses",
+			"action": "Pull the office fuses",
 			"at": [
 				-46.76,
 				1.35,

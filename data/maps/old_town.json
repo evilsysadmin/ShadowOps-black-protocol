@@ -2267,7 +2267,7 @@
    "effect": "wipe_footage"
   },
   {
-   "label": "Cut the feast lights",
+   "label": "Pull the feast fuses",
    "action": "Pull the fuses",
    "at": [
     26.14,

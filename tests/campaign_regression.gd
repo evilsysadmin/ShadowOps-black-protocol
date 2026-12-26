@@ -3822,6 +3822,10 @@ func check_level_jobs(level: String, expected: int) -> void:
 		if job["effect"] == "blackout":
 			var dead := scene.find_children("*", "OmniLight3D", true, false).filter(func(lamp): return not lamp.visible)
 			check(not dead.is_empty(), level + ": pulling the fuses puts lamps out")
+			var on_grid := scene.find_children("*", "OmniLight3D", true, false).filter(func(lamp): return lamp.visible and not lamp.is_in_group("off_grid"))
+			check(on_grid.is_empty(), level + ": and none on the grid is left burning")
+			var glows: Array = preload("res://scripts/side_objectives.gd").glowing(scene)
+			check(not glows.is_empty() and glows.all(func(material): return material.emission_energy_multiplier < 0.1), level + ": glowing fittings go dark with them")
 	check(side.call("done_count") == expected, level + ": every optional job can be completed")
 	Progress.owned.assign(learnt)
 	scene.queue_free()

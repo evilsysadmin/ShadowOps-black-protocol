@@ -9,11 +9,19 @@ const Kinds = preload("res://scripts/material_kinds.gd")
 
 const REACH := 1.9
 const STILL := 0.6
-# A tripped fuse box: lamps this close go dead for this long, and the nearest
-# idle guard comes to see about it.
-const BLACKOUT_RADIUS := 16.0
+# Power cut: every lamp on the site that runs off the grid goes dead, and the
+# nearest idle guard comes to see about it. A big venue has its own generators,
+# which take longer to get going again than a fuse box takes to reset.
 const BLACKOUT_SECONDS := 45.0
+const GENERATOR_SECONDS := 75.0
 const FUSE_CALL := 35.0
+const GENERATOR_CALL := 60.0
+# What is left of a glowing fitting or screen with no power.
+const DEAD_GLOW := 0.04
+const DEAD_TINT := 0.3
+const DEAD_SIGN := 0.3
+# The light that bounces about a lit place goes with the lamps.
+const DEAD_AMBIENT := 0.45
 # Rigged by somebody who knows how, it fails like a fault and stays failed.
 const RIGGED_SECONDS := 120.0
 # Terminals: hacked by somebody good enough for their level, or worked by anybody
@@ -50,8 +58,9 @@ func set_fighting(value: bool) -> void:
 func setup(entries: Array, hud: CanvasLayer) -> void:
 	for entry in entries:
 		var at := Vector3(entry["at"][0], entry["at"][1], entry["at"][2])
-		jobs.append({"label": entry["label"], "action": entry["action"], "at": at, "seconds": float(entry["seconds"]), "done": false, "effect": str(entry.get("effect", "")), "level": int(entry.get("level", 1)), "glint": build_glint(at)})
-		if str(entry.get("effect", "")) == "blackout":
+		jobs.append({"label": entry["label"], "action": entry["action"], "at": at, "seconds": float(entry["seconds"]), "done": false, "effect": str(entry.get("effect", "")), "level": int(entry.get("level", 1)), "source": str(entry.get("source", "fuses")), "glint": build_glint(at)})
+		# A generator is part of the level; only a fuse box needs hanging on the wall.
+		if str(entry.get("effect", "")) == "blackout" and str(entry.get("source", "fuses")) == "fuses":
 			var face: Array = entry.get("face", [0, 1])
 			build_cabinet(at, Vector3(face[0], 0, face[1]))
 	checklist = Label.new()
@@ -168,15 +177,15 @@ func advance(delta: float, player: CharacterBody3D, requested: bool) -> String:
 	active = -1
 	progress = 0.0
 	player.call("play_cue", "objective")
-	apply_effect(job["effect"], player, job["at"])
+	apply_effect(job["effect"], player, job["at"], job["source"])
 	reading = AFTER_JOB_SECONDS
 	refresh()
 	return ""
 
 # A few jobs change the level when they are done.
-func apply_effect(effect: String, player: Node, at := Vector3.ZERO) -> void:
+func apply_effect(effect: String, player: Node, at := Vector3.ZERO, source := "fuses") -> void:
 	if effect == "blackout":
-		blackout(at)
+		blackout(at, source == "generator")
 		return
 	if effect == "alarm_off":
 		var owner_mission := get_parent()
@@ -227,9 +236,10 @@ func build_cabinet(at: Vector3, face: Vector3) -> void:
 		mesh.material_override = piece[2]
 		root.add_child(mesh)
 
-# Kills the lamps around a fuse box for a while. Guards' torches come on by
-# themselves once the lamps are gone, and one man walks over to look.
-func blackout(at: Vector3) -> void:
+# Cuts the power for a while: lamps, their painted pools and every glowing
+# fitting. Guards' torches come on by themselves once the lamps are gone, and one
+# man walks over to look.
+func blackout(at: Vector3, generator := false) -> void:
 	var mission := get_parent()
 	var level := mission.get_parent()
 	var dead: Array[Node3D] = []
@@ -237,9 +247,28 @@ func blackout(at: Vector3) -> void:
 	candidates.append_array(get_tree().get_nodes_in_group("lamp_pools").filter(func(pool): return level.is_ancestor_of(pool)))
 	for node in candidates:
 		var lamp := node as Node3D
-		if lamp.visible and Vector2(lamp.global_position.x - at.x, lamp.global_position.z - at.z).length() <= BLACKOUT_RADIUS:
+		# Moonlight and the glow through a window do not run off the grid.
+		if lamp.visible and not lamp.is_in_group("off_grid"):
 			lamp.visible = false
 			dead.append(lamp)
+	var dimmed := {}
+	for material: StandardMaterial3D in glowing(level):
+		dimmed[material] = [material.emission_energy_multiplier, material.albedo_color]
+		material.emission_energy_multiplier = DEAD_GLOW
+		material.albedo_color = material.albedo_color.darkened(1.0 - DEAD_TINT)
+	var boards := {}
+	for board: Label3D in get_tree().get_nodes_in_group("lit_signs").filter(func(node): return level.is_ancestor_of(node)):
+		boards[board] = [board.modulate, board.outline_modulate]
+		board.modulate = board.modulate.darkened(1.0 - DEAD_SIGN)
+		board.outline_modulate = board.outline_modulate.darkened(1.0 - DEAD_SIGN)
+	var rooms := {}
+	for world: WorldEnvironment in level.find_children("*", "WorldEnvironment", true, false):
+		rooms[world.environment] = world.environment.ambient_light_energy
+		world.environment.ambient_light_energy *= DEAD_AMBIENT
+	# One outage, answered here: the lamp watch is not to send a pair to each bulb.
+	var watch := mission.get_node_or_null("LampWatch")
+	if watch != null:
+		watch.call("power_cut")
 	var power := Timer.new()
 	power.one_shot = true
 	add_child(power)
@@ -247,24 +276,43 @@ func blackout(at: Vector3) -> void:
 		for lamp in dead:
 			if is_instance_valid(lamp):
 				lamp.visible = true
+		for material: StandardMaterial3D in dimmed:
+			material.emission_energy_multiplier = dimmed[material][0]
+			material.albedo_color = dimmed[material][1]
+		for board in boards:
+			if is_instance_valid(board):
+				board.modulate = boards[board][0]
+				board.outline_modulate = boards[board][1]
+		for environment: Environment in rooms:
+			environment.ambient_light_energy = rooms[environment]
 		power.queue_free())
 	var rigged := Progress.has("electronics")
-	power.start(RIGGED_SECONDS if rigged else BLACKOUT_SECONDS)
+	power.start(RIGGED_SECONDS if rigged else GENERATOR_SECONDS if generator else BLACKOUT_SECONDS)
 	if rigged:
 		if mission.has_method("show_radio"):
 			mission.call("show_radio", "AGENT / Rigged. It will read as a fault for a good while.")
 		return
+	var reach_of_call := GENERATOR_CALL if generator else FUSE_CALL
 	var nearest: Node3D = null
 	for member in get_tree().get_nodes_in_group("field_security"):
 		var guard := member as Node3D
-		if level.is_ancestor_of(guard) and int(guard.get("health")) > 0 and guard.global_position.distance_to(at) <= FUSE_CALL:
+		if level.is_ancestor_of(guard) and int(guard.get("health")) > 0 and guard.global_position.distance_to(at) <= reach_of_call:
 			if nearest == null or guard.global_position.distance_to(at) < nearest.global_position.distance_to(at):
 				if int(guard.get("state")) <= 1:
 					nearest = guard
 	if nearest != null:
 		nearest.call("request_distraction", Vector3(at.x, 0.0, at.z))
 	if mission.has_method("show_radio"):
-		mission.call("show_radio", "AGENT / Lights out. Somebody will come to check the box.")
+		mission.call("show_radio", "AGENT / Generator's down. Somebody will go and look." if generator else "AGENT / Fuses out. Somebody will come to check the box.")
+
+# The materials that only shine because there is current: the level's own, and
+# those of whatever detail a scene's script added.
+static func glowing(level: Node) -> Array:
+	var found: Array = (level.get_meta("glow_materials", {}) as Dictionary).values()
+	var extra: Variant = level.get("emissive_material_cache")
+	if extra is Dictionary:
+		found.append_array((extra as Dictionary).values())
+	return found
 
 func refresh() -> void:
 	var lines: Array[String] = []

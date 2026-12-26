@@ -223,6 +223,42 @@ func request_shot() -> void:
 	pending = true
 	pending_time = clampf(cooldown + SHOT_GRACE, SHOT_BUFFER, SHOT_HELD_MAX)
 
+# Firing without the sights up.
+const HIP_STRAY := 0.11          # extra metres of spread for each metre of range
+const HIP_HEIGHT := 1.0          # low enough for a man who has ducked
+const HIP_REACH := 6.0
+
+func hipping() -> bool:
+	return float(agent.get("hip_left")) > 0.0 and not bool(agent.get("aiming"))
+
+# Off the hip there is no crosshair, and the camera looks past his shoulder. The
+# gun goes out level with a man's chest at whoever is in the middle of the view,
+# or failing that whoever is square in front of the agent.
+func hip_point(camera: Camera3D, muzzle: Vector3) -> Vector3:
+	var flat := -camera.global_transform.basis.z
+	flat.y = 0.0
+	flat = flat.normalized()
+	var height := agent.global_position.y + minf(HIP_HEIGHT, float(agent.call("eye_height")))
+	var view := camera.global_position
+	view += flat * maxf(0.0, (muzzle - view).dot(flat))
+	view.y = height
+	var middle := hip_probe(view, flat)
+	if is_man(middle):
+		return middle["position"]
+	var front := hip_probe(Vector3(muzzle.x, height, muzzle.z), flat)
+	if is_man(front):
+		return front["position"]
+	return middle.get("position", view + flat * HIP_REACH)
+
+func hip_probe(from: Vector3, way: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, from + way * HIP_REACH)
+	query.exclude = [agent.get_rid()]
+	return agent.get_world_3d().direct_space_state.intersect_ray(query)
+
+static func is_man(hit: Dictionary) -> bool:
+	var target: Object = hit.get("collider")
+	return is_instance_valid(target) and target.has_method("receive_zone_hit")
+
 # Drawn, but the hand has not yet got it where the sights can come up.
 func raising_gun() -> bool:
 	if agent.get("weapon_drawn") != true or bool(agent.get("aiming")) or weapon_id == Weapons.UNARMED:
@@ -417,7 +453,7 @@ func _physics_process(delta: float) -> void:
 		swap_pending = true
 	elif reload_requested and not locked and rounds < magazine_size and reserve > 0:
 		begin_reload(reload_duration)
-	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
+	elif (pending or holding_fire(aiming or hipping())) and (aiming or hipping()) and cooldown <= 0.0:
 		pending = false
 		if heavy_held():
 			fire_heavy()
@@ -879,23 +915,28 @@ func fire() -> void:
 	var space := agent.get_world_3d().direct_space_state
 	var hit := space.intersect_ray(query)
 	var aim_point: Vector3 = hit.get("position", endpoint)
+	var from_hip := hipping()
+	if from_hip:
+		aim_point = hip_point(camera, agent.global_position + Vector3(0, float(agent.call("eye_height")), 0))
 	# A lamp under the crosshair is what he is aiming at, collider or not.
 	var level := agent.get_parent() as Node3D
-	var lamp := BreakableLamps.aimed(level, origin, aim_point + camera.project_ray_normal(center) * 0.2)
+	var lamp := {} if from_hip else BreakableLamps.aimed(level, origin, aim_point + camera.project_ray_normal(center) * 0.2)
 	if not lamp.is_empty():
 		aim_point = lamp["point"]
 	# So is a torch somebody dropped.
 	var drops := level.get_node_or_null("Mission/Drops")
-	var torch: Dictionary = drops.call("torch_aimed", origin, aim_point + camera.project_ray_normal(center) * 0.3) if drops != null and lamp.is_empty() else {}
+	var torch: Dictionary = drops.call("torch_aimed", origin, aim_point + camera.project_ray_normal(center) * 0.3) if drops != null and lamp.is_empty() and not from_hip else {}
 	if not torch.is_empty():
 		aim_point = torch["point"]
 	# Or something small on a guard: his torch, his gun, his radio.
-	var carried: Dictionary = carried_target(origin, aim_point + camera.project_ray_normal(center) * 0.3) if lamp.is_empty() and torch.is_empty() else {}
+	var carried: Dictionary = carried_target(origin, aim_point + camera.project_ray_normal(center) * 0.3) if lamp.is_empty() and torch.is_empty() and not from_hip else {}
 	if not carried.is_empty():
 		aim_point = carried["point"]
 	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
 	# The round strays from the sights with range, movement and recoil.
 	var stray := spread_at(muzzle.distance_to(aim_point))
+	if from_hip:
+		stray += muzzle.distance_to(aim_point) * HIP_STRAY * Progress.aim_factor()
 	var length := muzzle.distance_to(aim_point) + 0.05
 	if stray > 0.001:
 		var forward := (aim_point - muzzle).normalized()

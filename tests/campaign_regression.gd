@@ -1100,6 +1100,7 @@ func run_regression() -> void:
 	await check_radio_checks()
 	await check_hold_up()
 	await check_shuffle()
+	await check_hip_fire()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4031,6 +4032,44 @@ func check_shuffle() -> void:
 		harder = harder or int(tonight[1]["level"]) == 2
 	check(harder, "and some nights it is")
 	Shuffle.current = 0
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_hip_fire() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	agent.set_physics_process(false)
+	await get_tree().physics_frame
+	var combat: Node = agent.get("combat")
+	combat.set_physics_process(false)
+	var model: Node3D = agent.get("model")
+	agent.set("controls_enabled", true)
+	agent.set("weapon_drawn", false)
+	check(not bool(agent.call("hip_fire")), "nothing is fired from the holster")
+	agent.set("weapon_drawn", true)
+	model.set("drawn", true)
+	model.set("was_drawn", true)
+	model.set("holster_clock", -1.0)
+	combat.set("rounds", 5)
+	combat.set("cooldown", 0.0)
+	combat.set("forced_draw", 0.99)
+	check(bool(agent.call("hip_fire")) and bool(combat.call("hipping")) and not bool(agent.get("aiming")), "a click without aiming shoots off the hip")
+	combat.call("_physics_process", 0.016)
+	check(int(combat.get("rounds")) == 4, "and the round goes")
+	var camera: Camera3D = agent.get("camera")
+	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
+	var point: Vector3 = combat.call("hip_point", camera, muzzle)
+	var ahead := -camera.global_transform.basis.z
+	var toward := point - muzzle
+	check(Vector2(toward.x, toward.z).dot(Vector2(ahead.x, ahead.z)) > 0.0 and point.y <= agent.global_position.y + combat.HIP_HEIGHT + 0.01, "forward and at chest height, wherever he looks")
+	agent.call("advance_hip", 1.0)
+	check(not bool(combat.call("hipping")), "and the gun drops again")
+	combat.set("forced_draw", -1.0)
 	hotel.queue_free()
 	await get_tree().process_frame
 

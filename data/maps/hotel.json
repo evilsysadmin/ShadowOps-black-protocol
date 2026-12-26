@@ -223,7 +223,7 @@
 				0
 			]
 		},
-		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.2, 1.25, -12.24], "seconds": 3.0, "effect": "alarm_off", "face": [0, -1]}
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.2, 1.25, -12.24], "seconds": 4.0, "effect": "alarm_off", "level": 1, "face": [0, -1]}
 	],
 	"windows": [{"at": [-18.0, -10.5], "turn": 90, "outside": -1, "half": 0.15, "label": "Office window"}],
 	"doors": [
@@ -552,6 +552,7 @@
 		},
 		{
 			"name": "GuardBack",
+			"keys": [{"id": "codes", "label": "Security terminal codes"}],
 			"at": [
 				-9.0,
 				0.05,

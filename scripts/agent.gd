@@ -1131,7 +1131,7 @@ func use_dressing() -> bool:
 	if not field_mode or int(Inventory.session["dressings"]) <= 0 or (health >= maximum_health and not wounded()) or health <= 0:
 		return false
 	Inventory.session["dressings"] = int(Inventory.session["dressings"]) - 1
-	health = mini(maximum_health, health + Inventory.DRESSING_HEAL)
+	health = mini(maximum_health, health + Inventory.DRESSING_HEAL + Progress.heal_bonus())
 	clear_wounds()
 	play_cue("heal")
 	return true

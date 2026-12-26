@@ -455,6 +455,7 @@
 		},
 		{
 			"name": "GuardLobby",
+			"keys": [{"id": "codes", "label": "Security terminal codes"}],
 			"kind": "heavy",
 			"at": [
 				-7,
@@ -1090,7 +1091,7 @@
 				1
 			]
 		},
-		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-11.4, 1.25, 0.78], "seconds": 3.0, "effect": "alarm_off", "face": [0, -1]}
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-11.4, 1.25, 0.78], "seconds": 6.0, "effect": "alarm_off", "level": 2, "face": [0, -1]}
 	],
 	"place": [
 		{

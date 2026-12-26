@@ -4156,6 +4156,10 @@ func check_guard_dog() -> void:
 	check(dog != null, "the villa has a dog")
 	if dog != null:
 		dog.set_physics_process(false)
+		var clips: AnimationPlayer = dog.get("player_of_clips")
+		check(clips != null and clips.has_animation("Walk") and clips.has_animation("Gallop"), "the dog is the animated figure")
+		if clips != null:
+			check(clips.get_animation("Idle").get_track_count() == clips.get_animation("Gallop").get_track_count(), "every clip keys every bone")
 		var handler: Node3D = dog.get("handler")
 		var agent: CharacterBody3D = villa.get_node("Agent")
 		agent.set_physics_process(false)

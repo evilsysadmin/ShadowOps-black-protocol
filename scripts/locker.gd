@@ -378,6 +378,7 @@ func detail_weapon(uid: int) -> void:
 	line(detail, str(Weapons.definition(id).get("note", "")), 13, FieldHud.MUTED)
 	if starts:
 		line(detail, "Goes out with you on the next job.", 14, FieldHud.ACCENT)
+	ammo_picker(uid, id)
 	mag_editor(uid, id)
 	var column := actions()
 	if not starts:
@@ -386,6 +387,58 @@ func detail_weapon(uid: int) -> void:
 		act(column, "Maintain_%d" % uid, "Clean and oil", maintain.bind(uid), not Inventory.can_maintain(uid))
 	act(column, "Sell_%d" % uid, "Sell to the fence · %d cr" % Fence.weapon_value(id, condition), sell_weapon.bind(uid))
 	act(column, "Drop_%d" % uid, "Leave behind", discard_weapon.bind(uid))
+
+# Which rounds the next job goes out with, shown when there is a choice. A grade
+# bought from the armorer is issued for the whole job; a looted one, of which
+# there is only what was picked up, fills the magazine in the gun.
+func ammo_picker(uid: int, weapon_id: String) -> void:
+	if Weapons.heavy(weapon_id) or weapon_id == Weapons.UNARMED:
+		return
+	var bought: Array = Gear.ORDER.filter(func(id): return Gear.is_ammo(id) and Campaign.owns_gear(id) and Gear.compatible(weapon_id, id))
+	var looted: Array = Gear.ORDER.filter(func(id): return Gear.is_ammo(id) and not id in bought and int(Inventory.lots.get(id, 0)) > 0)
+	if bought.size() + looted.size() < 2:
+		return
+	var current := Inventory.mag_default_grade(weapon_id)
+	var plan := Inventory.mag_get(uid, 0)
+	if not plan.is_empty() and str(plan[0]) in looted and plan.count(plan[0]) == plan.size():
+		current = str(plan[0])
+	line(detail, "AMMO FOR THE NEXT JOB", 12, FieldHud.ACCENT)
+	var flow := HFlowContainer.new()
+	flow.name = "AmmoPicker"
+	flow.add_theme_constant_override("h_separation", 4)
+	flow.add_theme_constant_override("v_separation", 4)
+	detail.add_child(flow)
+	var ItemIcon = preload("res://scripts/item_icon.gd")
+	for id in bought + looted:
+		var label := Gear.short_name(str(id)) + ("  x%d" % int(Inventory.lots[id]) if id in looted else "")
+		var button := act(flow, "Ammo_" + str(id), label, pick_ammo.bind(uid, weapon_id, str(id)))
+		button.custom_minimum_size.y = 32
+		button.add_theme_color_override("font_color", ItemIcon.grade_tint(str(id)))
+		if str(id) == current:
+			var box := StyleBoxFlat.new()
+			box.bg_color = Color(FieldHud.ACCENT, 0.22)
+			box.border_color = FieldHud.ACCENT
+			box.set_border_width_all(2)
+			box.set_content_margin_all(8)
+			for state in ["normal", "hover", "pressed"]:
+				button.add_theme_stylebox_override(state, box)
+			button.add_theme_color_override("font_color", FieldHud.TEXT)
+			button.set_meta("chosen", true)
+
+func pick_ammo(uid: int, weapon_id: String, grade: String) -> void:
+	var title := Gear.display_name(grade).to_lower()
+	if not Campaign.owns_gear(grade):
+		done(Inventory.mag_fill(uid, weapon_id, grade), "Magazine loaded with %s." % title)
+		return
+	var old := Inventory.mag_default_grade(weapon_id)
+	var ok: bool = grade == old or Campaign.fit_gear(grade)
+	done(ok and Inventory.reissue(uid, old, grade), "%s from now on." % title.capitalize())
+
+# The weapon marked for the next job, for the cards of loose rounds.
+func next_job_picker() -> void:
+	var uid: int = Inventory.equipped
+	var stored := Inventory.stored_entry(uid)
+	ammo_picker(uid, str(stored["id"]) if uid != 0 and not stored.is_empty() else Inventory.sidearm_saved_id())
 
 # The magazines this weapon takes out: the one in the gun and up to two spares (three with
 # a utility rig). Pick one, then press rounds of what is in stock onto it: the last one in
@@ -505,6 +558,8 @@ func detail_supply(kind: String) -> void:
 	line(detail, str(info[1]), 24, FieldHud.TEXT)
 	line(detail, "%d in stock  ·  %.1f kg" % [int(info[2]), float(int(info[2])) * float(info[3])], 15, FieldHud.AMBER)
 	line(detail, str(info[5]), 14, FieldHud.MUTED)
+	if kind == "rounds":
+		next_job_picker()
 	var column := actions()
 	act(column, "Sell_" + kind, "Sell to the fence · %d cr" % Fence.supply_value(kind), sell_supply.bind(kind), int(info[2]) <= 0)
 	act(column, "Drop_" + kind, "Leave behind  ·  " + str(info[4]).to_lower(), discard_supply.bind(kind), int(info[2]) <= 0)
@@ -514,7 +569,8 @@ func detail_lot(grade: String) -> void:
 	hero(gear_art("rounds_box"), Color.WHITE.lerp(preload("res://scripts/item_icon.gd").grade_tint(grade), 0.55))
 	line(detail, Gear.display_name(grade), 24, FieldHud.TEXT)
 	line(detail, "%d in stock  ·  %.1f kg" % [amount, float(amount) * Inventory.ROUND_WEIGHT], 15, FieldHud.AMBER)
-	line(detail, "A different grade from the issued one: load it from the pack in the field.", 14, FieldHud.MUTED)
+	line(detail, "Looted rounds: pick them below for the gun, or load them from the pack in the field.", 14, FieldHud.MUTED)
+	next_job_picker()
 	var column := actions()
 	var step := mini(Inventory.LOT_STEP, amount)
 	act(column, "SellLot_" + grade, "Sell %d to the fence · %d cr" % [step, Fence.lot_value(grade, step)], sell_lot.bind(grade), amount <= 0)

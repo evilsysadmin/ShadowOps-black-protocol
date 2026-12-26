@@ -5432,8 +5432,32 @@ func check_civilians(hotel: Node) -> void:
 	check(Inv.clean_spares({"7": [["service_rounds", "bogus"], [], [], [], []]}) == {"7": [["service_rounds"], [], []]}, "a saved list of spares keeps real grades and at most three magazines")
 	locker_scene.call("spare_remove", 7, 1)
 	check(Inv.spare_list(7).size() == 1 and Inv.mag_get(7, 1) == ["service_rounds", "service_rounds"], "a spare can be taken off")
+	# Choosing what the gun goes out with, when there is more than one kind.
 	Inv.spares = {}
 	Inv.mags = {}
+	Inv.lots = {}
+	locker_scene.call("select", "w:0")
+	var owned_before: Array = Campaign.gear_owned.duplicate()
+	Campaign.gear_owned.clear()
+	locker_scene.call("select", "w:7")
+	check(locker_scene.find_child("AmmoPicker", true, false) == null, "with one kind of round there is nothing to choose")
+	Campaign.gear_owned.assign(owned_before)
+	Inv.lots = {"hollow_rounds": 2}
+	locker_scene.call("select", "w:0")
+	locker_scene.call("select", "w:7")
+	check(locker_scene.find_child("Ammo_hollow_rounds", true, false) != null and locker_scene.find_child("Ammo_surplus_rounds", true, false) != null, "looted rounds are a choice beside the issued ones")
+	locker_scene.call("pick_ammo", 7, "service_pistol", "hollow_rounds")
+	check(Inv.mag_plan(7) == ["hollow_rounds", "hollow_rounds"], "picking them fills the magazine as far as they go")
+	locker_scene.call("pick_ammo", 7, "service_pistol", Inv.mag_default_grade("service_pistol"))
+	check(Inv.mag_plan(7).is_empty(), "and picking the issued grade empties it of them")
+	Inv.spares = {"7": [["surplus_rounds", "hollow_rounds"]]}
+	check(Inv.reissue(7, "surplus_rounds", "service_rounds") and Inv.mag_get(7, 1) == ["service_rounds", "hollow_rounds"], "a spare's issued rounds become the new issue")
+	Inv.spares = {}
+	Inv.lots = {"hollow_rounds": 2, "subsonic_rounds": 1}
+	locker_scene.call("select", "s:rounds")
+	check(locker_scene.find_child("Ammo_hollow_rounds", true, false) != null, "the card of loose rounds offers the choice too")
+	Inv.lots = {}
+	locker_scene.call("select", "w:0")
 	locker_scene.call("select", "s:rounds")
 	check(locker_scene.find_child("Drop_rounds", true, false) != null and locker_scene.find_child("Sell_rounds", true, false) != null, "picking the rounds offers to sell or drop them")
 	locker_scene.call("sell_weapon", 0)

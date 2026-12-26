@@ -215,6 +215,8 @@ func _ready() -> void:
 	trace_watch.doors = doors
 	trace_watch.mission = self
 	add_child(trace_watch)
+	# Once the guards are on the site.
+	bring_dog.call_deferred()
 	var routines := GuardRoutines.new()
 	routines.name = "Routines"
 	routines.doors = doors
@@ -1387,6 +1389,9 @@ func record_security_alert() -> void:
 			security_label.text = "SECURITY | Full alert recorded, guards on edge"
 			security_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.32))
 		blow_quiet_job.call_deferred()
+
+func bring_dog() -> void:
+	preload("res://scripts/guard_dog.gd").bring(self)
 
 func on_alert() -> bool:
 	return alert_announced and not stood_down

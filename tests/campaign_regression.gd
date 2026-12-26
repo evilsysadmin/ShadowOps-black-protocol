@@ -1106,6 +1106,7 @@ func run_regression() -> void:
 	await check_short_round()
 	await check_coffee()
 	await check_failed_route()
+	await check_guard_dog()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4139,6 +4140,45 @@ func check_failed_route() -> void:
 	mission.call("_unhandled_input", press)
 	check(not bool(mission.call("debrief_open")) and (mission.call("touch_choices") as Array).any(func(choice): return choice[1] == KEY_V), "and Space goes back to the choices")
 	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_guard_dog() -> void:
+	var Dog := preload("res://scripts/guard_dog.gd")
+	var villa: Node3D = preload("res://scenes/villa.tscn").instantiate()
+	add_child(villa)
+	var mission: Node = villa.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	for i in 3:
+		await get_tree().physics_frame
+	var dog: Node3D = villa.get_node_or_null("GuardDog")
+	check(dog != null, "the villa has a dog")
+	if dog != null:
+		dog.set_physics_process(false)
+		var handler: Node3D = dog.get("handler")
+		var agent: CharacterBody3D = villa.get_node("Agent")
+		agent.set_physics_process(false)
+		agent.set("controls_enabled", true)
+		agent.velocity = Vector3.ZERO
+		# Out in the open, far from the house and its public corners.
+		handler.global_position = Vector3(60.0, 0.05, 60.0)
+		dog.global_position = handler.global_position
+		agent.global_position = handler.global_position + Vector3(9.0, 0.0, 0.0)
+		await get_tree().physics_frame
+		dog.call("step", 0.1)
+		check(int(dog.get("mood")) == Dog.Mood.HEEL, "nine metres off and still, it has not noticed")
+		agent.global_position = handler.global_position + Vector3(3.0, 0.0, 0.0)
+		await get_tree().physics_frame
+		dog.call("step", 0.1)
+		check(int(dog.get("mood")) == Dog.Mood.GROWL, "close to, it growls first")
+		for i in 25:
+			dog.call("step", 0.1)
+		check(int(dog.get("mood")) == Dog.Mood.BARK and int(handler.get("state")) == 3, "then barks, and the man comes to look")
+		check(bool(dog.call("lure", dog.global_position + Vector3(0.0, 0.0, 5.0))) and int(dog.get("mood")) == Dog.Mood.LURED, "something thrown draws it off")
+		agent.get("combat").call("scare_dogs", (dog.call("middle") as Vector3) + Vector3(0.0, 0.0, -6.0), Vector3(0.0, 0.0, 1.0), 12.0)
+		check(int(dog.get("mood")) == Dog.Mood.GONE, "a round past it sends it running")
+	villa.queue_free()
 	await get_tree().process_frame
 
 func check_alarm_cooldown() -> void:

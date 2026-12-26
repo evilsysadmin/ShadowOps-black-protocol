@@ -18,7 +18,7 @@ static func stream(key: String) -> AudioStreamWAV:
 static func keys() -> Array:
 	return ["fire_kyonshang_2000", "fire_harlan_22", "fire_rossetti_38", "fire_service_pistol", "fire_suppressed_pistol", "fire_compact_smg", "fire_field_mg", "fire_marksman_rifle", "fire_rocket_launcher",
 		"guard_fire", "whiz", "hit", "headshot", "plate", "impact", "damage", "ringing", "reload", "reload_done", "load_rounds", "holster", "latch", "dry", "takedown", "objective",
-		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise", "bells", "tarantella"]
+		"failure", "distraction", "glass", "squelch", "warning", "heal", "step0", "step1", "step2", "siren", "police_siren", "explosion", "firework", "firework_rise", "bells", "tarantella", "growl", "bark"]
 
 static func build(key: String) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
@@ -281,6 +281,25 @@ static func build(key: String) -> PackedFloat32Array:
 			for at in [0.02, 0.05, 0.09, 0.15, 0.2, 0.24, 0.31]:
 				ring(b, rng, at, 0.16, rng.randf_range(4200.0, 7800.0), 0.02)
 			return finish(b, 0.5)
+		"growl":
+			# A low rattle in the throat.
+			var b := blank(1.1)
+			var turn := 0.0
+			for i in b.size():
+				var t := float(i) / RATE
+				turn += TAU * (78.0 + 9.0 * sin(TAU * 3.0 * t)) / RATE
+				var rattle := 0.55 + 0.45 * sin(TAU * 27.0 * t)
+				b[i] += (sin(turn) + 0.6 * sin(turn * 2.0) + 0.35 * sin(turn * 3.0) + rng.randf_range(-0.35, 0.35)) * rattle * sin(PI * t / 1.1) * 0.3
+			return finish(b, 0.55)
+		"bark":
+			# Two sharp barks.
+			var b := blank(0.55)
+			for at in [0.0, 0.24]:
+				thump(b, at, 0.13, 0.9, 0.055, 620.0, 300.0)
+				thump(b, at + 0.004, 0.13, 0.7, 0.06, 340.0, 190.0)
+				noise(b, rng, at, 0.11, 0.75, 0.035, 2600.0, 450.0)
+			echo(b, 0.05, 0.25)
+			return finish(b, 0.85)
 		"distraction":
 			# A can skittering across the floor.
 			var b := blank(0.45)

@@ -124,6 +124,8 @@ var search_requested := false
 # What the job just done taught, for the last screen.
 var lesson: Dictionary = {}
 var challenges: Dictionary = {}
+# {points, before}: this run's score and the one there was to beat (-1: none).
+var score_card: Dictionary = {}
 var loot_body: Node3D
 var loot_index := 0
 var loot_panel: PanelContainer
@@ -911,8 +913,14 @@ func _physics_process(delta: float) -> void:
 						"extras_done": side.call("done_count"), "extras_total": side.jobs.size(), "accident": accident_bonus() > 1.0})
 					lesson["xp"] = int(lesson["xp"]) + int(challenges["xp"])
 					lesson["level"] = Progress.level()
-			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
-				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
+			if not final_field_report.is_empty():
+				var seen_times: int = trace.seen.filter(func(mark): return mark["kind"] == "spotted").size()
+				var points := FieldRecords.score(final_field_report, seen_times, Challenges.par(operation_id), side.call("done_count"), side.jobs.size())
+				score_card = {"points": points, "before": -1}
+				# A favour, the first night and a one-off contract have no run to beat.
+				if not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
+					FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
+					score_card["before"] = FieldRecords.keep_score(operation_id, points, int(elapsed_seconds))
 			settle_reputation(true)
 			side.checklist.hide()
 			player.set("controls_enabled", false)
@@ -1064,6 +1072,7 @@ func debrief_facts() -> Dictionary:
 	var rating := -1 if failed or final_field_report.is_empty() else FieldRecords.rating(final_field_report)
 	return {"failed": failure_reason if failed else "",
 		"title": "RETURN FAVOUR" if favour_assignment else Operations.title_for(operation_id), "rating": rating,
+		"score": {} if failed else score_card,
 		"stats": stats, "path": trace.path, "seen": trace.seen, "taken": trace.taken,
 		"exit": MissionTrace.flat(exit_point), "bodies": bodies}
 

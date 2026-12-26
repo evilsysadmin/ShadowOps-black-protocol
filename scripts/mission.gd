@@ -115,6 +115,7 @@ var alert_announced := false
 # and it stands down: still sharper than it was, and who saw him still knows him.
 const CALM_AFTER := 60.0
 var coffee: Node3D
+var insider: Node3D
 var stood_down := false
 var quiet_for := 0.0
 var prompt: Label
@@ -189,6 +190,10 @@ func _ready() -> void:
 	coffee.name = "Coffee"
 	coffee.call("setup", self, player)
 	add_child(coffee)
+	insider = preload("res://scripts/insider.gd").new()
+	insider.name = "Insider"
+	insider.call("setup", self, player)
+	add_child(insider)
 	supplies = FirstAid.new()
 	supplies.name = "Supplies"
 	add_child(supplies)
@@ -817,6 +822,8 @@ func _physics_process(delta: float) -> void:
 			var left: String = drops.call("offer", player, asked)
 			if left.is_empty():
 				left = coffee.call("offer", asked)
+			if left.is_empty():
+				left = insider.call("offer", asked)
 			var aid: String = supplies.call("offer", player, asked) if left.is_empty() else ""
 			if not left.is_empty():
 				prompt.text = left
@@ -1245,6 +1252,9 @@ func question(man: Node3D) -> void:
 	informed = true
 	show_radio("HIM / \"All right, all right. I'll mark your map.\"" + ("" if got.is_empty() else "  AGENT / Got %s." % ", ".join(got)))
 	player.call("play_cue", "latch", 0.4)
+
+func credits_to_hand() -> int:
+	return Campaign.available_credits()
 
 func perform_takedown(mark: Node3D) -> bool:
 	if mark.get("surrendered") == true and mark.get("questioned") != true:

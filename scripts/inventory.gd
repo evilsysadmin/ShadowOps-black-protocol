@@ -43,6 +43,7 @@ static var mags: Dictionary = {}
 static var layout: Dictionary = {} # pack key -> [x, y, turned]: where each thing sits (see pack.gd)
 static var sales := 0            # credits made selling looted kit to the fence
 static var written_off := 0      # what a surrendered bought weapon had counted as spent (see Campaign.surrender_weapon)
+static var bribes := 0           # credits paid out to people on the inside, job by job
 static var starter_gone := false # the free sidearm has been sold or left behind
 # The job in progress works on a copy; commit() makes it stick.
 static var session: Dictionary = {}
@@ -60,6 +61,7 @@ static func load_saved() -> void:
 	next_uid = 1
 	sales = 0
 	written_off = 0
+	bribes = 0
 	starter_gone = false
 	lots = {}
 	fired = {}
@@ -71,6 +73,7 @@ static func load_saved() -> void:
 		return
 	sales = maxi(0, int(config.get_value("economy", "sales", 0)))
 	written_off = maxi(0, int(config.get_value("economy", "written_off", 0)))
+	bribes = maxi(0, int(config.get_value("economy", "bribes", 0)))
 	starter_gone = bool(config.get_value("carry", "starter_gone", false))
 	lots = clean_counts(config.get_value("carry", "lots", {}))
 	fired = clean_counts(config.get_value("ledger", "fired", {}))
@@ -709,6 +712,21 @@ static func sales_total() -> int:
 		load_saved()
 	return sales - written_off
 
+static func bribes_total() -> int:
+	if not loaded:
+		load_saved()
+	return bribes
+
+# Money handed over in the field is gone, whatever becomes of the job.
+static func pay_bribe(cost: int) -> bool:
+	if not loaded:
+		load_saved()
+	bribes += cost
+	if save():
+		return true
+	bribes -= cost
+	return false
+
 # Sell a stored weapon or piece of gear, or one lot of supplies, to the fence.
 # Returns the credits it fetched, or -1 if nothing was sold or it could not be saved.
 static func sell_weapon(uid: int) -> int:
@@ -805,6 +823,7 @@ static func save() -> bool:
 	config.set_value("carry", "worn", worn)
 	config.set_value("economy", "sales", sales)
 	config.set_value("economy", "written_off", written_off)
+	config.set_value("economy", "bribes", bribes)
 	config.set_value("carry", "starter_gone", starter_gone)
 	config.set_value("carry", "lots", lots)
 	config.set_value("carry", "layout", layout)

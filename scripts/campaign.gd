@@ -466,7 +466,7 @@ func total_spent() -> int:
 
 func available_credits() -> int:
 	# Someone who bought kit when pay was flat is never left in debt by the lower rates.
-	return maxi(0, earned_credits() - living_costs() + Inventory.sales_total() - total_spent() - Reputation.held_back())
+	return maxi(0, earned_credits() - living_costs() + Inventory.sales_total() - total_spent() - Reputation.held_back() - Inventory.bribes_total())
 
 func archive_intel_price() -> int:
 	# Ownership freezes the historical price and supplier, not today's standing.

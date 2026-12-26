@@ -1105,6 +1105,7 @@ func run_regression() -> void:
 	await check_nav_grid()
 	await check_short_round()
 	await check_coffee()
+	await check_failed_route()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4118,6 +4119,27 @@ func check_coffee() -> void:
 			check(int(man.get("health")) == 0 and man.has_meta("asleep") and not bool(mission.get("alert_announced")), "then he sleeps, with no alarm")
 		site.queue_free()
 		await get_tree().process_frame
+
+func check_failed_route() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	mission.set("stage", 3)
+	mission.set("failure_reason", "Agent incapacitated")
+	var press := InputEventKey.new()
+	press.physical_keycode = KEY_V
+	press.pressed = true
+	mission.call("_unhandled_input", press)
+	check(bool(mission.call("debrief_open")) and str(mission.call("debrief_facts")["failed"]) == "Agent incapacitated" and int(mission.call("debrief_facts")["rating"]) == -1, "a failed job can show the route taken")
+	press.physical_keycode = KEY_SPACE
+	mission.call("_unhandled_input", press)
+	check(not bool(mission.call("debrief_open")) and (mission.call("touch_choices") as Array).any(func(choice): return choice[1] == KEY_V), "and Space goes back to the choices")
+	hotel.queue_free()
+	await get_tree().process_frame
 
 func check_alarm_cooldown() -> void:
 	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()

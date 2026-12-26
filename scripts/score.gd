@@ -16,6 +16,8 @@ const HOLD := 6.0
 const SILENT := 0.01
 
 static var cache := {}
+const Baked = preload("res://scripts/baked.gd")
+const LAYERS := ["tension", "alarm"]
 
 var voices := {}
 var levels := {"tension": 0.0, "alarm": 0.0}
@@ -103,6 +105,10 @@ static func compose(layer: String) -> PackedFloat32Array:
 static func make_loop(layer: String) -> AudioStreamWAV:
 	if cache.has(layer):
 		return cache[layer]
+	var ready_made := Baked.sound("score_" + layer)
+	if ready_made != null:
+		cache[layer] = ready_made
+		return ready_made
 	var mix := compose(layer)
 	var samples := PackedByteArray()
 	samples.resize(FRAMES * 2)

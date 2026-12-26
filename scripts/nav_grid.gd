@@ -56,12 +56,62 @@ func build(level: Node3D) -> void:
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 	shape.radius = CELL_RADIUS
+	# Most of the ground has nothing near it: only ask the physics where
+	# something solid could be in reach.
+	var near := near_something(level, moving)
+	var width := grid.region.size.x
 	for x in range(grid.region.position.x, grid.region.end.x):
 		for y in range(grid.region.position.y, grid.region.end.y):
+			if not near.is_empty() and near[(y - first.y) * width + x - first.x] == 0:
+				continue
 			query.transform.origin = Vector3(x * CELL, 0.95, y * CELL)
 			if not space.intersect_shape(query, 1).is_empty():
 				grid.set_point_solid(Vector2i(x, y))
 	label_pieces()
+
+# One byte a cell, set where a solid body's bounds come within a guard's reach.
+# Empty if a shape turns up whose bounds are not known: then every cell is asked.
+func near_something(level: Node3D, moving: Array[RID]) -> PackedByteArray:
+	var width := grid.region.size.x
+	var near := PackedByteArray()
+	near.resize(width * grid.region.size.y)
+	var margin := CELL_RADIUS + 0.1
+	for node in level.find_children("*", "PhysicsBody3D", true, false):
+		var body := node as PhysicsBody3D
+		if body.collision_layer & query.collision_mask == 0 or body.get_rid() in moving:
+			continue
+		for owner: int in body.get_shape_owners():
+			if body.is_shape_owner_disabled(owner):
+				continue
+			for index in body.shape_owner_get_shape_count(owner):
+				var half := half_of(body.shape_owner_get_shape(owner, index))
+				if half == Vector3.ZERO:
+					return PackedByteArray()
+				var place := body.global_transform * body.shape_owner_get_transform(owner)
+				var bounds := place * AABB(-half, half * 2.0)
+				# The floor underfoot and anything overhead cannot be bumped into.
+				if bounds.end.y < 0.95 - shape.height * 0.5 - 0.01 or bounds.position.y > 0.95 + shape.height * 0.5 + 0.01:
+					continue
+				var from := Vector2i(((Vector2(bounds.position.x, bounds.position.z) - Vector2.ONE * margin) / CELL).floor()).max(grid.region.position)
+				var to := Vector2i(((Vector2(bounds.end.x, bounds.end.z) + Vector2.ONE * margin) / CELL).ceil()).min(grid.region.end - Vector2i.ONE)
+				for y in range(from.y, to.y + 1):
+					var row := (y - grid.region.position.y) * width - grid.region.position.x
+					for x in range(from.x, to.x + 1):
+						near[row + x] = 1
+	return near
+
+static func half_of(solid: Shape3D) -> Vector3:
+	if solid is BoxShape3D:
+		return (solid as BoxShape3D).size * 0.5
+	if solid is CapsuleShape3D:
+		var capsule := solid as CapsuleShape3D
+		return Vector3(capsule.radius, capsule.height * 0.5, capsule.radius)
+	if solid is CylinderShape3D:
+		var cylinder := solid as CylinderShape3D
+		return Vector3(cylinder.radius, cylinder.height * 0.5, cylinder.radius)
+	if solid is SphereShape3D:
+		return Vector3.ONE * (solid as SphereShape3D).radius
+	return Vector3.ZERO
 
 # Something solid turned up after the grid was made (a parked car).
 func block(centre: Vector3, half: Vector2) -> void:
@@ -80,32 +130,61 @@ func block(centre: Vector3, half: Vector2) -> void:
 	# parked in the open does not wall anything off.
 
 # Flood fill once, so an unreachable spot is known without searching for it.
+# Written out longhand: an array of neighbours per cell was a good part of the
+# wait on a big map.
 func label_pieces() -> void:
 	var width := grid.region.size.x
 	var height := grid.region.size.y
-	var solid := PackedByteArray()
-	solid.resize(width * height)
-	for x in width:
-		for y in height:
-			solid[y * width + x] = 1 if grid.is_point_solid(grid.region.position + Vector2i(x, y)) else 0
+	var total := width * height
+	var free := PackedByteArray()
+	free.resize(total)
+	var first := grid.region.position
+	for y in height:
+		for x in width:
+			if not grid.is_point_solid(Vector2i(first.x + x, first.y + y)):
+				free[y * width + x] = 1
 	pieces = PackedInt32Array()
-	pieces.resize(width * height)
-	var piece := 0
+	pieces.resize(total)
 	var open := PackedInt32Array()
-	for first in width * height:
-		if solid[first] == 1 or pieces[first] != 0:
+	open.resize(total)
+	var piece := 0
+	# A cell is struck off "free" as it is numbered.
+	for start in total:
+		if free[start] == 0:
 			continue
 		piece += 1
-		pieces[first] = piece
-		open.append(first)
-		while not open.is_empty():
-			var at := open[open.size() - 1]
-			open.resize(open.size() - 1)
+		free[start] = 0
+		pieces[start] = piece
+		open[0] = start
+		var waiting := 1
+		while waiting > 0:
+			waiting -= 1
+			var at := open[waiting]
 			var x := at % width
-			for next in [at - 1 if x > 0 else -1, at + 1 if x < width - 1 else -1, at - width, at + width]:
-				if next >= 0 and next < solid.size() and solid[next] == 0 and pieces[next] == 0:
-					pieces[next] = piece
-					open.append(next)
+			var next := at - 1
+			if x > 0 and free[next] == 1:
+				free[next] = 0
+				pieces[next] = piece
+				open[waiting] = next
+				waiting += 1
+			next = at + 1
+			if x < width - 1 and free[next] == 1:
+				free[next] = 0
+				pieces[next] = piece
+				open[waiting] = next
+				waiting += 1
+			next = at - width
+			if next >= 0 and free[next] == 1:
+				free[next] = 0
+				pieces[next] = piece
+				open[waiting] = next
+				waiting += 1
+			next = at + width
+			if next < total and free[next] == 1:
+				free[next] = 0
+				pieces[next] = piece
+				open[waiting] = next
+				waiting += 1
 
 func piece_of(cell: Vector2i) -> int:
 	var local := cell - grid.region.position

@@ -110,7 +110,7 @@ static func warm(root: Node3D) -> void:
 		for surface in mesh.get_surface_count():
 			if mesh.surface_get_array_index_len(surface) >= WORTH_SIMPLIFYING * 3 and not rough_cache.has([mesh, surface]):
 				var source := MeshData.of(mesh, surface)
-				rough_cache[[mesh, surface]] = simplified(source, source[Mesh.ARRAY_INDEX])
+				rough_cache[[mesh, surface]] = rough_of(mesh, surface, source, source[Mesh.ARRAY_INDEX])
 
 # `painted` pieces already carry their colour on the vertices.
 static func ready_piece(mesh: Mesh, surface: int, colour: Color, mirrored: bool, painted := false) -> Array:
@@ -134,7 +134,7 @@ static func ready_piece(mesh: Mesh, surface: int, colour: Color, mirrored: bool,
 	if indices.size() >= WORTH_SIMPLIFYING * 3:
 		var key := [mesh, surface]
 		if not rough_cache.has(key):
-			rough_cache[key] = simplified(source, indices)
+			rough_cache[key] = rough_of(mesh, surface, source, indices)
 		rough = rough_cache[key]
 	if mirrored:
 		indices = flipped(indices)
@@ -147,6 +147,24 @@ static func flipped(indices: PackedInt32Array) -> PackedInt32Array:
 		out[i + 1] = indices[i + 2]
 		out[i + 2] = indices[i + 1]
 	return out
+
+# A figure's meshes already carry their far-away versions (worked out at export,
+# or put together from those when merged), so pick from them: working them out
+# again was most of the wait the first time a level was loaded.
+static func rough_of(mesh: Mesh, surface: int, source: Array, indices: PackedInt32Array) -> PackedInt32Array:
+	var key := "levels%d" % surface
+	if not mesh.has_meta(key):
+		return simplified(source, indices)
+	var best := indices
+	var spare := indices
+	for fewer: PackedInt32Array in (mesh.get_meta(key) as Dictionary).values():
+		if fewer.size() >= indices.size() * ROUGH_SHARE:
+			if fewer.size() < best.size():
+				best = fewer
+		elif spare == indices or fewer.size() > spare.size():
+			spare = fewer
+	# None near the share wanted: the finest of the rougher ones will do.
+	return best if best != indices else spare
 
 # The coarsest of the engine's own simplifications that is still near the share
 # wanted; pieces it cannot simplify are kept as they are.

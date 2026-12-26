@@ -80,6 +80,28 @@ func check_idle_hands(script: GDScript) -> void:
 	check(bystander.grip_hands.is_empty() and bystander.find_child("AuthoredHandR", true, false) != null, "a bystander has one relaxed pair")
 	bystander.free()
 
+# The sights sway until the hand knows the gun; gunsmith and negotiator pay off.
+func check_handling() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	var Weapons := preload("res://scripts/weapons.gd")
+	var Inventory := preload("res://scripts/inventory.gd")
+	Progress.ensure()
+	var before := [Progress.ranks.duplicate(), Progress.owned.duplicate()]
+	Progress.ranks = {}
+	Progress.owned.clear()
+	check(Weapons.kind_of("service_pistol") == "pistols" and Weapons.kind_of("compact_smg") == "automatics" and Weapons.kind_of("field_mg") == "automatics" and Weapons.kind_of("marksman_rifle") == "longarms" and Weapons.kind_of("rocket_launcher") == "longarms", "every weapon has its skill")
+	var raw := Progress.sway("pistols")
+	check(raw > 0.0 and Progress.sway("longarms") > raw, "untrained sights wander, a long gun's more")
+	Progress.ranks = {"pistols": 2}
+	check(Progress.sway("pistols") < raw * 0.6 and Progress.sway("longarms") > raw, "a weapon skill steadies its own kind only")
+	Progress.ranks = {"pistols": 3, "aim": 5}
+	check(Progress.sway("pistols") == 0.0, "full skill and full marksmanship hold them still")
+	check(is_equal_approx(Progress.pay_factor(), 1.0) and is_equal_approx(Inventory.maintain_cap(), Inventory.MAINTAIN_CAP), "nothing is free without the skills")
+	Progress.owned.assign(["gunsmith", "negotiator"])
+	check(is_equal_approx(Progress.pay_factor(), 1.15) and is_equal_approx(Inventory.maintain_cap(), Inventory.GUNSMITH_CAP), "a gunsmith cleans further and a negotiator is paid more")
+	Progress.ranks = before[0]
+	Progress.owned.assign(before[1])
+
 func check_authored_agent() -> void:
 	var script := preload("res://scripts/character_visual.gd")
 	var meshes: Dictionary = script.load_authored_meshes()
@@ -1011,6 +1033,7 @@ func run_regression() -> void:
 	check_hideout()
 	check_site_intel()
 	await check_progress()
+	check_handling()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -2080,7 +2103,8 @@ func check_progress() -> void:
 	var doors := Doors.new()
 	room.add_child(doors)
 	doors.setup([{"at": [0, 0, -1.2], "width": 1.4, "label": "Vault", "lock": "key", "key": "vault"},
-		{"at": [8, 0, -1.2], "width": 1.4, "label": "Lab", "lock": "key", "key": "lab"}])
+		{"at": [8, 0, -1.2], "width": 1.4, "label": "Lab", "lock": "key", "key": "lab"},
+		{"at": [16, 0, -1.2], "width": 1.4, "label": "Yard", "lock": "key", "key": "yard"}])
 	check(doors.doors[0]["level"] == 3 and doors.doors[1]["level"] == 2, "a lock's level follows its key")
 	Progress.owned.clear()
 	check(doors.offer(agent, false, true, 30.0).contains("(you pick level 1)") and doors.doors[0]["locked"], "a lock above the agent does not give")
@@ -2092,11 +2116,14 @@ func check_progress() -> void:
 	agent.global_position = Vector3(8, 0, 0)
 	Progress.owned.clear()
 	doors.offer(agent, false, false, 0.1, true)
-	check(doors.doors[1]["locked"], "no boot without the training")
-	Progress.owned.assign(["breacher"])
-	check(doors.offer(agent, false, false, 0.1).contains("[G] Kick it in"), "a breacher is offered the boot")
+	check(doors.doors[1]["locked"], "a plain boot does not take a level 2 lock")
+	check(Progress.has("kick") and Progress.why_not("kick") == "Learned" and not Progress.SKILLS.has("breacher"), "everyone can kick from the start, and nothing upgrades it")
+	Progress.owned.assign(["lockpick_1", "lockpick_2"])
+	check(not doors.offer(agent, false, false, 0.1).contains("Kick"), "no skill puts a boot on a level 2 door")
+	agent.global_position = Vector3(16, 0, 0)
+	Progress.owned.clear()
 	doors.offer(agent, false, false, 0.1, true)
-	check(not doors.doors[1]["locked"], "and takes the door")
+	check(not doors.doors[2]["locked"] and float(doors.doors[2]["open"]) == 0.0, "a plain boot takes a level 1 lock, and the leaf waits for it to land")
 	room.queue_free()
 	await get_tree().process_frame
 

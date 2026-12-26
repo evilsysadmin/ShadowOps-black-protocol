@@ -96,6 +96,12 @@ func refresh() -> void:
 		var full: bool = rank >= Progress.STAT_RANKS
 		var title := "%s   %s%s" % [Progress.STATS[stat]["name"], "■".repeat(rank), "□".repeat(Progress.STAT_RANKS - rank)]
 		stat_buttons[stat] = row(title, Progress.STATS[stat]["tell"], "Full" if full else "Train (1 point)", not full and free > 0, _train.bind(stat), rank > 0)
+	rows.add_child(label("WEAPONS", 15, TEAL))
+	for kind in Progress.WEAPON_SKILLS:
+		var rank := Progress.rank(kind)
+		var full: bool = rank >= Progress.WEAPON_RANKS
+		var title := "%s   %s%s" % [Progress.WEAPON_SKILLS[kind]["name"], "■".repeat(rank), "□".repeat(Progress.WEAPON_RANKS - rank)]
+		stat_buttons[kind] = row(title, Progress.WEAPON_SKILLS[kind]["tell"], "Full" if full else "Train (1 point)", not full and free > 0, _train.bind(kind), rank > 0)
 	rows.add_child(label("SKILLS", 15, TEAL))
 	for skill in Progress.SKILLS:
 		var entry: Dictionary = Progress.SKILLS[skill]

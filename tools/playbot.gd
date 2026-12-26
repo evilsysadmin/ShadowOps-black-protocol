@@ -44,6 +44,18 @@ var goal_note := ""
 var blocked_doors := 0
 var trail: Array = []
 var trail_in := 0.0
+var hip_shots := 0
+var holdups := 0
+var questioned := 0
+var hands_up := {}
+var fired_before := 0
+var hits_before := 0
+var aimed_shots := 0
+var aimed_hits := 0
+var hip_hits := 0
+var quarry: Node3D
+var misses: Array = []
+var hurt: Array = []
 
 func _initialize() -> void:
 	for argument in OS.get_cmdline_user_args():
@@ -112,9 +124,39 @@ func guards() -> Array:
 	return mission.call("security_roster").filter(func(guard): return int(guard.get("health")) > 0)
 
 func watch() -> void:
+	var fired: int = agent.get("combat").get("shots_fired")
+	var landed: int = agent.get("combat").get("target_hits")
+	if fired > fired_before:
+		if float(agent.get("hip_left")) > 0.0:
+			hip_shots += fired - fired_before
+			hip_hits += landed - hits_before
+		else:
+			aimed_shots += fired - fired_before
+			aimed_hits += landed - hits_before
+			if landed == hits_before and misses.size() < 6 and is_instance_valid(quarry):
+				var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
+				var line := PhysicsRayQueryParameters3D.create(muzzle, quarry.global_position + Vector3(0, 1.25, 0))
+				line.exclude = [agent.get_rid()]
+				var hit := agent.get_world_3d().direct_space_state.intersect_ray(line)
+				var camera: Camera3D = agent.get("camera")
+				var off := (quarry.global_position + Vector3(0, 1.25, 0) - camera.global_position).angle_to(-camera.global_transform.basis.z)
+				misses.append({"gap": snappedf(muzzle.distance_to(quarry.global_position), 0.1), "off_deg": snappedf(rad_to_deg(off), 0.1),
+					"in_way": "-" if hit.is_empty() or hit["collider"] == quarry else String((hit["collider"] as Node).name),
+					"aiming": agent.get("aiming"), "ducked": quarry.get("ducked"), "spread": snappedf(float(agent.get("combat").call("spread_at", muzzle.distance_to(quarry.global_position))), 0.01)})
+	fired_before = fired
+	hits_before = landed
+	for man in mission.call("security_roster"):
+		if man.get("surrendered") == true and not hands_up.has(man.name):
+			hands_up[man.name] = true
+			holdups += 1
+		if man.get("questioned") == true and hands_up.get(man.name, false):
+			hands_up[man.name] = false
+			questioned += 1
 	var health: int = agent.get("health")
 	if health < last_health:
 		shots_taken += last_health - health
+		if hurt.size() < 12:
+			hurt.append([snappedf(clock, 0.1), last_health - health])
 	last_health = health
 	for guard in guards():
 		if int(guard.get("state")) == 2 and not seen_alert.has(guard.get_instance_id()):
@@ -257,9 +299,14 @@ func mouse(button: MouseButton, down: bool) -> void:
 func fight() -> bool:
 	var camera: Camera3D = agent.get("camera")
 	var best: Node3D = null
-	var near := 30.0
+	# No use firing past what the gun carries: the round just drops.
+	var combat: Node = agent.get("combat")
+	var near: float = minf(30.0, load("res://scripts/weapons.gd").reach(str(combat.get("weapon_id"))) * float(combat.call("range_factor")))
 	for guard in guards():
 		if int(guard.get("state")) not in [2, 5] and not ghost:
+			continue
+		# A man with his hands up is nobody to shoot.
+		if guard.get("surrendered") == true:
 			continue
 		if ghost and guard != mission.call("contract_target"):
 			continue
@@ -275,14 +322,18 @@ func fight() -> bool:
 		mouse(MOUSE_BUTTON_LEFT, false)
 		mouse(MOUSE_BUTTON_RIGHT, false)
 		return false
+	quarry = best
 	goal_note = "fighting"
 	hold(KEY_W, false)
 	hold(KEY_SHIFT, false)
 	hold(KEY_E, false)
 	hold(KEY_A, false)
-	hold(KEY_CTRL, true)
-	mouse(MOUSE_BUTTON_RIGHT, true)
-	var chest := best.global_position + Vector3(0, 1.25, 0)
+	# Met at arm's length there is no time for sights: off the hip.
+	var hip := near < 4.5 and bool(agent.get("weapon_drawn"))
+	hold(KEY_CTRL, not hip)
+	mouse(MOUSE_BUTTON_RIGHT, not hip)
+	# A man ducked behind cover is a lower mark.
+	var chest := best.global_position + Vector3(0, 0.85 if best.get("ducked") == true else 1.25, 0)
 	var want := chest - camera.global_position
 	var have := -camera.global_transform.basis.z
 	agent.rotate_y(wrapf(atan2(-want.x, -want.z) - atan2(-have.x, -have.z), -PI, PI) * 0.5)
@@ -420,6 +471,10 @@ func think(delta: float) -> void:
 			return
 
 	# Hands.
+	if "Question him" in prompt and use_in <= 0.0:
+		use_in = 0.6
+		tap(KEY_E)
+		return
 	if "Silent takedown" in prompt and (not ghost or mission.call("takedown_target") == chasing_key):
 		var mark: Node3D = mission.call("contract_target")
 		var on_mark: bool = mark != null and mission.call("takedown_target") == mark
@@ -460,6 +515,8 @@ func think(delta: float) -> void:
 		return
 	hold(KEY_E, false)
 
+	if not ghost and hold_up(delta):
+		return
 	if not ghost and back_off(delta):
 		return
 	var victim: Node3D = null if ghost else prey()
@@ -564,6 +621,45 @@ func prey() -> Node3D:
 			return guard
 	return null
 
+# A man alone and near enough is told to drop it rather than crept up on.
+var covering := 0.0
+func hold_up(delta: float) -> bool:
+	# Hands already up: walk over and ask him, the gun still on him.
+	for other in guards():
+		if other.get("surrendered") == true and other.get("questioned") != true and other.global_position.distance_to(agent.global_position) < 6.0:
+			goal_note = "going to question " + String(other.name)
+			mouse(MOUSE_BUTTON_RIGHT, false)
+			path = route(other.global_position, 1.5)
+			hold(KEY_SHIFT, false)
+			walk(delta)
+			return true
+	var man: Node3D = prey()
+	if man == null or not man.has_method("can_hold_up") or not bool(man.call("can_hold_up", false)) \
+			or man.global_position.distance_to(agent.global_position) > 4.5 or not sight(man, agent.global_position):
+		covering = 0.0
+		mouse(MOUSE_BUTTON_RIGHT, false)
+		return false
+	covering += delta
+	if covering > 5.0:
+		mouse(MOUSE_BUTTON_RIGHT, false)
+		return false
+	goal_note = "holding up " + String(man.name)
+	for code in [KEY_W, KEY_A, KEY_D, KEY_S, KEY_SHIFT, KEY_E]:
+		hold(code, false)
+	mouse(MOUSE_BUTTON_RIGHT, true)
+	face(man.global_position + Vector3(0, 1.25, 0))
+	still_for = 0.0
+	return true
+
+# Turns the view until the middle of it is on this.
+func face(point: Vector3) -> void:
+	var camera: Camera3D = agent.get("camera")
+	var want := point - camera.global_position
+	var have := -camera.global_transform.basis.z
+	agent.rotate_y(wrapf(atan2(-want.x, -want.z) - atan2(-have.x, -have.z), -PI, PI) * 0.5)
+	var pivot: Node3D = agent.get("pivot")
+	pivot.rotation.x = clampf(pivot.rotation.x + (atan2(want.y, Vector2(want.x, want.z).length()) - atan2(have.y, Vector2(have.x, have.z).length())) * 0.5, -1.0, 1.0)
+
 # Is the nearest door on the way we are going?
 func door_ahead() -> bool:
 	var doors: Node = mission.get("doors")
@@ -630,9 +726,9 @@ func tail_state() -> Array:
 
 func report(outcome: String) -> bool:
 	var summary: Dictionary = mission.call("security_summary")
-	print("BOT ", JSON.stringify({"op": op, "ghost": ghost, "outcome": outcome, "seconds": int(clock), "alerted": summary.get("alerted"), "takedowns": takedowns, "shots": agent.get("combat").get("shots_fired"), "downed": mission.call("security_roster").filter(func(g): return int(g.get("health")) <= 0).size(),
+	print("BOT ", JSON.stringify({"op": op, "run": load("res://scripts/shuffle.gd").current, "ghost": ghost, "outcome": outcome, "seconds": int(clock), "alerted": summary.get("alerted"), "takedowns": takedowns, "shots": agent.get("combat").get("shots_fired"), "downed": mission.call("security_roster").filter(func(g): return int(g.get("health")) <= 0).size(),
 		"guards": mission.call("security_roster").size(), "waited": int(waiting_total), "hides": hides,
 		"doors": opened, "picks": picked, "locked_for_him": blocked_doors, "damage": int(shots_taken), "health": agent.get("health"),
-		"alerts": alerts, "stuck": stuck, "last_goal": goal_note, "end": {"at": spot(agent.global_position), "objective": [mission.get("intel_point").x, mission.get("intel_point").y, mission.get("intel_point").z], "prompt": (mission.get("prompt") as Label).text, "reach": mission.call("can_reach", mission.get("intel_point")), "level": load("res://scripts/progress.gd").lock_rank(), "tail": tail_state()}, "trail": trail}))
+		"hip_shots": hip_shots, "hip_hits": hip_hits, "aimed": [aimed_hits, aimed_shots], "misses": misses, "hurt": hurt, "holdups": holdups, "questioned": questioned, "alerts": alerts, "stuck": stuck, "last_goal": goal_note, "end": {"at": spot(agent.global_position), "objective": [mission.get("intel_point").x, mission.get("intel_point").y, mission.get("intel_point").z], "prompt": (mission.get("prompt") as Label).text, "reach": mission.call("can_reach", mission.get("intel_point")), "level": load("res://scripts/progress.gd").lock_rank(), "tail": tail_state()}, "trail": trail}))
 	return true
 

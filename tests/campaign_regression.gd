@@ -3942,6 +3942,8 @@ func check_hold_up() -> void:
 	check(man.get("surrendered") != true, "it takes a moment")
 	mission.call("advance_hold_up", 0.4, man)
 	check(man.get("surrendered") == true and man.get("disarmed") == true and not bool(man.call("can_hold_up", false)), "then his hands go up")
+	var Awareness := preload("res://scripts/awareness_hud.gd")
+	check(float(Awareness.worst(mission.call("security_roster"))["level"]) < 0.01 and not bool(mission.call("under_fire")) and preload("res://scripts/field_overlay.gd").mood_of(man) == "", "with his hands up he is nobody's alert")
 	man.set_meta("keys", [{"id": "hold_up_test", "label": "a test key"}])
 	check(mission.call("perform_takedown", man) and int(man.get("health")) > 0 and man.get("questioned") == true and Inventory.has_key("hold_up_test") and mission.get("informed") == true and not Inventory.has_key("codes"), "the first E questions him")
 	man.set("facing", Vector3.RIGHT)

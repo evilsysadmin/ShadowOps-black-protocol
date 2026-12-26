@@ -56,7 +56,7 @@ func site_is_quiet(mission: Node) -> bool:
 	if is_instance_valid(alarm) and bool(alarm.get("ringing")):
 		return false
 	for guard in mission.call("security_roster"):
-		if int(guard.get("health")) > 0 and int(guard.get("state")) in [2, 5]:
+		if int(guard.get("health")) > 0 and guard.get("surrendered") != true and int(guard.get("state")) in [2, 5]:
 			return false
 	return true
 

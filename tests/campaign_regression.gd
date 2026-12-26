@@ -1097,6 +1097,7 @@ func run_regression() -> void:
 	check_trades()
 	check_sirens()
 	await check_radio_checks()
+	await check_hold_up()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -3899,6 +3900,52 @@ func check_radio_checks() -> void:
 	var alarm: Variant = mission.get("alarm")
 	check(is_instance_valid(alarm) and bool(alarm.get("ringing")), "with nobody left to send, the alarm goes and a car is called")
 	Progress.owned.assign(learnt)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+# A gun on a lone green guard puts his hands up; questioned, he hands over what
+# he knows, and only then can he be put out.
+func check_hold_up() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	var Inventory := preload("res://scripts/inventory.gd")
+	Progress.ensure()
+	var learnt: Array = Progress.owned.duplicate()
+	var keys: Array = Inventory.session["keys"].duplicate()
+	Progress.owned.clear()
+	Inventory.session["keys"].clear()
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	var man: Node3D = hotel.get_node("GuardBack")
+	var friend: Node3D = hotel.get_node("GuardService")
+	man.set("rank", "rookie")
+	man.set("kind", "patrol")
+	man.global_position = Vector3(-8.0, 0.05, -15.0)
+	friend.global_position = man.global_position + Vector3(3.0, 0.0, 0.0)
+	check(not bool(man.call("can_hold_up", false)), "nobody gives up with a friend beside him")
+	for member in mission.call("security_roster"):
+		if member != man:
+			(member as Node3D).global_position = Vector3(40.0, 0.05, 40.0)
+	man.set("rank", "veteran")
+	check(not bool(man.call("can_hold_up", false)) and bool(man.call("can_hold_up", true)), "an old hand only listens to a negotiator")
+	man.set("rank", "sergeant")
+	check(not bool(man.call("can_hold_up", true)), "a sergeant never")
+	man.set("rank", "rookie")
+	mission.call("advance_hold_up", 0.3, man)
+	check(man.get("surrendered") != true, "it takes a moment")
+	mission.call("advance_hold_up", 0.4, man)
+	check(man.get("surrendered") == true and man.get("disarmed") == true and not bool(man.call("can_hold_up", false)), "then his hands go up")
+	man.set_meta("keys", [{"id": "hold_up_test", "label": "a test key"}])
+	check(mission.call("perform_takedown", man) and int(man.get("health")) > 0 and man.get("questioned") == true and Inventory.has_key("hold_up_test") and mission.get("informed") == true and not Inventory.has_key("codes"), "the first E questions him")
+	man.set("facing", Vector3.RIGHT)
+	(hotel.get_node("Agent") as Node3D).global_position = man.global_position + Vector3(1.0, 0.0, 0.0)
+	check(mission.call("perform_takedown", man) and int(man.get("health")) == 0, "the second puts him out")
+	Progress.owned.assign(learnt)
+	Inventory.session["keys"].assign(keys)
 	hotel.queue_free()
 	await get_tree().process_frame
 

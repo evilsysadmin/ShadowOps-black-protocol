@@ -63,6 +63,11 @@ const NavGrid = preload("res://scripts/nav_grid.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
 var guard_net := GuardNet.new()
 var radio_checks := RadioCheck.new()
+# How long the gun has been on a man, and whether somebody has talked.
+const HOLD_UP_TIME := 0.6
+var held_man: Node3D
+var held_for := 0.0
+var informed := false
 var net_label: Label
 var net_heard := 0
 var incident_panel: Label
@@ -686,6 +691,7 @@ func _physics_process(delta: float) -> void:
 	advance_guard_net(delta)
 	if stage in [Stage.RECOVER, Stage.EXTRACT] and bool(player.get("controls_enabled")):
 		radio_checks.advance(delta, self)
+		advance_hold_up(delta, aimed_man())
 	refresh_overlay()
 	var mark := takedown_target()
 	if is_instance_valid(mark) and interact_requested and pointer_captured():
@@ -752,7 +758,8 @@ func _physics_process(delta: float) -> void:
 		body_target = null
 	if is_instance_valid(mark):
 		# A guard within arm's reach comes before anything on the desk.
-		prompt.text = "[E] Silent takedown" + ("  ·  [G] Lift his key" if can_lift(mark) else "")
+		var verb := "[E] Question him" if mark.get("surrendered") == true and mark.get("questioned") != true else "[E] Silent takedown"
+		prompt.text = verb + ("  ·  [G] Lift his key" if can_lift(mark) else "")
 		interact_requested = false
 		reachable = false
 	elif radio_checks.answerable():
@@ -766,6 +773,8 @@ func _physics_process(delta: float) -> void:
 	elif body_target != null and not reachable:
 		prompt.text = "[E] Drag body" + ("   [G] Search body" if loot_target != null else "")
 		interact_requested = false
+	elif is_instance_valid(held_man) and held_for > 0.0:
+		prompt.text = "Keep the gun on him..."
 	elif reachable:
 		prompt.text = ("[E] Recover package" if favour_assignment else Operations.recover_prompt(operation_id)) if stage == Stage.RECOVER else "[E] Extract"
 	if prompt.text.is_empty() and loot_notice_remaining > 0.0:
@@ -1159,7 +1168,64 @@ func takedown_target() -> Node3D:
 			return member as Node3D
 	return null
 
+# The man under the sights, near enough to be told to drop it.
+func aimed_man() -> Node3D:
+	if not bool(player.get("aiming")):
+		return null
+	var combat: Node = player.get("combat")
+	if str(combat.get("weapon_id")) == "unarmed":
+		return null
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return null
+	var middle := get_viewport().get_visible_rect().size * 0.5
+	var from := camera.project_ray_origin(middle)
+	var query := PhysicsRayQueryParameters3D.create(from, from + camera.project_ray_normal(middle) * 12.0)
+	query.exclude = [player.get_rid()]
+	var man: Variant = get_world_3d().direct_space_state.intersect_ray(query).get("collider")
+	if not man is Node3D or not (man as Node3D).has_method("can_hold_up"):
+		return null
+	if player.global_position.distance_to((man as Node3D).global_position) > (man as Node3D).get("HOLD_UP_RANGE"):
+		return null
+	return man as Node3D
+
+func advance_hold_up(delta: float, man: Node3D) -> void:
+	if man == null or not bool(man.call("can_hold_up", Progress.has("negotiator"))):
+		held_man = null
+		held_for = 0.0
+		return
+	if man != held_man:
+		held_man = man
+		held_for = 0.0
+	held_for += delta
+	if held_for >= HOLD_UP_TIME:
+		man.call("hold_up", player.global_position)
+		held_man = null
+		held_for = 0.0
+
+# He hands over what he carries and says where things are kept. A negotiator
+# gets the terminal codes out of him too.
+func question(man: Node3D) -> void:
+	man.set("questioned", true)
+	var got: PackedStringArray = []
+	for key in man.get_meta("keys", []):
+		if not Inventory.has_key(str(key["id"])):
+			Inventory.add_key(str(key["id"]))
+			got.append(str(key["label"]))
+	man.set_meta("keys", [])
+	if Progress.has("negotiator") and not Inventory.has_key("codes"):
+		Inventory.add_key("codes")
+		got.append("the terminal codes")
+	if not informed and not preload("res://scripts/site_intel.gd").has(operation_id):
+		place_tip_beacons()
+	informed = true
+	show_radio("HIM / \"All right, all right. I'll mark your map.\"" + ("" if got.is_empty() else "  AGENT / Got %s." % ", ".join(got)))
+	player.call("play_cue", "latch", 0.4)
+
 func perform_takedown(mark: Node3D) -> bool:
+	if mark.get("surrendered") == true and mark.get("questioned") != true:
+		question(mark)
+		return true
 	if not bool(mark.call("take_down", player.global_position)):
 		return false
 	player.call("play_cue", "takedown")

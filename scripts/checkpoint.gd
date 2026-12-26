@@ -15,7 +15,7 @@ static var resume := false
 const AGENT_FIELDS := ["health", "leg_wounds", "distraction_charges", "weapon_drawn"]
 const COMBAT_FIELDS := ["rounds", "reserve", "grade", "mag_grades", "spare_mags", "shelved",
 	"fired_by_grade", "jammed_by_grade", "shots_fired", "target_hits", "jams"]
-const BODY_META := ["loot", "clean_clothes", "disarmed", "civilian_find", "accident"]
+const BODY_META := ["loot", "clean_clothes", "disarmed", "civilian_find", "accident", "asleep"]
 
 static func clear() -> void:
 	kept = {}
@@ -76,7 +76,7 @@ static func take(mission: Node) -> void:
 		"position": player.global_position, "turn": player.rotation.y,
 		"agent": agent, "weapon": weapon, "disguise": copy(player.get("disguise")),
 		"inventory": Inventory.session.duplicate(true),
-		"down": down, "alerted": alerted, "seen_him": seen, "stood_down": mission.get("stood_down"), "jobs": jobs, "unlocked": unlocked, "used": used,
+		"down": down, "alerted": alerted, "seen_him": seen, "stood_down": mission.get("stood_down"), "jobs": jobs, "unlocked": unlocked, "used": used, "drops": mission.get("coffee").get("drops_left"),
 		"elapsed": mission.get("elapsed_seconds"), "announced": mission.get("alert_announced"),
 		"footage": copy(mission.get("footage")),
 		"log": log.get("entries").duplicate(true), "seen": log.get("seen").duplicate(),
@@ -140,6 +140,7 @@ static func apply(mission: Node) -> void:
 		door["locked"] = false
 		doors.call("paint_plate", door)
 	var supplies: Node = mission.get("supplies")
+	mission.get("coffee").set("drops_left", kept.get("drops", 1))
 	for i in kept["used"]:
 		var kit: Dictionary = supplies.get("kits")[i]
 		kit["used"] = true

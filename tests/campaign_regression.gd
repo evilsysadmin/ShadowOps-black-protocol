@@ -1104,6 +1104,7 @@ func run_regression() -> void:
 	await check_alarm_cooldown()
 	await check_nav_grid()
 	await check_short_round()
+	await check_coffee()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4080,6 +4081,43 @@ func check_short_round() -> void:
 	check(landed.y < muzzle.y - 1.0 and absf((muzzle.z - landed.z) - 12.0) < 0.1, "a spent round drops to the ground where its reach ends (%s from %s)" % [landed, muzzle])
 	hotel.queue_free()
 	await get_tree().process_frame
+
+func check_coffee() -> void:
+	for scene in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town"]:
+		var site: Node3D = load("res://scenes/%s.tscn" % scene).instantiate()
+		add_child(site)
+		var mission: Node = site.get_node("Mission")
+		mission.set_physics_process(false)
+		for member in mission.call("security_roster"):
+			member.set_physics_process(false)
+		for i in 2:
+			await get_tree().physics_frame
+		var coffee: Node = mission.get("coffee")
+		coffee.set_physics_process(false)
+		if not coffee.get("placed"):
+			coffee.call("set_out")
+		var pots: Array = coffee.get("pots")
+		check(not pots.is_empty(), "%s has somewhere the guards take coffee" % scene)
+		if scene == "hotel" and not pots.is_empty():
+			var pot: Dictionary = pots[0]
+			var man: Node3D = pot["man"]
+			var agent: Node3D = site.get_node("Agent")
+			agent.global_position = pot["at"] + Vector3(0.4, 0.0, 0.0)
+			man.global_position = pot["at"] + Vector3(8.0, 0.0, 0.0)
+			man.set("watching", false)
+			check(str(coffee.call("offer", false)).begins_with("[E]"), "the pot can be dosed with nobody about")
+			coffee.call("offer", true)
+			check(bool(pot["drugged"]) and int(coffee.get("drops_left")) == 0 and str(coffee.call("offer", false)) == "", "one dose a job")
+			coffee.call("advance", 20.0)
+			check(int(man.get("health")) > 0, "nothing happens until he drinks")
+			man.global_position = pot["at"]
+			coffee.call("advance", 0.1)
+			coffee.call("advance", 8.0)
+			check(int(man.get("health")) > 0, "it takes a little while")
+			coffee.call("advance", 2.0)
+			check(int(man.get("health")) == 0 and man.has_meta("asleep") and not bool(mission.get("alert_announced")), "then he sleeps, with no alarm")
+		site.queue_free()
+		await get_tree().process_frame
 
 func check_alarm_cooldown() -> void:
 	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()

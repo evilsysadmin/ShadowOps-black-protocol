@@ -1070,6 +1070,12 @@ func spot_body() -> void:
 		if not can_see_body(at):
 			continue
 		seen_bodies[id] = true
+		# Asleep on the job: a kick and a word, not a call to arms.
+		if member.has_meta("asleep"):
+			member.set("found", true)
+			say("Asleep? On my shift?!", 2.4)
+			hear_noise(at)
+			return
 		# It looks like bad luck: worth a look, not a call to arms.
 		if member.has_meta("accident"):
 			member.set("found", true)

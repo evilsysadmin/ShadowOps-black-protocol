@@ -76,7 +76,7 @@ static func take(mission: Node) -> void:
 		"position": player.global_position, "turn": player.rotation.y,
 		"agent": agent, "weapon": weapon, "disguise": copy(player.get("disguise")),
 		"inventory": Inventory.session.duplicate(true),
-		"down": down, "alerted": alerted, "seen_him": seen, "stood_down": mission.get("stood_down"), "jobs": jobs, "unlocked": unlocked, "used": used, "drops": mission.get("coffee").get("drops_left"),
+		"down": down, "alerted": alerted, "seen_him": seen, "stood_down": mission.get("stood_down"), "jobs": jobs, "unlocked": unlocked, "used": used, "drops": mission.get("coffee").get("drops_left"), "insider": mission.get("insider").get("done"),
 		"elapsed": mission.get("elapsed_seconds"), "announced": mission.get("alert_announced"),
 		"footage": copy(mission.get("footage")),
 		"log": log.get("entries").duplicate(true), "seen": log.get("seen").duplicate(),
@@ -141,6 +141,8 @@ static func apply(mission: Node) -> void:
 		doors.call("paint_plate", door)
 	var supplies: Node = mission.get("supplies")
 	mission.get("coffee").set("drops_left", kept.get("drops", 1))
+	if kept.get("insider", false):
+		mission.get("insider").call("deliver", false)
 	for i in kept["used"]:
 		var kit: Dictionary = supplies.get("kits")[i]
 		kit["used"] = true

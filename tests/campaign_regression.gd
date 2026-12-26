@@ -1108,6 +1108,7 @@ func run_regression() -> void:
 	await check_failed_route()
 	await check_guard_dog()
 	await check_binoculars()
+	await check_insider()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4180,6 +4181,46 @@ func check_binoculars() -> void:
 	glasses.call("toggle")
 	check(not bool(glasses.get("up")), "and they cannot be raised on the move")
 	map.queue_free()
+	villa.queue_free()
+	await get_tree().process_frame
+
+func check_insider() -> void:
+	var Inventory := preload("res://scripts/inventory.gd")
+	var villa: Node3D = preload("res://scenes/villa.tscn").instantiate()
+	add_child(villa)
+	var mission: Node = villa.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	for i in 3:
+		await get_tree().physics_frame
+	var agent: CharacterBody3D = villa.get_node("Agent")
+	agent.set_physics_process(false)
+	var insider: Node3D = mission.get("insider")
+	insider.call("offer", false)
+	var person: Node3D = insider.get("person")
+	check(person != null and str(person.get("look")) != "guest", "one of the staff can be bought")
+	if person != null:
+		person.set_physics_process(false)
+		agent.global_position = person.global_position + Vector3(1.0, 0.0, 0.0)
+		agent.set("weapon_drawn", false)
+		var paid := Inventory.bribes_total()
+		var cost: int = insider.call("price")
+		var funds: int = mission.call("credits_to_hand")
+		var said: String = insider.call("offer", false)
+		if funds < cost:
+			check("do not have" in said and not bool(insider.get("done")), "with no money there is no deal, and nothing else is shut")
+			Inventory.bribes = paid - (cost - funds)
+			funds = mission.call("credits_to_hand")
+		check(funds >= cost and "[E]" in str(insider.call("offer", false)), "with the money there is an offer")
+		var before := Inventory.bribes_total()
+		insider.call("offer", true)
+		check(bool(insider.get("done")) and Inventory.bribes_total() == before + cost, "the money is paid once")
+		var walkers: Array = mission.call("security_roster").filter(func(man: Node) -> bool: return man.get("kind") == "patrol")
+		check(not walkers.is_empty() and walkers.all(func(man: Node) -> bool: return man.has_meta("marked")), "and the patrols are marked for the map")
+		check(str(insider.call("offer", true)) == "" and Inventory.bribes_total() == before + cost, "no second sale")
+		Inventory.bribes = paid
+		Inventory.save()
 	villa.queue_free()
 	await get_tree().process_frame
 

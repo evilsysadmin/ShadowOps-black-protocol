@@ -225,6 +225,9 @@ func request_shot() -> void:
 
 # Firing without the sights up.
 const HIP_STRAY := 0.11          # extra metres of spread for each metre of range
+# How far below the end of its reach a spent round looks for ground.
+const FALL_DEPTH := 4.0
+const SPENT_TINT := Color(1.0, 0.80, 0.50, 0.55)
 const HIP_HEIGHT := 1.0          # low enough for a man who has ducked
 const HIP_REACH := 6.0
 
@@ -864,6 +867,24 @@ func shot_damage(armor_factor := 1.0) -> int:
 	return whole
 
 # Wear and ammunition shorten the gun's true range with its reach.
+# A round that runs out of reach drops and kicks up dust: the player sees where
+# his shot died instead of wondering whether he missed. Returns where it landed.
+func fall_short(muzzle: Vector3, along: Vector3, reach: float) -> Vector3:
+	var spent := muzzle + along * reach
+	var down := PhysicsRayQueryParameters3D.create(spent, spent + Vector3.DOWN * FALL_DEPTH)
+	down.exclude = [agent.get_rid()]
+	var ground := agent.get_world_3d().direct_space_state.intersect_ray(down)
+	var level := agent.get_parent()
+	var last := muzzle + along * reach * 0.75
+	if ground.is_empty():
+		Effects.tracer(level, last, spent + Vector3.DOWN * 0.6, SPENT_TINT, 0.16)
+		return spent + Vector3.DOWN * 0.6
+	var at: Vector3 = ground["position"]
+	Effects.tracer(level, last, at, SPENT_TINT, 0.16)
+	Effects.short_round(level, at)
+	agent.call("play_cue", "impact", 0.2)
+	return at
+
 func range_factor() -> float:
 	var load_scale: float = 1.0 if heavy_held() else Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade)
 	return Inventory.range_scale(Inventory.active_condition()) * load_scale
@@ -958,8 +979,13 @@ func fire() -> void:
 	feedback.text = ""
 	# Beyond the weapon's reach (shorter when worn) the round falls short.
 	var reach := Weapons.reach(weapon_id) * range_factor()
+	var spent := muzzle.distance_to(impact.get("position")) > reach if not impact.is_empty() else length > reach
 	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > reach:
 		impact = {}
+	# Something small broke within reach, so this one did not fall short.
+	for small: Dictionary in [lamp, torch, carried]:
+		if not small.is_empty() and muzzle.distance_to(small["point"]) <= reach:
+			spent = false
 	# A round that takes it goes no further.
 	if not carried.is_empty():
 		var lens: Vector3 = carried["point"]
@@ -971,6 +997,8 @@ func fire() -> void:
 			impact = {}
 	var along := (aim_point - muzzle).normalized()
 	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(loadout["flash"]))
+	if spent and impact.is_empty():
+		fall_short(muzzle, along, reach)
 	if not impact.is_empty():
 		var position_hit: Vector3 = impact.get("position")
 		impact_mark.global_position = position_hit

@@ -64,6 +64,11 @@ static func burst(level: Node, at: Vector3, tint: Color, amount: int, speed: flo
 static func dust(level: Node, at: Vector3) -> void:
 	burst(level, at + Vector3(0, 0.05, 0), Color(0.62, 0.66, 0.70, 0.45), 3, 0.9, 0.45, 0.06, -0.6, Vector3.UP, 70.0)
 
+# A spent round hitting the ground: a taller spurt than a footstep, and grit.
+static func short_round(level: Node, at: Vector3) -> void:
+	burst(level, at + Vector3(0, 0.05, 0), Color(0.62, 0.58, 0.50, 0.65), 18, 2.6, 0.75, 0.11, -3.5, Vector3.UP, 32.0)
+	burst(level, at + Vector3(0, 0.05, 0), Color(1.0, 0.85, 0.55, 1.0), 4, 2.6, 0.25, 0.025, -9.0, Vector3.UP, 60.0, true)
+
 # Rises off the agent when a job is done.
 static func pickup(level: Node, at: Vector3) -> void:
 	burst(level, at, Color(0.45, 0.95, 0.88, 0.9), 26, 1.6, 1.0, 0.032, 1.4, Vector3.UP, 55.0, true, 0.45)

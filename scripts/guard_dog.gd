@@ -6,7 +6,6 @@ extends Node3D
 
 const Earshot = preload("res://scripts/noise.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
-const MeshKit = preload("res://scripts/mesh_kit.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
 
 # How near is too near: standing or creeping, walking, running.
@@ -22,6 +21,13 @@ const LURE_REACH := 11.0
 const HEEL := 1.1
 const WALK := 1.7
 const TROT := 3.6
+# The figure is Quaternius' CC0 husky (assets/animals), worn in a shepherd's coat.
+const MODEL := "res://assets/animals/dog.glb"
+const MODEL_SCALE := 0.29
+const COAT := {"Material": Color(0.075, 0.06, 0.05), "Material.001": Color(0.42, 0.27, 0.13),
+	"Material.002": Color(0.03, 0.025, 0.02), "Material.003": Color(0.5, 0.36, 0.2), "Material.006": Color(0.10, 0.07, 0.05)}
+# Where in the "Attack" clip it is crouched with its head low: the growl.
+const CROUCH := 0.45
 
 enum Mood { HEEL, GROWL, BARK, LURED, GONE }
 
@@ -32,12 +38,8 @@ var clock := 0.0
 var lost := 0.0
 var route: Array = []
 var lure_at := Vector3.ZERO
-var phase := 0.0
-var age := 0.0
-var body: Node3D
-var head: Node3D
-var tail: Node3D
-var legs: Array[Node3D] = []
+var player_of_clips: AnimationPlayer
+var lunge := 0.0
 var word: Label3D
 var word_left := 0.0
 
@@ -98,7 +100,6 @@ func _physics_process(delta: float) -> void:
 		step(delta)
 
 func step(delta: float) -> void:
-	age += delta
 	word_left = maxf(0.0, word_left - delta)
 	word.visible = word_left > 0.0
 	var pace := 0.0
@@ -196,6 +197,7 @@ func growl() -> void:
 # Heard all round; the handler is pointed straight at what it has found.
 func bark() -> void:
 	clock = 0.0
+	lunge = player_of_clips.get_animation("Attack").length
 	say("WOOF! WOOF!", 1.4)
 	sound("bark")
 	Earshot.emit(get_parent(), global_position, BARK_CARRY)
@@ -226,86 +228,56 @@ func scare(from: Vector3) -> void:
 
 # --- The figure ---------------------------------------------------------------
 
-func coat(tint: Color) -> StandardMaterial3D:
-	var material := Kinds.standard()
-	material.albedo_color = tint
-	material.roughness = 0.95
-	return material
+# The clips leave out the bones they do not move, and a bone left out keeps the
+# last clip's pose (the rig's feet hang loose, so it shows). Each clip is given
+# the rest pose for those.
+static func key_every_bone(clips: AnimationPlayer, skeleton: Skeleton3D) -> void:
+	var moved := {}
+	for title in clips.get_animation_list():
+		var clip := clips.get_animation(title)
+		for t in clip.get_track_count():
+			moved[[clip.track_get_path(t), clip.track_get_type(t)]] = true
+	for title in clips.get_animation_list():
+		var clip := clips.get_animation(title)
+		for key: Array in moved:
+			if clip.find_track(key[0], key[1]) >= 0:
+				continue
+			var rest := skeleton.get_bone_rest(skeleton.find_bone((key[0] as NodePath).get_concatenated_subnames()))
+			var track := clip.add_track(key[1])
+			clip.track_set_path(track, key[0])
+			match key[1]:
+				Animation.TYPE_POSITION_3D:
+					clip.position_track_insert_key(track, 0.0, rest.origin)
+				Animation.TYPE_ROTATION_3D:
+					clip.rotation_track_insert_key(track, 0.0, rest.basis.get_rotation_quaternion())
+				Animation.TYPE_SCALE_3D:
+					clip.scale_track_insert_key(track, 0.0, rest.basis.get_scale())
+		if title != "Attack":
+			clip.loop_mode = Animation.LOOP_LINEAR
 
-func part(parent: Node3D, mesh: Mesh, material: Material, at := Vector3.ZERO) -> MeshInstance3D:
-	var piece := MeshInstance3D.new()
-	piece.mesh = mesh
-	piece.material_override = material
-	piece.position = at
-	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(piece)
-	return piece
-
-func joint(parent: Node3D, at: Vector3) -> Node3D:
-	var node := Node3D.new()
-	node.position = at
-	parent.add_child(node)
-	return node
-
-static func taper(top: float, bottom: float, height: float) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = top
-	mesh.bottom_radius = bottom
-	mesh.height = height
-	mesh.radial_segments = 10
-	mesh.rings = 1
-	return mesh
-
-static func ball(radius: float) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 10
-	mesh.rings = 6
-	return mesh
-
-# A shepherd dog, lofted: tan with a black saddle and mask. It looks along -z.
 func build() -> void:
-	var tan := coat(Color(0.33, 0.21, 0.11))
-	var black := coat(Color(0.055, 0.045, 0.04))
-	body = joint(self, Vector3.ZERO)
-	part(body, MeshKit.loft([[-0.40, 0.075, 0.44, 0.64, 0.07], [-0.30, 0.140, 0.33, 0.70, 0.12], [-0.08, 0.130, 0.37, 0.68, 0.11],
-		[0.16, 0.100, 0.43, 0.65, 0.09], [0.32, 0.115, 0.38, 0.63, 0.10], [0.42, 0.060, 0.46, 0.58, 0.05]]), tan)
-	part(body, MeshKit.loft([[-0.33, 0.080, 0.60, 0.72, 0.06], [-0.10, 0.128, 0.54, 0.70, 0.09], [0.18, 0.105, 0.55, 0.668, 0.08], [0.36, 0.070, 0.54, 0.645, 0.05]]), black)
-	# Shoulders and haunches, so the legs grow out of it.
-	for side in [-1.0, 1.0]:
-		var shoulder := part(body, ball(0.085), tan, Vector3(side * 0.075, 0.49, -0.25))
-		shoulder.scale = Vector3(0.75, 1.35, 1.0)
-		var haunch := part(body, ball(0.105), tan, Vector3(side * 0.062, 0.52, 0.27))
-		haunch.scale = Vector3(0.72, 1.25, 1.15)
-	var chest := part(body, ball(0.11), tan, Vector3(0, 0.52, -0.33))
-	chest.scale = Vector3(1.05, 1.35, 0.85)
-	var neck := joint(body, Vector3(0, 0.60, -0.30))
-	neck.rotation.x = 0.75
-	part(neck, MeshKit.loft([[-0.27, 0.060, -0.062, 0.062, 0.055], [-0.12, 0.070, -0.075, 0.080, 0.065], [0.02, 0.095, -0.11, 0.095, 0.085]]), tan)
-	head = joint(body, Vector3(0, 0.80, -0.46))
-	part(head, MeshKit.loft([[-0.12, 0.062, -0.058, 0.062, 0.050], [-0.02, 0.088, -0.075, 0.085, 0.072], [0.07, 0.065, -0.06, 0.065, 0.055]]), tan)
-	part(head, MeshKit.loft([[-0.27, 0.030, -0.055, -0.008, 0.020], [-0.20, 0.038, -0.062, 0.006, 0.026], [-0.11, 0.050, -0.066, 0.022, 0.034]]), black)
-	part(head, ball(0.022), black, Vector3(0, -0.010, -0.275))
-	var skull := part(head, ball(0.078), tan, Vector3(0, 0.008, 0.015))
-	skull.scale = Vector3(1.08, 1.02, 1.15)
-	for side in [-1.0, 1.0]:
-		var ear := part(head, taper(0.002, 0.040, 0.115), black, Vector3(side * 0.055, 0.125, 0.0))
-		ear.rotation.z = -side * 0.22
-		ear.scale.z = 0.45
-		part(head, ball(0.011), black, Vector3(side * 0.052, 0.028, -0.098))
-	tail = joint(body, Vector3(0, 0.58, 0.40))
-	part(tail, MeshKit.loft([[0.0, 0.040, -0.040, 0.040, 0.035], [0.17, 0.045, -0.085, 0.000, 0.040], [0.36, 0.012, -0.175, -0.145, 0.012]]), black)
-	for spot in [Vector3(-0.095, 0.47, -0.26), Vector3(0.095, 0.47, -0.26), Vector3(-0.095, 0.48, 0.28), Vector3(0.095, 0.48, 0.28)]:
-		var hip := joint(self, spot)
-		var rear: bool = spot.z > 0.0
-		var upper := part(hip, taper(0.066 if rear else 0.055, 0.036, 0.25), tan, Vector3(0, -0.11, 0.025 if rear else 0.0))
-		upper.rotation.x = -0.28 if rear else 0.0
-		var lower := part(hip, taper(0.035, 0.028, 0.24), tan, Vector3(0, -0.33, 0.035 if rear else 0.0))
-		lower.rotation.x = 0.18 if rear else 0.0
-		var paw := part(hip, ball(0.044), tan, Vector3(0, -0.447, -0.015))
-		paw.scale = Vector3(1.0, 0.65, 1.35)
-		legs.append(hip)
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if document.append_from_file(MODEL, state) != OK:
+		push_error("Cannot read " + MODEL)
+		return
+	var figure: Node3D = document.generate_scene(state)
+	figure.name = "Figure"
+	# It looks along -z; the model was made looking the other way.
+	figure.rotation.y = PI
+	figure.scale = Vector3.ONE * MODEL_SCALE
+	add_child(figure)
+	for piece: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in piece.mesh.get_surface_count():
+			var was := piece.mesh.surface_get_material(i)
+			var material := Kinds.standard()
+			material.albedo_color = COAT.get(was.resource_name, COAT["Material"])
+			material.roughness = 0.95
+			piece.set_surface_override_material(i, material)
+	player_of_clips = figure.find_children("*", "AnimationPlayer", true, false)[0]
+	key_every_bone(player_of_clips, figure.find_children("*", "Skeleton3D", true, false)[0])
+	player_of_clips.play("Idle")
 	word = Label3D.new()
 	word.position = Vector3(0, 1.25, 0)
 	word.font_size = 34
@@ -317,15 +289,23 @@ func build() -> void:
 	add_child(word)
 
 func animate(delta: float, pace: float) -> void:
-	phase += delta * pace * 6.5
-	var swing := 0.55 * minf(1.0, pace / WALK)
-	# Diagonal pairs move together.
-	for i in legs.size():
-		legs[i].rotation.x = sin(phase + (0.0 if i in [0, 3] else PI)) * swing
-	var tense := mood in [Mood.GROWL, Mood.BARK]
-	# Head low and tail stiff when it has found something; a hop with each bark.
-	head.position.y = 0.72 if tense else 0.80
-	head.rotation.x = 0.12 if tense else 0.0
-	tail.rotation.y = 0.0 if tense else sin(age * 5.0) * 0.35
-	tail.rotation.x = -0.35 if tense else 0.0
-	body.position.y = absf(sin(age * 14.0)) * 0.035 if mood == Mood.BARK and word_left > 0.5 else 0.0
+	lunge = maxf(0.0, lunge - delta)
+	var clip := "Idle"
+	var speed := 1.0
+	if pace > WALK + 0.1:
+		clip = "Gallop"
+		speed = pace / 3.0
+	elif pace > 0.0:
+		clip = "Walk"
+		speed = pace
+	elif mood == Mood.GROWL or mood == Mood.BARK:
+		clip = "Attack"
+	elif mood == Mood.LURED:
+		clip = "Eating"
+	if player_of_clips.current_animation != clip:
+		player_of_clips.play(clip, 0.2)
+	player_of_clips.speed_scale = speed
+	# Crouched while it growls; a lunge through the whole clip with each bark.
+	if clip == "Attack":
+		var length := player_of_clips.get_animation(clip).length
+		player_of_clips.seek(fposmod(CROUCH + length - lunge, length) if lunge > 0.0 else CROUCH, true)

@@ -14,7 +14,7 @@ const DOWN := Color(0.72, 0.76, 0.80)
 const EDGE := 36.0
 const SIDE := 340.0
 
-# title, rating (-1 none), stats ([label, value]), path, seen, taken, exit, bodies
+# title, rating (-1 none), score ({points, before}), stats ([label, value]), path, seen, taken, exit, bodies
 # and, for a job that went wrong, failed (why).
 var facts: Dictionary = {}
 var plan: Dictionary = {}
@@ -81,6 +81,7 @@ func draw_side(at: Vector2) -> void:
 				canvas.draw_rect(Rect2(row.position, Vector2(4, row.size.y)), ROUTE)
 				text(Vector2(at.x + 16, y + 30), str(FieldRecords.NAMES[tier]), 28, ROUTE, true)
 				text(Vector2(at.x + 16, y + 49), str(FieldRecords.HINTS[tier]), 13, FieldHud.TEXT)
+				draw_score(Vector2(at.x + SIDE - 130.0, y))
 			else:
 				text(Vector2(at.x + 16, y + 21), str(FieldRecords.NAMES[tier]), 15, Color(0.45, 0.52, 0.56), true)
 			y += row.size.y + 4.0
@@ -90,6 +91,17 @@ func draw_side(at: Vector2) -> void:
 		text(Vector2(at.x + 150, y + 16), str(line[1]), 17, FieldHud.TEXT, true, SIDE - 150)
 		canvas.draw_line(Vector2(at.x, y + 24), Vector2(at.x + SIDE, y + 24), Color(1, 1, 1, 0.08), 1.0)
 		y += 31.0
+
+# The number, on the right of the rating, and what there was to beat.
+func draw_score(at: Vector2) -> void:
+	var card: Dictionary = facts.get("score", {})
+	if card.is_empty():
+		return
+	var points := int(card["points"])
+	var before := int(card.get("before", -1))
+	text(at + Vector2(0, 30), str(points), 28, FieldHud.TEXT, true, 118.0)
+	var note := "POINTS" if before < 0 else ("NEW BEST" if points > before else "BEST %d" % before)
+	text(at + Vector2(0, 49), note, 13, FieldHud.AMBER if before >= 0 and points > before else FieldHud.MUTED, false, 118.0)
 
 func draw_plan(frame: Rect2) -> void:
 	canvas.draw_rect(frame, Color(0.035, 0.06, 0.075, 1.0))

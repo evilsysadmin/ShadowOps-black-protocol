@@ -1109,6 +1109,7 @@ func run_regression() -> void:
 	await check_guard_dog()
 	await check_binoculars()
 	await check_insider()
+	check_job_score()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4223,6 +4224,25 @@ func check_insider() -> void:
 		Inventory.save()
 	villa.queue_free()
 	await get_tree().process_frame
+
+func check_job_score() -> void:
+	var Records := preload("res://scripts/field_records.gd")
+	var clean := {"seconds": 200, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	check(Records.score(clean, 0, 300, 3, 3) == 10000, "quick, unseen, clean and thorough is full marks")
+	var slow: Dictionary = clean.duplicate()
+	slow["seconds"] = 450
+	check(Records.score(slow, 0, 300, 3, 3) == 9000, "time over par costs")
+	check(Records.score(clean, 2, 300, 3, 3) == 9400, "so does being seen")
+	var loud := {"seconds": 900, "damage": 100, "shots": 30, "hits": 9, "alerted": true, "guard_down": true}
+	check(Records.score(loud, 9, 300, 0, 3) == 1500, "and a loud run is worth little")
+	var path := "user://score_probe.cfg"
+	DirAccess.remove_absolute(path)
+	check(Records.keep_score("probe", 7000, 320, path) == -1, "the first run has nothing to beat")
+	check(Records.keep_score("probe", 6000, 250, path) == 7000, "a worse score leaves the best standing")
+	Records.keep("probe", 2, 0, 0, path)
+	var line := Records.summary("probe", path)
+	check("7000 pts" in line and "4:10" in line, "the briefing shows the best score and the quickest run")
+	DirAccess.remove_absolute(path)
 
 func check_guard_dog() -> void:
 	var Dog := preload("res://scripts/guard_dog.gd")

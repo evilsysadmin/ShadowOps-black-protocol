@@ -1103,6 +1103,7 @@ func run_regression() -> void:
 	await check_hip_fire()
 	await check_alarm_cooldown()
 	await check_nav_grid()
+	await check_short_round()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4060,6 +4061,23 @@ func check_nav_grid() -> void:
 			if space.intersect_shape(query, 1).is_empty() == grid.is_point_solid(Vector2i(x, y)):
 				wrong += 1
 	check(wrong == 0, "the quick walkable map matches the full one (%d cells differ)" % wrong)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_short_round() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	agent.set_physics_process(false)
+	for i in 2:
+		await get_tree().physics_frame
+	var muzzle := agent.global_position + Vector3(0, 1.45, 0)
+	var landed: Vector3 = agent.get("combat").call("fall_short", muzzle, Vector3.FORWARD, 12.0)
+	check(landed.y < muzzle.y - 1.0 and absf((muzzle.z - landed.z) - 12.0) < 0.1, "a spent round drops to the ground where its reach ends (%s from %s)" % [landed, muzzle])
 	hotel.queue_free()
 	await get_tree().process_frame
 

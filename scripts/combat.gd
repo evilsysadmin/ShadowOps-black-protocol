@@ -23,6 +23,10 @@ var damage_carry := 0.0
 var pending := false
 # A click a moment early (cooling down, sights still coming up) is not lost.
 const SHOT_BUFFER := 0.22
+# A press made while the action is still cycling is kept until it has, up to this
+# long, so a click a touch early is not thrown away.
+const SHOT_GRACE := 0.08
+const SHOT_HELD_MAX := 0.55
 var pending_time := 0.0
 # Recoil still to settle, and its own dice so a miss never changes when a gun jams.
 var bloom := 0.0
@@ -217,7 +221,14 @@ func holding_fire(aiming: bool) -> bool:
 
 func request_shot() -> void:
 	pending = true
-	pending_time = SHOT_BUFFER
+	pending_time = clampf(cooldown + SHOT_GRACE, SHOT_BUFFER, SHOT_HELD_MAX)
+
+# Drawn, but the hand has not yet got it where the sights can come up.
+func raising_gun() -> bool:
+	if agent.get("weapon_drawn") != true or bool(agent.get("aiming")) or weapon_id == Weapons.UNARMED:
+		return false
+	var model: Variant = agent.get("model")
+	return is_instance_valid(model) and not bool(model.call("gun_ready"))
 
 func request_reload() -> void:
 	reload_requested = true
@@ -337,6 +348,7 @@ func _physics_process(delta: float) -> void:
 		feedback.text = ""
 	var active := bool(agent.get("controls_enabled"))
 	var aiming: bool = agent.get("aiming")
+	var dry_pull := false
 	if is_instance_valid(weapon_label) and shown_drawn != (agent.get("weapon_drawn") == true):
 		shown_drawn = not shown_drawn
 		weapon_label.text = weapon_text()
@@ -416,10 +428,14 @@ func _physics_process(delta: float) -> void:
 			feedback.text = empty_message()
 			agent.call("play_cue", "dry")
 			feedback_time = 0.65
-	pending_time -= delta
+			# A click on an empty gun is as good as asking for the next load.
+			dry_pull = not spare_mags.is_empty() if locked else reserve > 0
+	# Nor is one made while the gun is still coming up out of the holster.
+	if not (pending and raising_gun()):
+		pending_time -= delta
 	if pending_time <= 0.0:
 		pending = false
-	reload_requested = false
+	reload_requested = dry_pull
 	update_ammo()
 
 const KILL_FLASH := 0.4

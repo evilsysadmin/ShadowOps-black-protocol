@@ -41,9 +41,12 @@ static func take(mission: Node) -> void:
 		weapon[field] = copy(combat.get(field))
 	var down := {}
 	var alerted: Array[String] = []
+	var seen: Array[String] = []
 	for member in people(mission):
 		if member.get("ever_alerted") == true:
 			alerted.append(str(member.name))
+		if member.get("seen_him") == true:
+			seen.append(str(member.name))
 		if int(member.get("health")) > 0:
 			continue
 		var metas := {}
@@ -73,7 +76,7 @@ static func take(mission: Node) -> void:
 		"position": player.global_position, "turn": player.rotation.y,
 		"agent": agent, "weapon": weapon, "disguise": copy(player.get("disguise")),
 		"inventory": Inventory.session.duplicate(true),
-		"down": down, "alerted": alerted, "jobs": jobs, "unlocked": unlocked, "used": used,
+		"down": down, "alerted": alerted, "seen_him": seen, "stood_down": mission.get("stood_down"), "jobs": jobs, "unlocked": unlocked, "used": used,
 		"elapsed": mission.get("elapsed_seconds"), "announced": mission.get("alert_announced"),
 		"footage": copy(mission.get("footage")),
 		"log": log.get("entries").duplicate(true), "seen": log.get("seen").duplicate(),
@@ -114,6 +117,8 @@ static func apply(mission: Node) -> void:
 	for member in people(mission):
 		if str(member.name) in kept["alerted"]:
 			member.set("ever_alerted", true)
+		if str(member.name) in kept.get("seen_him", []):
+			member.set("seen_him", true)
 		if not kept["down"].has(str(member.name)):
 			continue
 		var body: Dictionary = kept["down"][str(member.name)]
@@ -155,7 +160,12 @@ static func apply(mission: Node) -> void:
 	mission.get("trace").restore(kept["trace"])
 	mission.set("elapsed_seconds", kept["elapsed"])
 	mission.set("alert_announced", kept["announced"])
-	if kept["announced"]:
+	mission.set("stood_down", kept.get("stood_down", false))
+	if kept["announced"] and kept.get("stood_down", false):
+		var calm: Label = mission.get("security_label")
+		calm.text = "SECURITY | Alert stood down · guards still wary"
+		calm.show()
+	elif kept["announced"]:
 		var label: Label = mission.get("security_label")
 		label.text = "SECURITY | Full alert recorded, guards on edge"
 		label.show()

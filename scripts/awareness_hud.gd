@@ -126,7 +126,7 @@ func _draw() -> void:
 	var base := Vector2((size.x - width) * 0.5, size.y - 58.0)
 	draw_string(font, base + Vector2(0, 12), "EXPOSURE  " + caption(level, state, bool(reading["hunting"])), HORIZONTAL_ALIGNMENT_CENTER, width, FieldHud.sized(13), tint)
 	if agent.has_method("in_public_zone") and agent.get("field_mode") == true:
-		var blown := guards.any(func(guard): return guard.get("ever_alerted") == true and int(guard.get("health")) > 0)
+		var blown := guards.any(func(guard): return guard.has_method("knows_him") and guard.call("knows_him") and int(guard.get("health")) > 0)
 		var worn := ""
 		if agent.has_method("disguised") and agent.call("disguised"):
 			worn = Disguise.title(agent.get("disguise"))

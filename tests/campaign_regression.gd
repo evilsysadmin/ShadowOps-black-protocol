@@ -1101,6 +1101,7 @@ func run_regression() -> void:
 	await check_hold_up()
 	await check_shuffle()
 	await check_hip_fire()
+	await check_alarm_cooldown()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4034,6 +4035,36 @@ func check_shuffle() -> void:
 		harder = harder or int(tonight[1]["level"]) == 2
 	check(harder, "and some nights it is")
 	Shuffle.current = 0
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_alarm_cooldown() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	var witness: Node3D = hotel.get_node("GuardBack")
+	var other: Node3D = hotel.get_node("GuardService")
+	check(is_equal_approx(float(other.call("on_edge")), 1.0), "a quiet site is not on edge")
+	mission.call("record_security_alert")
+	other.set("ever_alerted", true)
+	witness.set("ever_alerted", true)
+	witness.set("seen_him", true)
+	witness.set("state", 2)
+	mission.call("advance_calm", 120.0)
+	check(bool(mission.call("on_alert")), "no standing down while a man is after him")
+	witness.set("state", 0)
+	mission.call("advance_calm", 59.0)
+	check(bool(mission.call("on_alert")) and bool(other.call("knows_him")), "a short lull is not enough")
+	mission.call("advance_calm", 2.0)
+	check(not bool(mission.call("on_alert")) and mission.get("alert_announced") == true, "a minute without him and the site stands down, on the record")
+	check(not bool(other.call("knows_him")) and bool(witness.call("knows_him")), "only the man who saw him still knows him")
+	check(float(other.call("on_edge")) > 1.0 and float(other.call("on_edge")) < 1.25, "wary, not as sharp as under alarm")
+	mission.call("record_security_alert")
+	check(bool(mission.call("on_alert")) and bool(other.call("knows_him")), "a new alarm brings it all back")
 	hotel.queue_free()
 	await get_tree().process_frame
 

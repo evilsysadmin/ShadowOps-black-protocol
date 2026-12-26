@@ -177,6 +177,8 @@ var state: GuardState = GuardState.PATROL
 var attack_timer := 0.0
 var search_remaining := 0.0
 var ever_alerted := false
+# He has had the agent in front of him with no doubt who he was.
+var seen_him := false
 var search_from_alert := false
 var last_seen_position := Vector3.ZERO
 var has_last_seen := false
@@ -384,6 +386,8 @@ func _physics_process(delta: float) -> void:
 	advance_speech(delta)
 	var visible := sees_player() and not passes_as_public()
 	watching = visible
+	if visible and (state == GuardState.ALERT or state == GuardState.COVER):
+		seen_him = true
 	advance_body_report(delta)
 	# Lining up a heavy weapon roots him to the spot.
 	var lining_up: bool = startled <= 0.0 and not disarmed and arms != null and arms.advance(delta)
@@ -589,26 +593,37 @@ func scan_target() -> float:
 	return 0.35 if search_moving else 1.0
 
 # Once the alarm has gone off anywhere on the site every guard is sharper for the
-# rest of the job: they notice faster and see a little further.
+# rest of the job: they notice faster and see a little further. Stood down, less
+# so, but never back to where he started.
 const EDGE_BONUS := 0.25
+const WARY_BONUS := 0.10
 func on_edge() -> float:
-	return 1.0 + EDGE_BONUS if is_instance_valid(mission) and mission.get("alert_announced") == true else 1.0
+	if not is_instance_valid(mission) or mission.get("alert_announced") != true:
+		return 1.0
+	return 1.0 + (WARY_BONUS if mission.get("stood_down") == true else EDGE_BONUS)
+
+func site_on_alert() -> bool:
+	return is_instance_valid(mission) and mission.get("alert_announced") == true and mission.get("stood_down") != true
+
+# He knows who he is looking for: he saw him, or the alarm that told him is still on.
+func knows_him() -> bool:
+	return seen_him or (ever_alerted and not (is_instance_valid(mission) and mission.get("stood_down") == true))
 
 # A stranger strolling where anyone may is not worth a second look, until this
 # guard has heard an alarm: from then on he knows who he is looking for. A
 # uniform gets further, but not past a man close enough to see whose face is in it.
 func passes_as_public() -> bool:
 	doubting = false
-	if ever_alerted or state == GuardState.ALERT or state == GuardState.COVER:
+	if knows_him() or state == GuardState.ALERT or state == GuardState.COVER:
 		return false
 	var dressed := agent_disguised()
-	if on_edge() > 1.0 and not dressed:
+	if site_on_alert() and not dressed:
 		return false
 	if not (player.has_method("blends_in") and bool(player.call("blends_in"))):
 		return false
 	if dressed and not bool(player.call("in_public_zone")):
 		var worn: Dictionary = player.get("disguise")
-		if gap_to_agent() < Disguise.recognise_range(rank, bool(worn.get("stained", false)), on_edge() > 1.0):
+		if gap_to_agent() < Disguise.recognise_range(rank, bool(worn.get("stained", false)), site_on_alert()):
 			doubting = sees_player()
 			return false
 	return true
@@ -624,7 +639,7 @@ func update_detection(delta: float, player_crouched: bool) -> void:
 	var murk := Darkness.NOTICE if agent_shadowed() and not torch_on_agent() else 1.0
 	# With shots in his ears he is looking for whoever fired them.
 	var keyed_up := 2.5 if shots_heard > 0 else 1.0
-	if agent_disguised() and not ever_alerted:
+	if agent_disguised() and not knows_him():
 		murk *= Disguise.DOUBT
 	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * murk * float(profile["notice"]) * on_edge() * keyed_up * recognition(gap_to_agent()) * Progress.notice_factor())
 	state = GuardState.SUSPICIOUS

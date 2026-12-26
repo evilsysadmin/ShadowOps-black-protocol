@@ -1102,6 +1102,7 @@ func run_regression() -> void:
 	await check_shuffle()
 	await check_hip_fire()
 	await check_alarm_cooldown()
+	await check_nav_grid()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -4035,6 +4036,30 @@ func check_shuffle() -> void:
 		harder = harder or int(tonight[1]["level"]) == 2
 	check(harder, "and some nights it is")
 	Shuffle.current = 0
+	hotel.queue_free()
+	await get_tree().process_frame
+
+# The grid only asks the physics near something solid; it must come out the same
+# as asking every cell.
+func check_nav_grid() -> void:
+	var NavGrid := preload("res://scripts/nav_grid.gd")
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	for i in 2:
+		await get_tree().physics_frame
+	var navigator: RefCounted = NavGrid.new()
+	navigator.call("build", hotel)
+	var grid: AStarGrid2D = navigator.get("grid")
+	var query: PhysicsShapeQueryParameters3D = navigator.get("query")
+	(navigator.get("shape") as CapsuleShape3D).radius = NavGrid.CELL_RADIUS
+	var space := hotel.get_world_3d().direct_space_state
+	var wrong := 0
+	for x in range(grid.region.position.x, grid.region.end.x):
+		for y in range(grid.region.position.y, grid.region.end.y):
+			query.transform.origin = Vector3(x * NavGrid.CELL, 0.95, y * NavGrid.CELL)
+			if space.intersect_shape(query, 1).is_empty() == grid.is_point_solid(Vector2i(x, y)):
+				wrong += 1
+	check(wrong == 0, "the quick walkable map matches the full one (%d cells differ)" % wrong)
 	hotel.queue_free()
 	await get_tree().process_frame
 

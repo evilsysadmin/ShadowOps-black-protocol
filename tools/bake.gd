@@ -4,6 +4,7 @@ extends Node
 
 const Baked = preload("res://scripts/baked.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
+const Score = preload("res://scripts/score.gd")
 const CharacterVisual = preload("res://scripts/character_visual.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 
@@ -30,6 +31,11 @@ static func write(sounds: Array, pictures: Array) -> int:
 		var stream := SoundSynth.to_stream(SoundSynth.build(key))
 		if ResourceSaver.save(stream, Baked.folder + Baked.SOUNDS + key + ".res", ResourceSaver.FLAG_COMPRESS) != OK:
 			failed += 1
+	for layer: String in Score.LAYERS:
+		Score.cache.clear()
+		if ResourceSaver.save(Score.make_loop(layer), Baked.folder + Baked.SOUNDS + "score_" + layer + ".res", ResourceSaver.FLAG_COMPRESS) != OK:
+			failed += 1
+	Score.cache.clear()
 	Baked.forget()
 	Baked.recording = true
 	CharacterVisual.authored_meshes.clear()

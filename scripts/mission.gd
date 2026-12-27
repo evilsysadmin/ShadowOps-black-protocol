@@ -334,6 +334,9 @@ func _ready() -> void:
 		show_radio(Handler.deployment_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))
 	build_guard_net(hud)
 	build_operation_intro(hud)
+	# One thing at a time: the title, then the handler. The job list starts folded.
+	radio_label.hide()
+	side.call("fold")
 	build_incident_panel(hud)
 	refresh_objective()
 	# Back from the checkpoint: put things right once the whole level is in.
@@ -475,6 +478,8 @@ func hide_operation_intro() -> void:
 	intro_remaining = 0.0
 	if is_instance_valid(intro_card):
 		intro_card.hide()
+	if radio_remaining > 0.0:
+		radio_label.show()
 
 func advance_operation_intro(delta: float) -> void:
 	if intro_remaining <= 0.0 or not is_instance_valid(intro_card):
@@ -1615,10 +1620,11 @@ func stack_side_checklist() -> void:
 func show_radio(message: String) -> void:
 	radio_label.text = message
 	radio_remaining = RADIO_DURATION
-	radio_label.show()
+	radio_label.visible = intro_remaining <= 0.0
 
 func advance_radio(delta: float) -> void:
-	if radio_remaining <= 0.0:
+	# It waits its turn behind the title, without losing reading time.
+	if radio_remaining <= 0.0 or intro_remaining > 0.0:
 		return
 	radio_remaining = maxf(0.0, radio_remaining - delta)
 	if radio_remaining <= 0.0:

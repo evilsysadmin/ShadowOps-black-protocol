@@ -83,6 +83,11 @@ func setup(entries: Array, hud: CanvasLayer) -> void:
 		checklist.offset_bottom = 260
 	refresh()
 
+# Straight to the count, without the first reading.
+func fold() -> void:
+	reading = 0.0
+	refresh()
+
 # A small lit tag, visible up close, that goes out once the job is done.
 func build_glint(at: Vector3) -> Node3D:
 	var root := Node3D.new()

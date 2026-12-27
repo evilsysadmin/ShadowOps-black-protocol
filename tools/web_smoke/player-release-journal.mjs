@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'quieter-arrival',kind:'improvement',text:'Al llegar a una misión la pantalla está más despejada: primero el título, luego el mensaje.'},
  {id:'darkness-hides-better',kind:'fix',text:'La luz ya no atraviesa las paredes y en sombra los guardias te distinguen desde menos lejos.'},
  {id:'guard-reach-by-rank',kind:'fix',text:'Los guardias rasos ya no alcanzan tan lejos; el alcance de sus disparos depende del rango.'},
  {id:'pistol-grip-and-haircuts',kind:'fix',text:'La pistola se sujeta bien a dos manos y los hombres lucen un peinado nuevo.'},

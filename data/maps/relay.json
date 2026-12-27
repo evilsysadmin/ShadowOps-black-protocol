@@ -1,4 +1,5 @@
 {
+ "security": "baton",
  "arrival": [
   {"tile": "sedan_c", "at": [-4.8, 0, 74.5]},
   {"tile": "crate_stack", "at": [4.4, 0, 71.6]},
@@ -474,6 +475,7 @@
 		},
 		{
 			"name": "GuardCaptain",
+			"armed": true,
 			"at": [
 				-9,
 				0.05,

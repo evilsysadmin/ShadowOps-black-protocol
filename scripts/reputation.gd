@@ -53,10 +53,13 @@ static func held_back() -> int:
 # A job is over. "response" is how far the authorities got: 0 nobody came,
 # 1 police, 2 SWAT, 3 the army. "fee" is what this job pays (0 on a replay or a
 # failure). Returns what changed, for the debrief.
-static func settle(response: int, dead_civilians: int, alerted: bool, fee: int) -> Dictionary:
+# Killing guards who carried no gun is talked about too.
+const MAX_UNARMED_NOISE := 4
+
+static func settle(response: int, dead_civilians: int, alerted: bool, fee: int, unarmed := 0) -> Dictionary:
 	ensure()
 	var before := heat
-	var noise := response + dead_civilians * 2
+	var noise := response + dead_civilians * 2 + mini(unarmed, MAX_UNARMED_NOISE)
 	if noise > 0:
 		heat = mini(MAX_HEAT, heat + noise)
 	elif not alerted and fee > 0:
@@ -64,7 +67,7 @@ static func settle(response: int, dead_civilians: int, alerted: bool, fee: int) 
 	var cut := roundi(float(fee) * cut_for(heat))
 	withheld += cut
 	save()
-	return {"before": before, "after": heat, "cut": cut}
+	return {"before": before, "after": heat, "cut": cut, "unarmed": unarmed}
 
 static func debrief_line(change: Dictionary) -> String:
 	var after := int(change["after"])
@@ -72,7 +75,9 @@ static func debrief_line(change: Dictionary) -> String:
 	if after == 0 and int(change["before"]) == 0:
 		return ""
 	var line := "Reputation: %s" % name_for(after)
-	if after > int(change["before"]):
+	if int(change.get("unarmed", 0)) > 0:
+		line += " — you shot unarmed men"
+	elif after > int(change["before"]):
 		line += " — word of this gets around"
 	elif after < int(change["before"]):
 		line += " — the noise is dying down"

@@ -121,6 +121,11 @@ const COVER_STAND := 0.6
 const TUCK_SPEED := 4.6
 const TUCK_SECONDS := 0.8
 const BACK_OFF_SECONDS := 0.18
+# A blow to the body: for a moment he is slower and his sights wander.
+const DAZE_SECONDS := 1.8
+const DAZE_SWAY := 2.5
+const DAZE_PACE := 0.8
+var daze := 0.0
 var tuck_body: StaticBody3D
 var tuck_normal := Vector3.ZERO
 var tuck_to := Vector3.ZERO
@@ -567,6 +572,8 @@ func sway_amount() -> float:
 		amount *= SWAY_MOVING
 	if arm_wounded:
 		amount += SWAY_WOUNDED
+	if daze > 0.0:
+		amount *= 1.0 + (DAZE_SWAY - 1.0) * daze / DAZE_SECONDS
 	return amount * (0.5 if crouched else 1.0)
 
 func aim_sway() -> Vector3:
@@ -659,7 +666,8 @@ func _physics_process(delta: float) -> void:
 	var speed := crouch_speed if crouched else (2.0 if aiming else (sprint_speed if sprint else WALK_SPEED))
 	if dragging:
 		speed = minf(speed, preload("res://scripts/body_drag.gd").DRAG_SPEED * Progress.drag_factor())
-	speed *= mobility() * Progress.pace()
+	daze = maxf(0.0, daze - delta)
+	speed *= mobility() * Progress.pace() * (DAZE_PACE if daze > 0.0 else 1.0)
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
 	if cover_active:
 		back_off = back_off + delta if direction.length_squared() > 0.25 and direction.normalized().dot(cover_normal) > 0.7 else 0.0
@@ -1314,6 +1322,12 @@ func advance_footsteps(actual_speed: float) -> void:
 var flinch := 0.0
 var flinch_clock := 0.0
 const FLINCH_TIME := 0.22
+
+func daze_hit() -> void:
+	if health <= 0 or fallen:
+		return
+	daze = DAZE_SECONDS
+	flinch = FLINCH_TIME
 
 func advance_flinch(delta: float) -> void:
 	if flinch <= 0.0:

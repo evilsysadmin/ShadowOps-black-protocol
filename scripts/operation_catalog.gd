@@ -150,6 +150,9 @@ static func title_for(operation: String) -> String:
 		return "NIGHT RELAY"
 	return "SILENT ARCHIVE" if operation == ARCHIVE else "UNEXPECTED GUEST"
 
+# Sites whose security carry no guns, bar the man in charge.
+const BATON_BRIEF := " Security here carry batons and a radio; only the captain has a gun. Shooting an unarmed man brings the police fast and costs you."
+
 static func description_for(operation: String, intel_choice: String, relay_route := "independent") -> String:
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["description"]
@@ -172,15 +175,15 @@ static func description_for(operation: String, intel_choice: String, relay_route
 	if operation == RELAY:
 		match relay_route:
 			"handler":
-				return "Official access confirmed. Recover the relay drive and extract from the west entrance."
+				return "Official access confirmed. Recover the relay drive and extract from the west entrance." + BATON_BRIEF
 			"rook":
-				return "Rook arranged a maintenance entrance. Recover the relay drive and extract from the east entrance."
-		return "No sponsor support. Recover the relay drive and return to the south entrance."
+				return "Rook arranged a maintenance entrance. Recover the relay drive and extract from the east entrance." + BATON_BRIEF
+		return "No sponsor support. Recover the relay drive and return to the south entrance." + BATON_BRIEF
 	if operation == ARCHIVE:
 		if intel_choice == "share":
-			return "Your handler supplied access intelligence. Recover the archive ledger and return to extraction."
-		return "You retained the hotel file. Use your independent lead to recover the archive ledger and return to extraction."
-	return "Recover the intelligence file from the manager's office in the hotel's west wing and return to extraction. Avoid unnecessary confrontation. A security patrol may compromise the operation."
+			return "Your handler supplied access intelligence. Recover the archive ledger and return to extraction." + BATON_BRIEF
+		return "You retained the hotel file. Use your independent lead to recover the archive ledger and return to extraction." + BATON_BRIEF
+	return "Recover the intelligence file from the manager's office in the hotel's west wing and return to extraction. Avoid unnecessary confrontation. A security patrol may compromise the operation." + BATON_BRIEF
 
 static func report_summary(completed: bool, report: Dictionary) -> String:
 	if not completed:

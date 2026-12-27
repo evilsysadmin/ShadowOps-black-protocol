@@ -110,14 +110,18 @@ static func items(body: Node3D, index: int) -> Array:
 	if not body.has_meta("loot"):
 		var kind := str(body.get("kind"))
 		var grade := float(body.get("grade")) if body.get("grade") != null else 1.0
-		var list: Array = [{"kind": "weapon", "weapon": carried_weapon(kind), "condition": condition_for(kind, index, grade), "taken": body.has_meta("disarmed")}]
-		if Weapons.heavy(str(list[0]["weapon"])):
+		var gunless: bool = body.get("baton") == true
+		var list: Array = [] if gunless else [{"kind": "weapon", "weapon": carried_weapon(kind), "condition": condition_for(kind, index, grade), "taken": body.has_meta("disarmed")}]
+		if not list.is_empty() and Weapons.heavy(str(list[0]["weapon"])):
 			list[0]["rounds"] = rounds_left(str(list[0]["weapon"]), index)
 		var found := supplies(kind, index, grade)
+		# No gun, nothing to feed it.
+		if gunless:
+			found.erase("ammo")
 		for item_kind in ["ammo", "lure", "health"]:
 			if found.has(item_kind):
 				list.append({"kind": item_kind, "amount": int(found[item_kind]), "taken": false})
-		var lot := ammo_lot(kind, index, grade)
+		var lot := {} if gunless else ammo_lot(kind, index, grade)
 		if not lot.is_empty():
 			list.append({"kind": "lot", "grade": str(lot["grade"]), "amount": int(lot["amount"]), "taken": false})
 		for key in body.get_meta("keys", []):

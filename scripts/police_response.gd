@@ -128,7 +128,8 @@ func mess() -> float:
 			total += MESS_LIMIT
 	for member in mission.call("security_roster"):
 		if int(member.get("health")) <= 0 and not member.has_meta("reinforcement"):
-			total += 1.0
+			# Shooting a man who had no gun brings them twice as fast.
+			total += 2.0 if member.get("baton") == true and not member.has_meta("clean_clothes") and not member.has_meta("accident") else 1.0
 	var combat: Node = player.get("combat")
 	if is_instance_valid(combat):
 		total += float(combat.get("shots_fired")) * 0.25
@@ -165,6 +166,11 @@ func dial() -> void:
 	countdown = DELAY if automatic else PHONE_DELAY
 	banner.show()
 	mission.call("show_radio", "DISPATCH / Site is calling the police." + (" The security terminal can cut the line." if automatic else ""))
+
+# A guard asks for them by radio, whatever the mess amounts to.
+func summon() -> void:
+	if state == Call.NONE:
+		dial()
 
 # The line goes dead before the call gets through.
 func cancel() -> bool:

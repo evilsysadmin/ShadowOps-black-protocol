@@ -1,5 +1,6 @@
 extends Control
 
+const ScreenDress = preload("res://scripts/screen_dress.gd")
 const Progress = preload("res://scripts/progress.gd")
 const SkillsPanel = preload("res://scripts/skills_panel.gd")
 const Typography = preload("res://scripts/typography.gd")
@@ -54,6 +55,7 @@ func _ready() -> void:
 	background.color = Color(0.055, 0.085, 0.10)
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ScreenDress.apply(self)
 	var margin := MarginContainer.new()
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

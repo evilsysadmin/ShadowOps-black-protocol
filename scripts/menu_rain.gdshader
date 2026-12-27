@@ -1,5 +1,8 @@
 shader_type canvas_item;
 
+// Turned down on screens full of small print.
+uniform float strength = 1.0;
+
 // Thin slanted rain over the menu picture: two layers of streaks, one nearer and
 // faster than the other. Cheap enough for an integrated GPU.
 
@@ -23,5 +26,5 @@ float layer(vec2 uv, float columns, float speed, float length_of, float share) {
 void fragment() {
 	float near = layer(UV, 90.0, 3.6, 0.16, 0.22);
 	float far = layer(UV + vec2(0.37, 0.0), 190.0, 4.2, 0.07, 0.30);
-	COLOR = vec4(0.70, 0.80, 0.92, near * 0.20 + far * 0.11);
+	COLOR = vec4(0.70, 0.80, 0.92, (near * 0.20 + far * 0.11) * strength);
 }

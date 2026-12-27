@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'bodies-cost',kind:'improvement',text:'Matar guardias recorta la paga y te da fama de bruto, aunque nadie se entere. Cargártelos a todos es una chapuza. Noquear no cuenta.'},
  {id:'pause-menu-fits',kind:'fix',text:'El menú de pausa cabe en pantalla y ya se puede abandonar la misión.'},
  {id:'phone-for-police',kind:'improvement',text:'La policía solo viene si alguien sabe algo: un cuerpo, un disparo oído, un testigo. Los de la porra llaman por móvil y puedes cortarlo.'},
  {id:'small-jobs-first',kind:'new',text:'Dos encargos pequeños antes del hotel: El cobro y El recado. Si montas alarma, el cliente paga la mitad.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'drag-by-the-wrists',kind:'improvement',text:'Arrastrar cuerpos se ve como debe: el agente tira de las muñecas andando hacia atrás y deja el cuerpo tumbado al soltarlo.'},
  {id:'grass-load',kind:'improvement',text:'Desplegar en la villa y en el casco antiguo tarda menos: el césped se siembra mucho más rápido.'},
  {id:'packed-download',kind:'improvement',text:'El juego descarga 28 MB en vez de 68 al entrar: la carga inicial en web es bastante más rápida.'},
- {id:'first-job',kind:'improvement',text:'Primera partida: el terminal del primer trabajo va señalado y se avisa al entrar en zona restringida.'},
 ]);

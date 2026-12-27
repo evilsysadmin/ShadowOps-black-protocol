@@ -1145,6 +1145,7 @@ func run_regression() -> void:
 	await check_shot_feel()
 	await check_shader_warmup()
 	await check_feast_reachable()
+	check_practice()
 	check_embassy_campaign()
 	await check_embassy_scene()
 	check_contract_campaign()
@@ -6435,6 +6436,24 @@ func check_feast_reachable() -> void:
 	check_walkable_targets("old town", "res://data/maps/old_town.json", walk, {"the deeds": [town.DEEDS_POINT.x, town.DEEDS_POINT.z + 0.6, 3], "the car": [town.EXIT_POINT.x, town.EXIT_POINT.z]})
 	town.queue_free()
 	await get_tree().process_frame
+
+func check_practice() -> void:
+	var Practice := preload("res://scripts/practice.gd")
+	var path := "user://campaign.cfg"
+	var before := FileAccess.get_file_as_string(path)
+	var had := FileAccess.file_exists(path)
+	check(Practice.begin() and Practice.active and Practice.pending(), "a practice run sets the game aside")
+	var scribble := FileAccess.open(path, FileAccess.WRITE)
+	scribble.store_string("practice was here")
+	scribble.close()
+	var stray := FileAccess.open("user://footage.cfg", FileAccess.WRITE)
+	var had_footage := FileAccess.file_exists(Practice.BACKUP + "footage.cfg")
+	stray.store_string("[x]")
+	stray.close()
+	check(Practice.end() and not Practice.active and not Practice.pending(), "and ends")
+	check(FileAccess.file_exists(path) == had and FileAccess.get_file_as_string(path) == before, "the game comes back as it was")
+	check(had_footage or not FileAccess.file_exists("user://footage.cfg"), "and nothing the run added stays")
+	check(Practice.end(), "ending twice is harmless")
 
 func check_embassy_campaign() -> void:
 	var Ops = preload("res://scripts/operation_catalog.gd")

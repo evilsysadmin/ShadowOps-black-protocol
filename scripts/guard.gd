@@ -221,14 +221,17 @@ var scene_turn := 0.0
 var baton := false
 const BATON_RUN := 4.3
 const BATON_REACH := 1.7
-const BATON_WINDUP := 0.45
+# How long the baton is in the air: the moment to beat it. Old hands are quicker.
+const BATON_WINDUP := 0.55
+const TOUCH_GRACE := 1.3
 const BATON_REST := 1.3
 # Further than this from a man with a gun, they would rather get behind something.
 const BATON_CHARGE := 14.0
 # Share of a guard's ordinary damage that a blow does.
 const BATON_HARM := 0.8
-# Time left of a swing on its way; below zero when none is.
+# Time left of a swing on its way (below zero when none is), and its whole length.
 var swing := -1.0
+var swing_time := BATON_WINDUP
 const TAKEDOWN_REACH := 1.3
 const ATTACK_INTERVAL := 1.2
 const ATTACK_DAMAGE := 15
@@ -450,7 +453,7 @@ func _physics_process(delta: float) -> void:
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
 	set_ducked(ducking)
-	body.baton_swing = 0.0 if swing < 0.0 else 1.0 - swing / BATON_WINDUP
+	body.baton_swing = 0.0 if swing < 0.0 else 1.0 - swing / swing_time
 	body.baton_out = baton and not disarmed and state in [GuardState.ALERT, GuardState.SEARCH]
 	body.animate_pose(delta, actual_speed, ducking, not baton and startled <= 0.0 and not disarmed and ((state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up))
 	update_status()
@@ -522,7 +525,8 @@ func charge(delta: float) -> void:
 	var gap := player.global_position - global_position
 	gap.y = 0.0
 	if gap.length() <= BATON_REACH and attack_timer <= 0.0:
-		swing = BATON_WINDUP
+		swing_time = windup()
+		swing = swing_time
 		player.call("play_cue", "warning")
 		return
 	if gap.length() > BATON_REACH - 0.4:
@@ -531,6 +535,27 @@ func charge(delta: float) -> void:
 			goal += gap.normalized().cross(Vector3.UP) * 2.2 * flank_side()
 		go_to(goal, BATON_RUN * float(profile["pace"]), 0.2)
 	face_player()
+
+func windup() -> float:
+	var quickness := clampf(float(profile["react"]) / 0.7, 0.8, 1.35)
+	return BATON_WINDUP * quickness * (TOUCH_GRACE if TouchControls.active else 1.0)
+
+# His swing is on its way and near enough to be caught.
+func counterable() -> bool:
+	if not baton or disarmed or surrendered or health <= 0 or swing < 0.0:
+		return false
+	var gap := player.global_position - global_position
+	return Vector2(gap.x, gap.z).length() <= BATON_REACH + 0.3 and absf(gap.y) <= 1.0
+
+# Caught mid swing and put down by hand: out cold, not dead by a bullet.
+func countered(from: Vector3) -> bool:
+	if not counterable():
+		return false
+	swing = -1.0
+	set_meta("clean_clothes", true)
+	Effects.puff(get_parent(), global_position)
+	fall(global_position - from)
+	return true
 
 # The blow lands if he is still there and nothing solid is between them.
 func strike() -> bool:

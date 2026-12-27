@@ -92,6 +92,12 @@ static func drop(rig: Node3D, host: Node3D, push: Vector3) -> Node3D:
 		var xf: Transform3D = world[key]
 		rb.global_transform = Transform3D(xf.basis.orthonormalized(), xf.origin)
 		bodies[key] = rb
+	# Where each joint sits on the one it hangs from, for posing him by hand later.
+	var offsets := {}
+	for key in LINKS:
+		var parent: RigidBody3D = bodies[LINKS[key][0]]
+		offsets[key] = parent.global_transform.affine_inverse() * (bodies[key] as RigidBody3D).global_position
+	root.set_meta("offsets", offsets)
 	# Deepest joints first, so a limb is never carried away inside its parent.
 	for key in ["forearm_l", "forearm_r", "shin_l", "shin_r", "head", "upper_arm_l", "upper_arm_r", "thigh_l", "thigh_r", "torso", "hips"]:
 		var j: Node3D = nodes[key]
@@ -138,18 +144,23 @@ static func advance(root: Node3D, delta: float) -> bool:
 	# Baking a body costs a few milliseconds: several that settle together take turns.
 	if ((age >= SETTLE_SECONDS and not moving) or age >= MAX_SECONDS) and Engine.get_physics_frames() != baked_frame:
 		baked_frame = Engine.get_physics_frames()
-		for rb in bodies_of(root):
-			(rb as RigidBody3D).freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
-			(rb as RigidBody3D).freeze = true
-		root.set_meta("frozen", true)
-		# The guard's own spot (where he is searched from, dragged from) moves to where
-		# the body ended up; the bodies stay put in the world.
-		var host := root.get_parent() as Node3D
-		var hips := root.get_node_or_null("hips") as Node3D
-		if host != null and hips != null and not root.has_meta("keep_host"):
-			var shift := Vector3(hips.global_position.x - host.global_position.x, 0.0, hips.global_position.z - host.global_position.z)
-			host.global_position += shift
-			root.global_position -= shift
+		freeze(root)
 		CorpseBake.bake(root)
 		return true
 	return false
+
+static func freeze(root: Node3D) -> void:
+	if bool(root.get_meta("frozen", false)):
+		return
+	for rb in bodies_of(root):
+		(rb as RigidBody3D).freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+		(rb as RigidBody3D).freeze = true
+	root.set_meta("frozen", true)
+	# The guard's own spot (where he is searched from, dragged from) moves to where
+	# the body ended up; the bodies stay put in the world.
+	var host := root.get_parent() as Node3D
+	var hips := root.get_node_or_null("hips") as Node3D
+	if host != null and hips != null and not root.has_meta("keep_host"):
+		var shift := Vector3(hips.global_position.x - host.global_position.x, 0.0, hips.global_position.z - host.global_position.z)
+		host.global_position += shift
+		root.global_position -= shift

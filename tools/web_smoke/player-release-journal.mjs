@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'drag-by-the-wrists',kind:'improvement',text:'Arrastrar cuerpos se ve como debe: el agente tira de las muñecas andando hacia atrás y deja el cuerpo tumbado al soltarlo.'},
  {id:'grass-load',kind:'improvement',text:'Desplegar en la villa y en el casco antiguo tarda menos: el césped se siembra mucho más rápido.'},
  {id:'packed-download',kind:'improvement',text:'El juego descarga 28 MB en vez de 68 al entrar: la carga inicial en web es bastante más rápida.'},
  {id:'first-job',kind:'improvement',text:'Primera partida: el terminal del primer trabajo va señalado y se avisa al entrar en zona restringida.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'faster-hud',kind:'improvement',text:'Más fluidez en todos los mapas: el texto en pantalla se dibuja ahora con muchísimo menos coste, sobre todo en el hotel.'},
  {id:'quicker-baton',kind:'improvement',text:'Los porrazos caen más rápido: hay que estar atento para contragolpear.'},
  {id:'docks-van-casino-shift',kind:'new',text:'En el muelle llega una furgoneta que abre el portón, y en el casino hay un cambio de turno: hay puestos vacíos un rato.'},
- {id:'baton-counter',kind:'new',text:'Cuando un guardia levante la porra, pulsa E (o el botón) para tumbarlo sin matarlo. Si pulsas antes de tiempo, te quedas vendido.'},
 ]);

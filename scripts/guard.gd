@@ -222,7 +222,7 @@ var baton := false
 const BATON_RUN := 4.3
 const BATON_REACH := 1.7
 # How long the baton is in the air: the moment to beat it. Old hands are quicker.
-const BATON_WINDUP := 0.55
+const BATON_WINDUP := 0.42
 const TOUCH_GRACE := 1.3
 const BATON_REST := 1.3
 # Further than this from a man with a gun, they would rather get behind something.

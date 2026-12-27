@@ -1095,6 +1095,7 @@ func run_regression() -> void:
 	await check_gestures()
 	await check_contact_shade()
 	await check_agent_back()
+	check_wardrobe()
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
@@ -3448,6 +3449,29 @@ func check_contact_shade() -> void:
 	check(shade != null and shade.mesh.surface_get_array_len(0) == 24, "a skirt is eight triangles per prop")
 	host.queue_free()
 	await get_tree().process_frame
+
+# He starts in a tee and jeans; the suit is bought once there is a name to wear it.
+func check_wardrobe() -> void:
+	var script := preload("res://scripts/character_visual.gd")
+	var rig := script.new()
+	rig.casual = true
+	add_child(rig)
+	rig.build(Color(0.28, 0.3, 0.2), Color(0.13, 0.2, 0.34), "")
+	check(rig.find_child("AuthoredTacChest", true, false) != null and rig.find_child("AuthoredTie", true, false) == null, "street clothes: a shirt and no tie")
+	var forearm := rig.find_child("AuthoredForearmL", true, false) as MeshInstance3D
+	var head := rig.find_child("AuthoredHead", true, false) as MeshInstance3D
+	check(forearm != null and head != null and forearm.material_override == head.material_override, "his forearms are bare")
+	rig.free()
+	var campaign_script := preload("res://scripts/campaign.gd")
+	check(campaign_script.EQUIPMENT_COSTS.has("suit") and not campaign_script.HAND_TOOLS.has("suit"), "a suit is something bought")
+	var kept := FileAccess.get_file_as_bytes("user://campaign.cfg")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var poor := campaign_script.new()
+	poor.record_intel("retain", {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false})
+	check(poor.jobs_done() < campaign_script.SUIT_NAME and not poor.buy_equipment("suit"), "nobody cuts a suit for a nobody")
+	poor.free()
+	FileAccess.open("user://campaign.cfg", FileAccess.WRITE).store_buffer(kept)
+	Campaign.load_campaign()
 
 # The agent's back, which the chase camera sees most, carries its seam and vent; cloth has grain.
 func check_agent_back() -> void:
@@ -6432,7 +6456,8 @@ func check_figure_draws(scene: Node3D) -> void:
 	check(agent_pieces.size() <= 23, "the agent is drawn in few pieces (%d)" % agent_pieces.size())
 	check(agent_pieces.all(func(m: MeshInstance3D) -> bool: return m.material_overlay != null), "merged pieces keep the agent's edge light")
 	var visual := preload("res://scripts/character_visual.gd")
-	check(visual.has_part(rig, "Tie") and visual.has_part(rig, "Chest"), "the agent still knows what he wears")
+	var worn: Array = ["TacChest", "TacPelvis"] if rig.get("casual") else ["Tie", "Chest"]
+	check(worn.all(func(part: String) -> bool: return visual.has_part(rig, part)), "the agent still knows what he wears")
 	check(rig.find_children("AuthoredMerged*", "MeshInstance3D", true, false).all(func(m: MeshInstance3D) -> bool: return m.material_override != visual.flat_material),
 		"the agent keeps his finishes, weave and all")
 	var guard: Node = scene.get_node("Mission").call("security_roster")[0]

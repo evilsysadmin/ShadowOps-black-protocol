@@ -36,6 +36,9 @@ const CAMERA_CROUCH_SHOULDER := 0.50
 const CAMERA_COVER_SHOULDER := 0.46
 const SUIT := Color(0.125, 0.160, 0.210)
 const TROUSERS := Color(0.100, 0.128, 0.168)
+# Before the suit: a washed-out army tee and jeans.
+const TEE := Color(0.285, 0.300, 0.215)
+const JEANS := Color(0.135, 0.215, 0.345)
 const VisualRig = preload("res://scripts/character_visual.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const PublicZones = preload("res://scripts/public_zones.gd")
@@ -423,7 +426,9 @@ func build_model() -> void:
 	if disguised():
 		dress_as_them()
 	else:
-		model.build(SUIT, TROUSERS, Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else "")
+		var gear := Campaign.deployment_equipment if field_mode and Campaign.equipment_active(Campaign.deployment_equipment) else ""
+		model.casual = not Campaign.owns_equipment("suit")
+		model.build(TEE if model.casual else SUIT, JEANS if model.casual else TROUSERS, gear)
 	model.merge_still_parts()
 	add_contour()
 	# Or the first time he goes down costs a long frame.

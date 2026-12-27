@@ -21,6 +21,7 @@ const Earshot = preload("res://scripts/noise.gd")
 const FirstAid = preload("res://scripts/first_aid.gd")
 const LampWatch = preload("res://scripts/lamp_watch.gd")
 const Doors = preload("res://scripts/doors.gd")
+const Shuffle = preload("res://scripts/shuffle.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Challenges = preload("res://scripts/challenges.gd")
 const MissionTrace = preload("res://scripts/mission_trace.gd")
@@ -58,9 +59,16 @@ var overlay: Control
 var incident_log := IncidentLog.new()
 const Hideout = preload("res://scripts/hideout.gd")
 const GuardNet = preload("res://scripts/guard_net.gd")
+const RadioCheck = preload("res://scripts/radio_check.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
 var guard_net := GuardNet.new()
+var radio_checks := RadioCheck.new()
+# How long the gun has been on a man, and whether somebody has talked.
+const HOLD_UP_TIME := 0.6
+var held_man: Node3D
+var held_for := 0.0
+var informed := false
 var net_label: Label
 var net_heard := 0
 var incident_panel: Label
@@ -103,12 +111,21 @@ var exit: Node3D
 var objective: Label
 var security_label: Label
 var alert_announced := false
+# A site cannot stay on its toes for ever. Give everybody the slip for this long
+# and it stands down: still sharper than it was, and who saw him still knows him.
+const CALM_AFTER := 60.0
+var coffee: Node3D
+var insider: Node3D
+var stood_down := false
+var quiet_for := 0.0
 var prompt: Label
 var interact_requested := false
 var search_requested := false
 # What the job just done taught, for the last screen.
 var lesson: Dictionary = {}
 var challenges: Dictionary = {}
+# {points, before}: this run's score and the one there was to beat (-1: none).
+var score_card: Dictionary = {}
 var loot_body: Node3D
 var loot_index := 0
 var loot_panel: PanelContainer
@@ -171,6 +188,14 @@ func _ready() -> void:
 	drops = preload("res://scripts/floor_drops.gd").new()
 	drops.name = "Drops"
 	add_child(drops)
+	coffee = preload("res://scripts/coffee.gd").new()
+	coffee.name = "Coffee"
+	coffee.call("setup", self, player)
+	add_child(coffee)
+	insider = preload("res://scripts/insider.gd").new()
+	insider.name = "Insider"
+	insider.call("setup", self, player)
+	add_child(insider)
 	supplies = FirstAid.new()
 	supplies.name = "Supplies"
 	add_child(supplies)
@@ -197,6 +222,8 @@ func _ready() -> void:
 	trace_watch.doors = doors
 	trace_watch.mission = self
 	add_child(trace_watch)
+	# Once the guards are on the site.
+	bring_dog.call_deferred()
 	var routines := GuardRoutines.new()
 	routines.name = "Routines"
 	routines.doors = doors
@@ -307,13 +334,18 @@ func _ready() -> void:
 		show_radio(Handler.deployment_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))
 	build_guard_net(hud)
 	build_operation_intro(hud)
+	# One thing at a time: the title, then the handler. The job list starts folded.
+	radio_label.hide()
+	side.call("fold")
 	build_incident_panel(hud)
 	refresh_objective()
 	# Back from the checkpoint: put things right once the whole level is in.
 	if Checkpoint.resume and Checkpoint.has_for(get_parent()):
+		Shuffle.apply.call_deferred(self, int(Checkpoint.kept.get("run", 0)))
 		restore_checkpoint.call_deferred()
 	else:
 		Checkpoint.clear()
+		Shuffle.apply.call_deferred(self, Shuffle.draw())
 	Checkpoint.resume = false
 
 # Bottom left, clear of the health bar and narrower than the intro card's margin.
@@ -446,6 +478,8 @@ func hide_operation_intro() -> void:
 	intro_remaining = 0.0
 	if is_instance_valid(intro_card):
 		intro_card.hide()
+	if radio_remaining > 0.0:
+		radio_label.show()
 
 func advance_operation_intro(delta: float) -> void:
 	if intro_remaining <= 0.0 or not is_instance_valid(intro_card):
@@ -517,6 +551,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return_to_safehouse()
 		if event.physical_keycode != KEY_I:
 			return
+	if event.physical_keycode == KEY_N:
+		GameSettings.save_siren_sound(not GameSettings.siren_sound)
+		show_radio("SIRENS ON  ·  N to mute them" if GameSettings.siren_sound else "SIRENS MUTED  ·  N to hear them again")
+		return
 	if event.physical_keycode == KEY_I:
 		toggle_incident_review()
 		return
@@ -553,7 +591,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			specialization_save_failed = not Campaign.choose_specialization(skill)
 			refresh_objective()
 			return
-	if event.physical_keycode == KEY_C and stage == Stage.FAILED and Checkpoint.has_for(get_parent()):
+	if event.physical_keycode == KEY_V and stage == Stage.FAILED:
+		show_debrief()
+	elif event.physical_keycode == KEY_C and stage == Stage.FAILED and Checkpoint.has_for(get_parent()):
 		resume_from_checkpoint()
 	elif event.physical_keycode == KEY_T and stage == Stage.FAILED:
 		retry_operation()
@@ -587,6 +627,7 @@ func touch_choices() -> Array:
 			if Checkpoint.has_for(get_parent()):
 				result.append(["Checkpoint", KEY_C])
 			result.append(["Try again", KEY_T])
+			result.append(["Route", KEY_V])
 		result.append(["Safehouse", KEY_R])
 	if not result.is_empty() and report_label.visible and report_label.text.contains("[I]"):
 		result.append(["Enemy report", KEY_I])
@@ -678,6 +719,11 @@ func _physics_process(delta: float) -> void:
 		advance_operation_intro(delta)
 	advance_radio(delta)
 	advance_guard_net(delta)
+	if stage in [Stage.RECOVER, Stage.EXTRACT] and int(player.get("health")) > 0:
+		advance_calm(delta)
+	if stage in [Stage.RECOVER, Stage.EXTRACT] and bool(player.get("controls_enabled")):
+		radio_checks.advance(delta, self)
+		advance_hold_up(delta, aimed_man())
 	refresh_overlay()
 	var mark := takedown_target()
 	if is_instance_valid(mark) and interact_requested and pointer_captured():
@@ -724,6 +770,9 @@ func _physics_process(delta: float) -> void:
 		var lying: int = drops.call("nearest", player.global_position)
 		if lying >= 0 and (drops.get("things")[lying]["at"] as Vector3).distance_to(player.global_position) < body_target.global_position.distance_to(player.global_position):
 			body_target = null
+	# A call waiting for him takes E before anything on the floor.
+	if not is_instance_valid(mark) and interact_requested and pointer_captured() and radio_checks.answer(self):
+		interact_requested = false
 	var cupboard := drag.stash_near(player.global_position, stash_entries) if drag.active() else Vector3.INF
 	var boot := drag.stash_near(player.global_position, boot_entries) if drag.active() and cupboard == Vector3.INF else Vector3.INF
 	if not is_instance_valid(mark) and interact_requested and pointer_captured() and (drag.active() or body_target != null):
@@ -741,7 +790,12 @@ func _physics_process(delta: float) -> void:
 		body_target = null
 	if is_instance_valid(mark):
 		# A guard within arm's reach comes before anything on the desk.
-		prompt.text = "[E] Silent takedown" + ("  ·  [G] Lift his key" if can_lift(mark) else "")
+		var verb := "[E] Question him" if mark.get("surrendered") == true and mark.get("questioned") != true else "[E] Silent takedown"
+		prompt.text = verb + ("  ·  [G] Lift his key" if can_lift(mark) else "")
+		interact_requested = false
+		reachable = false
+	elif radio_checks.answerable():
+		prompt.text = "[E] Answer the radio for him  ·  %d s" % ceili(radio_checks.left)
 		interact_requested = false
 		reachable = false
 	elif drag.active():
@@ -751,6 +805,8 @@ func _physics_process(delta: float) -> void:
 	elif body_target != null and not reachable:
 		prompt.text = "[E] Drag body" + ("   [G] Search body" if loot_target != null else "")
 		interact_requested = false
+	elif is_instance_valid(held_man) and held_for > 0.0:
+		prompt.text = "Keep the gun on him..."
 	elif reachable:
 		prompt.text = ("[E] Recover package" if favour_assignment else Operations.recover_prompt(operation_id)) if stage == Stage.RECOVER else "[E] Extract"
 	if prompt.text.is_empty() and loot_notice_remaining > 0.0:
@@ -771,6 +827,10 @@ func _physics_process(delta: float) -> void:
 			prompt.text = offer
 		else:
 			var left: String = drops.call("offer", player, asked)
+			if left.is_empty():
+				left = coffee.call("offer", asked)
+			if left.is_empty():
+				left = insider.call("offer", asked)
 			var aid: String = supplies.call("offer", player, asked) if left.is_empty() else ""
 			if not left.is_empty():
 				prompt.text = left
@@ -787,6 +847,10 @@ func _physics_process(delta: float) -> void:
 					var camera := get_parent().get_node_or_null("Surveillance")
 					if camera != null:
 						prompt.text = camera.call("offer", asked)
+					# Nothing at all to do here: he may see to himself.
+					var own: String = supplies.call("patch", player, asked, delta)
+					if not own.is_empty():
+						prompt.text = own
 	# A wire or a wheel is not picked up: E is held on the spot until it is done.
 	if reachable and stage == Stage.RECOVER and Operations.is_quiet(operation_id):
 		var holding := Input.is_physical_key_pressed(KEY_E) and pointer_captured()
@@ -854,8 +918,14 @@ func _physics_process(delta: float) -> void:
 						"extras_done": side.call("done_count"), "extras_total": side.jobs.size(), "accident": accident_bonus() > 1.0})
 					lesson["xp"] = int(lesson["xp"]) + int(challenges["xp"])
 					lesson["level"] = Progress.level()
-			if not final_field_report.is_empty() and not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
-				FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
+			if not final_field_report.is_empty():
+				var seen_times: int = trace.seen.filter(func(mark): return mark["kind"] == "spotted").size()
+				var points := FieldRecords.score(final_field_report, seen_times, Challenges.par(operation_id), side.call("done_count"), side.jobs.size())
+				score_card = {"points": points, "before": -1}
+				# A favour, the first night and a one-off contract have no run to beat.
+				if not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
+					FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
+					score_card["before"] = FieldRecords.keep_score(operation_id, points, int(elapsed_seconds))
 			settle_reputation(true)
 			side.checklist.hide()
 			player.set("controls_enabled", false)
@@ -876,7 +946,7 @@ func settle_reputation(paid: bool) -> void:
 			dead += 1
 	var fee := 0
 	if paid and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
-		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * accident_bonus() * Jobs.terms_factor(operation_id, final_field_report))
+		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * accident_bonus() * (Progress.pay_factor() if Jobs.is_job(operation_id) else 1.0) * Jobs.terms_factor(operation_id, final_field_report))
 	var response: int = police.call("reached") if is_instance_valid(police) else 0
 	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee)
 
@@ -1003,8 +1073,11 @@ func debrief_facts() -> Dictionary:
 		# A man put away in a cupboard is nowhere to be marked.
 		if int(member.get("health")) <= 0 and member.get("stashed") != true:
 			bodies.append(MissionTrace.flat((member as Node3D).global_position))
-	var rating := -1 if final_field_report.is_empty() else FieldRecords.rating(final_field_report)
-	return {"title": "RETURN FAVOUR" if favour_assignment else Operations.title_for(operation_id), "rating": rating,
+	var failed := stage == Stage.FAILED
+	var rating := -1 if failed or final_field_report.is_empty() else FieldRecords.rating(final_field_report)
+	return {"failed": failure_reason if failed else "",
+		"title": "RETURN FAVOUR" if favour_assignment else Operations.title_for(operation_id), "rating": rating,
+		"score": {} if failed else score_card,
 		"stats": stats, "path": trace.path, "seen": trace.seen, "taken": trace.taken,
 		"exit": MissionTrace.flat(exit_point), "bodies": bodies}
 
@@ -1073,7 +1146,7 @@ func compose_objective() -> void:
 		Stage.FAILED:
 			objective.text = "OPERATION FAILED | " + failure_reason
 			failure_veil.show()
-			var choices := "[C] From the checkpoint      [T] Start over\n[R] Return to safehouse" if Checkpoint.has_for(get_parent()) else "[T] Try again      [R] Return to safehouse"
+			var choices := "[C] From the checkpoint      [T] Start over\n[V] See the route      [R] Return to safehouse" if Checkpoint.has_for(get_parent()) else "[T] Try again      [V] See the route      [R] Return to safehouse"
 			# A touch screen has buttons for these, under the words.
 			decision_label.text = "COMPROMISED" if TouchControls.active else "COMPROMISED\n\n" + choices
 			decision_label.show()
@@ -1140,7 +1213,67 @@ func takedown_target() -> Node3D:
 			return member as Node3D
 	return null
 
+# The man under the sights, near enough to be told to drop it.
+func aimed_man() -> Node3D:
+	if not bool(player.get("aiming")):
+		return null
+	var combat: Node = player.get("combat")
+	if str(combat.get("weapon_id")) == "unarmed":
+		return null
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return null
+	var middle := get_viewport().get_visible_rect().size * 0.5
+	var from := camera.project_ray_origin(middle)
+	var query := PhysicsRayQueryParameters3D.create(from, from + camera.project_ray_normal(middle) * 12.0)
+	query.exclude = [player.get_rid()]
+	var man: Variant = get_world_3d().direct_space_state.intersect_ray(query).get("collider")
+	if not man is Node3D or not (man as Node3D).has_method("can_hold_up"):
+		return null
+	if player.global_position.distance_to((man as Node3D).global_position) > (man as Node3D).get("HOLD_UP_RANGE"):
+		return null
+	return man as Node3D
+
+func advance_hold_up(delta: float, man: Node3D) -> void:
+	if man == null or not bool(man.call("can_hold_up", Progress.has("negotiator"))):
+		held_man = null
+		held_for = 0.0
+		return
+	if man != held_man:
+		held_man = man
+		held_for = 0.0
+	held_for += delta
+	if held_for >= HOLD_UP_TIME:
+		man.call("hold_up", player.global_position)
+		held_man = null
+		held_for = 0.0
+
+# He hands over what he carries and says where things are kept. A negotiator
+# gets the terminal codes out of him too.
+func question(man: Node3D) -> void:
+	man.set("questioned", true)
+	var got: PackedStringArray = []
+	for key in man.get_meta("keys", []):
+		if not Inventory.has_key(str(key["id"])):
+			Inventory.add_key(str(key["id"]))
+			got.append(str(key["label"]))
+	man.set_meta("keys", [])
+	if Progress.has("negotiator") and not Inventory.has_key("codes"):
+		Inventory.add_key("codes")
+		got.append("the terminal codes")
+	if not informed and not preload("res://scripts/site_intel.gd").has(operation_id):
+		place_tip_beacons()
+	informed = true
+	show_radio("HIM / \"All right, all right. I'll mark your map.\"" + ("" if got.is_empty() else "  AGENT / Got %s." % ", ".join(got)))
+	player.call("play_cue", "latch", 0.4)
+
+func credits_to_hand() -> int:
+	return Campaign.available_credits()
+
 func perform_takedown(mark: Node3D) -> bool:
+	if mark.get("surrendered") == true and mark.get("questioned") != true:
+		question(mark)
+		return true
 	if not bool(mark.call("take_down", player.global_position)):
 		return false
 	player.call("play_cue", "takedown")
@@ -1271,13 +1404,52 @@ func note_breach(kind: String) -> void:
 
 func record_security_alert() -> void:
 	hide_operation_intro()
-	if not alert_announced:
+	quiet_for = 0.0
+	if not alert_announced or stood_down:
 		alert_announced = true
+		stood_down = false
 		if is_instance_valid(security_label):
 			security_label.show()
 			security_label.text = "SECURITY | Full alert recorded, guards on edge"
 			security_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.32))
 		blow_quiet_job.call_deferred()
+
+func bring_dog() -> void:
+	preload("res://scripts/guard_dog.gd").bring(self)
+
+func on_alert() -> bool:
+	return alert_announced and not stood_down
+
+# Somebody is still after him, or somebody is on the way.
+func hunted() -> bool:
+	if is_instance_valid(police) and int(police.get("state")) != 0:
+		return true
+	for member in security_roster():
+		if int(member.get("health")) <= 0 or member.get("surrendered") == true:
+			continue
+		var state := int(member.get("state"))
+		if state == 2 or state == 5 or (state == 3 and member.get("search_from_alert") == true):
+			return true
+		if float(member.get("body_report_remaining")) > 0.0 or (member.get("watching") == true and float(member.get("suspicion")) > 0.0):
+			return true
+	return false
+
+func advance_calm(delta: float) -> void:
+	if not on_alert():
+		return
+	quiet_for = 0.0 if hunted() else quiet_for + delta
+	if quiet_for >= CALM_AFTER:
+		stand_down()
+
+func stand_down() -> void:
+	stood_down = true
+	if is_instance_valid(alarm):
+		alarm.call("silence")
+	show_radio("CONTROL / Nothing more. Back to your rounds, and stay sharp.")
+	if is_instance_valid(security_label):
+		security_label.show()
+		security_label.text = "SECURITY | Alert stood down · guards still wary"
+		security_label.add_theme_color_override("font_color", Color(1.0, 0.76, 0.35))
 
 # Seconds a backup call keeps further calls from being made.
 const BACKUP_COOLDOWN := 25.0
@@ -1448,10 +1620,11 @@ func stack_side_checklist() -> void:
 func show_radio(message: String) -> void:
 	radio_label.text = message
 	radio_remaining = RADIO_DURATION
-	radio_label.show()
+	radio_label.visible = intro_remaining <= 0.0
 
 func advance_radio(delta: float) -> void:
-	if radio_remaining <= 0.0:
+	# It waits its turn behind the title, without losing reading time.
+	if radio_remaining <= 0.0 or intro_remaining > 0.0:
 		return
 	radio_remaining = maxf(0.0, radio_remaining - delta)
 	if radio_remaining <= 0.0:

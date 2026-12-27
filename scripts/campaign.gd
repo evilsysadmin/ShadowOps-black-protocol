@@ -466,7 +466,7 @@ func total_spent() -> int:
 
 func available_credits() -> int:
 	# Someone who bought kit when pay was flat is never left in debt by the lower rates.
-	return maxi(0, earned_credits() - living_costs() + Inventory.sales_total() - total_spent() - Reputation.held_back())
+	return maxi(0, earned_credits() - living_costs() + Inventory.sales_total() - total_spent() - Reputation.held_back() - Inventory.bribes_total())
 
 func archive_intel_price() -> int:
 	# Ownership freezes the historical price and supplier, not today's standing.
@@ -820,7 +820,8 @@ func record_contract(report: Dictionary, operation := Operations.CONTRACT) -> bo
 func record_job(report: Dictionary, operation: String, bonus := 1.0) -> bool:
 	if save_blocked or intel_choice.is_empty() or not valid_field_report(report) or not Jobs.is_job(operation):
 		return false
-	return Jobs.settle(operation, reward_for_completion(true, report, Operations.pay_scale(operation) * bonus * Jobs.terms_factor(operation, report)), Operations.expenses_for(operation))
+	var haggled: float = bonus * load("res://scripts/progress.gd").pay_factor()
+	return Jobs.settle(operation, reward_for_completion(true, report, Operations.pay_scale(operation) * haggled * Jobs.terms_factor(operation, report)), Operations.expenses_for(operation))
 
 # Pier Nine follows the casino: no sponsor, no route, one clean record.
 func record_docks(report: Dictionary) -> bool:

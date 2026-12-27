@@ -16,6 +16,11 @@ const LOOK_MAX := 2.5
 var invert_look := false
 # One-line lessons on the first job.
 var field_tips := true
+# The alarm and police sirens can be switched off for the player's ears: the
+# alarm itself carries on for everybody else.
+var siren_sound := true
+const SIRENS := "sirens"
+const HUSHED_DB := -80.0
 # A browser only goes full screen when asked by hand, so it is kept for desktop builds.
 var fullscreen := false
 # The game's logic costs a browser more than a frame at sixty ticks, and a slow
@@ -40,6 +45,7 @@ func _ready() -> void:
 			look_sensitivity = clampf(float(look), LOOK_MIN, LOOK_MAX)
 		invert_look = config.get_value("controls", "invert_look", false) == true
 		field_tips = config.get_value("game", "field_tips", true) == true
+		siren_sound = config.get_value("audio", "siren_sound", true) == true
 		fullscreen = config.get_value("video", "fullscreen", false) == true
 		if config.has_section_key("video", "light_graphics"):
 			light_graphics = config.get_value("video", "light_graphics", false) == true
@@ -126,6 +132,22 @@ func save_invert_look(on: bool) -> bool:
 func save_field_tips(on: bool) -> bool:
 	field_tips = on
 	return store("game", "field_tips", on)
+
+# A siren player, at the volume it has when it is wanted.
+func add_siren(player: Node) -> void:
+	player.set_meta("loud_db", player.get("volume_db"))
+	player.add_to_group(SIRENS)
+	tune_siren(player)
+
+func tune_siren(player: Node) -> void:
+	player.set("volume_db", float(player.get_meta("loud_db")) if siren_sound else HUSHED_DB)
+
+func save_siren_sound(on: bool) -> bool:
+	siren_sound = on
+	if is_inside_tree():
+		for player in get_tree().get_nodes_in_group(SIRENS):
+			tune_siren(player)
+	return store("audio", "siren_sound", on)
 
 func save_fullscreen(on: bool) -> bool:
 	fullscreen = on

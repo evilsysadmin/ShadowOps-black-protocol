@@ -1,4 +1,9 @@
 {
+ "arrival": [
+  {"tile": "crate_stack", "at": [4.4, 0, 56.6]},
+  {"tile": "crate_stack", "at": [-5.6, 0, 56.4]},
+  {"tile": "pallet", "at": [-6.6, 0, 62.2]}
+ ],
  "ceilings": [
   [
    -27.77,
@@ -574,6 +579,7 @@
   },
   {
    "name": "GuardArchive",
+   "keys": [{"id": "codes", "label": "Security terminal codes", "alts": ["GuardCourtEast", "GuardStables"]}],
    "at": [
     17.0,
     0.05,
@@ -736,7 +742,7 @@
    "keys": [
     {
      "id": "guardroom",
-     "label": "Guard room"
+     "label": "Guard room", "alts": ["GuardPorch", "GuardCourtWest"]
     }
    ]
   }
@@ -2266,7 +2272,7 @@
    "effect": "wipe_footage"
   },
   {
-   "label": "Cut the feast lights",
+   "label": "Pull the feast fuses",
    "action": "Pull the fuses",
    "at": [
     26.14,
@@ -2288,8 +2294,8 @@
     1.25,
     -25.0
    ],
-   "seconds": 3.0,
-   "effect": "alarm_off",
+   "seconds": 8.0,
+   "effect": "alarm_off", "level": 3,
    "face": [
     -1,
     0

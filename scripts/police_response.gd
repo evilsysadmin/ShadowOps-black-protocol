@@ -148,7 +148,7 @@ func _physics_process(delta: float) -> void:
 			if check_clock <= 0.0:
 				check_clock = 0.5
 				var now := mess()
-				if mission.get("alert_announced") == true and now >= MESS_LIMIT and now > forgiven:
+				if mission.get("alert_announced") == true and mission.get("stood_down") != true and now >= MESS_LIMIT and now > forgiven:
 					dial()
 		Call.DIALLING:
 			countdown = maxf(0.0, countdown - delta)
@@ -258,6 +258,7 @@ func sound_siren(at: Vector3) -> void:
 		siren.unit_size = 18.0
 		siren.volume_db = -9.0
 		add_child(siren)
+		GameSettings.add_siren(siren)
 	siren.global_position = at + Vector3(0, 1.6, 0)
 	siren.play()
 	siren_left = SIREN_SECONDS

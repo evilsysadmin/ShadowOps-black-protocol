@@ -64,7 +64,7 @@ const CATALOG := {
 }
 
 # Where the support hand closes on a weapon, in the held prop's frame.
-const DEFAULT_SUPPORT := Vector3(-0.058, -0.030, 0.0)
+const DEFAULT_SUPPORT := Vector3(-0.052, -0.012, 0.052)
 
 static func support_grip(id: String) -> Vector3:
 	return definition(id).get("support", DEFAULT_SUPPORT)
@@ -132,6 +132,13 @@ static func precise(id: String) -> float:
 	return float(definition(id).get("precise", 10.0))
 
 # Recoil left behind by one shot.
+# Which weapon skill steadies it.
+static func kind_of(id: String) -> String:
+	var entry := definition(id)
+	if bool(entry.get("auto", false)):
+		return "automatics"
+	return "longarms" if bool(entry.get("heavy", false)) else "pistols"
+
 static func kick(id: String) -> float:
 	return float(definition(id).get("kick", 0.0))
 

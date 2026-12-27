@@ -1,5 +1,6 @@
 extends Control
 
+const ScreenDress = preload("res://scripts/screen_dress.gd")
 const Typography = preload("res://scripts/typography.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
@@ -21,6 +22,7 @@ func _ready() -> void:
 	backdrop.color = Color(0.055, 0.085, 0.10)
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ScreenDress.apply(self)
 	var scroll := ScrollContainer.new()
 	add_child(scroll)
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

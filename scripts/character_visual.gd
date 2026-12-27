@@ -76,7 +76,7 @@ var impact_direction := Vector2.ZERO
 # A short gesture on top of the walk: "reach" to take something, "lunge" to
 # take a guard down. Startle is the jolt of being found; scan is how much a
 # searching guard sweeps their head about.
-const ACT_SECONDS := {"reach": 0.9, "lunge": 0.65, "toss": 0.5}
+const ACT_SECONDS := {"reach": 0.9, "lunge": 0.65, "toss": 0.5, "kick": 0.7}
 var act_kind := ""
 var act_time := 0.0
 var startle := 0.0
@@ -142,7 +142,7 @@ const AUTHORED_SKIN := Color(0.58, 0.39, 0.29)
 const AUTHORED_HAIR := Color(0.075, 0.060, 0.048)
 const DEFAULT_WEAPON_MODEL := "res://assets/weapons/pistol.glb"
 # Where the pistol's grip sits in the held prop, so the fist closes on it.
-const PISTOL_HOLD := Vector3(-0.028, -0.028, -0.024)
+const PISTOL_HOLD := Vector3(-0.028, -0.012, -0.028)
 # How far that is from where the catalog's foregrips are measured from.
 const HOLD_SHIFT := PISTOL_HOLD - Vector3(0.0, 0.045, -0.020)
 const LONG_ARM_MODELS := ["mg_field.glb", "rifle_marksman.glb", "launcher_rocket.glb"]
@@ -187,7 +187,7 @@ const DETAIL_PARTS := ["GloveCuffL", "GloveCuffR", "ChinStrap", "GoggleStrap", "
 const DETAIL_RANGE := 15.0
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
-	"agent": {"drop": [], "add": [], "limb_add": []},
+	"agent": {"drop": [], "add": [], "limb_add": [], "hair": Color(0.115, 0.078, 0.052)},
 	# A guard's clothes are chosen by kit_list(); only his colouring comes from here.
 	"guard": {"drop": [], "add": [], "limb_add": [], "skin": Color(0.46, 0.30, 0.22)},
 	"clerk": {"drop": [], "add": ["Bun", "NameBadge"], "limb_add": [],
@@ -502,6 +502,7 @@ func strip_uniform() -> void:
 	if stripped:
 		return
 	stripped = true
+	release_skin()
 	# A ragdoll carries the limbs off with it, and bakes under its own root.
 	var roots: Array[Node3D] = [self]
 	if ragdoll != null and is_instance_valid(ragdoll):
@@ -658,6 +659,9 @@ func attach_hand(tag: String, elbow: Node3D, tints: Dictionary) -> void:
 	attach_part(fitted("Hand", tag), elbow, tints, "Hand" + tag)
 	attach_part(fitted("OpenHand", tag), elbow, tints, "OpenHand" + tag)
 	grip_hands.append(elbow.get_node("AuthoredHand" + tag))
+	# Closed round a grip the hand reads small: grown about the palm, so it stays put.
+	grip_hands[-1].scale = Vector3.ONE * GRIP_HAND_SCALE
+	grip_hands[-1].position = Vector3(0, -PALM_REACH, 0) * (1.0 - GRIP_HAND_SCALE)
 	idle_hands.append(elbow.get_node("AuthoredOpenHand" + tag))
 
 # A hand closes only when there is something in it. The left one also goes to
@@ -665,7 +669,7 @@ func attach_hand(tag: String, elbow: Node3D, tints: Dictionary) -> void:
 func show_hands() -> void:
 	if grip_hands.size() < 2:
 		return
-	var both := hauling or act_kind == "lunge" or reload_pose > 0.15 or clear_clock >= 0.0
+	var both := hauling or act_kind == "lunge" or act_kind == "kick" or reload_pose > 0.15 or clear_clock >= 0.0
 	var closed: Array[bool] = [both or aim_blend > 0.15 or torch_blend > 0.15,
 		both or (held_prop != null and held_prop.visible)]
 	for i in 2:
@@ -693,6 +697,30 @@ func merge_all() -> void:
 # Set by the scenery's people (guards, civilians), who are drawn by the dozen: the
 # figure keeps its joints, only its pieces are merged. Portraits keep named pieces.
 var merge_parts := false
+
+const FigureSkin = preload("res://scripts/figure_skin.gd")
+var figure_skin: Skeleton3D
+var skin_tried := false
+
+# Built on the first tick, when the figure is fully dressed.
+func _physics_process(_delta: float) -> void:
+	if skin_tried or not merge_parts or not GameSettings.light_graphics or collapsing or stripped:
+		return
+	skin_tried = true
+	var hosts := joint_hosts()
+	hosts.append(hips)
+	var skipped: Array = []
+	skipped.append_array(hem_pieces)
+	skipped.append_array(face_pieces)
+	skipped.append_array(grip_hands)
+	skipped.append_array(idle_hands)
+	figure_skin = FigureSkin.attach(self, hosts, skipped)
+
+func release_skin() -> void:
+	skin_tried = true
+	if is_instance_valid(figure_skin):
+		figure_skin.release()
+	figure_skin = null
 
 # The player's own figure keeps the pieces that move by themselves (his jacket's
 # hem, his face); of the rest, those with one finish are one draw. He is always on
@@ -1458,6 +1486,7 @@ static func impact_angles(direction: Vector2) -> Vector3:
 func begin_collapse(local_travel := Vector2.ZERO, pose_seed := 0) -> void:
 	if collapsing:
 		return
+	release_skin()
 	collapsing = true
 	collapse_elapsed = 0.0
 	shot_pose = 0.0
@@ -1726,7 +1755,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	var act := Vector2.ZERO
 	if act_kind != "":
 		act_time += delta
-		act = act_envelope(act_kind, act_time)
+		# A kick is all legs and balance; it has its own pose.
+		if act_kind != "kick":
+			act = act_envelope(act_kind, act_time)
 		if act_time >= float(ACT_SECONDS.get(act_kind, 0.0)):
 			act_kind = ""
 	var act_weight := (1.0 - aim_blend) * (1.0 - reload_pose) * (1.0 - stance * 0.4)
@@ -1860,6 +1891,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 			shoulders[i].rotation.x += (1.05 if not lunging else 1.25) * act.x * used * act_weight
 			elbows[i].rotation.x += (0.35 * act.x + 0.95 * act.y) * used * act_weight
 		shoulders[i].rotation.z += (0.20 if i == 0 else -0.20) * jolt
+	kick_pose()
 	sway_hem(gait_weight)
 	carry_torch(blend)
 	carry_smoke(delta, blend)
@@ -1876,6 +1908,36 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		end_clear()
 	clear_jam(delta)
 	show_hands()
+
+# How far into a kick: x the knee brought up, y the leg driven out.
+static func kick_envelope(seconds: float) -> Vector2:
+	var length: float = ACT_SECONDS["kick"]
+	if seconds < 0.0 or seconds >= length:
+		return Vector2.ZERO
+	var t := seconds / length
+	return Vector2(smoothstep(0.0, 0.22, t) * (1.0 - smoothstep(0.66, 1.0, t)), smoothstep(0.22, 0.34, t) * (1.0 - smoothstep(0.46, 0.66, t)))
+
+# A front kick off the right leg: knee up, heel driven into the door by the
+# lock, and back under him. He leans away from it, arms out for balance.
+func kick_pose() -> void:
+	if act_kind != "kick":
+		return
+	var pose := kick_envelope(act_time)
+	var up := pose.x
+	var out := pose.y
+	hips.position.y -= 0.03 * up
+	torso.rotation.x += 0.10 * up + 0.28 * out
+	head.rotation.x -= 0.08 * up + 0.22 * out
+	thighs[1].rotation.x = lerpf(thighs[1].rotation.x, lerpf(1.25, 1.50, out), up)
+	knees[1].rotation.x = lerpf(knees[1].rotation.x, lerpf(-1.85, -0.08, out), up)
+	ankles[1].rotation.x = lerpf(ankles[1].rotation.x, 0.30, up)
+	knees[0].rotation.x -= 0.22 * up
+	thighs[0].rotation.x += 0.08 * up
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		shoulders[i].rotation.x += (0.55 if i == 0 else -0.35) * up
+		shoulders[i].rotation.z += side * 0.42 * up
+		elbows[i].rotation.x += 0.60 * up
 
 # The left arm holds the torch level; with the sights up it goes to the gun as
 # usual and the torch rides along under it.
@@ -2125,8 +2187,9 @@ func solve_arm(side: int, target: Vector3, pole: Vector3, weight: float) -> void
 
 # Where the support hand closes on the gun, in the gun's own frame: against its
 # left face, just ahead of the grip. Palm centre sits this far down the forearm.
-const SUPPORT_GRIP := Vector3(-0.058, -0.030, 0.0)
+const SUPPORT_GRIP := Vector3(-0.052, -0.012, 0.052)
 const PALM_REACH := 0.31
+const GRIP_HAND_SCALE := 1.1
 # How far the chest ends up turned from the target (hips -0.55 plus torso +0.34).
 const WEAVER_BLADE := 0.21
 

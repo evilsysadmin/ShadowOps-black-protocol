@@ -17,6 +17,7 @@ func _ready() -> void:
 		printerr("Campaign regression requires the isolated smoke runner.")
 		get_tree().quit(2)
 		return
+	preload("res://scripts/shuffle.gd").enabled = false
 	call_deferred("run_regression")
 
 func check(condition: bool, message: String) -> void:
@@ -79,6 +80,88 @@ func check_idle_hands(script: GDScript) -> void:
 	bystander.build(Color.BLACK, Color.BLACK)
 	check(bystander.grip_hands.is_empty() and bystander.find_child("AuthoredHandR", true, false) != null, "a bystander has one relaxed pair")
 	bystander.free()
+
+# The sights sway until the hand knows the gun; gunsmith and negotiator pay off.
+func check_handling() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	var Weapons := preload("res://scripts/weapons.gd")
+	var Inventory := preload("res://scripts/inventory.gd")
+	Progress.ensure()
+	var before := [Progress.ranks.duplicate(), Progress.owned.duplicate()]
+	Progress.ranks = {}
+	Progress.owned.clear()
+	check(Weapons.kind_of("service_pistol") == "pistols" and Weapons.kind_of("compact_smg") == "automatics" and Weapons.kind_of("field_mg") == "automatics" and Weapons.kind_of("marksman_rifle") == "longarms" and Weapons.kind_of("rocket_launcher") == "longarms", "every weapon has its skill")
+	var raw := Progress.sway("pistols")
+	check(raw > 0.0 and Progress.sway("longarms") > raw, "untrained sights wander, a long gun's more")
+	Progress.ranks = {"pistols": 2}
+	check(Progress.sway("pistols") < raw * 0.6 and Progress.sway("longarms") > raw, "a weapon skill steadies its own kind only")
+	Progress.ranks = {"pistols": 3, "aim": 5}
+	check(Progress.sway("pistols") == 0.0, "full skill and full marksmanship hold them still")
+	check(is_equal_approx(Progress.pay_factor(), 1.0) and is_equal_approx(Inventory.maintain_cap(), Inventory.MAINTAIN_CAP), "nothing is free without the skills")
+	Progress.owned.assign(["gunsmith", "negotiator"])
+	check(is_equal_approx(Progress.pay_factor(), 1.15) and is_equal_approx(Inventory.maintain_cap(), Inventory.GUNSMITH_CAP), "a gunsmith cleans further and a negotiator is paid more")
+	Progress.ranks = before[0]
+	Progress.owned.assign(before[1])
+
+# Hacking opens the terminals, electronics rigs the fuses and medicine needs no kit.
+func check_trades() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	Progress.ensure()
+	var learnt: Array = Progress.owned.duplicate()
+	Progress.owned.clear()
+	var side: Node3D = preload("res://scripts/side_objectives.gd").new()
+	var Inventory := preload("res://scripts/inventory.gd")
+	var keys: Array = Inventory.session["keys"].duplicate()
+	Inventory.session["keys"].clear()
+	var job := {"effect": "alarm_off", "level": 2}
+	check(side.shut_out(job) and not side.shut_out({"effect": "blackout"}) and not side.shut_out({"effect": "wipe_footage"}), "a terminal shuts out the untrained, a fuse box and a tape do not")
+	Progress.owned.assign(["hacking_1"])
+	check(side.shut_out(job) and not side.shut_out({"effect": "cctv_off", "level": 1}), "a rank short of its level is not enough")
+	Progress.owned.assign(["hacking_1", "hacking_2"])
+	check(not side.shut_out(job) and is_equal_approx(Progress.hack_factor(2), 1.0) and Progress.hack_factor(1) < 1.0, "its level works it, and a higher one hurries a lesser terminal")
+	Progress.owned.clear()
+	Inventory.add_key("codes")
+	check(not side.shut_out(job), "and so do the codes, with no skill at all")
+	Inventory.session["keys"].assign(keys)
+	side.free()
+	check_no_skill_walls()
+	var supplies: Node3D = preload("res://scripts/first_aid.gd").new()
+	var agent := CharacterBody3D.new()
+	agent.set_script(preload("res://scripts/agent.gd"))
+	agent.set("field_mode", false)
+	add_child(agent)
+	agent.set_physics_process(false)
+	agent.set("health", 30)
+	check(supplies.patch(agent, true, 1.0) == "", "no patching up without the training")
+	Progress.owned.assign(["field_medic", "medicine"])
+	check(supplies.patch(agent, false, 0.1).contains("Patch yourself up"), "a medic is offered it")
+	supplies.patch(agent, true, 2.0)
+	agent.set("health", 20)
+	check(supplies.patch(agent, false, 0.1).contains("Patch yourself up") and supplies.patching == 0.0, "a hit loses the work")
+	supplies.patch(agent, true, 2.0)
+	supplies.patch(agent, false, 4.0)
+	check(int(agent.get("health")) == 60 and supplies.patched and supplies.patch(agent, true, 9.0) == "", "it heals once a job")
+	agent.queue_free()
+	supplies.free()
+	Progress.owned.assign(learnt)
+
+# On every site, whatever a skill opens can also be had another way.
+func check_no_skill_walls() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	for file in DirAccess.get_files_at("res://data/maps"):
+		if not file.ends_with(".json"):
+			continue
+		var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/" + file))
+		var carried := {}
+		for guard in map.get("guards", []):
+			for key in guard.get("keys", []):
+				carried[str(key["id"])] = true
+		for door in map.get("doors", []):
+			var key := str(door.get("key", ""))
+			if key != "" and Progress.lock_level(key) > 1:
+				check(carried.has(key), "%s: the key to %s is on somebody" % [file, door.get("label", key)])
+		if map.get("side_objectives", []).any(func(job): return job.get("effect", "") in ["alarm_off", "cctv_off"]):
+			check(carried.has("codes"), file + ": the terminal codes are on somebody")
 
 func check_authored_agent() -> void:
 	var script := preload("res://scripts/character_visual.gd")
@@ -1015,6 +1098,22 @@ func run_regression() -> void:
 	check_hideout()
 	check_site_intel()
 	await check_progress()
+	check_handling()
+	check_trades()
+	check_sirens()
+	await check_radio_checks()
+	await check_hold_up()
+	await check_shuffle()
+	await check_hip_fire()
+	await check_alarm_cooldown()
+	await check_nav_grid()
+	await check_short_round()
+	await check_coffee()
+	await check_failed_route()
+	await check_guard_dog()
+	await check_binoculars()
+	await check_insider()
+	check_job_score()
 	check_issued_wear()
 	check_sidearm()
 	await check_night_visit()
@@ -1267,6 +1366,9 @@ func check_archive_route(choice: String, expected: Vector3) -> void:
 		var subtitle: Label = mission.get("intro_subtitle")
 		check(is_instance_valid(title_card) and title_card.mouse_filter == Control.MOUSE_FILTER_IGNORE, "intro is a passive overlay")
 		check(title_label.text == "SILENT ARCHIVE" and subtitle.text.contains("SERVICE ACCESS" if choice == "share" else "MAIN ACCESS"), "intro uses actual archive entry")
+		var held: Label = mission.get("radio_label")
+		check(not held.visible and not held.text.is_empty(), "the handler waits while the title is up")
+		check(TouchControls.active or mission.get("side").checklist.text.ends_with("[O] shows all"), "the job list starts folded")
 		mission.call("advance_operation_intro", 2.4)
 		check(title_card.visible and title_card.modulate.a < 1.0, "title fades without stopping gameplay")
 		mission.call("advance_operation_intro", 1.0)
@@ -2084,7 +2186,8 @@ func check_progress() -> void:
 	var doors := Doors.new()
 	room.add_child(doors)
 	doors.setup([{"at": [0, 0, -1.2], "width": 1.4, "label": "Vault", "lock": "key", "key": "vault"},
-		{"at": [8, 0, -1.2], "width": 1.4, "label": "Lab", "lock": "key", "key": "lab"}])
+		{"at": [8, 0, -1.2], "width": 1.4, "label": "Lab", "lock": "key", "key": "lab"},
+		{"at": [16, 0, -1.2], "width": 1.4, "label": "Yard", "lock": "key", "key": "yard"}])
 	check(doors.doors[0]["level"] == 3 and doors.doors[1]["level"] == 2, "a lock's level follows its key")
 	Progress.owned.clear()
 	check(doors.offer(agent, false, true, 30.0).contains("(you pick level 1)") and doors.doors[0]["locked"], "a lock above the agent does not give")
@@ -2096,11 +2199,14 @@ func check_progress() -> void:
 	agent.global_position = Vector3(8, 0, 0)
 	Progress.owned.clear()
 	doors.offer(agent, false, false, 0.1, true)
-	check(doors.doors[1]["locked"], "no boot without the training")
-	Progress.owned.assign(["breacher"])
-	check(doors.offer(agent, false, false, 0.1).contains("[G] Kick it in"), "a breacher is offered the boot")
+	check(doors.doors[1]["locked"], "a plain boot does not take a level 2 lock")
+	check(Progress.has("kick") and Progress.why_not("kick") == "Learned" and not Progress.SKILLS.has("breacher"), "everyone can kick from the start, and nothing upgrades it")
+	Progress.owned.assign(["lockpick_1", "lockpick_2"])
+	check(not doors.offer(agent, false, false, 0.1).contains("Kick"), "no skill puts a boot on a level 2 door")
+	agent.global_position = Vector3(16, 0, 0)
+	Progress.owned.clear()
 	doors.offer(agent, false, false, 0.1, true)
-	check(not doors.doors[1]["locked"], "and takes the door")
+	check(not doors.doors[2]["locked"] and float(doors.doors[2]["open"]) == 0.0, "a plain boot takes a level 1 lock, and the leaf waits for it to land")
 	room.queue_free()
 	await get_tree().process_frame
 
@@ -3704,6 +3810,10 @@ func check_level_jobs(level: String, expected: int) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	check(side.jobs.size() == expected, "%s lists %d optional jobs" % [level, expected])
+	var Progress := preload("res://scripts/progress.gd")
+	Progress.ensure()
+	var learnt: Array = Progress.owned.duplicate()
+	Progress.owned.assign(["hacking_1", "hacking_2", "hacking_3"])
 	check(side.checklist.visible == (expected > 0), level + " shows a checklist only when there are jobs")
 	var body: CollisionShape3D = agent.find_children("*", "CollisionShape3D", false, false)[0]
 	for i in range(side.jobs.size()):
@@ -3734,9 +3844,537 @@ func check_level_jobs(level: String, expected: int) -> void:
 		if job["effect"] == "blackout":
 			var dead := scene.find_children("*", "OmniLight3D", true, false).filter(func(lamp): return not lamp.visible)
 			check(not dead.is_empty(), level + ": pulling the fuses puts lamps out")
+			var on_grid := scene.find_children("*", "OmniLight3D", true, false).filter(func(lamp): return lamp.visible and not lamp.is_in_group("off_grid"))
+			check(on_grid.is_empty(), level + ": and none on the grid is left burning")
+			var glows: Array = preload("res://scripts/side_objectives.gd").glowing(scene)
+			check(not glows.is_empty() and glows.all(func(material): return material.emission_energy_multiplier < 0.1), level + ": glowing fittings go dark with them")
 	check(side.call("done_count") == expected, level + ": every optional job can be completed")
+	Progress.owned.assign(learnt)
 	scene.queue_free()
 	await get_tree().process_frame
+
+# On light graphics a person is one skinned mesh per material; anything that
+# changes him gets his pieces back first.
+func check_figure_skin() -> void:
+	var was := GameSettings.light_graphics
+	GameSettings.light_graphics = true
+	var rig: Node3D = preload("res://scripts/character_visual.gd").new()
+	rig.merge_parts = true
+	add_child(rig)
+	rig.build(Color(0.2, 0.3, 0.25), Color(0.1, 0.12, 0.12))
+	var drawn := func() -> int:
+		return rig.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.is_visible_in_tree()).size()
+	var pieces: int = drawn.call()
+	rig._physics_process(0.016)
+	var skin: Skeleton3D = rig.figure_skin
+	check(skin != null and drawn.call() < pieces * 3 / 4, "a figure on light graphics is drawn in far fewer pieces")
+	if skin != null:
+		rig.torso.rotation.x = 0.4
+		skin.follow()
+		var at: Transform3D = rig.hips.transform * rig.torso.transform
+		check(skin.get_bone_pose(rig.joint_hosts().find(rig.torso)).is_equal_approx(at) or skin.get_bone_pose(rig.joint_hosts().find(rig.torso)).is_equal_approx(rig.torso.transform), "its bones follow the joints")
+	rig.begin_collapse()
+	check(rig.figure_skin == null and rig.find_children("*", "Skeleton3D", true, false).is_empty() and drawn.call() == pieces, "a falling figure has its own pieces back")
+	rig.free()
+	GameSettings.light_graphics = was
+
+# A man put down stops answering: somebody goes to look, unless a negotiator
+# answers for him, and with nobody left a car comes.
+func check_radio_checks() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	var RadioCheck := preload("res://scripts/radio_check.gd")
+	Progress.ensure()
+	var learnt: Array = Progress.owned.duplicate()
+	Progress.owned.clear()
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	var roster: Array = mission.call("security_roster")
+	for member in roster:
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	var checks := RadioCheck.new()
+	var victim: Node3D = hotel.get_node("GuardBack")
+	victim.call("fall", Vector3.FORWARD)
+	checks.advance(0.1, mission)
+	checks.advance(RadioCheck.FIRST - 1.0, mission)
+	check(checks.calling == 0, "Control gives him a while")
+	checks.advance(2.0, mission)
+	check(checks.calling == victim.get_instance_id() and not checks.answerable(), "then asks, and the untrained cannot answer")
+	Progress.owned.assign(["negotiator"])
+	check(checks.answerable() and checks.answer(mission) and checks.calling == 0, "a negotiator answers for him")
+	checks.advance(RadioCheck.AGAIN + 1.0, mission)
+	check(checks.calling == victim.get_instance_id() and not checks.answerable(), "but only once")
+	checks.advance(RadioCheck.WAIT + 0.1, mission)
+	var sent := roster.filter(func(member) -> bool: return int(member.get("state")) == 3)
+	check(sent.size() == 1 and sent[0] != victim, "nobody answers, so one man goes to look")
+	for member in roster:
+		if int(member.get("health")) > 0:
+			member.call("fall", Vector3.FORWARD)
+	var lonely := RadioCheck.new()
+	lonely.advance(0.1, mission)
+	lonely.advance(RadioCheck.FIRST + 1.0, mission)
+	lonely.advance(RadioCheck.WAIT + 0.1, mission)
+	var alarm: Variant = mission.get("alarm")
+	check(is_instance_valid(alarm) and bool(alarm.get("ringing")), "with nobody left to send, the alarm goes and a car is called")
+	Progress.owned.assign(learnt)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+# A gun on a lone green guard puts his hands up; questioned, he hands over what
+# he knows, and only then can he be put out.
+func check_hold_up() -> void:
+	var Progress := preload("res://scripts/progress.gd")
+	var Inventory := preload("res://scripts/inventory.gd")
+	Progress.ensure()
+	var learnt: Array = Progress.owned.duplicate()
+	var keys: Array = Inventory.session["keys"].duplicate()
+	Progress.owned.clear()
+	Inventory.session["keys"].clear()
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	var man: Node3D = hotel.get_node("GuardBack")
+	var friend: Node3D = hotel.get_node("GuardService")
+	man.set("rank", "rookie")
+	man.set("kind", "patrol")
+	man.global_position = Vector3(-8.0, 0.05, -15.0)
+	friend.global_position = man.global_position + Vector3(3.0, 0.0, 0.0)
+	check(not bool(man.call("can_hold_up", false)), "nobody gives up with a friend beside him")
+	for member in mission.call("security_roster"):
+		if member != man:
+			(member as Node3D).global_position = Vector3(40.0, 0.05, 40.0)
+	man.set("rank", "veteran")
+	check(not bool(man.call("can_hold_up", false)) and bool(man.call("can_hold_up", true)), "an old hand only listens to a negotiator")
+	man.set("rank", "sergeant")
+	check(not bool(man.call("can_hold_up", true)), "a sergeant never")
+	man.set("rank", "rookie")
+	mission.call("advance_hold_up", 0.3, man)
+	check(man.get("surrendered") != true, "it takes a moment")
+	mission.call("advance_hold_up", 0.4, man)
+	check(man.get("surrendered") == true and man.get("disarmed") == true and not bool(man.call("can_hold_up", false)), "then his hands go up")
+	var Awareness := preload("res://scripts/awareness_hud.gd")
+	check(float(Awareness.worst(mission.call("security_roster"))["level"]) < 0.01 and not bool(mission.call("under_fire")) and preload("res://scripts/field_overlay.gd").mood_of(man) == "", "with his hands up he is nobody's alert")
+	man.set_meta("keys", [{"id": "hold_up_test", "label": "a test key"}])
+	check(mission.call("perform_takedown", man) and int(man.get("health")) > 0 and man.get("questioned") == true and Inventory.has_key("hold_up_test") and mission.get("informed") == true and not Inventory.has_key("codes"), "the first E questions him")
+	man.set("facing", Vector3.RIGHT)
+	(hotel.get_node("Agent") as Node3D).global_position = man.global_position + Vector3(1.0, 0.0, 0.0)
+	check(mission.call("perform_takedown", man) and int(man.get("health")) == 0, "the second puts him out")
+	Progress.owned.assign(learnt)
+	Inventory.session["keys"].assign(keys)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_shuffle() -> void:
+	var Shuffle := preload("res://scripts/shuffle.gd")
+	var level_map := preload("res://scripts/level_map.gd")
+	var Operations := preload("res://scripts/operation_catalog.gd")
+	for file_name in DirAccess.get_files_at("res://data/maps"):
+		var guards: Array = level_map.read("res://data/maps/" + file_name).get("guards", [])
+		var bare := guards.filter(func(entry): return entry.get("keys", []).is_empty()).map(func(entry): return str(entry["name"]))
+		for entry in guards:
+			for key in entry.get("keys", []):
+				for other in key.get("alts", []):
+					check(str(other) in bare, "%s: %s can take a key off %s" % [file_name, other, entry["name"]])
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	var roster := {}
+	var posts := {}
+	var held := {}
+	for member in mission.call("security_roster"):
+		roster[str(member.name)] = member
+		posts[str(member.name)] = (member as Node3D).global_position
+		for key in member.get_meta("keys", []):
+			held[str(key["id"])] = str(member.name)
+	check(Shuffle.draw() == 0, "tests play the file's layout")
+	Shuffle.apply(mission, 0)
+	check(roster.values().all(func(member): return (member as Node3D).global_position == posts[str(member.name)]), "which moves nobody")
+	var entries: Array = level_map.read(Operations.map_for(str(mission.get("operation_id")))).get("guards", [])
+	var takers := {}
+	for entry in entries:
+		for key in entry.get("keys", []):
+			takers[str(key["id"])] = [str(entry["name"])] + key.get("alts", [])
+	var moved_keys := {}
+	var moved_men := {}
+	var agent := hotel.get_node("Agent") as Node3D
+	var first_round := {}
+	for seed_value in range(1, 13):
+		for name in roster:
+			(roster[name] as Node3D).global_position = posts[name]
+			roster[name].set_meta("keys", [])
+		for entry in entries:
+			roster[str(entry["name"])].set_meta("keys", entry.get("keys", []))
+		Shuffle.apply(mission, seed_value)
+		var carried := {}
+		for name in roster:
+			var man := roster[name] as Node3D
+			for key in man.get_meta("keys", []):
+				var id := str(key["id"])
+				check(not carried.has(id) and name in takers[id], "seed %d: one %s key, with a man named for it" % [seed_value, id])
+				carried[id] = name
+				if name != held[id]:
+					moved_keys[id] = true
+			if man.global_position != posts[name]:
+				moved_men[name] = true
+				check(man.global_position.distance_to(agent.global_position) >= minf(Shuffle.CLEAR, (posts[name] as Vector3).distance_to(agent.global_position)) - 0.01, "seed %d: %s does not start on top of the agent" % [seed_value, name])
+		check(carried.size() == held.size(), "seed %d: no key is lost" % seed_value)
+		if seed_value == 3:
+			first_round = carried
+	check(moved_keys.size() >= 3 and moved_men.size() >= 8, "runs differ: %d keys and %d men move" % [moved_keys.size(), moved_men.size()])
+	for name in roster:
+		roster[name].set_meta("keys", [])
+	for entry in entries:
+		roster[str(entry["name"])].set_meta("keys", entry.get("keys", []))
+	Shuffle.apply(mission, 3)
+	var again := {}
+	for name in roster:
+		for key in roster[name].get_meta("keys", []):
+			again[str(key["id"])] = name
+	check(again == first_round, "the same run comes back the same, for the checkpoint")
+	var jobs: Array = [{"effect": "alarm_off", "level": 3, "label": "a"}, {"effect": "alarm_off", "level": 1, "label": "b"}]
+	var harder := false
+	for seed_value in range(1, 30):
+		var tonight := jobs.duplicate(true)
+		Shuffle.harden(tonight, seed_value)
+		check(int(tonight[0]["level"]) == 3 and int(tonight[1]["level"]) in [1, 2], "a terminal is at most a level harder")
+		harder = harder or int(tonight[1]["level"]) == 2
+	check(harder, "and some nights it is")
+	Shuffle.current = 0
+	hotel.queue_free()
+	await get_tree().process_frame
+
+# The grid only asks the physics near something solid; it must come out the same
+# as asking every cell.
+func check_nav_grid() -> void:
+	var NavGrid := preload("res://scripts/nav_grid.gd")
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	for i in 2:
+		await get_tree().physics_frame
+	var navigator: RefCounted = NavGrid.new()
+	navigator.call("build", hotel)
+	var grid: AStarGrid2D = navigator.get("grid")
+	var query: PhysicsShapeQueryParameters3D = navigator.get("query")
+	(navigator.get("shape") as CapsuleShape3D).radius = NavGrid.CELL_RADIUS
+	var space := hotel.get_world_3d().direct_space_state
+	var wrong := 0
+	for x in range(grid.region.position.x, grid.region.end.x):
+		for y in range(grid.region.position.y, grid.region.end.y):
+			query.transform.origin = Vector3(x * NavGrid.CELL, 0.95, y * NavGrid.CELL)
+			if space.intersect_shape(query, 1).is_empty() == grid.is_point_solid(Vector2i(x, y)):
+				wrong += 1
+	check(wrong == 0, "the quick walkable map matches the full one (%d cells differ)" % wrong)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_short_round() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	agent.set_physics_process(false)
+	for i in 2:
+		await get_tree().physics_frame
+	var muzzle := agent.global_position + Vector3(0, 1.45, 0)
+	var landed: Vector3 = agent.get("combat").call("fall_short", muzzle, Vector3.FORWARD, 12.0)
+	check(landed.y < muzzle.y - 1.0 and absf((muzzle.z - landed.z) - 12.0) < 0.1, "a spent round drops to the ground where its reach ends (%s from %s)" % [landed, muzzle])
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_coffee() -> void:
+	for scene in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town"]:
+		var site: Node3D = load("res://scenes/%s.tscn" % scene).instantiate()
+		add_child(site)
+		var mission: Node = site.get_node("Mission")
+		mission.set_physics_process(false)
+		for member in mission.call("security_roster"):
+			member.set_physics_process(false)
+		for i in 2:
+			await get_tree().physics_frame
+		var coffee: Node = mission.get("coffee")
+		coffee.set_physics_process(false)
+		if not coffee.get("placed"):
+			coffee.call("set_out")
+		var pots: Array = coffee.get("pots")
+		check(not pots.is_empty(), "%s has somewhere the guards take coffee" % scene)
+		if scene == "hotel" and not pots.is_empty():
+			var pot: Dictionary = pots[0]
+			var man: Node3D = pot["man"]
+			var agent: Node3D = site.get_node("Agent")
+			agent.global_position = pot["at"] + Vector3(0.4, 0.0, 0.0)
+			man.global_position = pot["at"] + Vector3(8.0, 0.0, 0.0)
+			man.set("watching", false)
+			check(str(coffee.call("offer", false)).begins_with("[E]"), "the pot can be dosed with nobody about")
+			coffee.call("offer", true)
+			check(bool(pot["drugged"]) and int(coffee.get("drops_left")) == 0 and str(coffee.call("offer", false)) == "", "one dose a job")
+			coffee.call("advance", 20.0)
+			check(int(man.get("health")) > 0, "nothing happens until he drinks")
+			man.global_position = pot["at"]
+			coffee.call("advance", 0.1)
+			coffee.call("advance", 8.0)
+			check(int(man.get("health")) > 0, "it takes a little while")
+			coffee.call("advance", 2.0)
+			check(int(man.get("health")) == 0 and man.has_meta("asleep") and not bool(mission.get("alert_announced")), "then he sleeps, with no alarm")
+		site.queue_free()
+		await get_tree().process_frame
+
+func check_failed_route() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	mission.set("stage", 3)
+	mission.set("failure_reason", "Agent incapacitated")
+	var press := InputEventKey.new()
+	press.physical_keycode = KEY_V
+	press.pressed = true
+	mission.call("_unhandled_input", press)
+	check(bool(mission.call("debrief_open")) and str(mission.call("debrief_facts")["failed"]) == "Agent incapacitated" and int(mission.call("debrief_facts")["rating"]) == -1, "a failed job can show the route taken")
+	press.physical_keycode = KEY_SPACE
+	mission.call("_unhandled_input", press)
+	check(not bool(mission.call("debrief_open")) and (mission.call("touch_choices") as Array).any(func(choice): return choice[1] == KEY_V), "and Space goes back to the choices")
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_binoculars() -> void:
+	var villa: Node3D = preload("res://scenes/villa.tscn").instantiate()
+	add_child(villa)
+	var mission: Node = villa.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	for i in 3:
+		await get_tree().physics_frame
+	var agent: CharacterBody3D = villa.get_node("Agent")
+	agent.set_physics_process(false)
+	agent.set("controls_enabled", true)
+	agent.velocity = Vector3.ZERO
+	var glasses: CanvasLayer = agent.get("binoculars")
+	glasses.set_process(false)
+	var man: Node3D = mission.call("security_roster")[0]
+	# High above the site, where nothing stands between them.
+	agent.global_position = Vector3(40.0, 30.0, 40.0)
+	man.global_position = Vector3(40.0, 30.0, 15.0)
+	var camera: Camera3D = agent.get("camera")
+	await get_tree().physics_frame
+	camera.look_at(glasses.call("chest", man))
+	glasses.call("toggle")
+	glasses.set_process(false)
+	check(bool(glasses.get("up")) and glasses.call("in_view") == man, "the glasses find the man in the middle of the view")
+	glasses.call("advance", 0.2)
+	check(not man.has_meta("marked"), "a glance is not enough to mark him")
+	glasses.call("advance", 2.0)
+	var map: CanvasLayer = load("res://scripts/tactical_map.gd").new()
+	villa.add_child(map)
+	check(man.has_meta("marked") and man in (map.call("marked", mission) as Array), "held in view, he is marked and on the map")
+	agent.velocity = Vector3(2.0, 0.0, 0.0)
+	glasses.call("advance", 0.1)
+	check(not bool(glasses.get("up")), "walking off lowers them")
+	glasses.call("toggle")
+	check(not bool(glasses.get("up")), "and they cannot be raised on the move")
+	map.queue_free()
+	villa.queue_free()
+	await get_tree().process_frame
+
+func check_insider() -> void:
+	var Inventory := preload("res://scripts/inventory.gd")
+	var villa: Node3D = preload("res://scenes/villa.tscn").instantiate()
+	add_child(villa)
+	var mission: Node = villa.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	for i in 3:
+		await get_tree().physics_frame
+	var agent: CharacterBody3D = villa.get_node("Agent")
+	agent.set_physics_process(false)
+	var insider: Node3D = mission.get("insider")
+	insider.call("offer", false)
+	var person: Node3D = insider.get("person")
+	check(person != null and str(person.get("look")) != "guest", "one of the staff can be bought")
+	if person != null:
+		person.set_physics_process(false)
+		agent.global_position = person.global_position + Vector3(1.0, 0.0, 0.0)
+		agent.set("weapon_drawn", false)
+		var paid := Inventory.bribes_total()
+		var cost: int = insider.call("price")
+		var funds: int = mission.call("credits_to_hand")
+		var said: String = insider.call("offer", false)
+		if funds < cost:
+			check("do not have" in said and not bool(insider.get("done")), "with no money there is no deal, and nothing else is shut")
+			Inventory.bribes = paid - (cost - funds)
+			funds = mission.call("credits_to_hand")
+		check(funds >= cost and "[E]" in str(insider.call("offer", false)), "with the money there is an offer")
+		var before := Inventory.bribes_total()
+		insider.call("offer", true)
+		check(bool(insider.get("done")) and Inventory.bribes_total() == before + cost, "the money is paid once")
+		var walkers: Array = mission.call("security_roster").filter(func(man: Node) -> bool: return man.get("kind") == "patrol")
+		check(not walkers.is_empty() and walkers.all(func(man: Node) -> bool: return man.has_meta("marked")), "and the patrols are marked for the map")
+		check(str(insider.call("offer", true)) == "" and Inventory.bribes_total() == before + cost, "no second sale")
+		Inventory.bribes = paid
+		Inventory.save()
+	villa.queue_free()
+	await get_tree().process_frame
+
+func check_job_score() -> void:
+	var Records := preload("res://scripts/field_records.gd")
+	var clean := {"seconds": 200, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	check(Records.score(clean, 0, 300, 3, 3) == 10000, "quick, unseen, clean and thorough is full marks")
+	var slow: Dictionary = clean.duplicate()
+	slow["seconds"] = 450
+	check(Records.score(slow, 0, 300, 3, 3) == 9000, "time over par costs")
+	check(Records.score(clean, 2, 300, 3, 3) == 9400, "so does being seen")
+	var loud := {"seconds": 900, "damage": 100, "shots": 30, "hits": 9, "alerted": true, "guard_down": true}
+	check(Records.score(loud, 9, 300, 0, 3) == 1500, "and a loud run is worth little")
+	var path := "user://score_probe.cfg"
+	DirAccess.remove_absolute(path)
+	check(Records.keep_score("probe", 7000, 320, path) == -1, "the first run has nothing to beat")
+	check(Records.keep_score("probe", 6000, 250, path) == 7000, "a worse score leaves the best standing")
+	Records.keep("probe", 2, 0, 0, path)
+	var line := Records.summary("probe", path)
+	check("7000 pts" in line and "4:10" in line, "the briefing shows the best score and the quickest run")
+	DirAccess.remove_absolute(path)
+
+func check_guard_dog() -> void:
+	var Dog := preload("res://scripts/guard_dog.gd")
+	var villa: Node3D = preload("res://scenes/villa.tscn").instantiate()
+	add_child(villa)
+	var mission: Node = villa.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	for i in 3:
+		await get_tree().physics_frame
+	var dog: Node3D = villa.get_node_or_null("GuardDog")
+	check(dog != null, "the villa has a dog")
+	if dog != null:
+		dog.set_physics_process(false)
+		var clips: AnimationPlayer = dog.get("player_of_clips")
+		check(clips != null and clips.has_animation("Walk") and clips.has_animation("Gallop"), "the dog is the animated figure")
+		if clips != null:
+			check(clips.get_animation("Idle").get_track_count() == clips.get_animation("Gallop").get_track_count(), "every clip keys every bone")
+		var handler: Node3D = dog.get("handler")
+		var agent: CharacterBody3D = villa.get_node("Agent")
+		agent.set_physics_process(false)
+		agent.set("controls_enabled", true)
+		agent.velocity = Vector3.ZERO
+		# Out in the open, far from the house and its public corners.
+		handler.global_position = Vector3(60.0, 0.05, 60.0)
+		dog.global_position = handler.global_position
+		agent.global_position = handler.global_position + Vector3(9.0, 0.0, 0.0)
+		await get_tree().physics_frame
+		dog.call("step", 0.1)
+		check(int(dog.get("mood")) == Dog.Mood.HEEL, "nine metres off and still, it has not noticed")
+		agent.global_position = handler.global_position + Vector3(3.0, 0.0, 0.0)
+		await get_tree().physics_frame
+		dog.call("step", 0.1)
+		check(int(dog.get("mood")) == Dog.Mood.GROWL, "close to, it growls first")
+		for i in 25:
+			dog.call("step", 0.1)
+		check(int(dog.get("mood")) == Dog.Mood.BARK and int(handler.get("state")) == 3, "then barks, and the man comes to look")
+		check(bool(dog.call("lure", dog.global_position + Vector3(0.0, 0.0, 5.0))) and int(dog.get("mood")) == Dog.Mood.LURED, "something thrown draws it off")
+		agent.get("combat").call("scare_dogs", (dog.call("middle") as Vector3) + Vector3(0.0, 0.0, -6.0), Vector3(0.0, 0.0, 1.0), 12.0)
+		check(int(dog.get("mood")) == Dog.Mood.GONE, "a round past it sends it running")
+	villa.queue_free()
+	await get_tree().process_frame
+
+func check_alarm_cooldown() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	var witness: Node3D = hotel.get_node("GuardBack")
+	var other: Node3D = hotel.get_node("GuardService")
+	check(is_equal_approx(float(other.call("on_edge")), 1.0), "a quiet site is not on edge")
+	mission.call("record_security_alert")
+	other.set("ever_alerted", true)
+	witness.set("ever_alerted", true)
+	witness.set("seen_him", true)
+	witness.set("state", 2)
+	mission.call("advance_calm", 120.0)
+	check(bool(mission.call("on_alert")), "no standing down while a man is after him")
+	witness.set("state", 0)
+	mission.call("advance_calm", 59.0)
+	check(bool(mission.call("on_alert")) and bool(other.call("knows_him")), "a short lull is not enough")
+	mission.call("advance_calm", 2.0)
+	check(not bool(mission.call("on_alert")) and mission.get("alert_announced") == true, "a minute without him and the site stands down, on the record")
+	check(not bool(other.call("knows_him")) and bool(witness.call("knows_him")), "only the man who saw him still knows him")
+	check(float(other.call("on_edge")) > 1.0 and float(other.call("on_edge")) < 1.25, "wary, not as sharp as under alarm")
+	mission.call("record_security_alert")
+	check(bool(mission.call("on_alert")) and bool(other.call("knows_him")), "a new alarm brings it all back")
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_hip_fire() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	agent.set_physics_process(false)
+	await get_tree().physics_frame
+	var combat: Node = agent.get("combat")
+	combat.set_physics_process(false)
+	var model: Node3D = agent.get("model")
+	agent.set("controls_enabled", true)
+	agent.set("weapon_drawn", false)
+	check(not bool(agent.call("hip_fire")), "nothing is fired from the holster")
+	agent.set("weapon_drawn", true)
+	model.set("drawn", true)
+	model.set("was_drawn", true)
+	model.set("holster_clock", -1.0)
+	combat.set("rounds", 5)
+	combat.set("cooldown", 0.0)
+	combat.set("forced_draw", 0.99)
+	check(bool(agent.call("hip_fire")) and bool(combat.call("hipping")) and not bool(agent.get("aiming")), "a click without aiming shoots off the hip")
+	combat.call("_physics_process", 0.016)
+	check(int(combat.get("rounds")) == 4, "and the round goes")
+	var camera: Camera3D = agent.get("camera")
+	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
+	var point: Vector3 = combat.call("hip_point", camera, muzzle)
+	var ahead := -camera.global_transform.basis.z
+	var toward := point - muzzle
+	check(Vector2(toward.x, toward.z).dot(Vector2(ahead.x, ahead.z)) > 0.0 and point.y <= agent.global_position.y + combat.HIP_HEIGHT + 0.01, "forward and at chest height, wherever he looks")
+	agent.call("advance_hip", 1.0)
+	check(not bool(combat.call("hipping")), "and the gun drops again")
+	combat.set("forced_draw", -1.0)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+func check_sirens() -> void:
+	var heard := GameSettings.siren_sound
+	var player := AudioStreamPlayer.new()
+	player.volume_db = -13.0
+	add_child(player)
+	GameSettings.siren_sound = true
+	GameSettings.add_siren(player)
+	GameSettings.save_siren_sound(false)
+	check(player.volume_db <= -80.0, "muted sirens are not heard")
+	GameSettings.save_siren_sound(true)
+	check(is_equal_approx(player.volume_db, -13.0), "and come back as loud as they were")
+	GameSettings.save_siren_sound(heard)
+	player.free()
 
 func check_stealth_tools() -> void:
 	var guard_script = preload("res://scripts/guard.gd")
@@ -4200,6 +4838,43 @@ func check_field_inventory(level: Node, mission: Node, agent: Node) -> void:
 	check(int(combat.get("rounds")) == 0 and not bool(combat.get("swap_pending")) and str(combat.call("empty_message")).begins_with("NO MAGAZINE"), "with no magazine left the reserve does not refill the gun")
 	combat.set("reload_requested", false)
 	check(combat.call("dump_spares") == null and not bool(combat.get("locked")), "stowing the pocket releases the lock")
+	# A click a touch early waits for the action; an empty gun is reloaded by hand.
+	var was_drawn: Variant = agent.get("weapon_drawn")
+	agent.set("aiming", true)
+	combat.set("forced_draw", 0.99)
+	combat.set("rounds", 1)
+	combat.set("reserve", 5)
+	combat.set("reload_remaining", 0.0)
+	combat.set("cooldown", 0.35)
+	combat.call("request_shot")
+	for i in 30:
+		combat.call("_physics_process", 0.016)
+	check(int(combat.get("rounds")) == 0, "a shot asked for during the cooldown goes off when it ends")
+	combat.set("cooldown", 0.0)
+	combat.call("request_shot")
+	combat.call("_physics_process", 0.016)
+	combat.call("_physics_process", 0.016)
+	check(float(combat.get("reload_remaining")) == 0.0, "a click on an empty gun only clicks: reloading is R")
+	combat.call("request_reload")
+	combat.call("_physics_process", 0.016)
+	var from_dry := float(combat.get("reload_total"))
+	check(float(combat.get("rack_seconds")) > 0.0 and bool(combat.call("changing_magazine")), "from dry the magazine goes in and then the slide is worked")
+	combat.set("reload_remaining", float(combat.get("rack_seconds")) * 0.9)
+	combat.call("_physics_process", 0.016)
+	check(bool(combat.get("racking")) and not bool(combat.call("changing_magazine")), "the rack is its own movement")
+	combat.set("reload_remaining", 0.001)
+	combat.call("_physics_process", 0.016)
+	combat.set("rounds", 1)
+	combat.set("reserve", 5)
+	combat.call("request_reload")
+	combat.call("_physics_process", 0.016)
+	check(float(combat.get("rack_seconds")) == 0.0 and float(combat.get("reload_total")) < from_dry, "with a round still chambered it is quicker")
+	combat.set("reload_remaining", 0.0)
+	combat.set("rack_seconds", 0.0)
+	combat.get("mag_grades").clear()
+	combat.set("forced_draw", -1.0)
+	agent.set("weapon_drawn", was_drawn)
+	agent.set("aiming", false)
 	agent.set("controls_enabled", was_active)
 	agent.set("aiming", was_aiming)
 	Inv.spares = prepared_spares
@@ -4509,6 +5184,9 @@ func check_civilians(hotel: Node) -> void:
 	check(fire.hit_chance(0.5, false, false, 0.0) <= 0.95 and fire.hit_chance(9.0, true, true, 6.0) >= 0.15, "the chance is always bounded")
 	var close_in := fire.hit_chance(fire.PRECISE, false, false, 0.0)
 	check(fire.hit_chance(20.0, false, false, 0.0) < close_in and fire.hit_chance(28.0, false, false, 0.0) < fire.hit_chance(20.0, false, false, 0.0) and is_zero_approx(fire.hit_chance(fire.REACH + 1.0, false, false, 0.0)), "guards lose the long shot too")
+	var ranks = preload("res://scripts/guard_rank.gd")
+	check(float(ranks.profile("rookie")["reach"]) < float(ranks.profile("regular")["reach"]) and float(ranks.profile("regular")["reach"]) < float(ranks.profile("veteran")["reach"]) and float(ranks.profile("veteran")["reach"]) <= fire.REACH, "senior guards reach farther")
+	check(is_zero_approx(fire.hit_chance(19.0, false, false, 0.0, false, 1.0, 8.0, 18.0)) and fire.hit_chance(17.0, false, false, 0.0, false, 1.0, 8.0, 18.0) > 0.0, "past his reach a rookie cannot hit")
 	check(fire.resolves_hit(0.5, 0.2) and not fire.resolves_hit(0.5, 0.7) and not fire.resolves_hit(0.5, -1.0), "draws resolve against the chance")
 	check(is_zero_approx(fire.warning_level(1.0)) and is_equal_approx(fire.warning_level(0.0), 1.0) and fire.warning_level(0.2) > 0.0 and fire.warning_level(0.2) < 1.0, "the warning builds towards the shot")
 	var shot_from: Vector3 = guard.global_position
@@ -4578,6 +5256,7 @@ func check_civilians(hotel: Node) -> void:
 	var capped: bool = not guard_script.bareheaded_for("Guard")
 	check(rig_script.has_part(rigged_guard, "DropHolsterR") and rig_script.has_part(rigged_guard, "TacCapBadge") == capped and rig_script.has_part(rigged_guard, "Carrier"), "guards wear a holster and vest panel, and the cap badge unless bareheaded")
 	check(not rigged_guard.find_children("AuthoredMerged*", "MeshInstance3D", true, false).is_empty(), "scenery people draw their pieces merged")
+	check_figure_skin()
 	var bare := 0
 	for guard_name in ["Guard", "GuardRestaurant", "GuardService", "GuardBack", "GuardPlant", "GuardReading", "GuardLobby", "GuardHall", "GuardOffice", "GuardYard", "GuardGate", "GuardQuay"]:
 		bare += 1 if guard_script.bareheaded_for(guard_name) else 0
@@ -4763,8 +5442,34 @@ func check_civilians(hotel: Node) -> void:
 	check(Inv.clean_spares({"7": [["service_rounds", "bogus"], [], [], [], []]}) == {"7": [["service_rounds"], [], []]}, "a saved list of spares keeps real grades and at most three magazines")
 	locker_scene.call("spare_remove", 7, 1)
 	check(Inv.spare_list(7).size() == 1 and Inv.mag_get(7, 1) == ["service_rounds", "service_rounds"], "a spare can be taken off")
+	# The rig tells a pistol from a long gun's foregrip by this being the same.
+	check(preload("res://scripts/weapons.gd").support_grip("service_pistol") == preload("res://scripts/character_visual.gd").SUPPORT_GRIP, "a pistol's second hand wraps the first")
+	# Choosing what the gun goes out with, when there is more than one kind.
 	Inv.spares = {}
 	Inv.mags = {}
+	Inv.lots = {}
+	locker_scene.call("select", "w:0")
+	var owned_before: Array = Campaign.gear_owned.duplicate()
+	Campaign.gear_owned.clear()
+	locker_scene.call("select", "w:7")
+	check(locker_scene.find_child("AmmoPicker", true, false) == null, "with one kind of round there is nothing to choose")
+	Campaign.gear_owned.assign(owned_before)
+	Inv.lots = {"hollow_rounds": 2}
+	locker_scene.call("select", "w:0")
+	locker_scene.call("select", "w:7")
+	check(locker_scene.find_child("Ammo_hollow_rounds", true, false) != null and locker_scene.find_child("Ammo_surplus_rounds", true, false) != null, "looted rounds are a choice beside the issued ones")
+	locker_scene.call("pick_ammo", 7, "service_pistol", "hollow_rounds")
+	check(Inv.mag_plan(7) == ["hollow_rounds", "hollow_rounds"], "picking them fills the magazine as far as they go")
+	locker_scene.call("pick_ammo", 7, "service_pistol", Inv.mag_default_grade("service_pistol"))
+	check(Inv.mag_plan(7).is_empty(), "and picking the issued grade empties it of them")
+	Inv.spares = {"7": [["surplus_rounds", "hollow_rounds"]]}
+	check(Inv.reissue(7, "surplus_rounds", "service_rounds") and Inv.mag_get(7, 1) == ["service_rounds", "hollow_rounds"], "a spare's issued rounds become the new issue")
+	Inv.spares = {}
+	Inv.lots = {"hollow_rounds": 2, "subsonic_rounds": 1}
+	locker_scene.call("select", "s:rounds")
+	check(locker_scene.find_child("Ammo_hollow_rounds", true, false) != null, "the card of loose rounds offers the choice too")
+	Inv.lots = {}
+	locker_scene.call("select", "w:0")
 	locker_scene.call("select", "s:rounds")
 	check(locker_scene.find_child("Drop_rounds", true, false) != null and locker_scene.find_child("Sell_rounds", true, false) != null, "picking the rounds offers to sell or drop them")
 	locker_scene.call("sell_weapon", 0)

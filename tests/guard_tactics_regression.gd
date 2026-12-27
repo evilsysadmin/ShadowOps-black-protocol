@@ -395,6 +395,20 @@ func check_darkness(arena: Node3D, agent: CharacterBody3D) -> void:
 	lamp.visible = false
 	check(Darkness.covers(arena, Vector3(402, 0, 400)), "a lamp that is out leaves the spot dark")
 	check(is_equal_approx(Darkness.reach(5.5, true), 3.3) and is_equal_approx(Darkness.reach(5.5, false), 5.5) and is_equal_approx(Darkness.reach(2.0, true), 2.0), "darkness shortens sight, but not at arm's length")
+	lamp.visible = true
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.3, 4.0, 4.0)
+	shape.shape = box
+	wall.add_child(shape)
+	wall.position = Vector3(401, 2, 400)
+	arena.add_child(wall)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(Darkness.covers(arena, Vector3(402, 0, 400)), "a lamp behind a wall lights nothing")
+	check(not Darkness.covers(arena, Vector3(400.2, 0, 400)), "and still lights its own side")
+	wall.free()
 	lamp.free()
 	arena.remove_meta("light_sources")
 
@@ -474,7 +488,7 @@ func check_arena() -> void:
 	await get_tree().physics_frame
 	var agent: CharacterBody3D = arena.get_node("Agent")
 	var mission: Node = arena.get_node("Mission")
-	check_darkness(arena, agent)
+	await check_darkness(arena, agent)
 	await check_torch(arena, agent)
 	check_zones()
 	await check_blending(arena, agent)

@@ -1,0 +1,15 @@
+// Reviewed, player-facing Spanish text; stable IDs; newest first.
+export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'guard-search-countdown',kind:'improvement',text:'El aviso sobre un guardia indica cuántos segundos le quedan de búsqueda o investigación.'},
+ {id:'screens-match-menu',kind:'improvement',text:'Armería, taquilla, contacto y expedientes estrenan el estilo del menú principal.'},
+ {id:'dressed-arrivals',kind:'improvement',text:'Las llegadas a las misiones ya no están vacías: tu coche, cajas y contenedores que también cubren.'},
+ {id:'quieter-arrival',kind:'improvement',text:'Al llegar a una misión la pantalla está más despejada: primero el título, luego el mensaje.'},
+ {id:'darkness-hides-better',kind:'fix',text:'La luz ya no atraviesa las paredes y en sombra los guardias te distinguen desde menos lejos.'},
+ {id:'guard-reach-by-rank',kind:'fix',text:'Los guardias rasos ya no alcanzan tan lejos; el alcance de sus disparos depende del rango.'},
+ {id:'pistol-grip-and-haircuts',kind:'fix',text:'La pistola se sujeta bien a dos manos y los hombres lucen un peinado nuevo.'},
+ {id:'main-menu-presentation',kind:'improvement',text:'El menú principal tiene una nueva presentación.'},
+ {id:'locker-options',kind:'improvement',text:'La taquilla ofrece más opciones para preparar el equipo.'},
+ {id:'job-personal-best',kind:'new',text:'Cada encargo muestra la puntuación y tu mejor resultado personal.'},
+ {id:'failed-job-route',kind:'new',text:'Al terminar un encargo fallido puedes consultar el recorrido.'},
+ {id:'faster-job-loading',kind:'improvement',text:'Las misiones arrancan más rápido.'},
+]);

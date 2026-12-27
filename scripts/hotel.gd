@@ -101,6 +101,14 @@ func spawn_actors(map: Dictionary) -> void:
 func civilian(entry: Dictionary) -> void:
 	add_child(LevelMap.civilian(entry))
 
+# Drawn once a session: it is the same stone every time.
+static var marble_cache: ImageTexture
+
+static func marble_texture() -> ImageTexture:
+	if marble_cache == null:
+		marble_cache = ImageTexture.create_from_image(marble_image())
+	return marble_cache
+
 # Deterministic original stone artwork; no external textures or dependencies.
 static func marble_image() -> Image:
 	var image := Image.create(192, 384, false, Image.FORMAT_RGB8)
@@ -158,7 +166,7 @@ func build_floor_inlay(layer: Node3D, spec: Dictionary) -> void:
 	plane.size = Vector2(spec["size"][0], spec["size"][1])
 	floor_visual.mesh = plane
 	var marble := Kinds.standard()
-	marble.albedo_texture = ImageTexture.create_from_image(marble_image())
+	marble.albedo_texture = marble_texture()
 	marble.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	marble.roughness = 0.36
 	marble.metallic = 0.04

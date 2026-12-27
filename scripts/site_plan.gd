@@ -25,7 +25,7 @@ static func footprints(map: Dictionary, library: Dictionary) -> Array:
 	var floors_found: Array[Rect2] = []
 	var solids_found: Array[Rect2] = []
 	var tiles: Dictionary = library.get("tiles", {})
-	for entry_data in map.get("place", []):
+	for entry_data in map.get("arrival", []) + map.get("place", []):
 		var repeat: Dictionary = entry_data.get("repeat", {"count": 1, "step": [0, 0, 0]})
 		var sides := [1.0, -1.0] if entry_data.get("mirror_x", false) else [1.0]
 		for i in range(int(repeat["count"])):

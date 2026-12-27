@@ -8,9 +8,16 @@ const Kinds = preload("res://scripts/material_kinds.gd")
 
 const REACH := 1.5
 const HEAL := 40
+# Medicine: patching himself up with nothing but what is in his pockets.
+const PATCH_SECONDS := 5.0
+const PATCH_HEAL := 40
+const PATCH_STILL := 0.3
 const Progress = preload("res://scripts/progress.gd")
 
 var kits: Array[Dictionary] = []
+var patched := false
+var patching := 0.0
+var patch_health := 0
 
 func setup(entries: Array) -> void:
 	for entry in entries:
@@ -79,6 +86,31 @@ func offer(player: Node3D, asked: bool) -> String:
 	if not asked:
 		return "[E] Use first-aid kit (+%d health, binds wounds)" % (HEAL + Progress.heal_bonus())
 	use(index, player)
+	return ""
+
+# Once a job, with the Medicine skill and no kit in reach. A press starts it;
+# moving off or being hit loses the work, not the chance.
+func patch(player: CharacterBody3D, asked: bool, delta: float) -> String:
+	var hurt := int(player.get("health")) > 0 and (int(player.get("health")) < int(player.get("maximum_health")) or bool(player.call("wounded")))
+	if patched or not hurt or not Progress.has("medicine"):
+		patching = 0.0
+		return ""
+	var still := Vector2(player.velocity.x, player.velocity.z).length() < PATCH_STILL
+	if patching > 0.0 and (not still or int(player.get("health")) < patch_health):
+		patching = 0.0
+	if patching <= 0.0:
+		if not asked or not still:
+			return "[E] Patch yourself up (hold still)"
+		patch_health = int(player.get("health"))
+	patching += delta / Progress.hand_factor()
+	player.call("act_openly", 0.3)
+	if patching < PATCH_SECONDS:
+		return "Patching up… %d%% — stay still" % int(100.0 * patching / PATCH_SECONDS)
+	patched = true
+	patching = 0.0
+	player.set("health", mini(int(player.get("maximum_health")), int(player.get("health")) + PATCH_HEAL))
+	player.call("clear_wounds")
+	player.call("play_cue", "heal")
 	return ""
 
 func use(index: int, player: Node3D) -> void:

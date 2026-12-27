@@ -7,12 +7,15 @@ const SaveSlots = preload("res://scripts/save_slots.gd")
 const Difficulty = preload("res://scripts/difficulty.gd")
 const SAFEHOUSE := "res://scenes/safehouse.tscn"
 const BACKDROP := "res://assets/ui/menu_backdrop.jpg"
+const RAIN := preload("res://scripts/menu_rain.gdshader")
+const RED := Color(0.86, 0.15, 0.11)
 
 enum Page { MAIN, NEW_GAME, LOAD, OPTIONS }
 
 var column: VBoxContainer
 var page := Page.MAIN
 var notice: Label
+var title: Label
 # The slot whose "Delete" has been pressed once.
 var doomed := 0
 
@@ -24,15 +27,21 @@ func _ready() -> void:
 		picture.texture = load(BACKDROP)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	# The night shot is darker than a backdrop wants to be.
-	picture.modulate = Color(1.3, 1.3, 1.3)
 	add_child(picture)
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var rain := ColorRect.new()
+	rain.name = "Rain"
+	rain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var falling := ShaderMaterial.new()
+	falling.shader = RAIN
+	rain.material = falling
+	add_child(rain)
+	rain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := TextureRect.new()
 	var fade := GradientTexture2D.new()
 	fade.gradient = Gradient.new()
-	fade.gradient.colors = PackedColorArray([Color(0.02, 0.035, 0.05, 0.9), Color(0.02, 0.035, 0.05, 0.55), Color(0.02, 0.035, 0.05, 0.0)])
-	fade.gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	fade.gradient.colors = PackedColorArray([Color(0.01, 0.02, 0.03, 0.94), Color(0.01, 0.02, 0.03, 0.66), Color(0.01, 0.02, 0.03, 0.0)])
+	fade.gradient.offsets = PackedFloat32Array([0.0, 0.34, 0.68])
 	shade.texture = fade
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	add_child(shade)
@@ -42,31 +51,32 @@ func _ready() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	margin.offset_right = 620
 	margin.add_theme_constant_override("margin_left", 72)
-	margin.add_theme_constant_override("margin_top", 56)
+	margin.add_theme_constant_override("margin_top", 48)
 	margin.add_theme_constant_override("margin_bottom", 40)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 6)
 	margin.add_child(stack)
 	var eyebrow := Label.new()
-	eyebrow.text = "SHADOWOPS"
-	FieldHud.dress(eyebrow, 18, FieldHud.MUTED)
+	eyebrow.text = "S H A D O W O P S"
+	FieldHud.dress(eyebrow, 17, RED)
 	stack.add_child(eyebrow)
-	var title := Label.new()
-	title.text = "BLACK PROTOCOL"
-	Typography.title(title, 62)
-	title.add_theme_font_size_override("font_size", 62)
+	title = Label.new()
+	Typography.title(title, 92)
+	title.add_theme_constant_override("line_spacing", -22)
 	title.add_theme_color_override("font_color", FieldHud.TEXT)
+	title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.6))
+	title.add_theme_constant_override("shadow_offset_y", 4)
 	stack.add_child(title)
 	var rule := ColorRect.new()
-	rule.color = Color(0.80, 0.12, 0.10)
-	rule.custom_minimum_size = Vector2(120, 4)
+	rule.color = RED
+	rule.custom_minimum_size = Vector2(72, 4)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	stack.add_child(rule)
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 26
+	gap.custom_minimum_size.y = 20
 	stack.add_child(gap)
 	column = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 4)
 	stack.add_child(column)
 	notice = Label.new()
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -79,14 +89,27 @@ func button(text: String, action: Callable, host: Control = null) -> Button:
 	made.text = text
 	made.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	# Thumbs need more than a cursor does.
-	made.custom_minimum_size = Vector2(360, 64 if TouchControls.active else 48)
-	made.add_theme_font_size_override("font_size", 22)
-	Typography.title(made, 22)
-	for state in ["normal", "hover", "pressed", "focus"]:
-		var lit: bool = state != "normal"
-		var box := FieldHud.surface(FieldHud.ACCENT if lit else FieldHud.MUTED, 0.95 if lit else 0.6)
-		box.content_margin_left = 20.0
+	made.custom_minimum_size = Vector2(360, 60 if TouchControls.active else 46)
+	made.add_theme_font_size_override("font_size", 26)
+	Typography.title(made, 26)
+	made.add_theme_color_override("font_color", Color(FieldHud.TEXT, 0.72))
+	made.add_theme_color_override("font_disabled_color", Color(FieldHud.MUTED, 0.45))
+	for state in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		made.add_theme_color_override(state, Color.WHITE)
+	# No boxes: a red bar and a wash of light mark the one in hand.
+	for state in ["normal", "disabled", "hover", "pressed", "focus"]:
+		var lit: bool = state in ["hover", "pressed", "focus"]
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.55, 0.70, 0.85, 0.11 if lit else 0.0)
+		box.border_color = RED if lit else Color(1, 1, 1, 0.14)
+		box.border_width_left = 4 if lit else 1
+		box.content_margin_left = 18.0 if lit else 21.0
+		box.content_margin_right = 12.0
 		made.add_theme_stylebox_override(state, box)
+	# The mouse and the keys point at the same entry.
+	made.mouse_entered.connect(func() -> void:
+		if not made.disabled:
+			made.grab_focus())
 	made.pressed.connect(action)
 	if host == null:
 		made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -106,6 +129,10 @@ func line(text: String, size := 17, tint: Color = FieldHud.TEXT) -> Label:
 
 func show_page(next: Page) -> void:
 	page = next
+	# The front page wears the title like a poster; the others need the room.
+	var front := page == Page.MAIN
+	title.text = "BLACK\nPROTOCOL" if front else "BLACK PROTOCOL"
+	title.add_theme_font_size_override("font_size", 92 if front else 52)
 	for child in column.get_children():
 		column.remove_child(child)
 		child.queue_free()
@@ -115,6 +142,12 @@ func show_page(next: Page) -> void:
 		Page.MAIN:
 			if SaveSlots.has_game(SaveSlots.active()):
 				first = button("Continue", play)
+				var found := SaveSlots.describe(SaveSlots.active()).replace("  ·  current", "")
+				var saved := line(found, 14, FieldHud.MUTED)
+				saved.name = "SaveLine"
+				var indent := StyleBoxEmpty.new()
+				indent.content_margin_left = 22.0
+				saved.add_theme_stylebox_override("normal", indent)
 			var fresh := button("New game", ask_new_game)
 			if first == null:
 				first = fresh

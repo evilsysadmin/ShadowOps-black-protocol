@@ -23,7 +23,7 @@ const DRESSING_PRICE := 8
 
 # A fence who knows your face pays more.
 static func bumped(price: int) -> int:
-	return roundi(float(price) * Hideout.fence_multiplier())
+	return roundi(float(price) * Hideout.fence_multiplier() * load("res://scripts/progress.gd").pay_factor())
 
 static func weapon_value(id: String, condition: float) -> int:
 	if not Weapons.known(id):

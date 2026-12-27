@@ -113,7 +113,7 @@ static func bearing(view: Basis, from: Vector3, to: Vector3) -> float:
 
 # How worried a guard looks: "", "curious", "searching" or "alert".
 static func mood_of(guard: Node) -> String:
-	if int(guard.get("health")) <= 0:
+	if int(guard.get("health")) <= 0 or guard.get("surrendered") == true:
 		return ""
 	var state := int(guard.get("state"))
 	if state == ALERT:

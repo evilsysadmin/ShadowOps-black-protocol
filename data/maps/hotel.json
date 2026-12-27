@@ -1,4 +1,11 @@
 {
+ "arrival": [
+  {"tile": "sedan_c", "at": [-34.8, 0, 68.5]},
+  {"tile": "crate_stack", "at": [-25.6, 0, 65.6]},
+  {"tile": "crate_stack", "at": [-35.6, 0, 65.4]},
+  {"tile": "box_pile", "at": [-25.4, 0, 67]},
+  {"tile": "dumpster", "at": [-37.5, 0, 67]}
+ ],
 	"public": [[-72, 63.2, 72, 80], [-28.8, 25, 26.8, 63.2], [-18, 12.2, 18, 25], [-5.85, -11.85, 17.85, 12.2]],
 	"private": [[-26.2, 55.8, -19.8, 63.6]],
 	"tiles": "res://data/tiles/interior.json",
@@ -209,21 +216,13 @@
 			"effect": "wipe_footage"
 		},
 		{
-			"label": "Trip the lobby breakers",
-			"action": "Pull the fuses",
-			"at": [
-				5.71,
-				1.35,
-				-2.0
-			],
+			"label": "Shut down the generator",
+			"action": "Shut down the generator",
+			"at": [16.75, 1.0, -36.45],
 			"seconds": 2.0,
-			"effect": "blackout",
-			"face": [
-				-1,
-				0
-			]
+			"effect": "blackout", "source": "generator"
 		},
-		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.2, 1.25, -12.24], "seconds": 3.0, "effect": "alarm_off", "face": [0, -1]}
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.2, 1.25, -12.24], "seconds": 4.0, "effect": "alarm_off", "level": 1, "face": [0, -1]}
 	],
 	"windows": [{"at": [-18.0, -10.5], "turn": 90, "outside": -1, "half": 0.15, "label": "Office window"}],
 	"doors": [
@@ -546,12 +545,13 @@
 			"keys": [
 				{
 					"id": "office",
-					"label": "Manager's office"
+					"label": "Manager's office", "alts": ["Guard", "GuardRestaurant"]
 				}
 			]
 		},
 		{
 			"name": "GuardBack",
+			"keys": [{"id": "codes", "label": "Security terminal codes", "alts": ["GuardDockA"]}],
 			"at": [
 				-9.0,
 				0.05,
@@ -636,7 +636,7 @@
 			"keys": [
 				{
 					"id": "yard",
-					"label": "Gates and sheds"
+					"label": "Gates and sheds", "alts": ["GuardGarden", "GuardGate"]
 				}
 			]
 		},
@@ -737,7 +737,7 @@
 			"keys": [
 				{
 					"id": "spa",
-					"label": "Spa side door"
+					"label": "Spa side door", "alts": ["GuardVehicleGate", "GuardSpaGarden"]
 				}
 			]
 		},
@@ -857,7 +857,7 @@
 			"keys": [
 				{
 					"id": "laundry",
-					"label": "Laundry staff"
+					"label": "Laundry staff", "alts": ["GuardDockB"]
 				}
 			]
 		},
@@ -1217,6 +1217,8 @@
 		}
 	],
 	"place": [
+		{"tile": "generator", "at": [16.2, 0.0, -37.2], "ext": true},
+		{"tile": "generator", "at": [25.6, 0.0, -37.2], "ext": true},
 		{
 			"box": [
 				0.9,

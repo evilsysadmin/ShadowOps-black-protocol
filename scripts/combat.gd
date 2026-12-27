@@ -23,6 +23,10 @@ var damage_carry := 0.0
 var pending := false
 # A click a moment early (cooling down, sights still coming up) is not lost.
 const SHOT_BUFFER := 0.22
+# A press made while the action is still cycling is kept until it has, up to this
+# long, so a click a touch early is not thrown away.
+const SHOT_GRACE := 0.08
+const SHOT_HELD_MAX := 0.55
 var pending_time := 0.0
 # Recoil still to settle, and its own dice so a miss never changes when a gun jams.
 var bloom := 0.0
@@ -217,7 +221,54 @@ func holding_fire(aiming: bool) -> bool:
 
 func request_shot() -> void:
 	pending = true
-	pending_time = SHOT_BUFFER
+	pending_time = clampf(cooldown + SHOT_GRACE, SHOT_BUFFER, SHOT_HELD_MAX)
+
+# Firing without the sights up.
+const HIP_STRAY := 0.11          # extra metres of spread for each metre of range
+# How far below the end of its reach a spent round looks for ground.
+const FALL_DEPTH := 4.0
+const DOG_GRAZE := 0.6
+const SPENT_TINT := Color(1.0, 0.80, 0.50, 0.55)
+const HIP_HEIGHT := 1.0          # low enough for a man who has ducked
+const HIP_REACH := 6.0
+
+func hipping() -> bool:
+	return float(agent.get("hip_left")) > 0.0 and not bool(agent.get("aiming"))
+
+# Off the hip there is no crosshair, and the camera looks past his shoulder. The
+# gun goes out level with a man's chest at whoever is in the middle of the view,
+# or failing that whoever is square in front of the agent.
+func hip_point(camera: Camera3D, muzzle: Vector3) -> Vector3:
+	var flat := -camera.global_transform.basis.z
+	flat.y = 0.0
+	flat = flat.normalized()
+	var height := agent.global_position.y + minf(HIP_HEIGHT, float(agent.call("eye_height")))
+	var view := camera.global_position
+	view += flat * maxf(0.0, (muzzle - view).dot(flat))
+	view.y = height
+	var middle := hip_probe(view, flat)
+	if is_man(middle):
+		return middle["position"]
+	var front := hip_probe(Vector3(muzzle.x, height, muzzle.z), flat)
+	if is_man(front):
+		return front["position"]
+	return middle.get("position", view + flat * HIP_REACH)
+
+func hip_probe(from: Vector3, way: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, from + way * HIP_REACH)
+	query.exclude = [agent.get_rid()]
+	return agent.get_world_3d().direct_space_state.intersect_ray(query)
+
+static func is_man(hit: Dictionary) -> bool:
+	var target: Object = hit.get("collider")
+	return is_instance_valid(target) and target.has_method("receive_zone_hit")
+
+# Drawn, but the hand has not yet got it where the sights can come up.
+func raising_gun() -> bool:
+	if agent.get("weapon_drawn") != true or bool(agent.get("aiming")) or weapon_id == Weapons.UNARMED:
+		return false
+	var model: Variant = agent.get("model")
+	return is_instance_valid(model) and not bool(model.call("gun_ready"))
 
 func request_reload() -> void:
 	reload_requested = true
@@ -225,16 +276,34 @@ func request_reload() -> void:
 # The stoppage is worked out by hand: the agent's arms, then the sound of the slide.
 const RACK_AT := 0.43
 var rack_in := -1.0
+# Run dry, and after the new magazine the action has still to be worked.
+const RACK_SECONDS := 0.65
+var rack_seconds := 0.0
+var racking := false
 
-func start_clearing() -> void:
-	rack_in = Gear.JAM_RECOVERY * RACK_AT
+func start_clearing(seconds := Gear.JAM_RECOVERY) -> void:
+	rack_in = seconds * RACK_AT
 	if is_instance_valid(agent.get("model")):
-		agent.get("model").call("trigger_clear", Gear.JAM_RECOVERY)
+		agent.get("model").call("trigger_clear", seconds)
+
+# How long this reload takes, and how much of its end is the rack. A revolver
+# has nothing to work.
+func begin_reload(seconds: float) -> void:
+	var factor := (1.0 - Inventory.reload_cut()) * Progress.reload_factor() * arm_slowdown(HitZones.ARM_RELOAD)
+	rack_seconds = RACK_SECONDS * factor if rounds == 0 and not bool(weapon.get("no_magazine", false)) else 0.0
+	racking = false
+	reload_total = seconds * factor + rack_seconds
+	reload_remaining = reload_total
+	agent.call("play_cue", "reload")
+
+# The part of a reload the free hand spends on the magazine.
+func changing_magazine() -> bool:
+	return reload_remaining > rack_seconds
 
 func reload_progress() -> float:
 	if reload_remaining <= 0.0:
 		return 0.0
-	return clampf(1.0 - reload_remaining / maxf(reload_total, 0.01), 0.0, 1.0)
+	return clampf(1.0 - (reload_remaining - rack_seconds) / maxf(reload_total - rack_seconds, 0.01), 0.0, 1.0)
 
 # The sidearm's name, its state, and the ammunition fitted.
 func weapon_text() -> String:
@@ -253,6 +322,8 @@ func swap_weapon(id: String) -> void:
 	refit()
 	if heavy_held():
 		reload_remaining = 0.0
+		rack_seconds = 0.0
+		racking = false
 		swap_pending = false
 		quick_load = false
 		cooldown = 0.4
@@ -268,6 +339,8 @@ func swap_weapon(id: String) -> void:
 		rounds -= 1
 		add_rounds(back, 1)
 	reload_remaining = 0.0
+	rack_seconds = 0.0
+	racking = false
 	cooldown = 0.4
 	if is_instance_valid(weapon_label):
 		weapon_label.text = weapon_text()
@@ -329,7 +402,7 @@ func _physics_process(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
 	if rack_in > 0.0:
 		rack_in -= delta
-		if rack_in <= 0.0 and reload_remaining <= 0.0 and agent.get("weapon_drawn") == true:
+		if rack_in <= 0.0 and (reload_remaining <= 0.0 or racking) and agent.get("weapon_drawn") == true:
 			agent.call("play_cue", "reload_done")
 	bloom = move_toward(bloom, 0.0, delta * Weapons.SETTLE)
 	feedback_time = maxf(0.0, feedback_time - delta)
@@ -349,10 +422,15 @@ func _physics_process(delta: float) -> void:
 		pending = false
 		reload_requested = false
 		reload_remaining = 0.0
+		rack_seconds = 0.0
+		racking = false
 		update_ammo()
 		return
 	if reload_remaining > 0.0:
 		reload_remaining = maxf(0.0, reload_remaining - delta)
+		if rack_seconds > 0.0 and not racking and reload_remaining > 0.0 and reload_remaining <= rack_seconds:
+			racking = true
+			start_clearing(rack_seconds)
 		if reload_remaining <= 0.0:
 			var thumbed := quick_load
 			if swap_pending:
@@ -367,20 +445,19 @@ func _physics_process(delta: float) -> void:
 				reserve -= transferred
 				for i in transferred:
 					mag_grades.append(grade)
-			if not thumbed:
+			# A rack has already been heard.
+			if not thumbed and not racking:
 				agent.call("play_cue", "reload_done")
+			rack_seconds = 0.0
+			racking = false
 	elif reload_requested and heavy_held():
 		notice("NO RELOAD FOR ARMY ISSUE")
 	elif reload_requested and locked and not spare_mags.is_empty():
-		reload_total = reload_duration * 0.8 * (1.0 - Inventory.reload_cut()) * Progress.reload_factor() * arm_slowdown(HitZones.ARM_RELOAD)
-		reload_remaining = reload_total
+		begin_reload(reload_duration * 0.8)
 		swap_pending = true
-		agent.call("play_cue", "reload")
 	elif reload_requested and not locked and rounds < magazine_size and reserve > 0:
-		reload_total = reload_duration * (1.0 - Inventory.reload_cut()) * Progress.reload_factor() * arm_slowdown(HitZones.ARM_RELOAD)
-		reload_remaining = reload_total
-		agent.call("play_cue", "reload")
-	elif (pending or holding_fire(aiming)) and aiming and cooldown <= 0.0:
+		begin_reload(reload_duration)
+	elif (pending or holding_fire(aiming or hipping())) and (aiming or hipping()) and cooldown <= 0.0:
 		pending = false
 		if heavy_held():
 			fire_heavy()
@@ -416,7 +493,9 @@ func _physics_process(delta: float) -> void:
 			feedback.text = empty_message()
 			agent.call("play_cue", "dry")
 			feedback_time = 0.65
-	pending_time -= delta
+	# Nor is one made while the gun is still coming up out of the holster.
+	if not (pending and raising_gun()):
+		pending_time -= delta
 	if pending_time <= 0.0:
 		pending = false
 	reload_requested = false
@@ -565,6 +644,7 @@ func load_grade(id: String) -> bool:
 	mag_grades.clear()
 	sync_mag()
 	shelved = Inventory.clean_counts(shelved)
+	rack_seconds = 0.0
 	reload_total = reload_duration * 0.6 * (1.0 - Inventory.reload_cut()) * Progress.reload_factor()
 	reload_remaining = reload_total
 	agent.call("play_cue", "reload")
@@ -740,6 +820,7 @@ func load_rounds(id: String, count := 1) -> int:
 		mag_grades.append(id)
 	rounds += n
 	quick_load = true
+	rack_seconds = 0.0
 	reload_total = 0.3 * n * (1.0 - Inventory.reload_cut()) * Progress.reload_factor()
 	reload_remaining = reload_total
 	agent.call("play_cue", "load_rounds")
@@ -761,6 +842,7 @@ func unload_magazine() -> int:
 	mag_grades.clear()
 	rounds = 0
 	quick_load = true
+	rack_seconds = 0.0
 	reload_total = 0.4 * (1.0 - Inventory.reload_cut()) * Progress.reload_factor()
 	reload_remaining = reload_total
 	agent.call("play_cue", "load_rounds")
@@ -786,6 +868,33 @@ func shot_damage(armor_factor := 1.0) -> int:
 	return whole
 
 # Wear and ammunition shorten the gun's true range with its reach.
+# A dog the round passes close to wants no more of it.
+func scare_dogs(muzzle: Vector3, along: Vector3, length: float) -> void:
+	var end := muzzle + along * length
+	for dog in get_tree().get_nodes_in_group("guard_dogs"):
+		if agent.get_parent().is_ancestor_of(dog):
+			var middle: Vector3 = dog.call("middle")
+			if middle.distance_to(Geometry3D.get_closest_point_to_segment(middle, muzzle, end)) <= DOG_GRAZE:
+				dog.call("scare", muzzle)
+
+# A round that runs out of reach drops and kicks up dust: the player sees where
+# his shot died instead of wondering whether he missed. Returns where it landed.
+func fall_short(muzzle: Vector3, along: Vector3, reach: float) -> Vector3:
+	var spent := muzzle + along * reach
+	var down := PhysicsRayQueryParameters3D.create(spent, spent + Vector3.DOWN * FALL_DEPTH)
+	down.exclude = [agent.get_rid()]
+	var ground := agent.get_world_3d().direct_space_state.intersect_ray(down)
+	var level := agent.get_parent()
+	var last := muzzle + along * reach * 0.75
+	if ground.is_empty():
+		Effects.tracer(level, last, spent + Vector3.DOWN * 0.6, SPENT_TINT, 0.16)
+		return spent + Vector3.DOWN * 0.6
+	var at: Vector3 = ground["position"]
+	Effects.tracer(level, last, at, SPENT_TINT, 0.16)
+	Effects.short_round(level, at)
+	agent.call("play_cue", "impact", 0.2)
+	return at
+
 func range_factor() -> float:
 	var load_scale: float = 1.0 if heavy_held() else Gear.reach_scale(shot_grade if not shot_grade.is_empty() else grade)
 	return Inventory.range_scale(Inventory.active_condition()) * load_scale
@@ -837,23 +946,28 @@ func fire() -> void:
 	var space := agent.get_world_3d().direct_space_state
 	var hit := space.intersect_ray(query)
 	var aim_point: Vector3 = hit.get("position", endpoint)
+	var from_hip := hipping()
+	if from_hip:
+		aim_point = hip_point(camera, agent.global_position + Vector3(0, float(agent.call("eye_height")), 0))
 	# A lamp under the crosshair is what he is aiming at, collider or not.
 	var level := agent.get_parent() as Node3D
-	var lamp := BreakableLamps.aimed(level, origin, aim_point + camera.project_ray_normal(center) * 0.2)
+	var lamp := {} if from_hip else BreakableLamps.aimed(level, origin, aim_point + camera.project_ray_normal(center) * 0.2)
 	if not lamp.is_empty():
 		aim_point = lamp["point"]
 	# So is a torch somebody dropped.
 	var drops := level.get_node_or_null("Mission/Drops")
-	var torch: Dictionary = drops.call("torch_aimed", origin, aim_point + camera.project_ray_normal(center) * 0.3) if drops != null and lamp.is_empty() else {}
+	var torch: Dictionary = drops.call("torch_aimed", origin, aim_point + camera.project_ray_normal(center) * 0.3) if drops != null and lamp.is_empty() and not from_hip else {}
 	if not torch.is_empty():
 		aim_point = torch["point"]
 	# Or something small on a guard: his torch, his gun, his radio.
-	var carried: Dictionary = carried_target(origin, aim_point + camera.project_ray_normal(center) * 0.3) if lamp.is_empty() and torch.is_empty() else {}
+	var carried: Dictionary = carried_target(origin, aim_point + camera.project_ray_normal(center) * 0.3) if lamp.is_empty() and torch.is_empty() and not from_hip else {}
 	if not carried.is_empty():
 		aim_point = carried["point"]
 	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
 	# The round strays from the sights with range, movement and recoil.
 	var stray := spread_at(muzzle.distance_to(aim_point))
+	if from_hip:
+		stray += muzzle.distance_to(aim_point) * HIP_STRAY * Progress.aim_factor()
 	var length := muzzle.distance_to(aim_point) + 0.05
 	if stray > 0.001:
 		var forward := (aim_point - muzzle).normalized()
@@ -875,8 +989,13 @@ func fire() -> void:
 	feedback.text = ""
 	# Beyond the weapon's reach (shorter when worn) the round falls short.
 	var reach := Weapons.reach(weapon_id) * range_factor()
+	var spent := muzzle.distance_to(impact.get("position")) > reach if not impact.is_empty() else length > reach
 	if not impact.is_empty() and muzzle.distance_to(impact.get("position")) > reach:
 		impact = {}
+	# Something small broke within reach, so this one did not fall short.
+	for small: Dictionary in [lamp, torch, carried]:
+		if not small.is_empty() and muzzle.distance_to(small["point"]) <= reach:
+			spent = false
 	# A round that takes it goes no further.
 	if not carried.is_empty():
 		var lens: Vector3 = carried["point"]
@@ -888,6 +1007,9 @@ func fire() -> void:
 			impact = {}
 	var along := (aim_point - muzzle).normalized()
 	Effects.muzzle_flash(agent.get_parent(), muzzle + along * 0.6 + Vector3(0, -0.15, 0), along, float(loadout["flash"]))
+	if spent and impact.is_empty():
+		fall_short(muzzle, along, reach)
+	scare_dogs(muzzle, along, muzzle.distance_to(impact["position"]) if not impact.is_empty() else reach)
 	if not impact.is_empty():
 		var position_hit: Vector3 = impact.get("position")
 		impact_mark.global_position = position_hit

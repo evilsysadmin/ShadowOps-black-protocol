@@ -79,6 +79,14 @@ var tactical_map: CanvasLayer
 var dragging := false
 # Seconds left in which something just done (a takedown, a rifled pocket) gives him away.
 var openly_remaining := 0.0
+# While a kick lasts he squares up to the door he is kicking.
+var kick_left := 0.0
+# The sights wander while they are up, in a slow figure of eight.
+const SWAY_MOVING := 1.4
+const SWAY_WOUNDED := 0.006
+var sway_clock := 0.0
+var sway_part := 0.0
+var kick_at := Vector3.ZERO
 # Climbing through a window: a set path, with no say from the keys until over.
 const VAULT_RISE := 0.95
 var vault_elapsed := -1.0
@@ -88,7 +96,13 @@ var vault_to := Vector3.ZERO
 # H puts the weapon away or brings it out; raising the sights always brings it out.
 var weapon_drawn := false
 var aiming := false
+# A shot off the hip: for this long he squares up and holds the gun out, without
+# the sights or the camera coming in.
+const HIP_SECONDS := 0.45
+var hip_left := 0.0
 var boom: SpringArm3D
+const Binoculars = preload("res://scripts/binoculars.gd")
+var binoculars: CanvasLayer
 var body_collider: CollisionShape3D
 var body_capsule: CapsuleShape3D
 var crouched := false
@@ -216,6 +230,9 @@ func _ready() -> void:
 		combat.set_script(preload("res://scripts/combat.gd"))
 		add_child(combat)
 		build_lure_marker()
+		binoculars = Binoculars.new()
+		binoculars.name = "Binoculars"
+		add_child(binoculars)
 		add_child(NightSight.new(self))
 	screen_grade = ScreenGrade.new()
 	add_child(screen_grade)
@@ -449,6 +466,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_holster()
 		elif field_mode and event.physical_keycode == KEY_L:
 			toggle_torch()
+		elif field_mode and event.physical_keycode == KEY_P:
+			binoculars.toggle()
 		elif event.physical_keycode == KEY_F1:
 			toggle_help()
 		elif field_mode and event.physical_keycode == KEY_X and TouchControls.engaged():
@@ -460,23 +479,34 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and not event.pressed and field_mode and event.physical_keycode == KEY_F:
 		if TouchControls.engaged():
 			distraction_requested = true
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_MIDDLE and field_mode:
+		binoculars.toggle()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if not TouchControls.engaged():
+		if binoculars != null and binoculars.up:
+			# A click puts the glasses away; it does not fire.
+			binoculars.lower()
+		elif not TouchControls.engaged():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			combat.request_shot()
 		elif field_mode and controls_enabled and not weapon_drawn and not dragging and health > 0 and str(combat.get("weapon_id")) != Weapons.UNARMED:
 			# A click with the gun put away only takes it out.
 			toggle_holster()
+		elif field_mode:
+			hip_fire()
 	elif event is InputEventMouseMotion and TouchControls.engaged():
 		var sensitivity := SENSITIVITY * GameSettings.look_sensitivity * (0.65 if field_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 1.0)
 		# Through glass the same hand movement covers far less ground.
-		if aiming and camera.fov < CAMERA_AIM_FOV:
+		if (aiming or glassing()) and camera.fov < CAMERA_AIM_FOV:
 			sensitivity *= camera.fov / CAMERA_AIM_FOV
 		# Looking is applied once per physics tick so the interpolated body and
 		# camera turn in even steps instead of whatever the event timing gives.
 		pending_yaw -= event.relative.x * sensitivity
 		pending_pitch -= event.relative.y * sensitivity * (-1.0 if GameSettings.invert_look else 1.0)
+
+# Looking through the field glasses.
+func glassing() -> bool:
+	return binoculars != null and binoculars.up
 
 func apply_pending_look() -> void:
 	if pending_yaw != 0.0:
@@ -501,7 +531,29 @@ func _process(delta: float) -> void:
 	else:
 		place_view(get_global_transform_interpolated().origin)
 		var turn := recoil.advance(delta)
-		camera.rotation = Vector3(turn.x, turn.y, 0.0)
+		advance_sway(delta)
+		camera.rotation = Vector3(turn.x, turn.y, 0.0) + aim_sway()
+
+func advance_sway(delta: float) -> void:
+	var sighting := aiming and is_instance_valid(combat)
+	sway_part = move_toward(sway_part, 1.0 if sighting else 0.0, delta * 1.5)
+	sway_clock = sway_clock + delta if sway_part > 0.0 else 0.0
+
+# How far the sights stray now, in radians: the hand on this kind of gun, lower
+# from a crouch, worse on the move and with a holed arm.
+func sway_amount() -> float:
+	var amount := Progress.sway(Weapons.kind_of(str(combat.get("weapon_id"))))
+	if Vector2(velocity.x, velocity.z).length() > 0.3:
+		amount *= SWAY_MOVING
+	if arm_wounded:
+		amount += SWAY_WOUNDED
+	return amount * (0.5 if crouched else 1.0)
+
+func aim_sway() -> Vector3:
+	if sway_part <= 0.0 or not is_instance_valid(combat):
+		return Vector3.ZERO
+	var reach := sway_amount() * sway_part
+	return Vector3(sin(sway_clock * 2.3) * 0.7 * reach, sin(sway_clock * 1.15) * reach, 0.0)
 
 # Where the body is: the hips once it is falling, else about waist height.
 func body_spot() -> Vector3:
@@ -560,6 +612,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var axes := Vector2.ZERO
 	aiming = raise_weapon(field_mode and controls_enabled and TouchControls.engaged() and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+	advance_hip(delta)
 	if controls_enabled and TouchControls.engaged():
 		axes = Vector2(
 			float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
@@ -620,14 +673,18 @@ func _physics_process(delta: float) -> void:
 		air_time = 0.0
 	if cover_active and not cover_contact():
 		leave_cover()
-	if aiming:
-		model.rotation.y = lerp_angle(model.rotation.y, 0.0, 1.0 - exp(-22.0 * delta))
+	if aiming or hip_left > 0.0:
+		model.rotation.y = lerp_angle(model.rotation.y, 0.0, 1.0 - exp(-(32.0 if hip_left > 0.0 else 22.0) * delta))
 	elif cover_active:
 		var local_wall := transform.basis.inverse() * cover_normal
 		model.rotation.y = lerp_angle(model.rotation.y, cover_visual_yaw(local_wall, shoulder), 1.0 - exp(-10.0 * delta))
 	elif direction.length_squared() > 0.01:
 		var local_direction := transform.basis.inverse() * direction
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-local_direction.x, -local_direction.z), 1.0 - exp(-18.0 * delta))
+	if kick_left > 0.0:
+		kick_left -= delta
+		var toward := global_transform.basis.inverse() * (kick_at - global_position)
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(-toward.x, -toward.z), 1.0 - exp(-30.0 * delta))
 	advance_torch()
 	var actual_motion := get_real_velocity()
 	var planar_motion := Vector3(actual_motion.x, 0.0, actual_motion.z)
@@ -639,14 +696,16 @@ func _physics_process(delta: float) -> void:
 	# A scoped weapon narrows the view far past the ordinary sights.
 	if aiming:
 		framing.y = float(Weapons.definition(Inventory.active_weapon()).get("scope_fov", framing.y))
+	if glassing():
+		framing = Vector2(0.0, Binoculars.FOV)
 	boom.spring_length = lerpf(boom.spring_length, framing.x, camera_blend)
 	camera.fov = lerpf(camera.fov, framing.y, camera_blend)
 	advance_flinch(delta)
 	# Use the model's orientation, not the camera or requested input.
 	var local_motion := model.global_transform.basis.inverse() * planar_motion
-	var reloading := is_instance_valid(combat) and float(combat.get("reload_remaining")) > 0.0 and controls_enabled
+	var reloading := is_instance_valid(combat) and bool(combat.call("changing_magazine")) and controls_enabled
 	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
-	model.animate_pose(delta, actual_speed, crouched, aiming, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
+	model.animate_pose(delta, actual_speed, crouched, aiming or hip_left > 0.0, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
 	advance_footsteps(actual_speed)
 	place_view(global_position)
 
@@ -928,6 +987,27 @@ func raise_weapon(wanted: bool) -> bool:
 	model.drawn = weapon_drawn and (not dragging or wanted)
 	return wanted and (str(combat.get("weapon_id")) == Weapons.UNARMED or model.gun_ready())
 
+# Click without aiming: quick and wild, for a man met round a corner. Army
+# weapons are too much to loose off like that.
+func hip_fire() -> bool:
+	if not field_mode or not controls_enabled or not weapon_drawn or health <= 0 or fallen or dragging or vaulting():
+		return false
+	if str(combat.get("weapon_id")) == Weapons.UNARMED or bool(combat.call("heavy_held")) or not model.gun_ready():
+		return false
+	hip_left = HIP_SECONDS
+	combat.call("request_shot")
+	return true
+
+# The gun stays out while an automatic is still firing from there.
+func advance_hip(delta: float) -> void:
+	hip_left = maxf(0.0, hip_left - delta)
+	if hip_left <= 0.0:
+		return
+	if aiming or not weapon_drawn or dragging:
+		hip_left = 0.0
+	elif bool((combat.get("weapon") as Dictionary).get("auto", false)) and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		hip_left = HIP_SECONDS
+
 func vaulting() -> bool:
 	return vault_elapsed >= 0.0
 
@@ -1097,7 +1177,7 @@ func use_dressing() -> bool:
 	if not field_mode or int(Inventory.session["dressings"]) <= 0 or (health >= maximum_health and not wounded()) or health <= 0:
 		return false
 	Inventory.session["dressings"] = int(Inventory.session["dressings"]) - 1
-	health = mini(maximum_health, health + Inventory.DRESSING_HEAL)
+	health = mini(maximum_health, health + Inventory.DRESSING_HEAL + Progress.heal_bonus())
 	clear_wounds()
 	play_cue("heal")
 	return true
@@ -1132,6 +1212,15 @@ func advance_flinch(delta: float) -> void:
 	var strength := flinch / FLINCH_TIME
 	camera.h_offset = sin(flinch_clock * 71.0) * 0.07 * strength
 	camera.v_offset = cos(flinch_clock * 83.0) * 0.06 * strength
+
+func kick_door(at: Vector3) -> void:
+	kick_at = at
+	kick_left = VisualRig.ACT_SECONDS["kick"]
+	act_openly(1.0)
+	if is_instance_valid(model):
+		model.trigger_act("kick")
+	if is_instance_valid(event_audio):
+		event_audio.cue("takedown", 1.0)
 
 func play_cue(key: String, loudness := 1.0) -> void:
 	if key == "whiz":
@@ -1306,7 +1395,7 @@ func throw_lure(at: Vector3) -> bool:
 	act_openly()
 	if not field_mode or not controls_enabled or distraction_charges <= 0:
 		return false
-	if free_listener(at) == null:
+	if free_listener(at) == null and not dog_near(at):
 		show_distraction_feedback(false)
 		return false
 	distraction_charges -= 1
@@ -1328,6 +1417,13 @@ func lure_landed(at: Vector3, origin: Vector3) -> void:
 	var guard := free_listener(at)
 	if guard != null:
 		guard.call("fall_for_lure", at, origin)
+	for dog in get_tree().get_nodes_in_group("guard_dogs"):
+		if get_parent().is_ancestor_of(dog):
+			dog.call("lure", at)
+
+func dog_near(at: Vector3) -> bool:
+	return get_tree().get_nodes_in_group("guard_dogs").any(func(dog: Node) -> bool:
+		return get_parent().is_ancestor_of(dog) and dog.visible and at.distance_to((dog as Node3D).global_position) <= float(dog.get("LURE_REACH")))
 
 # Running carries; walking and crouching do not.
 func advance_sprint_noise(delta: float, speed: float) -> void:

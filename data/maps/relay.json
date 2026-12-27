@@ -1,4 +1,12 @@
 {
+ "arrival": [
+  {"tile": "sedan_c", "at": [-4.8, 0, 74.5]},
+  {"tile": "crate_stack", "at": [4.4, 0, 71.6]},
+  {"tile": "crate_stack", "at": [-5.6, 0, 71.4]},
+  {"tile": "box_pile", "at": [4.6, 0, 73]},
+  {"tile": "dumpster", "at": [-7.5, 0, 73]},
+  {"tile": "pallet", "at": [5.8, 0, 75.4]}
+ ],
 	"tiles": "res://data/tiles/interior.json",
 	"windows": [{"at": [3.5, -10.0], "turn": 0, "outside": -1, "half": 0.12, "label": "Server hall window"}],
 	"doors": [
@@ -331,6 +339,7 @@
 	"guards": [
 		{
 			"name": "GuardHall",
+			"keys": [{"id": "codes", "label": "Security terminal codes", "alts": ["GuardWestField", "GuardYard"]}],
 			"at": [
 				-10,
 				0.05,
@@ -384,7 +393,7 @@
 			"keys": [
 				{
 					"id": "server",
-					"label": "Server hall"
+					"label": "Server hall", "alts": ["GuardEastField"]
 				}
 			]
 		},
@@ -485,7 +494,7 @@
 			"keys": [
 				{
 					"id": "yard",
-					"label": "Depot and generator"
+					"label": "Depot and generator", "alts": ["GuardDriveA", "GuardDriveB"]
 				}
 			]
 		},
@@ -510,7 +519,7 @@
 			"keys": [
 				{
 					"id": "bunker",
-					"label": "Cable hut and bunker"
+					"label": "Cable hut and bunker", "alts": ["GuardGateW"]
 				}
 			]
 		},
@@ -535,7 +544,7 @@
 			"keys": [
 				{
 					"id": "pump",
-					"label": "Pump house"
+					"label": "Pump house", "alts": ["GuardGateS"]
 				}
 			]
 		},
@@ -1050,23 +1059,17 @@
 			"effect": "wipe_footage"
 		},
 		{
-			"label": "Trip the station breakers",
-			"action": "Pull the fuses",
-			"at": [
-				7.74,
-				1.35,
-				-2.0
-			],
+			"label": "Shut down the generator",
+			"action": "Shut down the generator",
+			"at": [46.55, 1.0, 1.75],
 			"seconds": 2.0,
-			"effect": "blackout",
-			"face": [
-				-1,
-				0
-			]
+			"effect": "blackout", "source": "generator"
 		},
-		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.22, 1.25, 2.6], "seconds": 3.0, "effect": "alarm_off", "face": [-1, 0]}
+		{"label": "Kill the alarm system", "action": "Hack the alarm system", "at": [-8.22, 1.25, 2.6], "seconds": 6.0, "effect": "alarm_off", "level": 2, "face": [-1, 0]}
 	],
 	"place": [
+		{"tile": "generator", "at": [46.0, 0.0, 1.0], "ext": true},
+		{"tile": "generator", "at": [51.0, 0.0, 1.0], "ext": true},
 		{
 			"box": [
 				0.9,

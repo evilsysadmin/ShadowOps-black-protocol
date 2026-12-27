@@ -43,6 +43,7 @@ static var mags: Dictionary = {}
 static var layout: Dictionary = {} # pack key -> [x, y, turned]: where each thing sits (see pack.gd)
 static var sales := 0            # credits made selling looted kit to the fence
 static var written_off := 0      # what a surrendered bought weapon had counted as spent (see Campaign.surrender_weapon)
+static var bribes := 0           # credits paid out to people on the inside, job by job
 static var starter_gone := false # the free sidearm has been sold or left behind
 # The job in progress works on a copy; commit() makes it stick.
 static var session: Dictionary = {}
@@ -60,6 +61,7 @@ static func load_saved() -> void:
 	next_uid = 1
 	sales = 0
 	written_off = 0
+	bribes = 0
 	starter_gone = false
 	lots = {}
 	fired = {}
@@ -71,6 +73,7 @@ static func load_saved() -> void:
 		return
 	sales = maxi(0, int(config.get_value("economy", "sales", 0)))
 	written_off = maxi(0, int(config.get_value("economy", "written_off", 0)))
+	bribes = maxi(0, int(config.get_value("economy", "bribes", 0)))
 	starter_gone = bool(config.get_value("carry", "starter_gone", false))
 	lots = clean_counts(config.get_value("carry", "lots", {}))
 	fired = clean_counts(config.get_value("ledger", "fired", {}))
@@ -286,6 +289,27 @@ static func mag_clear(uid: int, index := 0) -> bool:
 	if mag_get(uid, index).is_empty():
 		return false
 	mag_put(uid, index, [])
+	return save()
+
+# The gun's magazine filled with one grade, as far as the stock goes.
+static func mag_fill(uid: int, weapon_id: String, grade: String) -> bool:
+	if not loaded:
+		load_saved()
+	mag_put(uid, 0, [])
+	var plan: Array = []
+	for i in mini(mag_capacity(weapon_id), mag_available(uid, weapon_id, grade)):
+		plan.append(grade)
+	mag_put(uid, 0, plan)
+	return save()
+
+# Another grade is issued from now on: what a magazine plan meant as issued rounds
+# is the new one, and the gun's own magazine is all of it.
+static func reissue(uid: int, old: String, new: String) -> bool:
+	if not loaded:
+		load_saved()
+	for index in range(1, spare_list(uid).size() + 1):
+		mag_put(uid, index, mag_get(uid, index).map(func(id): return new if str(id) == old else str(id)))
+	mag_put(uid, 0, [])
 	return save()
 
 static func spare_add(uid: int) -> bool:
@@ -553,6 +577,7 @@ static func commit(spare_rounds: int, spare_lures: int, spare_lots: Dictionary =
 # state itself (no job is running there) and write it straight back.
 const MAINTAIN_STEP := 0.15
 const MAINTAIN_CAP := 0.70
+const GUNSMITH_CAP := 0.90
 
 static func stored_weight() -> float:
 	if not loaded:
@@ -687,13 +712,19 @@ static func can_maintain(uid: int) -> bool:
 	if not loaded:
 		load_saved()
 	var w := stored_entry(uid)
-	return not w.is_empty() and float(w["condition"]) < MAINTAIN_CAP - 0.0001
+	return not w.is_empty() and float(w["condition"]) < maintain_cap() - 0.0001
+
+static func gunsmith() -> bool:
+	return load("res://scripts/progress.gd").has("gunsmith")
+
+static func maintain_cap() -> float:
+	return GUNSMITH_CAP if gunsmith() else MAINTAIN_CAP
 
 static func maintain(uid: int) -> bool:
 	if not can_maintain(uid):
 		return false
 	var w := stored_entry(uid)
-	w["condition"] = minf(MAINTAIN_CAP, float(w["condition"]) + MAINTAIN_STEP)
+	w["condition"] = minf(maintain_cap(), float(w["condition"]) + MAINTAIN_STEP * (2.0 if gunsmith() else 1.0))
 	return save()
 
 # Credits made selling loot. They add to what the campaign has earned.
@@ -701,6 +732,21 @@ static func sales_total() -> int:
 	if not loaded:
 		load_saved()
 	return sales - written_off
+
+static func bribes_total() -> int:
+	if not loaded:
+		load_saved()
+	return bribes
+
+# Money handed over in the field is gone, whatever becomes of the job.
+static func pay_bribe(cost: int) -> bool:
+	if not loaded:
+		load_saved()
+	bribes += cost
+	if save():
+		return true
+	bribes -= cost
+	return false
 
 # Sell a stored weapon or piece of gear, or one lot of supplies, to the fence.
 # Returns the credits it fetched, or -1 if nothing was sold or it could not be saved.
@@ -798,6 +844,7 @@ static func save() -> bool:
 	config.set_value("carry", "worn", worn)
 	config.set_value("economy", "sales", sales)
 	config.set_value("economy", "written_off", written_off)
+	config.set_value("economy", "bribes", bribes)
 	config.set_value("carry", "starter_gone", starter_gone)
 	config.set_value("carry", "lots", lots)
 	config.set_value("carry", "layout", layout)

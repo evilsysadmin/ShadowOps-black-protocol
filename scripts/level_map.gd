@@ -83,7 +83,7 @@ static func problems(map: Dictionary, library: Dictionary) -> PackedStringArray:
 	for name in known:
 		for part in known[name]:
 			check_entry(part, colors, {}, "tile " + str(name), found)
-	for entry in map.get("place", []):
+	for entry in map.get("arrival", []) + map.get("place", []):
 		check_entry(entry, colors, known, "map", found)
 	return found
 
@@ -182,12 +182,14 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 	for problem in problems(map, library):
 		push_error("Level data: " + problem)
 	host = target
+	target.set_meta("glow_materials", luminous_cache)
 	palette = library.get("palette", {})
 	tiles = library.get("tiles", {})
 	art = Node3D.new()
 	art.name = art_layer
 	host.add_child(art)
-	for entry in map.get("place", []):
+	# "arrival" is what stands where the agent gets out: his car and the yard's clutter.
+	for entry in map.get("arrival", []) + map.get("place", []):
 		place(entry)
 	WallDressing.apply(self, wall_runs, map.get("interiors", []), sign_spots)
 	GroundDressing.apply(self, floor_slabs, map.get("interiors", []), bool(map.get("rain", false)))
@@ -239,6 +241,8 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		light.light_color = color(part["color"])
 		light.light_energy = part["lamp"]["energy"]
 		light.omni_range = part["lamp"]["range"]
+		if part["color"] in ["moon", "window_fill"]:
+			light.add_to_group("off_grid")
 		# A shadowed lamp draws everything it lights a second time.
 		light.shadow_enabled = shadows and not GameSettings.light_graphics
 		# A lamp far behind the camera lights nothing anyone sees; let it go dark.
@@ -264,6 +268,7 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		label.font = Typography.HEADING
 		label.pixel_size = 0.006
 		label.modulate = SIGN_COLOR
+		label.add_to_group("lit_signs")
 		label.outline_size = 0
 		if part.has("turn"):
 			label.rotation = vec(part["turn"])
@@ -316,6 +321,7 @@ func neon(part: Dictionary) -> Label3D:
 	label.double_sided = false
 	if part.has("turn"):
 		label.rotation = vec(part["turn"])
+	label.add_to_group("lit_signs")
 	StreetGlow.light_sign(label, tint, float(String(part["neon"]).length()) * float(part["size"]) * 0.0036)
 	return label
 

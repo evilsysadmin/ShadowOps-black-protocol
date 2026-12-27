@@ -78,6 +78,9 @@ static func worst(guards: Array) -> Dictionary:
 	var state := int(Guard.GuardState.PATROL)
 	var hunting := false
 	for guard in guards:
+		# Hands up: he is no threat to anybody, whatever he is still staring at.
+		if guard.get("surrendered") == true:
+			continue
 		var guard_state := int(guard.get("state"))
 		var after_alert: bool = guard.get("search_from_alert") == true
 		var value := awareness_of(guard_state, float(guard.get("suspicion")), int(guard.get("health")), after_alert)
@@ -123,7 +126,7 @@ func _draw() -> void:
 	var base := Vector2((size.x - width) * 0.5, size.y - 58.0)
 	draw_string(font, base + Vector2(0, 12), "EXPOSURE  " + caption(level, state, bool(reading["hunting"])), HORIZONTAL_ALIGNMENT_CENTER, width, FieldHud.sized(13), tint)
 	if agent.has_method("in_public_zone") and agent.get("field_mode") == true:
-		var blown := guards.any(func(guard): return guard.get("ever_alerted") == true and int(guard.get("health")) > 0)
+		var blown := guards.any(func(guard): return guard.has_method("knows_him") and guard.call("knows_him") and int(guard.get("health")) > 0)
 		var worn := ""
 		if agent.has_method("disguised") and agent.call("disguised"):
 			worn = Disguise.title(agent.get("disguise"))
@@ -141,6 +144,8 @@ func _draw() -> void:
 	var radius := Vector2(size.x * 0.22, size.y * 0.34)
 	var offscreen := []
 	for guard in guards:
+		if guard.get("surrendered") == true:
+			continue
 		var guard_state := int(guard.get("state"))
 		var value := awareness_of(guard_state, float(guard.get("suspicion")), int(guard.get("health")), guard.get("search_from_alert") == true)
 		if value <= 0.0:

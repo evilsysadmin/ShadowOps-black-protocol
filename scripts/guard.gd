@@ -31,7 +31,7 @@ var grade := 1.0
 const KINDS := {
 	"patrol": {"health": 3, "speed": 1.45, "damage": 15},
 	# Armoured and slow: a tough fight, answered by going round or by a takedown from behind.
-	"police": {"health": 3, "speed": 1.7, "damage": 18, "uniform": Color(0.075, 0.11, 0.24), "trousers": Color(0.045, 0.055, 0.10), "build": 1.02, "tag": "POLICE"},
+	"police": {"health": 3, "speed": 1.7, "damage": 18, "uniform": Color(0.075, 0.11, 0.24), "trousers": Color(0.045, 0.055, 0.10), "build": 1.02, "tag": "POLICE", "reach": 26.0},
 	# What comes when the police are not enough: plates, an automatic and longer bursts.
 	"swat": {"armored": true, "health": 4, "speed": 1.8, "damage": 18, "uniform": Color(0.045, 0.048, 0.055), "trousers": Color(0.035, 0.037, 0.042), "build": 1.05, "tag": "SWAT", "weapon": "compact_smg", "burst": 2},
 	"soldier": {"armored": true, "health": 5, "speed": 1.8, "damage": 22, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "ARMY", "weapon": "compact_smg", "burst": 2, "arms": "grenade"},
@@ -70,6 +70,12 @@ const RADIO_HIT := 0.075
 const SURRENDER_RANGE := 9.0
 # How long he keeps his hands up with nobody in sight before he bolts.
 const SURRENDER_PATIENCE := 6.0
+# A gun held on a man who is on his own, and not yet fighting, puts his hands up.
+const HOLD_UP_RANGE := 5.0
+const HOLD_UP_ALONE := 10.0
+# Somebody has him covered while a drawn gun is this near.
+const COVERED_RANGE := 6.0
+var questioned := false
 var startled := 0.0
 var disarmed := false
 var surrendered := false
@@ -151,8 +157,8 @@ const NEAR_LOOK := 5.5
 const FAR_SHARE := 0.15
 # In the dark a man who keeps still is not there. One who moves is a shape,
 # seen this far off (less when creeping): enough to be challenged.
-const SHAPE_SIGHT := 15.0
-const SHAPE_SIGHT_LOW := 8.0
+const SHAPE_SIGHT := 11.0
+const SHAPE_SIGHT_LOW := 6.0
 const SHAPE_MOVING := 0.6
 # How fast a shape that keeps moving turns into an intruder.
 const SHAPE_NOTICE := 0.35
@@ -171,6 +177,8 @@ var state: GuardState = GuardState.PATROL
 var attack_timer := 0.0
 var search_remaining := 0.0
 var ever_alerted := false
+# He has had the agent in front of him with no doubt who he was.
+var seen_him := false
 var search_from_alert := false
 var last_seen_position := Vector3.ZERO
 var has_last_seen := false
@@ -215,6 +223,8 @@ const Kinds = preload("res://scripts/material_kinds.gd")
 var aim_line: MeshInstance3D
 var rng := RandomNumberGenerator.new()
 var forced_draw := -1.0
+# Metres past which his shots cannot hit.
+var gun_reach := 30.0
 var shots_hit := 0
 var last_zone := HitZones.Zone.TORSO
 var shots_missed := 0
@@ -277,6 +287,9 @@ func _ready() -> void:
 		var dice := RandomNumberGenerator.new()
 		dice.randomize()
 		profile = GuardRank.individual(rank, dice)
+	# Issued army kit and plate carry the full distance; a beat guard's pistol does not.
+	var armed := spec.has("weapon") or kind == "heavy"
+	gun_reach = float(spec.get("reach", GuardFire.REACH if armed else float(profile["reach"])))
 	walk_speed *= float(profile["pace"])
 	if Difficulty.ruthless():
 		profile = Difficulty.sharpen(profile)
@@ -378,6 +391,8 @@ func _physics_process(delta: float) -> void:
 	advance_speech(delta)
 	var visible := sees_player() and not passes_as_public()
 	watching = visible
+	if visible and (state == GuardState.ALERT or state == GuardState.COVER):
+		seen_him = true
 	advance_body_report(delta)
 	# Lining up a heavy weapon roots him to the spot.
 	var lining_up: bool = startled <= 0.0 and not disarmed and arms != null and arms.advance(delta)
@@ -547,7 +562,7 @@ func fire_at_player(draw := -1.0) -> bool:
 	player.call("play_cue", "guard_fire")
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
-	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade) * float(profile["aim"]), float(profile["precise"]))
+	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade) * float(profile["aim"]), float(profile["precise"]), gun_reach)
 	var spraying: bool = arms != null and arms.weapon == "volley"
 	if arms != null:
 		arms.on_shot()
@@ -583,26 +598,37 @@ func scan_target() -> float:
 	return 0.35 if search_moving else 1.0
 
 # Once the alarm has gone off anywhere on the site every guard is sharper for the
-# rest of the job: they notice faster and see a little further.
+# rest of the job: they notice faster and see a little further. Stood down, less
+# so, but never back to where he started.
 const EDGE_BONUS := 0.25
+const WARY_BONUS := 0.10
 func on_edge() -> float:
-	return 1.0 + EDGE_BONUS if is_instance_valid(mission) and mission.get("alert_announced") == true else 1.0
+	if not is_instance_valid(mission) or mission.get("alert_announced") != true:
+		return 1.0
+	return 1.0 + (WARY_BONUS if mission.get("stood_down") == true else EDGE_BONUS)
+
+func site_on_alert() -> bool:
+	return is_instance_valid(mission) and mission.get("alert_announced") == true and mission.get("stood_down") != true
+
+# He knows who he is looking for: he saw him, or the alarm that told him is still on.
+func knows_him() -> bool:
+	return seen_him or (ever_alerted and not (is_instance_valid(mission) and mission.get("stood_down") == true))
 
 # A stranger strolling where anyone may is not worth a second look, until this
 # guard has heard an alarm: from then on he knows who he is looking for. A
 # uniform gets further, but not past a man close enough to see whose face is in it.
 func passes_as_public() -> bool:
 	doubting = false
-	if ever_alerted or state == GuardState.ALERT or state == GuardState.COVER:
+	if knows_him() or state == GuardState.ALERT or state == GuardState.COVER:
 		return false
 	var dressed := agent_disguised()
-	if on_edge() > 1.0 and not dressed:
+	if site_on_alert() and not dressed:
 		return false
 	if not (player.has_method("blends_in") and bool(player.call("blends_in"))):
 		return false
 	if dressed and not bool(player.call("in_public_zone")):
 		var worn: Dictionary = player.get("disguise")
-		if gap_to_agent() < Disguise.recognise_range(rank, bool(worn.get("stained", false)), on_edge() > 1.0):
+		if gap_to_agent() < Disguise.recognise_range(rank, bool(worn.get("stained", false)), site_on_alert()):
 			doubting = sees_player()
 			return false
 	return true
@@ -618,7 +644,7 @@ func update_detection(delta: float, player_crouched: bool) -> void:
 	var murk := Darkness.NOTICE if agent_shadowed() and not torch_on_agent() else 1.0
 	# With shots in his ears he is looking for whoever fired them.
 	var keyed_up := 2.5 if shots_heard > 0 else 1.0
-	if agent_disguised() and not ever_alerted:
+	if agent_disguised() and not knows_him():
 		murk *= Disguise.DOUBT
 	suspicion = minf(1.0, suspicion + delta * (0.24 if player_crouched else 0.55) * murk * float(profile["notice"]) * on_edge() * keyed_up * recognition(gap_to_agent()) * Progress.notice_factor())
 	state = GuardState.SUSPICIOUS
@@ -873,7 +899,7 @@ func shoot_off(part: String, shooter: Vector3) -> void:
 	update_status()
 
 # His weapon goes on the floor, the worse for the hit, and off his own body.
-func lose_gun(shooter: Vector3) -> void:
+func lose_gun(shooter: Vector3, harm := 0.2) -> void:
 	disarmed = true
 	set_meta("disarmed", true)
 	weapon_up = false
@@ -883,10 +909,39 @@ func lose_gun(shooter: Vector3) -> void:
 	body.lose_weapon()
 	if is_instance_valid(mission) and mission.get("drops") != null:
 		var weapon := BodyLoot.carried_weapon(kind)
-		var condition := maxf(0.1, BodyLoot.condition_for(kind, get_index(), grade) - 0.2)
+		var condition := maxf(0.1, BodyLoot.condition_for(kind, get_index(), grade) - harm)
 		var away := global_position - shooter
 		var yaw := atan2(away.x, away.z) + randf_range(-0.8, 0.8)
 		(mission.get("drops") as Node3D).call("leave", {"kind": "weapon", "weapon": weapon, "condition": condition}, global_position, yaw)
+
+# Old hands only listen to somebody who knows how to talk to them; a sergeant
+# never. Nobody gives up with a friend close by.
+func can_hold_up(negotiator: bool) -> bool:
+	if health <= 0 or disarmed or surrendered or kind not in ["patrol", "police"]:
+		return false
+	if state not in [GuardState.PATROL, GuardState.SUSPICIOUS, GuardState.SEARCH]:
+		return false
+	if rank not in (["", "rookie", "regular", "veteran"] if negotiator else ["", "rookie", "regular"]):
+		return false
+	for other in SceneGroups.under(get_parent(), ["field_security"]):
+		if other != self and int(other.get("health")) > 0 and global_position.distance_to((other as Node3D).global_position) < HOLD_UP_ALONE:
+			return false
+	return true
+
+# The gun goes on the floor, unharmed, and he turns round with his hands up.
+func hold_up(by: Vector3) -> void:
+	lose_gun(by, 0.0)
+	surrendered = true
+	unwatched = 0.0
+	state = GuardState.ALERT
+	threat = by
+	radio_clock = -1.0
+	burst_left = 0
+	keying = false
+	body.hands_up = true
+	face_toward(by)
+	say("DON'T SHOOT!", 2.4)
+	update_status()
 
 # A green hand with a gun in front of him puts his hands up; the rest, and anyone
 # far enough off to chance it, run for help.
@@ -928,6 +983,8 @@ func advance_disarmed(delta: float, visible: bool) -> void:
 			remember_sighting(player.global_position)
 			threat = player.global_position
 			face_player()
+		elif player.get("weapon_drawn") == true and global_position.distance_to(player.global_position) <= COVERED_RANGE:
+			unwatched = 0.0
 		else:
 			unwatched += delta
 		if unwatched > SURRENDER_PATIENCE:
@@ -1018,6 +1075,12 @@ func spot_body() -> void:
 		if not can_see_body(at):
 			continue
 		seen_bodies[id] = true
+		# Asleep on the job: a kick and a word, not a call to arms.
+		if member.has_meta("asleep"):
+			member.set("found", true)
+			say("Asleep? On my shift?!", 2.4)
+			hear_noise(at)
+			return
 		# It looks like bad luck: worth a look, not a call to arms.
 		if member.has_meta("accident"):
 			member.set("found", true)

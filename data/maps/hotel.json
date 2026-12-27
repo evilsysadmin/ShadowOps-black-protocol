@@ -1764,7 +1764,7 @@
 				0,
 				-12
 			],
-			"color": "plaster"
+			"color": "damask"
 		},
 		{
 			"wall": {
@@ -1836,7 +1836,7 @@
 				0,
 				-12
 			],
-			"color": "plaster"
+			"color": "damask"
 		},
 		{
 			"wall": {
@@ -1969,7 +1969,7 @@
 				0,
 				-12
 			],
-			"color": "plaster"
+			"color": "damask"
 		},
 		{
 			"wall": {
@@ -2013,7 +2013,7 @@
 				0,
 				12
 			],
-			"color": "plaster"
+			"color": "damask"
 		},
 		{
 			"box": [
@@ -2282,7 +2282,7 @@
 				0,
 				-18
 			],
-			"color": "plaster"
+			"color": "damask"
 		},
 		{
 			"wall": {
@@ -2326,7 +2326,7 @@
 				0,
 				2
 			],
-			"color": "plaster"
+			"color": "damask"
 		},
 		{
 			"wall": {
@@ -2874,7 +2874,7 @@
 				0,
 				-18
 			],
-			"color": "plaster"
+			"color": "damask"
 		},
 		{
 			"tile": "crate_stack",
@@ -12874,7 +12874,7 @@
 				0.0,
 				56
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -12891,7 +12891,7 @@
 				0.0,
 				63.4
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -12914,7 +12914,7 @@
 				0.0,
 				56.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -12931,7 +12931,7 @@
 				0.0,
 				56.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -12960,7 +12960,7 @@
 				3.1,
 				59.7
 			],
-			"color": "plaster",
+			"color": "damask",
 			"art": true,
 			"ext": true
 		},
@@ -13510,7 +13510,7 @@
 				0.0,
 				22
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13527,7 +13527,7 @@
 				0.0,
 				22
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13544,7 +13544,7 @@
 				0.0,
 				22
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13561,7 +13561,7 @@
 				0.0,
 				46
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13584,7 +13584,7 @@
 				0.0,
 				46
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13601,7 +13601,7 @@
 				0.0,
 				46
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13618,7 +13618,7 @@
 				0.0,
 				22.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13641,7 +13641,7 @@
 				0.0,
 				30.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13658,7 +13658,7 @@
 				0.0,
 				38.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13675,7 +13675,7 @@
 				0.0,
 				22.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13692,7 +13692,7 @@
 				0.0,
 				30.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -13709,7 +13709,7 @@
 				0.0,
 				38.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14047,7 +14047,7 @@
 				0.0,
 				22.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14064,7 +14064,7 @@
 				0.0,
 				32.1
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14618,7 +14618,7 @@
 				0.0,
 				-46
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14635,7 +14635,7 @@
 				0.0,
 				-46
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14652,7 +14652,7 @@
 				0.0,
 				-46
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14669,7 +14669,7 @@
 				0.0,
 				-24
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14692,7 +14692,7 @@
 				0.0,
 				-24
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14709,7 +14709,7 @@
 				0.0,
 				-24
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14726,7 +14726,7 @@
 				0.0,
 				-46.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14743,7 +14743,7 @@
 				0.0,
 				-38.666666666666664
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14760,7 +14760,7 @@
 				0.0,
 				-31.333333333333336
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14777,7 +14777,7 @@
 				0.0,
 				-46.0
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14794,7 +14794,7 @@
 				0.0,
 				-38.666666666666664
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{
@@ -14817,7 +14817,7 @@
 				0.0,
 				-31.333333333333336
 			],
-			"color": "plaster",
+			"color": "damask",
 			"ext": true
 		},
 		{

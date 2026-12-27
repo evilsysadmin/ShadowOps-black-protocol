@@ -58,12 +58,21 @@ const HUNT_ERROR := 6.0
 const SIREN_SECONDS := 9.0
 const FLASH_HZ := 2.2
 
+# Where security carry batons the police come only if one of them phones: after
+# gunfire, a death, two men down or a body found, never for the sight of him.
+const RETRY_SECONDS := 4.0
+const CALLER_STANDS_OFF := 4.0
+const MEN_DOWN := 2
+
+var caller: Node
+var retry_wait := 0.0
+
 var mission: Node
 var player: CharacterBody3D
 var state: Call = Call.NONE
 var countdown := 0.0
 # The mess already answered for: a cut call is only made again if it gets worse.
-var forgiven := 0.0
+var forgiven := -1.0
 var check_clock := 0.0
 var hunt_clock := 0.0
 var clock := 0.0
@@ -146,10 +155,18 @@ func _physics_process(delta: float) -> void:
 	match state:
 		Call.NONE:
 			check_clock -= delta
-			if check_clock <= 0.0:
+			retry_wait -= delta
+			if caller != null:
+				watch_caller()
+			elif check_clock <= 0.0:
 				check_clock = 0.5
 				var now := mess()
-				if mission.get("alert_announced") == true and mission.get("stood_down") != true and now >= MESS_LIMIT and now > forgiven:
+				if mission.get("alert_announced") != true or mission.get("stood_down") == true:
+					return
+				if phones_needed():
+					if provoked() and now > forgiven and retry_wait <= 0.0:
+						find_caller()
+				elif now >= MESS_LIMIT and now > forgiven:
 					dial()
 		Call.DIALLING:
 			countdown = maxf(0.0, countdown - delta)
@@ -166,6 +183,67 @@ func dial() -> void:
 	countdown = DELAY if automatic else PHONE_DELAY
 	banner.show()
 	mission.call("show_radio", "DISPATCH / Site is calling the police." + (" The security terminal can cut the line." if automatic else ""))
+
+func phones_needed() -> bool:
+	return mission.call("security_roster").any(func(man: Node) -> bool: return man.get("baton") == true)
+
+func gunfire() -> bool:
+	var combat: Node = player.get("combat")
+	return is_instance_valid(combat) and int(combat.get("shots_fired")) > 0
+
+func provoked() -> bool:
+	if gunfire() or mission.get("body_found") == true or mess() >= MESS_LIMIT:
+		return true
+	var down := 0
+	for member in mission.call("security_roster"):
+		if int(member.get("health")) <= 0:
+			if bool(member.call("killed")):
+				return true
+			down += 1
+	return down >= MEN_DOWN
+
+# The furthest man from him who is still fit does the phoning.
+func find_caller() -> bool:
+	var best: Node
+	var gap := CALLER_STANDS_OFF
+	var fit := false
+	for member in mission.call("security_roster"):
+		if int(member.get("health")) <= 0 or member.get("surrendered") == true or member.has_meta("reinforcement"):
+			continue
+		fit = true
+		var away: float = (member as Node3D).global_position.distance_to(player.global_position)
+		if away > gap:
+			best = member
+			gap = away
+	if best == null:
+		# Nobody left to do it, but shots carry to the neighbours.
+		if not fit and gunfire():
+			mission.call("show_radio", "DISPATCH / Neighbours report gunfire.")
+			phoned()
+		return false
+	caller = best
+	caller.call("start_phone")
+	banner.show()
+	mission.call("show_radio", "AGENT / One of them has his phone out. Stop him.")
+	return true
+
+func watch_caller() -> void:
+	if is_instance_valid(caller) and float(caller.get("phoning")) > 0.0:
+		banner.text = "SOMEBODY IS PHONING THE POLICE  ·  %d" % int(ceil(float(caller.get("phoning"))))
+		return
+	caller = null
+	retry_wait = RETRY_SECONDS
+	banner.hide()
+
+# The call got through.
+func phoned() -> void:
+	caller = null
+	if state != Call.NONE:
+		return
+	state = Call.DIALLING
+	countdown = PHONE_DELAY
+	banner.show()
+	mission.call("show_radio", "DISPATCH / Call received. Police on the way.")
 
 # A guard asks for them by radio, whatever the mess amounts to.
 func summon() -> void:

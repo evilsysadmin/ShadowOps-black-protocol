@@ -39,6 +39,8 @@ var side_entries: Array = []
 var alarm_entries: Array = []
 var alarm: Node3D
 var police: Node3D
+# A guard has come across one of his own lying there.
+var body_found := false
 # Cameras that have a clear clip of the agent this job (by camera name).
 var footage: Array[String] = []
 var side: Node3D
@@ -1601,13 +1603,14 @@ func call_backup(source: Node, at: Vector3) -> bool:
 	last_backup = elapsed_seconds
 	backups_called += 1
 	record_security_alert()
-	# A man with only a baton has one thing to do about it: get the police, who
-	# do carry guns. Silence his radio, or cut the line at the terminal.
+	# A man with a baton is only shouting for his mates, who come to beat the
+	# intruder: no siren and no police until there is real trouble (they phone).
 	var unarmed: bool = is_instance_valid(source) and source.get("baton") == true
-	show_radio("DISPATCH / Guard on the radio. Nearest units respond." if unarmed else "DISPATCH / Shots fired. Nearest units respond.")
-	sound_alarm(at)
-	if unarmed and is_instance_valid(police):
-		police.call("summon")
+	if unarmed:
+		show_radio("SECURITY / Intruder! Get over here!")
+	else:
+		show_radio("DISPATCH / Shots fired. Nearest units respond.")
+		sound_alarm(at)
 	# The few closest (and not too far) come to look; everyone else only goes on edge.
 	var candidates: Array[Node] = []
 	for member in security_roster():

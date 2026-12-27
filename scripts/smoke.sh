@@ -41,6 +41,8 @@ run_checked --headless --path . res://scenes/contact.tscn --quit-after 120
 run_checked --headless --path . res://scenes/armory.tscn --quit-after 120
 run_checked --headless --path . res://scenes/locker.tscn --quit-after 120
 run_checked --headless --path . res://scenes/hotel.tscn --quit-after 120
+run_checked --headless --path . res://scenes/the_collection.tscn --quit-after 120
+run_checked --headless --path . res://scenes/the_errand.tscn --quit-after 120
 run_checked --headless --path . res://scenes/archive.tscn --quit-after 120
 run_checked --headless --path . res://scenes/relay.tscn --quit-after 120
 run_checked --headless --path . res://scenes/casino.tscn --quit-after 120

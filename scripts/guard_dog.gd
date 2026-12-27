@@ -46,7 +46,7 @@ var word_left := 0.0
 # One dog to a site, with a man who walks a round. None on the first job, where
 # the player is still learning what a guard sees.
 static func bring(mission: Node) -> Node3D:
-	if str(mission.get("operation_id")) in ["unexpected_guest", "night_visit"]:
+	if str(mission.get("operation_id")) in ["the_collection", "the_errand", "unexpected_guest", "night_visit"]:
 		return null
 	var walkers: Array = mission.call("security_roster").filter(func(man: Node) -> bool:
 		return man.get("kind") == "patrol" and not man.has_meta("reinforcement") and (man.get("patrol_points") as Array).size() >= 2)

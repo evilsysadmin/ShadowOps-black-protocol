@@ -926,6 +926,8 @@ func _physics_process(delta: float) -> void:
 			# Getting out is what makes the loot yours.
 			var combat: Node = player.get("combat")
 			combat.call("stow_to_default")
+			if player.get("blade_found") == true and not Campaign.owns_equipment("knife"):
+				Inventory.blade = true
 			Inventory.commit(BodyLoot.spare_default(player), BodyLoot.spare_lures(player), combat.get("shelved"), combat.get("fired_by_grade"))
 			# Whatever the cameras kept of the agent goes out into the world with them.
 			if not campaign_replay and not favour_assignment and operation_id != Operations.NIGHT_VISIT:

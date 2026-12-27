@@ -20,6 +20,7 @@ const GEAR_PRICE := {"soft_vest": 70, "soft_boots": 35, "shooting_gloves": 30}
 const ROUNDS_PRICE := 4      # per ten rounds
 const LURE_PRICE := 5
 const DRESSING_PRICE := 8
+const TORCH_PRICE := 6
 
 # A fence who knows your face pays more.
 static func bumped(price: int) -> int:
@@ -52,6 +53,8 @@ static func supply_value(kind: String) -> int:
 			return bumped(LURE_PRICE)
 		"dressings":
 			return bumped(DRESSING_PRICE)
+		"torches":
+			return bumped(TORCH_PRICE)
 	return 0
 
 # A fence pays by the ten; a part lot is paid in proportion, never less than 1.

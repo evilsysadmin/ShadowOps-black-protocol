@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'what-you-carry-out',kind:'improvement',text:'Lo que sacas de un trabajo se queda contigo: también las linternas y el cuchillo de cocina.'},
  {id:'jeans-and-a-tee',kind:'new',text:'Empiezas en vaqueros y camiseta. El traje se compra en la armería cuando ya tienes tres trabajos a la espalda.'},
  {id:'wire-and-blade',kind:'new',text:'Garrote (tecla 1) y puñal (tecla 2) se compran en la armería; de salida solo puedes noquear.'},
  {id:'kitchen-knives',kind:'new',text:'En las cocinas hay cuchillos que puedes llevarte: sirven para ese trabajo y salen gratis.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'readable-speech',kind:'fix',text:'Lo que dicen guardias y civiles ahora se lee: texto nítido y más grande, y las paredes lo siguen tapando.'},
  {id:'lighter-batons',kind:'improvement',text:'Los guardias pesan menos al dibujar: algo más de fluidez en hotel, archivo y repetidor.'},
  {id:'procession-warning',kind:'improvement',text:'Saint\'s Eve: la radio avisa antes de que salga el santo y los guardias de la puerta ya no se quedan atrás.'},
- {id:'hotel-lobby-dressed',kind:'improvement',text:'El hotel estrena papel pintado, recepción con casillero de llaves y lámparas, y parapetos con paneles y encimera.'},
 ]);

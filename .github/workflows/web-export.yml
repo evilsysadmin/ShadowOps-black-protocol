@@ -78,7 +78,10 @@ jobs:
           echo "BLACK_PROTOCOL_WEB_OUT=$out" >> "$GITHUB_ENV"
       - name: Stamp the exact source SHA and test release notice
         run: |
-          node --test tools/web_smoke/release-notice.test.mjs tools/web_smoke/player-notes-decision.test.mjs
+          node --test tools/web_smoke/release-notice.test.mjs tools/web_smoke/player-notes-decision.test.mjs \
+            tools/web_smoke/pack-web.test.mjs
+          # The host compresses nothing, so the engine and the game travel gzipped.
+          node tools/web_smoke/pack-web.mjs "$BLACK_PROTOCOL_WEB_OUT"
           node tools/web_smoke/stamp-version.mjs "$BLACK_PROTOCOL_WEB_OUT/index.html" "$GITHUB_SHA"
       - name: Boot the export in Chromium
         shell: bash

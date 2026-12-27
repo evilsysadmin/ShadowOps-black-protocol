@@ -38,7 +38,9 @@ var weapon_equipped := ""
 # Ammunition grades and accessories bought, and the ones currently fitted (one per slot).
 var gear_owned: Array[String] = []
 var gear_fitted: Array[String] = []
-const EQUIPMENT_COSTS := {"light_armor": 80, "utility_rig": 70, "quiet_kit": 65}
+const EQUIPMENT_COSTS := {"light_armor": 80, "utility_rig": 70, "quiet_kit": 65, "garrote": 40, "knife": 35}
+# Carried on every job once bought; they take no equipment slot.
+const HAND_TOOLS := ["garrote", "knife"]
 const INTEL_STANDARD_COST := 60
 const INTEL_COORDINATED_COST := 40
 const INTEL_ROOK_COST := 50

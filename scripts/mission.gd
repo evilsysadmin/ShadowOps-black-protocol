@@ -49,12 +49,14 @@ var doors: Node3D
 var door_entries: Array = []
 const BodyDrag = preload("res://scripts/body_drag.gd")
 const Melee = preload("res://scripts/melee.gd")
+const KitchenKnives = preload("res://scripts/kitchen_knives.gd")
 const BodyLoot = preload("res://scripts/body_loot.gd")
 const LootPanel = preload("res://scripts/loot_panel.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 var drag := BodyDrag.new()
 var melee := Melee.new()
 var melee_requested := ""
+var knives := KitchenKnives.new()
 var stash_entries: Array = []
 # The backs of the parked vehicles, which take a body as well as any cupboard.
 var boot_entries: Array = []
@@ -159,7 +161,10 @@ func _ready() -> void:
 	score.name = "Score"
 	add_child(score)
 	campaign_replay = not favour_assignment and Campaign.operation_completed(operation_id)
-	boot_entries = LevelMap.boots(LevelMap.read(Operations.map_for(operation_id)))
+	var site_map: Dictionary = LevelMap.read(Operations.map_for(operation_id))
+	boot_entries = LevelMap.boots(site_map)
+	add_child(knives)
+	knives.setup(site_map)
 	intel = marker(intel_point, "PACKAGE" if favour_assignment else Operations.item_name(operation_id), Color(0.90, 0.30, 0.24) if operation_id in Operations.CONTRACTS or Jobs.is_job(operation_id) else Color(0.28, 0.85, 0.78), false)
 	exit = marker(exit_point, "EXTRACTION", Color(0.93, 0.72, 0.31), true)
 	exit.hide()
@@ -752,11 +757,12 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 		search_requested = false
 	if is_instance_valid(mark) and mark.get("surrendered") != true and not melee_requested.is_empty() and pointer_captured():
-		if melee_requested == "garrote":
-			melee.strangle(mark)
-		else:
-			melee.stab(mark)
-		mark = null
+		if finishers().has(melee_requested):
+			if melee_requested == "garrote":
+				melee.strangle(mark)
+			else:
+				melee.stab(mark)
+			mark = null
 	melee_requested = ""
 	if is_instance_valid(mark) and interact_requested and pointer_captured():
 		perform_takedown(mark)
@@ -830,7 +836,8 @@ func _physics_process(delta: float) -> void:
 		var verb := "[E] Question him" if mark.get("surrendered") == true and mark.get("questioned") != true else "[E] Knock out"
 		# Nobody who has given up is finished off.
 		if mark.get("surrendered") != true:
-			verb += "  ·  [1] Garrote  ·  [2] Knife"
+			var tools := finishers()
+			verb += ("  ·  [1] Garrote" if tools.has("garrote") else "") + ("  ·  [2] Knife" if tools.has("knife") else "")
 		prompt.text = verb + ("  ·  [G] Lift his key" if can_lift(mark) else "")
 		interact_requested = false
 		reachable = false
@@ -867,6 +874,8 @@ func _physics_process(delta: float) -> void:
 			prompt.text = offer
 		else:
 			var left: String = drops.call("offer", player, asked)
+			if left.is_empty():
+				left = knives.offer(player, asked, finishers().has("knife"))
 			if left.is_empty():
 				left = coffee.call("offer", asked)
 			if left.is_empty():
@@ -1361,6 +1370,15 @@ func perform_takedown(mark: Node3D) -> bool:
 		return false
 	player.call("play_cue", "takedown")
 	return true
+
+# What he has to kill with. Bare hands only put a man to sleep.
+func finishers() -> Array[String]:
+	var tools: Array[String] = []
+	if Campaign.owns_equipment("garrote"):
+		tools.append("garrote")
+	if Campaign.owns_equipment("knife") or player.get("blade_found") == true:
+		tools.append("knife")
+	return tools
 
 # With the hands for it, his keys can be had without him ever knowing.
 func can_lift(mark: Node3D) -> bool:

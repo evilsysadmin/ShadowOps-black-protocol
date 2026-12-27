@@ -12,7 +12,7 @@ const Shuffle = preload("res://scripts/shuffle.gd")
 static var kept: Dictionary = {}
 static var resume := false
 
-const AGENT_FIELDS := ["health", "leg_wounds", "distraction_charges", "weapon_drawn"]
+const AGENT_FIELDS := ["health", "leg_wounds", "distraction_charges", "weapon_drawn", "blade_found"]
 const COMBAT_FIELDS := ["rounds", "reserve", "grade", "mag_grades", "spare_mags", "shelved",
 	"fired_by_grade", "jammed_by_grade", "shots_fired", "target_hits", "jams"]
 const BODY_META := ["loot", "clean_clothes", "disarmed", "civilian_find", "accident", "asleep", "knocked", "stabbed", "strangled"]

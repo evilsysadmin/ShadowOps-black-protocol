@@ -26,7 +26,7 @@ func check_coach() -> void:
 	Coach.learned.clear()
 	var completed: String = Campaign.intel_choice
 	Campaign.intel_choice = ""
-	var hotel: Node = load("res://scenes/hotel.tscn").instantiate()
+	var hotel: Node = load("res://scenes/the_collection.tscn").instantiate()
 	add_child(hotel)
 	await settle(6)
 	var coach: Node = hotel.find_child("Coach", true, false)
@@ -49,7 +49,7 @@ func check_coach() -> void:
 	GameSettings.field_tips = true
 	for id in Coach.LINES:
 		check(Coach.LINES[id].size() == 2, "both wordings for " + id)
-	agent.global_position = Vector3(-30.0, 0.05, 63.0)
+	agent.global_position = Vector3(-3.0, 0.05, -4.0)
 	Coach.learned = {"move": true}
 	coach.set("current", "")
 	coach.set("breath", 0.0)

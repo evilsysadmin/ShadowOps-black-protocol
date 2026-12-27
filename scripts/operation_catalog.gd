@@ -20,6 +20,45 @@ const CONTRACT := "last_orders"
 const WIRE := "open_line"
 const BRAKES := "loose_wheel"
 const CONTRACTS := [CONTRACT, WIRE, BRAKES]
+
+# Where he starts: two small jobs for people who cannot afford better, ahead of
+# the hotel. No locks worth the name, a handful of men with batons.
+const COLLECTION := "the_collection"
+const ERRAND := "the_errand"
+const OPENERS := [COLLECTION, ERRAND]
+# What a client takes off when the whole street heard about it.
+const NOISE_PENALTY := 0.5
+const OPENER := {
+	COLLECTION: {
+		"title": "THE COLLECTION", "item": "CASH BOX", "context": "OSSORIO MOTORS / AFTER CLOSING",
+		"scene": "res://scenes/the_collection.tscn", "map": "res://data/maps/garage.json",
+		"prompt": "[E] Take the cash box",
+		"recover": "THE COLLECTION | Take the cash box from the office",
+		"secured": "GOT THE BOX | Back to your car",
+		"complete": "DONE | The widow gets her money",
+		"radio": "AGENT / Office is in the back corner of the workshop. Three men with sticks. I have had worse shifts. Don't shoot anybody.",
+		"taken": "AGENT / Got it. Now walk. Do not run.",
+		"description": "A widow on your street lent a mechanic her savings and got a slammed door for it. She cannot pay much. The cash box is in the office at the back of his workshop, and three of his men sit up with it, with batons. You have been a soldier, not a thief: go in quiet, by the roller door or round the side, take the box and get back to your car.",
+		"clean": "CLIENT / Nobody saw you? Bless you. Here, it is all I can manage.",
+		"loud": "CLIENT / The whole street heard. I have police at my door asking about a box. You get half.",
+	},
+	ERRAND: {
+		"title": "THE ERRAND", "item": "LEDGER", "context": "BAR AURELIO / LAST ORDERS",
+		"scene": "res://scenes/the_errand.tscn", "map": "res://data/maps/back_room.json",
+		"prompt": "[E] Take the debt book",
+		"recover": "THE ERRAND | Take the debt book from the back room",
+		"secured": "GOT THE BOOK | Back to your car",
+		"complete": "DONE | Nobody owes the bar a thing",
+		"radio": "AGENT / Book is in the back room. The front is a bar: walk in like you drink there. The alley has a door too.",
+		"taken": "AGENT / That's the book. Out, and finish nobody's drink.",
+		"description": "The man who runs the back room of Bar Aurelio lends at a rate that eats people, and writes every one of them down. One of them wants the book to disappear. The bar is open and nobody minds a man who walks in with his gun out of sight; past the staff door or through the alley is another matter.",
+		"clean": "CLIENT / He still thinks he mislaid it. That is worth every coin.",
+		"loud": "CLIENT / I asked for a book, not a riot. He knows somebody came for it. Half.",
+	},
+}
+
+static func noise_factor(operation: String, report: Dictionary) -> float:
+	return NOISE_PENALTY if OPENERS.has(operation) and bool(report.get("alerted", false)) else 1.0
 # What is done on the spot, by holding E: how long, how far it can be heard
 # every couple of seconds, and what the screens say about it.
 const QUIET := {
@@ -63,17 +102,17 @@ static func must_stay_unseen(operation: String) -> bool:
 # A freelancer with no name is paid like one. The early commissions are cheap
 # work for clients who do not know him; the money comes with the reputation the
 # earlier jobs built, so each job pays more than the last.
-const PAY_SCALE := {HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2, VILLA: 1.4, FEAST: 1.6, EMBASSY: 1.8, CONTRACT: 0.9, WIRE: 0.9, BRAKES: 1.1}
+const PAY_SCALE := {COLLECTION: 0.35, ERRAND: 0.4, HOTEL: 0.5, ARCHIVE: 0.6, RELAY: 0.8, CASINO: 1.0, DOCKS: 1.2, VILLA: 1.4, FEAST: 1.6, EMBASSY: 1.8, CONTRACT: 0.9, WIRE: 0.9, BRAKES: 1.1}
 
 # Rent and expenses come out of each completed job's pay, once per operation
 # (a replay never costs or pays twice). A fixed slice, never more than two fifths
 # of the poorest pay for that job: the squeeze is felt but it is not a simulator.
-const EXPENSES := {HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45, VILLA: 50, FEAST: 55, EMBASSY: 60, CONTRACT: 30, WIRE: 30, BRAKES: 35}
+const EXPENSES := {COLLECTION: 10, ERRAND: 12, HOTEL: 20, ARCHIVE: 24, RELAY: 30, CASINO: 40, DOCKS: 45, VILLA: 50, FEAST: 55, EMBASSY: 60, CONTRACT: 30, WIRE: 30, BRAKES: 35}
 
 # How professional the other side is, 0 to 1. The first client's building is watched
 # by a rent-a-cop outfit: poor aim, thin rounds, kit held together with tape. Each
 # later target pays for better. Tests that count the flat rate see full grade.
-const GUARD_GRADE := {HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0, VILLA: 1.0, FEAST: 1.0, EMBASSY: 1.0, CONTRACT: 0.5, WIRE: 0.5, BRAKES: 0.75}
+const GUARD_GRADE := {COLLECTION: 0.0, ERRAND: 0.0, HOTEL: 0.0, ARCHIVE: 0.25, RELAY: 0.5, CASINO: 0.75, DOCKS: 1.0, VILLA: 1.0, FEAST: 1.0, EMBASSY: 1.0, CONTRACT: 0.5, WIRE: 0.5, BRAKES: 0.75}
 
 static func grade_of(operation: String) -> float:
 	return float(Jobs.offer(operation)["grade"]) if Jobs.is_job(operation) else float(GUARD_GRADE.get(operation, 1.0))
@@ -128,6 +167,8 @@ static func available_operations(first_complete: bool, second_complete := false,
 	return result
 
 static func title_for(operation: String) -> String:
+	if OPENER.has(operation):
+		return OPENER[operation]["title"]
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["title"]
 	if is_quiet(operation):
@@ -154,6 +195,8 @@ static func title_for(operation: String) -> String:
 const BATON_BRIEF := " Security here carry batons and a radio; only the captain has a gun. Shooting an unarmed man brings the police fast and costs you."
 
 static func description_for(operation: String, intel_choice: String, relay_route := "independent") -> String:
+	if OPENER.has(operation):
+		return OPENER[operation]["description"]
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["description"]
 	if is_quiet(operation):
@@ -198,6 +241,8 @@ static func report_summary(completed: bool, report: Dictionary) -> String:
 
 # What the mission screens call the thing being recovered, per operation.
 static func item_name(operation: String) -> String:
+	if OPENER.has(operation):
+		return OPENER[operation]["item"]
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["item"]
 	if is_quiet(operation):
@@ -224,6 +269,8 @@ static func item_name(operation: String) -> String:
 	return "INTEL"
 
 static func recover_prompt(operation: String) -> String:
+	if OPENER.has(operation):
+		return OPENER[operation]["prompt"]
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["prompt"]
 	if is_quiet(operation):
@@ -239,6 +286,8 @@ static func recover_prompt(operation: String) -> String:
 	return "[E] Take the books" if operation == CASINO else "[E] Recover " + item_name(operation).to_lower()
 
 static func recover_objective(operation: String) -> String:
+	if OPENER.has(operation):
+		return OPENER[operation]["recover"]
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["recover"]
 	if is_quiet(operation):
@@ -265,6 +314,8 @@ static func recover_objective(operation: String) -> String:
 	return "OPERATION: UNEXPECTED GUEST | Recover the intel from the manager's office"
 
 static func secured_objective(operation: String) -> String:
+	if OPENER.has(operation):
+		return OPENER[operation]["secured"]
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["secured"]
 	if is_quiet(operation):
@@ -291,6 +342,8 @@ static func secured_objective(operation: String) -> String:
 	return "INTEL SECURED | Return to the starting area"
 
 static func complete_objective(operation: String) -> String:
+	if OPENER.has(operation):
+		return OPENER[operation]["complete"]
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["complete"]
 	if is_quiet(operation):
@@ -317,6 +370,8 @@ static func complete_objective(operation: String) -> String:
 	return "OPERATION COMPLETE | Intel recovered and agent extracted"
 
 static func scene_for(operation: String) -> String:
+	if OPENER.has(operation):
+		return OPENER[operation]["scene"]
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["scene"]
 	if is_quiet(operation):
@@ -346,6 +401,8 @@ static func scene_for(operation: String) -> String:
 
 # The map file each operation is built from.
 static func map_for(operation: String) -> String:
+	if OPENER.has(operation):
+		return OPENER[operation]["map"]
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["map"]
 	if is_quiet(operation):

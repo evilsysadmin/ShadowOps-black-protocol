@@ -1097,6 +1097,7 @@ func run_regression() -> void:
 	await check_agent_back()
 	check_wardrobe()
 	check_loot_stays()
+	await check_openers()
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
@@ -3497,6 +3498,59 @@ func check_loot_stays() -> void:
 	Inventory.session = {}
 	FileAccess.open("user://campaign.cfg", FileAccess.WRITE).store_buffer(campaign)
 	Campaign.load_campaign()
+
+# Two small jobs before the hotel: few men, sticks only, and noise halves the fee.
+func check_openers() -> void:
+	const Ops = preload("res://scripts/operation_catalog.gd")
+	const LevelMap = preload("res://scripts/level_map.gd")
+	const NavGrid = preload("res://scripts/nav_grid.gd")
+	var campaign_script := preload("res://scripts/campaign.gd")
+	var clean := {"seconds": 50, "damage": 0, "shots": 0, "hits": 0, "alerted": false, "guard_down": false}
+	var loud := clean.duplicate()
+	loud["alerted"] = true
+	var kept := FileAccess.get_file_as_bytes("user://campaign.cfg")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign.cfg"))
+	var fresh := campaign_script.new()
+	check(fresh.available_operations() == [Ops.COLLECTION] and not fresh.record_opener(clean, Ops.ERRAND), "a new agent starts on the small job, in order")
+	check(fresh.record_opener(clean, Ops.COLLECTION) and fresh.available_operations() == [Ops.ERRAND], "then the errand")
+	var first := fresh.operation_reward(Ops.COLLECTION)
+	check(fresh.record_opener(loud, Ops.ERRAND) and fresh.available_operations() == [Ops.HOTEL], "and only then the hotel")
+	check(fresh.operation_reward(Ops.ERRAND) == roundi(fresh.reward_for_completion(true, loud, Ops.pay_scale(Ops.ERRAND) * Ops.NOISE_PENALTY)), "a client pays half for noise")
+	check(first > Ops.expenses_for(Ops.COLLECTION) and fresh.available_credits() > 0 and fresh.jobs_done() == 0, "small money, and no name yet")
+	var again := campaign_script.new()
+	again.load_campaign()
+	check(not again.save_blocked and again.available_operations() == [Ops.HOTEL], "the two jobs survive a reload")
+	check(again.record_intel("retain", clean) and not again.available_operations().has(Ops.COLLECTION), "the story goes on from the hotel")
+	fresh.free()
+	again.free()
+	FileAccess.open("user://campaign.cfg", FileAccess.WRITE).store_buffer(kept)
+	Campaign.load_campaign()
+	var was: String = Campaign.selected_operation
+	const Guard = preload("res://scripts/guard.gd")
+	var armed_before: bool = not Guard.batons
+	Guard.batons = true
+	for job in Ops.OPENERS:
+		var map := LevelMap.read(Ops.map_for(job))
+		check(LevelMap.problems(map, LevelMap.read(map["tiles"])).is_empty(), "%s is drawn without mistakes" % job)
+		Campaign.selected_operation = job
+		var site: Node = load(Ops.scene_for(job)).instantiate()
+		add_child(site)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var mission := site.get_node("Mission")
+		var roster: Array = mission.call("security_roster")
+		check(mission.get("operation_id") == job and roster.size() <= 4 and roster.all(func(man): return man.get("baton") == true), "%s: a few men with sticks" % job)
+		check(site.get_node_or_null("GuardDog") == null, "%s: no dog yet" % job)
+		var grid: RefCounted = NavGrid.for_level(site)
+		var from: Vector3 = site.get_node("Agent").global_position
+		for goal in [mission.get("intel_point"), mission.get("exit_point")]:
+			var way: Array = grid.call("way", from, Vector3(goal.x, 0.05, goal.z))
+			check(not way.is_empty() and Vector2(way.back().x - goal.x, way.back().z - goal.z).length() < 1.6, "%s: the work and the way out can be walked to" % job)
+		site.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+	Guard.batons = not armed_before
+	Campaign.selected_operation = was
 
 # The agent's back, which the chase camera sees most, carries its seam and vent; cloth has grain.
 func check_agent_back() -> void:

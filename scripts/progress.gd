@@ -194,7 +194,7 @@ static func award(operation: String, report: Dictionary, accident := false, extr
 	var base := 0
 	if Jobs.is_job(operation):
 		base = JOB_XP + JOB_TIER_XP * int(Jobs.offer(operation)["tier"])
-	elif operation in Operations.CONTRACTS:
+	elif operation in Operations.CONTRACTS or operation in Operations.OPENERS:
 		base = CONTRACT_XP
 	elif done.has(operation):
 		base = REPLAY_XP

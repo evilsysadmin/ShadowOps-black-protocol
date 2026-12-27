@@ -340,6 +340,8 @@ func site_tips(operation: String) -> Array:
 func main_objective_point(operation: String) -> Vector3:
 	if Jobs.is_job(operation):
 		return Jobs.offer(operation)["at"]
+	if Operations.OPENERS.has(operation):
+		return LevelMap.vec(LevelMap.read(Operations.map_for(operation))["intel_point"])
 	match operation:
 		Operations.WIRE:
 			return preload("res://scripts/open_line.gd").SPOT

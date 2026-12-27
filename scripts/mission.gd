@@ -245,7 +245,7 @@ func _ready() -> void:
 	routines.doors = doors
 	add_child(routines)
 	# The first time through the first job.
-	if operation_id == "unexpected_guest" and not favour_assignment and not campaign_replay:
+	if operation_id == Operations.COLLECTION and not favour_assignment and not campaign_replay:
 		var coach := preload("res://scripts/coach.gd").new()
 		coach.name = "Coach"
 		coach.mission = self
@@ -335,6 +335,8 @@ func _ready() -> void:
 		show_radio("HANDLER / The whole town is in the square, so walk with it. Keep the gun away. The deeds are in the notary's safe at the back of the palazzo; his steward carries the key. A car waits in the lane behind.")
 	elif operation_id == Operations.DOCKS:
 		show_radio("HANDLER / The manifest is in the harbour master's office, in the admin block on the far side of the yard. The foreman carries the key; the records keyholder carries another. Or work the lock. Mind the cameras.")
+	elif Operations.OPENERS.has(operation_id):
+		show_radio(Operations.OPENER[operation_id]["radio"])
 	elif Operations.is_quiet(operation_id):
 		show_radio(Operations.quiet_of(operation_id)["radio"])
 	elif Jobs.is_job(operation_id):
@@ -439,6 +441,8 @@ static func intro_context(operation: String, is_favour: bool, intel_choice: Stri
 		context = "CONTACT ASSIGNMENT / " + route.to_upper()
 	elif operation == Operations.NIGHT_VISIT:
 		context = "YOUR FLAT / 3 AM"
+	elif Operations.OPENERS.has(operation):
+		context = Operations.OPENER[operation]["context"]
 	elif operation == Operations.VILLA:
 		context = "SALT VILLA / COAST ROAD"
 	elif operation == Operations.EMBASSY:
@@ -914,7 +918,7 @@ func _physics_process(delta: float) -> void:
 		if stage == Stage.RECOVER:
 			stage = Stage.EXTRACT
 			trace.mark_objective(player.global_position)
-			show_radio(Operations.quiet_of(operation_id)["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / I have the list. Out through the garden." if operation_id == Operations.EMBASSY else "AGENT / Deeds in my coat. Out the back." if operation_id == Operations.FEAST else "AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
+			show_radio(Operations.OPENER[operation_id]["taken"] if Operations.OPENERS.has(operation_id) else Operations.quiet_of(operation_id)["done"] if Operations.is_quiet(operation_id) else "AGENT / Bag's mine. Fire escape." if operation_id == Operations.NIGHT_VISIT else "AGENT / Package secured. Return to extraction." if favour_assignment else ("AGENT / I have the list. Out through the garden." if operation_id == Operations.EMBASSY else "AGENT / Deeds in my coat. Out the back." if operation_id == Operations.FEAST else "AGENT / Drive is mine. Now the boat." if operation_id == Operations.VILLA else "AGENT / Manifest secured. Back to the gate." if operation_id == Operations.DOCKS else "AGENT / Books secured. Out the way we came." if operation_id == Operations.CASINO else ("AGENT / Relay drive secured. Return to extraction." if operation_id == Operations.RELAY else Handler.recovered_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))))
 			intel.hide()
 			exit.show()
 			save_checkpoint()
@@ -943,6 +947,9 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.COMPLETE
 			elif Jobs.is_job(operation_id):
 				record_failed = not Campaign.record_job(final_field_report, operation_id, accident_bonus())
+				stage = Stage.COMPLETE
+			elif Operations.OPENERS.has(operation_id):
+				record_failed = not Campaign.record_opener(final_field_report, operation_id)
 				stage = Stage.COMPLETE
 			elif operation_id in Operations.CONTRACTS:
 				record_failed = not Campaign.record_contract(final_field_report, operation_id)
@@ -1008,7 +1015,7 @@ func settle_reputation(paid: bool) -> void:
 			dead += 1
 	var fee := 0
 	if paid and not Practice.active and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
-		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * accident_bonus() * (Progress.pay_factor() if Jobs.is_job(operation_id) else 1.0) * Jobs.terms_factor(operation_id, final_field_report))
+		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * Operations.noise_factor(operation_id, final_field_report) * accident_bonus() * (Progress.pay_factor() if Jobs.is_job(operation_id) else 1.0) * Jobs.terms_factor(operation_id, final_field_report))
 	var response: int = police.call("reached") if is_instance_valid(police) else 0
 	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee, unarmed_shot())
 
@@ -1203,6 +1210,9 @@ func compose_objective() -> void:
 				decision_label.text = "CAMPAIGN | HANDLER TRUST  %+d   |   LEVERAGE  %+d" % [Campaign.handler_trust(), Campaign.independent_leverage()]
 				if campaign_replay:
 					decision_label.text += "\nReplay — original campaign record preserved"
+				if Operations.OPENERS.has(operation_id) and not final_field_report.is_empty():
+					var verdict: String = "loud" if bool(final_field_report["alerted"]) else "clean"
+					decision_label.text = Operations.OPENER[operation_id][verdict]
 			if not lesson.is_empty():
 				var extra := " (%d from extras)" % lesson["extra"] if int(lesson["extra"]) > 0 else ""
 				decision_label.text += "\n\n+%d XP%s  ·  %s%s" % [lesson["xp"], extra, "LEVEL UP  ·  " if int(lesson["level"]) > int(lesson["before"]) else "", Progress.summary()]

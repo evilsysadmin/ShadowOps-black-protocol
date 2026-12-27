@@ -17,9 +17,9 @@ static func profile_for(operation: String) -> String:
 			return "archive"
 		"night_relay":
 			return "relay"
-		"counting_room", "last_orders":
+		"counting_room", "last_orders", "the_errand":
 			return "casino"
-		"pier_nine", "loose_wheel":
+		"pier_nine", "loose_wheel", "the_collection":
 			return "docks"
 		"salt_villa":
 			return "villa"

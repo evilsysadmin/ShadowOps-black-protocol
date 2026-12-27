@@ -179,6 +179,7 @@ var sign_spots: Array = []
 func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: String) -> void:
 	target.set_meta("public_zones", map.get("public", []))
 	target.set_meta("private_zones", map.get("private", []))
+	target.set_meta("service_zones", map.get("service", []))
 	for problem in problems(map, library):
 		push_error("Level data: " + problem)
 	host = target

@@ -6521,8 +6521,48 @@ func check_embassy_scene() -> void:
 	check(not PublicZones.holds(house, house.LIST_POINT) and not PublicZones.holds(house, Vector3(-18, 0, -18)) and not PublicZones.holds(house, Vector3(30, 0, -34)), "not the cipher room, the security office or the garden")
 	var walk := walked_from(house, house.SPAWN)
 	check_walkable_targets("embassy", "res://data/maps/embassy.json", walk, {"the pay list": [house.LIST_POINT.x, house.LIST_POINT.z + 0.6, 3], "the car": [house.EXIT_POINT.x, house.EXIT_POINT.z]})
+	check_embassy_toast(house)
+	check_waiter_jacket(house)
 	house.queue_free()
 	await get_tree().process_frame
+
+# The toast takes three men off their posts and gives them back.
+func check_embassy_toast(house: Node) -> void:
+	var toast := house.get_node("Toast")
+	check(toast.listeners.size() == 3 and toast.movers.size() == 5 and toast.speaker != null, "the toast has its speaker, its listeners and its guests")
+	var chief := house.get_node("SecurityChief")
+	var rounds: Array = (chief.get("patrol_points") as Array).duplicate()
+	toast.step(toast.FIRST - toast.NOTICE + 0.1)
+	check(toast.phase == toast.Phase.GATHERING, "notice is given before he speaks")
+	toast.step(toast.NOTICE)
+	toast.step(0.1)
+	var post: Array = chief.get("patrol_points")
+	check(toast.phase == toast.Phase.SPEAKING and post[0] == toast.listeners[2]["spot"], "the security chief leaves his study to listen")
+	toast.step(toast.LENGTH)
+	check(toast.phase == toast.Phase.WAITING and chief.get("patrol_points") == rounds, "and goes back to his rounds afterwards")
+	toast.speaker.set("health", 0)
+	toast.step(toast.EVERY)
+	check(toast.phase == toast.Phase.WAITING, "nobody toasts from the floor")
+	toast.speaker.set("health", 2)
+
+# The staff jacket serves in the service rooms and nowhere else.
+func check_waiter_jacket(house: Node) -> void:
+	var Disguise := preload("res://scripts/disguise.gd")
+	var agent := house.get_node("Agent") as CharacterBody3D
+	agent.set_physics_process(false)
+	var rail := house.get_node("Wardrobe")
+	var was := agent.global_position
+	agent.global_position = rail.call("rail") + Vector3(0.8, 0.0, 0.0)
+	check(str(rail.call("offer", agent, false)).begins_with("[E]"), "the rail offers a jacket")
+	rail.call("offer", agent, true)
+	check(bool(agent.call("disguised")) and str((agent.get("disguise") as Dictionary)["kind"]) == "waiter", "and he puts it on")
+	check(str(rail.call("offer", agent, false)).is_empty(), "once is enough")
+	agent.global_position = Vector3(-18.0, 0.05, 0.0)
+	check(bool(agent.call("disguise_serves")), "a waiter belongs in the kitchen")
+	agent.global_position = Vector3(18.0, 0.05, -34.0)
+	check(not bool(agent.call("disguise_serves")), "not in the cipher room")
+	check(Disguise.recognise_range("rookie", false, false, true) == 0.0 and Disguise.recognise_range("sergeant", false, false, true) > 1.0, "only the senior men know the staff")
+	agent.global_position = was
 
 # The outdoor walls carry tube signs and lanterns that are real, shootable lamps.
 func check_street_walls(casino: Node) -> void:

@@ -419,6 +419,10 @@ func build_model() -> void:
 
 # The same man, in the cut and colours of the one he took them from.
 func dress_as_them() -> void:
+	# The staff jacket goes on over his own face.
+	if Disguise.is_staff(disguise):
+		model.build(disguise["uniform"], disguise["trousers"])
+		return
 	var kind := str(disguise["kind"])
 	var rank := str(disguise["rank"])
 	model.look = "guard"
@@ -1155,7 +1159,13 @@ func in_public_zone() -> bool:
 # Just another face: somewhere open to anyone, or dressed as one of theirs, and
 # doing nothing odd either way.
 func blends_in() -> bool:
-	return field_mode and (in_public_zone() or disguised()) and not conspicuous()
+	return field_mode and (in_public_zone() or disguise_serves()) and not conspicuous()
+
+# Whether what he is wearing explains him being here.
+func disguise_serves() -> bool:
+	if not disguised():
+		return false
+	return not Disguise.is_staff(disguise) or PublicZones.any_holds(get_parent().get_meta("service_zones", []), global_position)
 
 # Two bad legs cannot run at all.
 func can_sprint() -> bool:

@@ -128,7 +128,7 @@ func _draw() -> void:
 	if agent.has_method("in_public_zone") and agent.get("field_mode") == true:
 		var blown := guards.any(func(guard): return guard.has_method("knows_him") and guard.call("knows_him") and int(guard.get("health")) > 0)
 		var worn := ""
-		if agent.has_method("disguised") and agent.call("disguised"):
+		if agent.has_method("disguised") and agent.call("disguised") and (bool(agent.call("in_public_zone")) or bool(agent.call("disguise_serves"))):
 			worn = Disguise.title(agent.get("disguise"))
 		var doubted := guards.any(func(guard): return guard.get("doubting") == true and int(guard.get("health")) > 0)
 		var line := standing(bool(agent.call("in_public_zone")), blown, bool(agent.call("conspicuous")), Darkness.hides(agent.get_parent(), agent as Node3D), worn, doubted, Crowd.hides(agent.get_parent(), agent as Node3D))

@@ -839,6 +839,9 @@ func _physics_process(delta: float) -> void:
 				left = coffee.call("offer", asked)
 			if left.is_empty():
 				left = insider.call("offer", asked)
+			var rail := get_parent().get_node_or_null("Wardrobe")
+			if left.is_empty() and rail != null:
+				left = rail.call("offer", player, asked)
 			var aid: String = supplies.call("offer", player, asked) if left.is_empty() else ""
 			if not left.is_empty():
 				prompt.text = left

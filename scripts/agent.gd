@@ -1323,6 +1323,13 @@ var flinch := 0.0
 var flinch_clock := 0.0
 const FLINCH_TIME := 0.22
 
+# He steps inside the swing, turns to the man and drops him.
+func catch_swing(at: Vector3) -> void:
+	kick_at = at
+	kick_left = 0.5
+	daze = 0.0
+	play_cue("takedown")
+
 func daze_hit() -> void:
 	if health <= 0 or fallen:
 		return

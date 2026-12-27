@@ -121,6 +121,11 @@ var stood_down := false
 var quiet_for := 0.0
 var prompt: Label
 var interact_requested := false
+# Catching a baton: one man at a time, and pressing early leaves him open.
+const COUNTER_BUSY := 0.9
+const COUNTER_FUMBLE := 0.8
+const FUMBLE_RANGE := 3.0
+var counter_wait := 0.0
 var search_requested := false
 # What the job just done taught, for the last screen.
 var lesson: Dictionary = {}
@@ -733,6 +738,7 @@ func _physics_process(delta: float) -> void:
 		radio_checks.advance(delta, self)
 		advance_hold_up(delta, aimed_man())
 	refresh_overlay()
+	var opening := advance_counter(delta)
 	var mark := takedown_target()
 	if is_instance_valid(mark) and interact_requested and pointer_captured():
 		perform_takedown(mark)
@@ -950,6 +956,9 @@ func _physics_process(delta: float) -> void:
 		refresh_objective()
 		if stage == Stage.EXTRACT:
 			prompt.text = ""
+	# A swing on its way comes before anything else on the line.
+	if is_instance_valid(opening) and stage in [Stage.RECOVER, Stage.EXTRACT]:
+		prompt.text = "[E] Counter!"
 	interact_requested = false
 
 # Once per job: how loud it got, and what that costs out of the fee.
@@ -1224,6 +1233,29 @@ func advance_score(delta: float) -> void:
 	var state := int(reading["state"])
 	var fighting := state == AwarenessHud.Guard.GuardState.ALERT or state == AwarenessHud.Guard.GuardState.COVER or bool(alarm.get("ringing"))
 	score.advance(delta, float(reading["level"]), bool(reading["hunting"]), fighting)
+
+# The baton man whose swing can be caught right now.
+func counter_target() -> Node3D:
+	for member in security_roster():
+		if member.has_method("counterable") and bool(member.call("counterable")):
+			return member as Node3D
+	return null
+
+# E on a swing on its way puts the man down. Returns whoever is still on offer.
+func advance_counter(delta: float) -> Node3D:
+	counter_wait = maxf(0.0, counter_wait - delta)
+	var man := counter_target() if counter_wait <= 0.0 and not drag.active() else null
+	if not interact_requested or not pointer_captured():
+		return man
+	if man != null and bool(man.call("countered", player.global_position)):
+		interact_requested = false
+		counter_wait = COUNTER_BUSY
+		player.call("catch_swing", man.global_position)
+		return null
+	for member in security_roster():
+		if member.get("baton") == true and int(member.get("health")) > 0 and member.get("state") == AwarenessHud.Guard.GuardState.ALERT and player.global_position.distance_to((member as Node3D).global_position) <= FUMBLE_RANGE:
+			counter_wait = maxf(counter_wait, COUNTER_FUMBLE)
+	return man
 
 # The guard the agent could drop from where they stand, if any.
 func takedown_target() -> Node3D:

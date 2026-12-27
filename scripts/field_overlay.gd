@@ -26,6 +26,10 @@ var wanted_keys: Dictionary = {}
 var objective_tint := FieldHud.ACCENT
 var search_spans: Dictionary = {}
 var walled: Dictionary = {}
+# What people are saying or wearing over their heads: {label, owner, size}.
+var talkers: Array[Dictionary] = []
+# Those with a wall in the way, by label.
+var muffled: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -40,6 +44,16 @@ func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(camera) or not camera.is_inside_tree():
 		return
 	var space := player.get_world_3d().direct_space_state
+	muffled.clear()
+	for talker in talkers:
+		var label: Variant = talker["label"]
+		if not is_instance_valid(label) or not label.visible or label.text.is_empty():
+			continue
+		var query := PhysicsRayQueryParameters3D.create(camera.global_position, label.global_position)
+		query.exclude = [player.get_rid()]
+		# Somebody standing in front does not hide the words; a wall or a door does.
+		if space.intersect_ray(query).get("collider") is StaticBody3D:
+			muffled[label.get_instance_id()] = true
 	for guard in guards:
 		if is_instance_valid(guard) and mood_of(guard) == "searching":
 			var head: Vector3 = (guard as Node3D).global_position + Vector3(0, 1.6, 0)
@@ -49,39 +63,72 @@ func _physics_process(_delta: float) -> void:
 				walled[guard.get_instance_id()] = true
 
 func _process(_delta: float) -> void:
+	talkers.clear()
 	for guard in guards:
 		if is_instance_valid(guard):
-			# The floating text stays only for searches; the rest is drawn here.
+			# The floating tag stays only for searches; the rest is drawn here.
 			var label: Label3D = guard.get("status")
 			if is_instance_valid(label):
 				label.visible = int(guard.get("health")) > 0 and int(guard.get("state")) in [SEARCH, COVER]
-				if label.visible:
-					tidy_label(label, TAG_PIXEL)
-			var talk: Label3D = guard.get("speech")
-			if is_instance_valid(talk) and talk.visible:
-				tidy_label(talk, 0.0038)
+				listen(label, TAG_SIZE)
+			listen(guard.get("speech"), SPEECH_SIZE)
 	# Bystanders talk too, and they are the ones he walks right up to.
 	if is_instance_valid(player):
-		for bystander in SceneGroups.under(player.get_parent(), ["civilians"]):
-			var talk: Label3D = bystander.get("speech")
-			if is_instance_valid(talk) and not talk.text.is_empty():
-				tidy_label(talk, 0.004)
+		for bystander in SceneGroups.under(player.get_parent(), ["civilians", "targets"]):
+			listen(bystander.get("speech"), SPEECH_SIZE)
 	queue_redraw()
 
-# A floating tag shrinks as the camera comes close (it was covering the HUD) and
-# fades out with distance, so far-off guards do not clutter the view.
-const TAG_NEAR := 9.0
+# Words drawn in the world came out a few pixels tall, and softer still at three
+# quarters resolution: the camera no longer draws them, this overlay does.
+const SPEECH_SIZE := 17
+const TAG_SIZE := 14
 const TAG_FADE_FROM := 20.0
 const TAG_FADE_TO := 32.0
-const TAG_PIXEL := 0.004
 
-func tidy_label(label: Label3D, base: float) -> void:
-	var camera: Camera3D = player.get("camera") if is_instance_valid(player) else null
-	if not is_instance_valid(camera) or not camera.is_inside_tree() or not label.is_inside_tree():
+func listen(label: Label3D, size_: int) -> void:
+	if not is_instance_valid(label):
 		return
-	var gap := camera.global_position.distance_to(label.global_position)
-	label.pixel_size = base * clampf(gap / TAG_NEAR, 0.45, 1.0)
-	label.modulate.a = clampf(1.0 - (gap - TAG_FADE_FROM) / (TAG_FADE_TO - TAG_FADE_FROM), 0.0, 1.0)
+	label.layers = 0
+	talkers.append({"label": label, "size": size_})
+
+# Where each line goes on the screen, the nearest first; a line that would sit on
+# another is moved up above it.
+func bubbles(camera: Camera3D) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for talker in talkers:
+		var label: Variant = talker["label"]
+		if not is_instance_valid(label) or not label.is_inside_tree() or not label.is_visible_in_tree() or label.text.is_empty() or muffled.has(label.get_instance_id()):
+			continue
+		var gap: float = camera.global_position.distance_to(label.global_position)
+		if gap >= TAG_FADE_TO or camera.is_position_behind(label.global_position):
+			continue
+		var at: Vector2 = camera.unproject_position(label.global_position)
+		if not Rect2(Vector2.ZERO, size).has_point(at):
+			continue
+		var tint: Color = label.modulate
+		tint.a = clampf(1.0 - (gap - TAG_FADE_FROM) / (TAG_FADE_TO - TAG_FADE_FROM), 0.0, 1.0)
+		found.append({"at": at, "text": label.text, "tint": tint, "size": FieldHud.sized(talker["size"]), "gap": gap})
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["gap"] < b["gap"])
+	var taken: Array[Rect2] = []
+	var font := get_theme_default_font()
+	for bubble in found:
+		var extent := font.get_string_size(bubble["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, bubble["size"])
+		var box := Rect2(bubble["at"] - Vector2(extent.x * 0.5 + 6.0, extent.y), extent + Vector2(12.0, 4.0))
+		for other in taken:
+			if box.intersects(other):
+				box.position.y = other.position.y - box.size.y - 1.0
+		taken.append(box)
+		bubble["box"] = box
+	return found
+
+# One plate and one pass of the letters: an outline would draw every letter twice.
+func draw_talk(camera: Camera3D) -> void:
+	var font := get_theme_default_font()
+	for bubble in bubbles(camera):
+		var box: Rect2 = bubble["box"]
+		var tint: Color = bubble["tint"]
+		draw_rect(box, Color(0.02, 0.03, 0.04, 0.68 * tint.a))
+		draw_string(font, Vector2(box.position.x + 6.0, box.position.y + font.get_ascent(bubble["size"]) + 1.0), bubble["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, bubble["size"], tint)
 
 # The exposure meter sits along the bottom; the objective mark stays above it.
 const FOOT_ROOM := 118.0
@@ -125,10 +172,13 @@ static func mood_of(guard: Node) -> String:
 	return "curious" if float(guard.get("suspicion")) > 0.0 else ""
 
 func _draw() -> void:
-	if not is_instance_valid(player) or not bool(player.get("controls_enabled")):
+	if not is_instance_valid(player):
 		return
 	var camera: Camera3D = player.get("camera")
 	if not is_instance_valid(camera) or not camera.is_inside_tree():
+		return
+	draw_talk(camera)
+	if not bool(player.get("controls_enabled")):
 		return
 	draw_objective(camera)
 	var serious := serious_guards()

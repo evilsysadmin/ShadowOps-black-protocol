@@ -6255,7 +6255,10 @@ func check_hud_stays_clear() -> void:
 	(agent.get("view") as Node3D).global_position = talk.global_position + Vector3(0, 0, 1.5)
 	var overlay: Node = scene.find_children("*", "Control", true, false).filter(func(node): return node.get_script() == overlay_script)[0]
 	overlay.call("_process", 0.016)
-	check(camera.global_position.distance_to(talk.global_position) < 6.0 and talk.pixel_size < 0.003, "words spoken close by shrink (%s)" % talk.pixel_size)
+	var said: Array = (overlay.call("bubbles", camera) as Array).filter(func(bubble: Dictionary) -> bool: return bubble["text"] == "Evening.")
+	check(talk.layers == 0 and said.size() == 1 and int(said[0]["size"]) >= 17, "words spoken close by are drawn over the view at a size that reads, not in the world")
+	(overlay.get("muffled") as Dictionary)[talk.get_instance_id()] = true
+	check((overlay.call("bubbles", camera) as Array).all(func(bubble: Dictionary) -> bool: return bubble["text"] != "Evening."), "and not through a wall")
 	scene.free()
 
 # On light graphics, mouldings share a draw over wider squares; walls do not, and

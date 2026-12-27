@@ -20,8 +20,6 @@ const DRESSING_WEIGHT := 0.1
 const DRESSING_HEAL := 15
 const LURE_BASE := 3
 const TORCH_WEIGHT := 0.4
-# What the fence pays for a guard's torch, on a job that is completed.
-const TORCH_PRICE := 6
 const WEAR_PER_SHOT := 0.003
 const MAX_COUNT := 99
 
@@ -45,6 +43,8 @@ static var sales := 0            # credits made selling looted kit to the fence
 static var written_off := 0      # what a surrendered bought weapon had counted as spent (see Campaign.surrender_weapon)
 static var bribes := 0           # credits paid out to people on the inside, job by job
 static var starter_gone := false # the free sidearm has been sold or left behind
+static var torches_kept := 0     # guards' torches carried home
+static var blade := false        # a knife that came home from a job: owned, never bought
 # The job in progress works on a copy; commit() makes it stick.
 static var session: Dictionary = {}
 static var loaded := false
@@ -63,6 +63,8 @@ static func load_saved() -> void:
 	written_off = 0
 	bribes = 0
 	starter_gone = false
+	torches_kept = 0
+	blade = false
 	lots = {}
 	fired = {}
 	layout = {}
@@ -75,6 +77,8 @@ static func load_saved() -> void:
 	written_off = maxi(0, int(config.get_value("economy", "written_off", 0)))
 	bribes = maxi(0, int(config.get_value("economy", "bribes", 0)))
 	starter_gone = bool(config.get_value("carry", "starter_gone", false))
+	torches_kept = clampi(int(config.get_value("carry", "torches", 0)), 0, MAX_COUNT)
+	blade = bool(config.get_value("carry", "blade", false))
 	lots = clean_counts(config.get_value("carry", "lots", {}))
 	fired = clean_counts(config.get_value("ledger", "fired", {}))
 	layout = clean_layout(config.get_value("carry", "layout", {}))
@@ -137,6 +141,11 @@ static func sidearm_id() -> String:
 	return Weapons.UNARMED if id == Weapons.STARTER and bool(session["starter_gone"]) else id
 
 # Start a job: work on a copy of what is saved.
+static func has_blade() -> bool:
+	if not loaded:
+		load_saved()
+	return blade
+
 static func begin() -> void:
 	if not loaded:
 		load_saved()
@@ -145,7 +154,7 @@ static func begin() -> void:
 		"rounds": rounds, "lures": lures, "next_uid": next_uid, "lots": lots.duplicate(),
 		"gear": gear.duplicate(true), "worn": worn.duplicate(), "layout": layout.duplicate(true),
 		"keys": [],   # keys open one job's doors, so they are never kept
-		"starter_gone": starter_gone, "sidearm_gone": false, "lost_sidearm": "",
+		"starter_gone": starter_gone, "torches": torches_kept, "sidearm_gone": false, "lost_sidearm": "",
 	}
 
 static func ensure() -> void:
@@ -570,7 +579,7 @@ static func commit(spare_rounds: int, spare_lures: int, spare_lots: Dictionary =
 	layout = clean_layout(session.get("layout", {}))
 	rounds = clampi(spare_rounds, 0, MAX_COUNT * 10)
 	lures = clampi(spare_lures, 0, MAX_COUNT)
-	sales += int(session.get("torches", 0)) * TORCH_PRICE
+	torches_kept = clampi(int(session.get("torches", 0)), 0, MAX_COUNT)
 	return save()
 
 # What is stored between jobs, for the safehouse locker. These work on the saved
@@ -582,7 +591,7 @@ const GUNSMITH_CAP := 0.90
 static func stored_weight() -> float:
 	if not loaded:
 		load_saved()
-	var total := float(rounds + count_total(lots)) * ROUND_WEIGHT + float(lures) * LURE_WEIGHT + float(dressings) * DRESSING_WEIGHT
+	var total := float(rounds + count_total(lots)) * ROUND_WEIGHT + float(lures) * LURE_WEIGHT + float(dressings) * DRESSING_WEIGHT + float(torches_kept) * TORCH_WEIGHT
 	for w in weapons:
 		total += Weapons.weight(str(w["id"]))
 	for g in gear:
@@ -676,6 +685,10 @@ static func discard(kind: String) -> bool:
 			if dressings <= 0:
 				return false
 			dressings -= 1
+		"torches":
+			if torches_kept <= 0:
+				return false
+			torches_kept -= 1
 		_:
 			return false
 	return save()
@@ -846,6 +859,8 @@ static func save() -> bool:
 	config.set_value("economy", "written_off", written_off)
 	config.set_value("economy", "bribes", bribes)
 	config.set_value("carry", "starter_gone", starter_gone)
+	config.set_value("carry", "torches", torches_kept)
+	config.set_value("carry", "blade", blade)
 	config.set_value("carry", "lots", lots)
 	config.set_value("carry", "layout", layout)
 	config.set_value("carry", "mags", mags)

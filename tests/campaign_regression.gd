@@ -1096,6 +1096,7 @@ func run_regression() -> void:
 	await check_contact_shade()
 	await check_agent_back()
 	check_wardrobe()
+	check_loot_stays()
 	await check_wing_layouts()
 	await check_relay_openings()
 	await check_relay_scene()
@@ -3471,6 +3472,30 @@ func check_wardrobe() -> void:
 	check(poor.jobs_done() < campaign_script.SUIT_NAME and not poor.buy_equipment("suit"), "nobody cuts a suit for a nobody")
 	poor.free()
 	FileAccess.open("user://campaign.cfg", FileAccess.WRITE).store_buffer(kept)
+	Campaign.load_campaign()
+
+# What he carries out of a job is his: torches stay, and so does a kitchen knife.
+func check_loot_stays() -> void:
+	const Inventory = preload("res://scripts/inventory.gd")
+	var campaign := FileAccess.get_file_as_bytes("user://campaign.cfg")
+	var carried := FileAccess.get_file_as_bytes(Inventory.SAVE_PATH) if FileAccess.file_exists(Inventory.SAVE_PATH) else PackedByteArray()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Inventory.SAVE_PATH))
+	Inventory.load_saved()
+	Inventory.begin()
+	Inventory.session["torches"] = 2
+	Inventory.blade = true
+	check(Inventory.commit(0, 0), "the job is banked")
+	Inventory.load_saved()
+	Inventory.begin()
+	check(Inventory.torches() == 2 and Inventory.sales == 0, "torches come home instead of being sold")
+	check(Campaign.owns_equipment("knife") and not Campaign.equipment_owned.has("knife"), "a knife brought home is his, and cost nothing")
+	check(Inventory.sell_supply("torches") > 0 and Inventory.torches_kept == 1, "a spare torch can go to the fence")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Inventory.SAVE_PATH))
+	if not carried.is_empty():
+		FileAccess.open(Inventory.SAVE_PATH, FileAccess.WRITE).store_buffer(carried)
+	Inventory.load_saved()
+	Inventory.session = {}
+	FileAccess.open("user://campaign.cfg", FileAccess.WRITE).store_buffer(campaign)
 	Campaign.load_campaign()
 
 # The agent's back, which the chase camera sees most, carries its seam and vent; cloth has grain.

@@ -519,7 +519,8 @@ func buy_archive_intel(expected_price := -1) -> bool:
 	return write_campaign(intel_choice, specialization, archive_completed, field_reports, handler_agreement, price)
 
 func owns_equipment(item: String) -> bool:
-	return equipment_owned.has(item)
+	# A knife brought home from a job is as good as a bought one, and cost nothing.
+	return equipment_owned.has(item) or (item == "knife" and Inventory.has_blade())
 
 func independent_supplier_available() -> bool:
 	return not save_blocked and independent_leverage() > 0

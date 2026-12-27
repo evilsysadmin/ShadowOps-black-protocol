@@ -257,6 +257,7 @@ func build_crate() -> void:
 	supply_tile(flow, "s:rounds", "rounds_box", "Spare rounds", Inventory.rounds, Color.WHITE)
 	supply_tile(flow, "s:lures", "lure", "Noisemakers", Inventory.lures, Color.WHITE)
 	supply_tile(flow, "s:dressings", "dressing", "Field dressings", Inventory.dressings, Color.WHITE)
+	supply_tile(flow, "s:torches", "torch", "Torches", Inventory.torches_kept, Color.WHITE)
 	for grade in Inventory.lots:
 		var tint := Color.WHITE.lerp(preload("res://scripts/item_icon.gd").grade_tint(str(grade)), 0.55)
 		supply_tile(flow, "l:" + str(grade), "rounds_box", Gear.display_name(str(grade)), int(Inventory.lots[grade]), tint)
@@ -288,6 +289,8 @@ func supply_unit(key: String, _amount: int) -> float:
 			return Inventory.LURE_WEIGHT
 		"s:dressings":
 			return Inventory.DRESSING_WEIGHT
+		"s:torches":
+			return Inventory.TORCH_WEIGHT
 	return Inventory.ROUND_WEIGHT
 
 # ---------------------------------------------------------------- the card
@@ -554,7 +557,8 @@ func detail_gear(uid: int) -> void:
 func detail_supply(kind: String) -> void:
 	var data := {"rounds": ["rounds_box", "Spare rounds", Inventory.rounds, Inventory.ROUND_WEIGHT, "Drop 10", "Rounds of the issued grade, topping up the magazine on a job."],
 		"lures": ["lure", "Noisemakers", Inventory.lures, Inventory.LURE_WEIGHT, "Drop 1", "Thrown to draw a guard off a post. Three come with every job; these are extra."],
-		"dressings": ["dressing", "Field dressings", Inventory.dressings, Inventory.DRESSING_WEIGHT, "Drop 1", "Closes wounds in the field and restores some health."]}
+		"dressings": ["dressing", "Field dressings", Inventory.dressings, Inventory.DRESSING_WEIGHT, "Drop 1", "Closes wounds in the field and restores some health."],
+		"torches": ["torch", "Torches", Inventory.torches_kept, Inventory.TORCH_WEIGHT, "Drop 1", "Taken off guards. L switches one on in the field."]}
 	var info: Array = data[kind]
 	hero(gear_art(str(info[0])))
 	line(detail, str(info[1]), 24, FieldHud.TEXT)

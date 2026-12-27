@@ -263,7 +263,7 @@ func offer(player: Node3D, asked: bool) -> String:
 	var item: Dictionary = things[index]["item"]
 	if not asked:
 		if str(item["kind"]) == "torch":
-			return "[E] Take torch  ·  L to use, fences for %d" % Inventory.TORCH_PRICE
+			return "[E] Take torch  ·  L to use, yours to keep"
 		return "[E] Pick up %s  ·  %.1f kg" % [label_for(item), weight_of(item)]
 	var note := pick_up(index, player)
 	if not note.is_empty() and is_instance_valid(player.get("combat")):

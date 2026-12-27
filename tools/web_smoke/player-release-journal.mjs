@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'embassy-mission',kind:'new',text:'Misión nueva tras Saint\'s Eve: Persona non grata, una recepción en una embajada con varias formas de llegar a la sala de cifrado.'},
  {id:'hear-where-shots-come-from',kind:'improvement',text:'Los disparos enemigos suenan desde donde vienen y el rojo del impacto entra por ese lado.'},
  {id:'screens-match-menu',kind:'improvement',text:'Armería, taquilla, contacto y expedientes estrenan el estilo del menú principal.'},
  {id:'dressed-arrivals',kind:'improvement',text:'Las llegadas a las misiones ya no están vacías: tu coche, cajas y contenedores que también cubren.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'locker-options',kind:'improvement',text:'La taquilla ofrece más opciones para preparar el equipo.'},
  {id:'job-personal-best',kind:'new',text:'Cada encargo muestra la puntuación y tu mejor resultado personal.'},
  {id:'failed-job-route',kind:'new',text:'Al terminar un encargo fallido puedes consultar el recorrido.'},
- {id:'faster-job-loading',kind:'improvement',text:'Las misiones arrancan más rápido.'},
 ]);

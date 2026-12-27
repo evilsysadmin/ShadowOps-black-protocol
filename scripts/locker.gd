@@ -4,6 +4,7 @@ extends Control
 # its own art; pick one and its card opens on the right with what can be done:
 # take it out next job, clean it, sell it to the fence, or leave it behind.
 
+const ScreenDress = preload("res://scripts/screen_dress.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
@@ -34,6 +35,7 @@ func _ready() -> void:
 	backdrop.color = Color(0.040, 0.060, 0.070)
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ScreenDress.apply(self)
 	var margin := MarginContainer.new()
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

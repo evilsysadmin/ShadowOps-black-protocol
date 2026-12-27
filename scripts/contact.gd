@@ -1,5 +1,6 @@
 extends Control
 
+const ScreenDress = preload("res://scripts/screen_dress.gd")
 const Typography = preload("res://scripts/typography.gd")
 const Handler = preload("res://scripts/handler_dialogue.gd")
 const VisualRig = preload("res://scripts/character_visual.gd")
@@ -35,6 +36,7 @@ func _ready() -> void:
 	backdrop.color = Color(0.035, 0.065, 0.08)
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ScreenDress.apply(self)
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

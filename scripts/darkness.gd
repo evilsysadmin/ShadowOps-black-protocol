@@ -11,6 +11,10 @@ const MIN_ENERGY := 0.5
 const SIGHT := 0.6
 const NOTICE := 0.6
 const CLOSE := 2.2
+# Where a wall is looked for: above head height, so that only something taller
+# than a man counts, and not in the lamp's own fitting.
+const OVERHEAD := 2.1
+const FITTING := 1.0
 
 # Side of the squares the lamps are filed by. Every watcher asks about the dark on
 # every tick, and going through every lamp on a large site each time is what cost.
@@ -31,9 +35,18 @@ static func covers(level: Node, at: Vector3) -> bool:
 		if not is_instance_valid(lamp) or not lamp.visible or lamp.light_energy < MIN_ENERGY:
 			continue
 		var offset: Vector3 = lamp.global_position - at
-		if absf(offset.y) < 7.0 and Vector2(offset.x, offset.z).length() < lamp.omni_range * SHARE:
+		if absf(offset.y) < 7.0 and Vector2(offset.x, offset.z).length() < lamp.omni_range * SHARE and not walled_off(level, at, lamp.global_position):
 			return false
 	return true
+
+# A lamp on the far side of a wall lights nothing here.
+static func walled_off(level: Node, at: Vector3, lamp: Vector3) -> bool:
+	var place := level as Node3D
+	if place == null or not place.is_inside_tree():
+		return false
+	var from := at + Vector3(0, OVERHEAD, 0)
+	var hit := place.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, lamp))
+	return hit.get("collider") is StaticBody3D and (hit["position"] as Vector3).distance_to(lamp) > FITTING
 
 # Each lamp under every square its light reaches into. Lamps stay where they are;
 # whether one is burning is looked at when asked.

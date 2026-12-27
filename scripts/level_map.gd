@@ -150,6 +150,9 @@ static func guard(entry: Dictionary) -> CharacterBody3D:
 	sentry.set("patrol_points", patrol)
 	# Keys this guard carries, for whoever searches the body.
 	sentry.set_meta("keys", entry.get("keys", []))
+	# The one man with a gun on a site whose security carry batons.
+	if entry.get("armed", false):
+		sentry.set_meta("armed", true)
 	return sentry
 
 # How far behind a parked vehicle's middle its back doors are.
@@ -180,6 +183,7 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 	target.set_meta("public_zones", map.get("public", []))
 	target.set_meta("private_zones", map.get("private", []))
 	target.set_meta("service_zones", map.get("service", []))
+	target.set_meta("baton_site", str(map.get("security", "")) == "baton")
 	for problem in problems(map, library):
 		push_error("Level data: " + problem)
 	host = target

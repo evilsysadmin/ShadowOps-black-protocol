@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'baton-guards',kind:'improvement',text:'Hotel, archivo y repetidor: la seguridad lleva porra, carga, aturde y pide policía. Disparar a un desarmado cuesta caro.'},
  {id:'embassy-toast-and-jacket',kind:'new',text:'En la embajada, el brindis saca a tres guardias de su puesto y en la cocina hay chaquetas de camarero para moverte por el servicio.'},
  {id:'smoother-cover',kind:'improvement',text:'C te desliza a cubierto desde unos pasos, andar hacia atrás te saca, Espacio salta el parapeto y un impacto descoloca al guardia.'},
  {id:'embassy-mission',kind:'new',text:'Misión nueva tras Saint\'s Eve: Persona non grata, una recepción en una embajada con varias formas de llegar a la sala de cifrado.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'guard-reach-by-rank',kind:'fix',text:'Los guardias rasos ya no alcanzan tan lejos; el alcance de sus disparos depende del rango.'},
  {id:'pistol-grip-and-haircuts',kind:'fix',text:'La pistola se sujeta bien a dos manos y los hombres lucen un peinado nuevo.'},
  {id:'main-menu-presentation',kind:'improvement',text:'El menú principal tiene una nueva presentación.'},
- {id:'locker-options',kind:'improvement',text:'La taquilla ofrece más opciones para preparar el equipo.'},
 ]);

@@ -98,6 +98,8 @@ enum Tactic { RUN, HOLD, PEEK }
 # Under fire a guard ducks, shouts and calls for help instead of charging in.
 # The regressions switch it off to keep their scripted fights simple.
 static var tactics := true
+# Likewise for the sites whose security carry batons: most scripted fights want guns.
+static var batons := true
 # Seniority: a level may name it; otherwise it follows from the job's grade.
 var rank := ""
 var profile := GuardRank.profile("regular")
@@ -214,6 +216,19 @@ const SCENE_WATCH := 28.0
 var scene_post := Vector3.INF
 var scene_remaining := 0.0
 var scene_turn := 0.0
+# Ordinary security carry a baton and no gun (the map's "security": "baton").
+# They call it in, shout, and run a man down from two sides.
+var baton := false
+const BATON_RUN := 4.3
+const BATON_REACH := 1.7
+const BATON_WINDUP := 0.45
+const BATON_REST := 1.3
+# Further than this from a man with a gun, they would rather get behind something.
+const BATON_CHARGE := 14.0
+# Share of a guard's ordinary damage that a blow does.
+const BATON_HARM := 0.8
+# Time left of a swing on its way; below zero when none is.
+var swing := -1.0
 const TAKEDOWN_REACH := 1.3
 const ATTACK_INTERVAL := 1.2
 const ATTACK_DAMAGE := 15
@@ -271,6 +286,9 @@ func _ready() -> void:
 	body.role = kind
 	body.persona = String(name)
 	body.bareheaded = kind == "patrol" and bareheaded_for(String(name))
+	baton = batons and kind in ["patrol", "heavy"] and bool(get_parent().get_meta("baton_site", false)) and not has_meta("armed")
+	body.armed = not baton
+	body.baton = baton
 	add_child(body)
 	var spec: Dictionary = KINDS.get(kind, KINDS["patrol"])
 	health = int(spec["health"])
@@ -432,7 +450,9 @@ func _physics_process(delta: float) -> void:
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
 	set_ducked(ducking)
-	body.animate_pose(delta, actual_speed, ducking, startled <= 0.0 and not disarmed and ((state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up))
+	body.baton_swing = 0.0 if swing < 0.0 else 1.0 - swing / BATON_WINDUP
+	body.baton_out = baton and not disarmed and state in [GuardState.ALERT, GuardState.SEARCH]
+	body.animate_pose(delta, actual_speed, ducking, not baton and startled <= 0.0 and not disarmed and ((state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up))
 	update_status()
 
 # Everything a guard does while not hiding: patrol, notice, search, shoot.
@@ -451,6 +471,9 @@ func advance_exposed(delta: float, visible: bool) -> void:
 		if state == GuardState.ALERT:
 			if consider_cover(delta):
 				return
+			if baton:
+				charge(delta)
+				return
 			if attack_timer <= 0.0:
 				fire_at_player()
 				attack_timer = float(profile["interval"])
@@ -465,9 +488,13 @@ func advance_exposed(delta: float, visible: bool) -> void:
 	elif state != GuardState.ALERT and sees_shape():
 		challenge(delta)
 	elif state == GuardState.ALERT:
-		if not (tactics and take_cover(last_seen_position if has_last_seen else global_position + facing * 3.0, false)):
+		swing = -1.0
+		# A baton man who has lost sight of him goes looking; hiding gains nothing.
+		if baton or not (tactics and take_cover(last_seen_position if has_last_seen else global_position + facing * 3.0, false)):
 			begin_search(true)
 	elif state == GuardState.SEARCH:
+		if baton:
+			advance_radio(delta)
 		advance_search(delta, global_position)
 	else:
 		suspicion = maxf(0.0, suspicion - delta * 0.3)
@@ -475,6 +502,53 @@ func advance_exposed(delta: float, visible: bool) -> void:
 		patrol(delta)
 
 var advance_goal := Vector3.INF
+
+# Which side of a man he comes at, so two of them split.
+func flank_side() -> float:
+	return 1.0 if absi(String(name).hash()) % 2 == 0 else -1.0
+
+# Run at him, getting on the radio on the way, and swing when in reach.
+func charge(delta: float) -> void:
+	threat = player.global_position
+	if radio_clock < 0.0 and not radioed and not radio_broken:
+		radio_clock = float(profile["radio_delay"])
+	advance_radio(delta)
+	if swing >= 0.0:
+		swing -= delta
+		face_player()
+		if swing < 0.0:
+			strike()
+		return
+	var gap := player.global_position - global_position
+	gap.y = 0.0
+	if gap.length() <= BATON_REACH and attack_timer <= 0.0:
+		swing = BATON_WINDUP
+		player.call("play_cue", "warning")
+		return
+	if gap.length() > BATON_REACH - 0.4:
+		var goal := player.global_position
+		if gap.length() > 3.5:
+			goal += gap.normalized().cross(Vector3.UP) * 2.2 * flank_side()
+		go_to(goal, BATON_RUN * float(profile["pace"]), 0.2)
+	face_player()
+
+# The blow lands if he is still there and nothing solid is between them.
+func strike() -> bool:
+	swing = -1.0
+	attack_timer = BATON_REST
+	var gap := player.global_position - global_position
+	if Vector2(gap.x, gap.z).length() > BATON_REACH + 0.3 or absf(gap.y) > 1.0:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.35, 0), player.global_position + Vector3(0, float(player.call("eye_height")) * 0.8, 0))
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty() and hit.get("collider") != player:
+		return false
+	shots_hit += 1
+	player.call("receive_damage", maxi(1, int(round(float(damage) * BATON_HARM * lerpf(0.8, 1.0, grade)))), gap, HitZones.Zone.TORSO)
+	player.call("daze_hit")
+	player.call("play_cue", "takedown")
+	return true
 
 # Alerted guards press forward between shots instead of standing like turrets.
 func advance_on_player() -> void:
@@ -554,6 +628,8 @@ func show_aim_line() -> void:
 # One shot at the agent. It can miss, and a miss still cracks past: the streak
 # ends beside the agent. Returns whether it hit.
 func fire_at_player(draw := -1.0) -> bool:
+	if baton:
+		return false
 	var level := get_parent()
 	var from := muzzle_point()
 	var to := target_point()
@@ -905,11 +981,12 @@ func lose_gun(shooter: Vector3, harm := 0.2) -> void:
 	disarmed = true
 	set_meta("disarmed", true)
 	weapon_up = false
+	swing = -1.0
 	blind_left = 0
 	if arms != null:
 		arms.stand_down()
 	body.lose_weapon()
-	if is_instance_valid(mission) and mission.get("drops") != null:
+	if not baton and is_instance_valid(mission) and mission.get("drops") != null:
 		var weapon := BodyLoot.carried_weapon(kind)
 		var condition := maxf(0.1, BodyLoot.condition_for(kind, get_index(), grade) - harm)
 		var away := global_position - shooter
@@ -923,7 +1000,7 @@ func can_hold_up(negotiator: bool) -> bool:
 		return false
 	if state not in [GuardState.PATROL, GuardState.SUSPICIOUS, GuardState.SEARCH]:
 		return false
-	if rank not in (["", "rookie", "regular", "veteran"] if negotiator else ["", "rookie", "regular"]):
+	if rank not in (["", "rookie", "regular", "veteran"] if negotiator or baton else ["", "rookie", "regular"]):
 		return false
 	for other in SceneGroups.under(get_parent(), ["field_security"]):
 		if other != self and int(other.get("health")) > 0 and global_position.distance_to((other as Node3D).global_position) < HOLD_UP_ALONE:
@@ -1526,6 +1603,7 @@ func stagger() -> void:
 # He is hit and still standing.
 func react_to_hit(incoming_world: Vector3) -> void:
 	stagger()
+	swing = -1.0
 	var local_travel := body.global_transform.basis.inverse() * incoming_world
 	body.trigger_impact(Vector2(local_travel.x, local_travel.z), wound_zone, wound_side)
 	if surrendered:
@@ -1593,6 +1671,9 @@ func rank_prefix() -> String:
 # instead of standing in the open. Someone right on top of him is fought.
 func consider_cover(delta: float) -> bool:
 	if not tactics:
+		return false
+	# A baton only takes cover from a gun he cannot reach.
+	if baton and (player.get("weapon_drawn") != true or gap_to_agent() <= BATON_CHARGE):
 		return false
 	cover_wait = maxf(0.0, cover_wait - delta)
 	if cover_wait > 0.0 or cover_cooldown > 0.0:
@@ -1671,6 +1752,13 @@ func advance_cover(delta: float, visible: bool) -> void:
 	weapon_up = false
 	velocity.x = 0.0
 	velocity.z = 0.0
+	# Near enough to run at: no more hiding.
+	if baton and visible and gap_to_agent() <= BATON_CHARGE:
+		cover_point = Vector3.INF
+		peek_point = Vector3.INF
+		enter_alert(false)
+		state = GuardState.ALERT
+		return
 	match tactic:
 		Tactic.RUN:
 			var arrived := go_to(cover_point, COVER_RUN, 0.08) or tactic_time > 6.0
@@ -1678,10 +1766,10 @@ func advance_cover(delta: float, visible: bool) -> void:
 				set_tactic(Tactic.HOLD)
 				var patience := 2.0 if from_gunfire and not bool(profile["approach"]) else 1.0
 				hold_timer = float(profile["hold"]) * patience * rng.randf_range(0.85, 1.2)
-				blind_left = int(profile["blind"])
+				blind_left = 0 if baton else int(profile["blind"])
 				blind_clock = blind_rng.randf_range(0.8, 1.6)
 		Tactic.HOLD:
-			if visible:
+			if visible and not baton:
 				return_fire(delta)
 			else:
 				exposed_time = 0.0
@@ -1785,6 +1873,13 @@ func return_fire(delta: float) -> void:
 # The pause behind cover is over. Veterans move up to nearer cover, everyone
 # else leans out for a shot, and after enough tries the guard goes to look.
 func end_hold() -> void:
+	# Nothing to lean out with: he waits a while, then goes to look.
+	if baton:
+		if cover_age < UNSEEN_PATIENCE:
+			hold_timer = 2.0
+		else:
+			give_up_cover()
+		return
 	# A man with one hit left does not lean out to trade shots: he stays down,
 	# calls it in and waits for the others.
 	if health <= 1 and cover_age < COVER_LIMIT - 4.0:

@@ -118,6 +118,10 @@ var own_colouring := false
 var weapon_model := DEFAULT_WEAPON_MODEL
 # Civilians never draw a weapon: skip its sixteen-odd parts entirely.
 var armed := true
+# Security without a gun: a baton in the right hand, raised when there is trouble.
+var baton := false
+var baton_out := false
+var baton_swing := 0.0
 # An armed man in a suit has two right hands and two left: the pair that closes
 # on a grip and the pair that hangs idle. Only one of each is ever shown.
 var grip_hands: Array[MeshInstance3D] = []
@@ -331,6 +335,8 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	if armed:
 		build_pistol(held_prop)
 	held_prop.hide()
+	if baton:
+		build_baton(elbows[1])
 	outfit = joint(torso, Vector3.ZERO)
 	outfit.name = "FieldOutfit"
 	match equipment:
@@ -651,9 +657,15 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 	show_hands()
 	merge_all()
 
+func build_baton(elbow: Node3D) -> void:
+	var stick := joint(elbow, Vector3(0, -0.33, -0.035))
+	stick.name = "Baton"
+	cuboid(stick, Vector3(0, -0.20, -0.02), Vector3(0.042, 0.46, 0.042), make_material(Color(0.30, 0.32, 0.35)))
+	cuboid(stick, Vector3(0, 0.02, -0.02), Vector3(0.048, 0.12, 0.048), make_material(Color(0.11, 0.11, 0.12)))
+
 # Somebody who never holds anything has only idle hands.
 func attach_hand(tag: String, elbow: Node3D, tints: Dictionary) -> void:
-	if not armed:
+	if not armed and not baton:
 		attach_part(fitted("OpenHand", tag), elbow, tints, "Hand" + tag)
 		return
 	attach_part(fitted("Hand", tag), elbow, tints, "Hand" + tag)
@@ -664,6 +676,24 @@ func attach_hand(tag: String, elbow: Node3D, tints: Dictionary) -> void:
 	grip_hands[-1].position = Vector3(0, -PALM_REACH, 0) * (1.0 - GRIP_HAND_SCALE)
 	idle_hands.append(elbow.get_node("AuthoredOpenHand" + tag))
 
+var baton_blend := 0.0
+
+# Held up in front while there is trouble; a swing goes up over the shoulder and
+# comes down as baton_swing reaches 1.
+func baton_pose(blend: float) -> void:
+	baton_blend = lerpf(baton_blend, 1.0 if baton and baton_out else 0.0, blend)
+	if baton_blend <= 0.01 or shoulders.size() < 2:
+		return
+	var lift := 0.55
+	var bend := 1.45
+	if baton_swing > 0.0:
+		var up := clampf(baton_swing / 0.7, 0.0, 1.0)
+		var down := clampf((baton_swing - 0.7) / 0.3, 0.0, 1.0)
+		lift = lerpf(lerpf(0.55, 2.7, up), 1.0, down)
+		bend = lerpf(lerpf(1.45, 1.0, up), 0.35, down)
+	shoulders[1].rotation.x = lerpf(shoulders[1].rotation.x, lift, baton_blend)
+	elbows[1].rotation.x = lerpf(elbows[1].rotation.x, bend, baton_blend)
+
 # A hand closes only when there is something in it. The left one also goes to
 # the gun to steady it, reload it or clear it.
 func show_hands() -> void:
@@ -671,7 +701,7 @@ func show_hands() -> void:
 		return
 	var both := hauling or act_kind == "lunge" or act_kind == "kick" or reload_pose > 0.15 or clear_clock >= 0.0
 	var closed: Array[bool] = [both or aim_blend > 0.15 or torch_blend > 0.15,
-		both or (held_prop != null and held_prop.visible)]
+		both or baton_out or (held_prop != null and held_prop.visible)]
 	for i in 2:
 		grip_hands[i].visible = closed[i]
 		idle_hands[i].visible = not closed[i]
@@ -941,6 +971,11 @@ func gun_bulk() -> Vector3:
 # The gun is shot out of his hand, or taken off him.
 func lose_weapon() -> void:
 	armed = false
+	baton = false
+	baton_out = false
+	var stick := elbows[1].find_child("Baton", false, false) if elbows.size() > 1 else null
+	if stick != null:
+		stick.free()
 	end_clear()
 	end_reload()
 	if is_instance_valid(pistol_node):
@@ -1903,6 +1938,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 			shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 2.3, surrender_blend)
 			elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.7, surrender_blend)
 	hold_with_support_hand()
+	baton_pose(blend)
 	act_reload()
 	if reloading or not drawn:
 		end_clear()

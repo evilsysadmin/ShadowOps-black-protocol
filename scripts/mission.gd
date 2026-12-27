@@ -964,7 +964,16 @@ func settle_reputation(paid: bool) -> void:
 	if paid and not Practice.active and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
 		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * accident_bonus() * (Progress.pay_factor() if Jobs.is_job(operation_id) else 1.0) * Jobs.terms_factor(operation_id, final_field_report))
 	var response: int = police.call("reached") if is_instance_valid(police) else 0
-	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee)
+	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee, unarmed_shot())
+
+# Guards with no gun who were killed with one. A man put down by hand is only
+# out cold, and an accident is nobody's doing.
+func unarmed_shot() -> int:
+	var count := 0
+	for member in security_roster():
+		if member.get("baton") == true and int(member.get("health")) <= 0 and not member.has_meta("clean_clothes") and not member.has_meta("accident"):
+			count += 1
+	return count
 
 func resolve_favour_outcome(outcome: String) -> void:
 	if not favour_assignment or stage != Stage.DEBRIEF or not favour_condition_met:
@@ -1504,8 +1513,13 @@ func call_backup(source: Node, at: Vector3) -> bool:
 	last_backup = elapsed_seconds
 	backups_called += 1
 	record_security_alert()
-	show_radio("DISPATCH / Shots fired. Nearest units respond.")
+	# A man with only a baton has one thing to do about it: get the police, who
+	# do carry guns. Silence his radio, or cut the line at the terminal.
+	var unarmed: bool = is_instance_valid(source) and source.get("baton") == true
+	show_radio("DISPATCH / Guard on the radio. Nearest units respond." if unarmed else "DISPATCH / Shots fired. Nearest units respond.")
 	sound_alarm(at)
+	if unarmed and is_instance_valid(police):
+		police.call("summon")
 	# The few closest (and not too far) come to look; everyone else only goes on edge.
 	var candidates: Array[Node] = []
 	for member in security_roster():

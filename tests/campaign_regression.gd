@@ -8,6 +8,8 @@ func _ready() -> void:
 	preload("res://scripts/weapons.gd").issued_worn = false
 	preload("res://scripts/character_visual.gd").physical_falls = false
 	preload("res://scripts/guard.gd").tactics = false
+	# Scripted fights use armed hotel guards; check_baton_guards covers the batons.
+	preload("res://scripts/guard.gd").batons = false
 	# Guards shoot for real in some checks: keep their rounds to the torso unless a check says otherwise.
 	preload("res://scripts/hit_zones.gd").forced_agent_zone = preload("res://scripts/hit_zones.gd").Zone.TORSO
 	# Refuse to mutate campaign data unless the smoke runner has isolated user://.
@@ -6524,6 +6526,77 @@ func check_embassy_scene() -> void:
 	check_embassy_toast(house)
 	check_waiter_jacket(house)
 	house.queue_free()
+	await get_tree().process_frame
+	await check_baton_guards()
+
+# Ordinary security carry batons on the early sites; only the captain has a gun.
+func check_baton_guards() -> void:
+	var Guard := preload("res://scripts/guard.gd")
+	var BodyLoot := preload("res://scripts/body_loot.gd")
+	var Reputation := preload("res://scripts/reputation.gd")
+	Guard.batons = true
+	var casino: Node3D = preload("res://scenes/casino.tscn").instantiate()
+	add_child(casino)
+	await get_tree().physics_frame
+	check(get_tree().get_nodes_in_group("field_security").filter(func(node): return casino.is_ancestor_of(node) and node.get("baton") == true).is_empty(), "the casino's security keep their guns")
+	casino.queue_free()
+	await get_tree().process_frame
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	await get_tree().physics_frame
+	var man: CharacterBody3D = hotel.get_node("GuardService")
+	var captain: CharacterBody3D = hotel.get_node("GuardCaptain")
+	check(man.get("baton") == true and man.get("body").armed == false, "the hotel's security carry batons")
+	check(captain.get("baton") == false and captain.get("body").armed == true, "but their captain has a gun")
+	var loot: Array = BodyLoot.items(man, 3)
+	check(not loot.any(func(item): return item["kind"] in ["weapon", "ammo"]), "a baton man has no gun or rounds on him")
+	check(BodyLoot.items(captain, 3).any(func(item): return item["kind"] == "weapon"), "the captain's gun can be taken")
+	var agent := hotel.get_node("Agent") as CharacterBody3D
+	agent.set("controls_enabled", true)
+	man.global_position = Vector3(-8.0, 0.05, -15.0)
+	agent.global_position = man.global_position + Vector3(0, 0, 1.2)
+	await get_tree().physics_frame
+	var before := int(agent.get("health"))
+	check(not bool(man.call("fire_at_player", 0.0)) and int(agent.get("health")) == before, "a baton does not shoot")
+	var steady: float = agent.call("sway_amount")
+	check(bool(man.call("strike")) and int(agent.get("health")) < before, "a blow within reach hurts")
+	check(float(agent.get("daze")) > 0.0 and float(agent.call("sway_amount")) > steady, "and spoils his aim for a moment")
+	agent.set("daze", 0.0)
+	man.set("attack_timer", 0.0)
+	man.set("radioed", true)
+	man.call("charge", 0.016)
+	check(float(man.get("swing")) > 0.0, "within reach he winds up a swing")
+	man.call("react_to_hit", Vector3(0, 0, -1))
+	check(float(man.get("swing")) < 0.0, "a hit breaks the swing")
+	agent.global_position = man.global_position + Vector3(0, 0, 5.0)
+	var hurt := int(agent.get("health"))
+	check(not bool(man.call("strike")) and int(agent.get("health")) == hurt, "out of reach it misses")
+	var police: Node = mission.get("police")
+	mission.call("call_backup", man, agent.global_position)
+	check(int(police.get("state")) != 0, "a baton man's radio call brings the police")
+	police.call("cancel")
+	check(int(mission.call("unarmed_shot")) == 0, "nobody unarmed has been shot yet")
+	var mess: float = police.call("mess")
+	man.set("health", 0)
+	check(int(mission.call("unarmed_shot")) == 1 and float(police.call("mess")) - mess >= 2.0, "shooting an unarmed guard counts double")
+	man.set_meta("clean_clothes", true)
+	check(int(mission.call("unarmed_shot")) == 0, "one put down by hand does not")
+	var kept_heat := Reputation.heat
+	var kept_withheld := Reputation.withheld
+	Reputation.heat = 0
+	var quiet: Dictionary = Reputation.settle(0, 0, false, 1000)
+	Reputation.heat = 0
+	var shot: Dictionary = Reputation.settle(0, 0, false, 1000, 2)
+	check(int(shot["after"]) > int(quiet["after"]), "shooting unarmed men is talked about")
+	Reputation.heat = kept_heat
+	Reputation.withheld = kept_withheld
+	Reputation.save()
+	Guard.batons = false
+	hotel.queue_free()
 	await get_tree().process_frame
 
 # The toast takes three men off their posts and gives them back.

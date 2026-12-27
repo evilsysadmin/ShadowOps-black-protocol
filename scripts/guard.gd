@@ -1508,8 +1508,22 @@ func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	else:
 		react_to_hit(incoming_world)
 
+# A hit breaks a man's aim for a moment, though not again straight away.
+const STAGGER := 0.35
+const STAGGER_REST := 1.5
+var stagger_ready_frame := 0
+
+func stagger() -> void:
+	var now := Engine.get_physics_frames()
+	if now < stagger_ready_frame:
+		return
+	stagger_ready_frame = now + int(STAGGER_REST * Engine.physics_ticks_per_second)
+	attack_timer = maxf(attack_timer, STAGGER)
+	warned = false
+
 # He is hit and still standing.
 func react_to_hit(incoming_world: Vector3) -> void:
+	stagger()
 	var local_travel := body.global_transform.basis.inverse() * incoming_world
 	body.trigger_impact(Vector2(local_travel.x, local_travel.z), wound_zone, wound_side)
 	if surrendered:

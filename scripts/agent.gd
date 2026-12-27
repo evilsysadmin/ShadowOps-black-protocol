@@ -113,6 +113,19 @@ var cover_active := false
 var cover_requested := false
 var cover_normal := Vector3.ZERO
 var cover_body: StaticBody3D
+# C reaches a few steps out and slides him in; pulling back walks him out; Space
+# takes him over the top.
+const COVER_REACH := 2.4
+const COVER_CLOSE := 1.0
+const COVER_STAND := 0.6
+const TUCK_SPEED := 4.6
+const TUCK_SECONDS := 0.8
+const BACK_OFF_SECONDS := 0.18
+var tuck_body: StaticBody3D
+var tuck_normal := Vector3.ZERO
+var tuck_to := Vector3.ZERO
+var tuck_left := 0.0
+var back_off := 0.0
 var cover_label: Label
 var cover_feedback_remaining := 0.0
 const COVER_FEEDBACK_SECONDS := 1.5
@@ -645,6 +658,13 @@ func _physics_process(delta: float) -> void:
 	speed *= mobility() * Progress.pace()
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
 	if cover_active:
+		back_off = back_off + delta if direction.length_squared() > 0.25 and direction.normalized().dot(cover_normal) > 0.7 else 0.0
+		if back_off >= BACK_OFF_SECONDS:
+			leave_cover()
+	var tuck := advance_tuck(direction, delta)
+	if tuck != Vector3.ZERO:
+		direction = tuck.normalized()
+	if cover_active:
 		direction = direction.slide(cover_normal)
 		var lateral_velocity := Vector3(velocity.x, 0, velocity.z).slide(cover_normal)
 		velocity.x = lateral_velocity.x
@@ -653,6 +673,9 @@ func _physics_process(delta: float) -> void:
 	var planar := planar_step(Vector2(velocity.x, velocity.z), Vector2(direction.x, direction.z) * speed, delta)
 	velocity.x = planar.x
 	velocity.z = planar.y
+	if tuck != Vector3.ZERO:
+		velocity.x = tuck.x
+		velocity.z = tuck.z
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 		air_time += delta
@@ -660,6 +683,13 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 	var jump_held := controls_enabled and captured and Input.is_physical_key_pressed(KEY_SPACE)
 	jump_queued = JUMP_BUFFER if jump_held and not jump_was_held else maxf(0.0, jump_queued - delta)
+	# Over the top from cover, if there is somewhere to come down.
+	if jump_held and not jump_was_held and cover_active and not aiming and not dragging and leg_wounds < HitZones.MAX_LEG_WOUNDS:
+		var landing := over_spot()
+		if landing != Vector3.INF and vault(landing, 0.65):
+			jump_queued = 0.0
+			jump_was_held = true
+			return
 	var footing := is_on_floor() or (air_time <= COYOTE_TIME and velocity.y <= 0.0)
 	if jump_queued > 0.0 and footing and not jump_blocked():
 		velocity.y = JUMP_SPEED * lerpf(0.75, 1.0, mobility())
@@ -829,12 +859,12 @@ func update_cover() -> void:
 		return
 	if cover_requested:
 		cover_requested = false
-		if cover_active:
+		if cover_active or tuck_left > 0.0:
 			leave_cover()
 		else:
 			var origin := global_position + Vector3(0, 0.75, 0)
 			var forward := -global_transform.basis.z
-			var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * 1.0)
+			var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * COVER_REACH)
 			query.exclude = [get_rid()]
 			var hit := get_world_3d().direct_space_state.intersect_ray(query)
 			var obstacle := hit.get("collider") as StaticBody3D
@@ -842,16 +872,21 @@ func update_cover() -> void:
 				var normal: Vector3 = hit.get("normal", Vector3.ZERO)
 				normal.y = 0.0
 				if normal.length_squared() > 0.5:
-					cover_normal = normal.normalized()
-					cover_body = obstacle
-					cover_active = true
-			if not cover_active:
+					var at: Vector3 = hit.get("position")
+					if origin.distance_to(at) <= COVER_CLOSE:
+						settle_into_cover(obstacle, normal.normalized())
+					else:
+						tuck_body = obstacle
+						tuck_normal = normal.normalized()
+						tuck_to = Vector3(at.x, global_position.y, at.z) + tuck_normal * COVER_STAND
+						tuck_left = TUCK_SECONDS
+			if not cover_active and tuck_left <= 0.0:
 				show_cover_feedback()
 	if cover_active:
 		if not cover_contact():
 			leave_cover()
 		else:
-			cover_label.text = "IN COVER" if TouchControls.active else "IN COVER | C exit · RMB aim"
+			cover_label.text = "IN COVER" if TouchControls.active else "IN COVER | Space over · C exit · RMB aim"
 	elif cover_feedback_remaining <= 0.0:
 		cover_label.text = ""
 
@@ -877,7 +912,61 @@ func cover_contact() -> bool:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.get("collider") == cover_body
 
+func settle_into_cover(obstacle: StaticBody3D, normal: Vector3) -> void:
+	cover_body = obstacle
+	cover_normal = normal
+	cover_active = true
+	back_off = 0.0
+
+# One step of the slide into cover: the ground velocity it wants, or zero once
+# he has arrived, given up, or been pulled the other way.
+func advance_tuck(wanted: Vector3, delta: float) -> Vector3:
+	if tuck_left <= 0.0:
+		return Vector3.ZERO
+	if not is_instance_valid(tuck_body) or (wanted.length_squared() > 0.25 and wanted.normalized().dot(tuck_normal) > 0.5):
+		tuck_left = 0.0
+		return Vector3.ZERO
+	tuck_left -= delta
+	var gap := (tuck_to - global_position) * Vector3(1, 0, 1)
+	if gap.length() < 0.15 or tuck_left <= 0.0:
+		tuck_left = 0.0
+		settle_into_cover(tuck_body, tuck_normal)
+		if not cover_contact():
+			leave_cover()
+		return Vector3.ZERO
+	return gap.normalized() * minf(TUCK_SPEED, gap.length() / delta)
+
+# Where he lands going over what he is hiding behind, or INF if the far side is
+# walled off, taken, or has no floor.
+func over_spot() -> Vector3:
+	if not cover_active:
+		return Vector3.INF
+	var space := get_world_3d().direct_space_state
+	var standing := CapsuleShape3D.new()
+	standing.radius = body_capsule.radius
+	standing.height = 1.8
+	for step in [1.3, 1.6, 1.9, 2.2, 2.5]:
+		var spot: Vector3 = global_position - cover_normal * float(step)
+		var over := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.45, 0), spot + Vector3(0, 1.45, 0))
+		over.exclude = [get_rid()]
+		if not space.intersect_ray(over).is_empty():
+			return Vector3.INF
+		var floor_query := PhysicsRayQueryParameters3D.create(spot + Vector3(0, 0.5, 0), spot + Vector3(0, -0.6, 0))
+		floor_query.exclude = [get_rid()]
+		var ground := space.intersect_ray(floor_query)
+		if ground.is_empty():
+			continue
+		var room := PhysicsShapeQueryParameters3D.new()
+		room.shape = standing
+		room.transform = Transform3D(Basis.IDENTITY, Vector3(spot.x, (ground["position"] as Vector3).y + 0.95, spot.z))
+		room.exclude = [get_rid()]
+		if space.intersect_shape(room, 1).is_empty():
+			return Vector3(spot.x, (ground["position"] as Vector3).y + 0.02, spot.z)
+	return Vector3.INF
+
 func leave_cover() -> void:
+	tuck_left = 0.0
+	back_off = 0.0
 	cover_active = false
 	cover_body = null
 	cover_normal = Vector3.ZERO
@@ -1074,7 +1163,7 @@ func can_sprint() -> bool:
 
 # What stops a jump besides the ground: low profile, cover, a body in tow, the sights up, a ruined leg.
 func jump_blocked() -> bool:
-	return not field_mode or crouched or cover_active or dragging or aiming or leg_wounds >= HitZones.MAX_LEG_WOUNDS or health <= 0
+	return not field_mode or crouched or cover_active or tuck_left > 0.0 or dragging or aiming or leg_wounds >= HitZones.MAX_LEG_WOUNDS or health <= 0
 
 func wounded() -> bool:
 	return leg_wounds > 0 or arm_wounded

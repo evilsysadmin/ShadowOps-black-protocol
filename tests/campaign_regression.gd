@@ -903,6 +903,13 @@ func run_regression() -> void:
 		probe.observe_patrol_progress(1.3, true, 0.0)
 		check(probe.waypoint != initial_waypoint and probe.pause_time > 0.0, "sustained stall advances authored waypoint")
 		check(probe.ever_alerted, "patrol recovery preserves alert history")
+		probe.attack_timer = 0.0
+		probe.stagger_ready_frame = 0
+		probe.stagger()
+		check(probe.attack_timer >= probe.STAGGER, "a hit breaks a guard's aim")
+		probe.attack_timer = 0.0
+		probe.stagger()
+		check(is_zero_approx(probe.attack_timer), "but he cannot be kept staggered")
 		probe.free()
 	if is_instance_valid(agent):
 		var field_agent := agent as CharacterBody3D
@@ -943,6 +950,9 @@ func run_regression() -> void:
 		await get_tree().physics_frame
 		field_agent.call("update_cover")
 		check(not bool(field_agent.get("cover_active")), "leave cover at edge")
+		await check_smoother_cover(field_agent)
+		field_agent.global_position = Vector3(-1.7, 0.05, 6.65)
+		await get_tree().physics_frame
 		field_agent.set("cover_requested", true)
 		field_agent.call("update_cover")
 		var cover_hint: Label = field_agent.get("cover_label")
@@ -6454,6 +6464,36 @@ func check_practice() -> void:
 	check(FileAccess.file_exists(path) == had and FileAccess.get_file_as_string(path) == before, "the game comes back as it was")
 	check(had_footage or not FileAccess.file_exists("user://footage.cfg"), "and nothing the run added stays")
 	check(Practice.end(), "ending twice is harmless")
+
+# From a few steps out C slides him in; from there he can go over the top.
+func check_smoother_cover(agent: CharacterBody3D) -> void:
+	agent.global_position = Vector3(-3.65, 0.05, 6.65)
+	for i in 2:
+		await get_tree().physics_frame
+	agent.set("cover_requested", true)
+	agent.call("update_cover")
+	var near: Vector3 = agent.global_position
+	if not bool(agent.get("cover_active")):
+		check(false, "no barrier where the cover test expects one")
+		return
+	var normal: Vector3 = agent.get("cover_normal")
+	agent.call("leave_cover")
+	agent.global_position = near + normal * 1.1
+	await get_tree().physics_frame
+	agent.set_physics_process(true)
+	agent.set("cover_requested", true)
+	agent.call("update_cover")
+	check(not bool(agent.get("cover_active")) and float(agent.get("tuck_left")) > 0.0, "from a few steps out C starts a slide into cover")
+	for i in 60:
+		await get_tree().physics_frame
+		if bool(agent.get("cover_active")):
+			break
+	check(bool(agent.get("cover_active")), "and he arrives in cover")
+	var landing: Vector3 = agent.call("over_spot")
+	check(landing != Vector3.INF and (landing - agent.global_position).dot(normal) < -1.0, "there is somewhere to land beyond the barrier")
+	agent.call("leave_cover")
+	check(agent.call("over_spot") == Vector3.INF, "nothing to go over out of cover")
+	agent.set_physics_process(false)
 
 func check_embassy_campaign() -> void:
 	var Ops = preload("res://scripts/operation_catalog.gd")

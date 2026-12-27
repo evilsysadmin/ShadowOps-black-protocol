@@ -83,7 +83,7 @@ static func problems(map: Dictionary, library: Dictionary) -> PackedStringArray:
 	for name in known:
 		for part in known[name]:
 			check_entry(part, colors, {}, "tile " + str(name), found)
-	for entry in map.get("place", []):
+	for entry in map.get("arrival", []) + map.get("place", []):
 		check_entry(entry, colors, known, "map", found)
 	return found
 
@@ -188,7 +188,8 @@ func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: Stri
 	art = Node3D.new()
 	art.name = art_layer
 	host.add_child(art)
-	for entry in map.get("place", []):
+	# "arrival" is what stands where the agent gets out: his car and the yard's clutter.
+	for entry in map.get("arrival", []) + map.get("place", []):
 		place(entry)
 	WallDressing.apply(self, wall_runs, map.get("interiors", []), sign_spots)
 	GroundDressing.apply(self, floor_slabs, map.get("interiors", []), bool(map.get("rain", false)))

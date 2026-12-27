@@ -1,4 +1,11 @@
 {
+ "arrival": [
+  {"tile": "sedan_c", "at": [-61.8, 0, 35.5]},
+  {"tile": "crate_stack", "at": [-50.6, 0, 32]},
+  {"tile": "crate_stack", "at": [-62.8, 0, 31.4]},
+  {"tile": "box_pile", "at": [-50, 0, 33.2]},
+  {"tile": "dumpster", "at": [-48.5, 0, 32]}
+ ],
   "rain": true,
 	"public": [[-80, 29.8, 80, 48], [-72.8, 10, -45, 29.8]],
 	"private": [[-53, 24, -47, 29.5]],

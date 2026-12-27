@@ -1,4 +1,11 @@
 {
+ "arrival": [
+  {"tile": "sedan_c", "at": [-4.2, 0, 53.5]},
+  {"tile": "crate_stack", "at": [3.8, 0, 47.2]},
+  {"tile": "box_pile", "at": [-4.2, 0, 47.2]},
+  {"tile": "dumpster", "at": [6.5, 0, 54]},
+  {"tile": "pallet", "at": [-5.8, 0, 47]}
+ ],
  "tiles": "res://data/tiles/villa.json",
  "rain": false,
  "public": [

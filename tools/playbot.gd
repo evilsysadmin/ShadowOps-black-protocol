@@ -66,6 +66,14 @@ var quarry: Node3D
 var misses: Array = []
 var hurt: Array = []
 var hit_at := -10.0
+# Catching a baton, with a person's reflexes: seeing it, then pressing.
+const REACTION := Vector2(0.28, 0.55)
+var swing_seen := -1.0
+var reaction := 0.0
+var swinging: Node
+var offered := false
+var swings := 0
+var caught := 0
 
 func _initialize() -> void:
 	for argument in OS.get_cmdline_user_args():
@@ -352,6 +360,31 @@ func mouse(button: MouseButton, down: bool) -> void:
 	Input.flush_buffered_events()
 
 # ---------------------------------------------------------------- the player
+# True on the tick he presses for it. Each swing on offer is counted once.
+func answer_swing(delta: float) -> bool:
+	if is_instance_valid(swinging) and int(swinging.get("health")) <= 0 and swinging.has_meta("clean_clothes"):
+		caught += 1
+		swinging = null
+	var man: Node3D = mission.call("counter_target")
+	if man == null:
+		swing_seen = -1.0
+		offered = false
+		return false
+	if man != swinging or not offered:
+		offered = true
+		swinging = man
+		swings += 1
+		swing_seen = 0.0
+		reaction = randf_range(REACTION.x, REACTION.y)
+	if swing_seen < 0.0:
+		return false
+	swing_seen += delta
+	if swing_seen < reaction:
+		return false
+	swing_seen = -1.0
+	tap(KEY_E)
+	return true
+
 func fight() -> bool:
 	var camera: Camera3D = agent.get("camera")
 	var best: Node3D = null
@@ -635,6 +668,8 @@ func think(delta: float) -> void:
 		trail.append([int(clock), spot(agent.global_position), goal_note])
 	patch_up()
 	arm_up()
+	if answer_swing(delta):
+		return
 	if fight():
 		lure_aim = 0.0
 		return
@@ -1154,6 +1189,6 @@ func report(outcome: String) -> bool:
 	print("BOT ", JSON.stringify({"op": op, "run": load("res://scripts/shuffle.gd").current, "ghost": ghost, "outcome": outcome, "seconds": int(clock), "alerted": summary.get("alerted"), "takedowns": takedowns, "shots": agent.get("combat").get("shots_fired"), "downed": mission.call("security_roster").filter(func(g): return int(g.get("health")) <= 0).size(),
 		"guards": mission.call("security_roster").size(), "waited": int(waiting_total), "hides": hides,
 		"doors": opened, "picks": picked, "locked_for_him": blocked_doors, "damage": int(shots_taken), "health": agent.get("health"),
-		"dressed": dressed, "kits": kits_used, "looted": looted, "guns": guns, "weapon": agent.get("combat").get("weapon_id"), "lures": lures, "drags": drags, "waits": waits, "evades": evades, "hip_shots": hip_shots, "hip_hits": hip_hits, "aimed": [aimed_hits, aimed_shots], "misses": misses, "hurt": hurt, "holdups": holdups, "questioned": questioned, "alerts": alerts, "stuck": stuck, "last_goal": goal_note, "end": {"at": spot(agent.global_position), "objective": [mission.get("intel_point").x, mission.get("intel_point").y, mission.get("intel_point").z], "prompt": (mission.get("prompt") as Label).text, "reach": mission.call("can_reach", mission.get("intel_point")), "level": load("res://scripts/progress.gd").lock_rank(), "tail": tail_state()}, "trail": trail}))
+		"dressed": dressed, "kits": kits_used, "looted": looted, "guns": guns, "weapon": agent.get("combat").get("weapon_id"), "lures": lures, "drags": drags, "waits": waits, "evades": evades, "swings": swings, "caught": caught, "blows": mission.call("security_roster").filter(func(g): return g.get("baton") == true).reduce(func(sum, g): return sum + int(g.get("shots_hit")), 0), "hip_shots": hip_shots, "hip_hits": hip_hits, "aimed": [aimed_hits, aimed_shots], "misses": misses, "hurt": hurt, "holdups": holdups, "questioned": questioned, "alerts": alerts, "stuck": stuck, "last_goal": goal_note, "end": {"at": spot(agent.global_position), "objective": [mission.get("intel_point").x, mission.get("intel_point").y, mission.get("intel_point").z], "prompt": (mission.get("prompt") as Label).text, "reach": mission.call("can_reach", mission.get("intel_point")), "level": load("res://scripts/progress.gd").lock_rank(), "tail": tail_state()}, "trail": trail}))
 	return true
 

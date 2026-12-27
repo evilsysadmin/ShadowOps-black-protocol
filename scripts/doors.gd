@@ -131,13 +131,21 @@ func whereabouts() -> Dictionary:
 	return {"living": living, "fallen": fallen, "fleeing": fleeing}
 
 # "living_only" asks who can open it; otherwise who it must not shut on.
+# Measured flat and written out: a call for every person at every door cost
+# more than the doors did.
 func someone_near(door: Dictionary, radius: float, living_only: bool, present: Dictionary) -> bool:
+	var middle: Vector3 = door["at"]
+	var within := radius * radius
 	for at: Vector3 in present["living"]:
-		if gap(door, at) <= radius: return true
+		var x := at.x - middle.x
+		var z := at.z - middle.z
+		if x * x + z * z <= within: return true
 	if living_only and bool(door["locked"]):
 		return false
 	for at: Vector3 in present["fleeing" if living_only else "fallen"]:
-		if gap(door, at) <= radius: return true
+		var x := at.x - middle.x
+		var z := at.z - middle.z
+		if x * x + z * z <= within: return true
 	return false
 
 func _physics_process(delta: float) -> void:

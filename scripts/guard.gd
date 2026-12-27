@@ -622,13 +622,15 @@ func passes_as_public() -> bool:
 	if knows_him() or state == GuardState.ALERT or state == GuardState.COVER:
 		return false
 	var dressed := agent_disguised()
-	if site_on_alert() and not dressed:
+	var worn: Dictionary = player.get("disguise") if dressed else {}
+	var staff := Disguise.is_staff(worn)
+	# Once there is trouble only a colleague's uniform still buys anything.
+	if site_on_alert() and (not dressed or staff):
 		return false
 	if not (player.has_method("blends_in") and bool(player.call("blends_in"))):
 		return false
 	if dressed and not bool(player.call("in_public_zone")):
-		var worn: Dictionary = player.get("disguise")
-		if gap_to_agent() < Disguise.recognise_range(rank, bool(worn.get("stained", false)), site_on_alert()):
+		if gap_to_agent() < Disguise.recognise_range(rank, bool(worn.get("stained", false)), site_on_alert(), staff):
 			doubting = sees_player()
 			return false
 	return true

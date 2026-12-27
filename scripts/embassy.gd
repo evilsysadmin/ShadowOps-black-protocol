@@ -100,9 +100,20 @@ func spawn_people(map: Dictionary) -> void:
 	car.pixel_size = 0.006
 	car.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(car)
+	var rail := Node3D.new()
+	rail.name = "Wardrobe"
+	rail.set_script(preload("res://scripts/wardrobe.gd"))
+	rail.plan = map.get("wardrobe", {})
+	add_child(rail)
 	level.fuse_children(self)
 	hang_ceilings(map.get("ceilings", []))
 	set_meta("crowd_cover", true)
+	# Last, so what it has them say and do is what shows.
+	var toast := Node3D.new()
+	toast.name = "Toast"
+	toast.set_script(preload("res://scripts/toast.gd"))
+	toast.plan = map.get("toast", {})
+	add_child(toast)
 
 # Sheets that face down: they close a room from underneath and are not there for
 # a camera that has risen past them.

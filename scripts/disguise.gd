@@ -12,10 +12,20 @@ const ALARMED := 2.0
 const DOUBT := 0.6
 # How long changing takes, during which nobody takes him for anything but odd.
 const CHANGE_SECONDS := 3.0
-const NAMES := {"patrol": "GUARD", "heavy": "GUARD", "police": "POLICE", "swat": "SWAT"}
+const NAMES := {"patrol": "GUARD", "heavy": "GUARD", "police": "POLICE", "swat": "SWAT", "waiter": "WAITER"}
+# A waiter's jacket is not a uniform: it only serves in the service rooms, and
+# only the senior men know the staff well enough to look twice.
+const STAFF_LOOK := {"rookie": 0.0, "regular": 0.0, "veteran": 1.6, "sergeant": 2.5}
 
-static func recognise_range(rank: String, stained: bool, alarmed: bool) -> float:
-	var reach: float = RECOGNISE.get(rank, RECOGNISE["regular"])
+static func waiter() -> Dictionary:
+	return {"kind": "waiter", "rank": "regular", "stained": false, "uniform": Color(0.70, 0.68, 0.62), "trousers": Color(0.05, 0.05, 0.07)}
+
+static func is_staff(found: Dictionary) -> bool:
+	return str(found.get("kind", "")) == "waiter"
+
+static func recognise_range(rank: String, stained: bool, alarmed: bool, staff := false) -> float:
+	var looks: Dictionary = STAFF_LOOK if staff else RECOGNISE
+	var reach: float = looks.get(rank, looks["regular"])
 	return reach * (STAINED if stained else 1.0) * (ALARMED if alarmed else 1.0)
 
 static func title(found: Dictionary) -> String:

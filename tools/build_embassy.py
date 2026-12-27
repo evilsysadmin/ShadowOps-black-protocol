@@ -78,6 +78,14 @@ tiles["sentry_box"] = [
     a(0.9, 0.04, 0.9, 0, 2.46, 0, "warm", glow=True),
 ]
 palette["shutter_green"] = {"rgb": [0.07, 0.17, 0.12], "roughness": 0.7}
+# A rail of staff jackets.
+tiles["coat_rail"] = [
+    b(0.5, 1.9, 1.7, 0, 0.95, 0, "iron", hidden=True),
+    a(0.07, 1.9, 0.07, 0, 0.95, -0.85, "iron"), a(0.07, 1.9, 0.07, 0, 0.95, 0.85, "iron"),
+    a(0.07, 0.07, 1.77, 0, 1.88, 0, "brass"), a(0.5, 0.05, 1.8, 0, 0.04, 0, "iron"),
+] + [part for z in (-0.55, -0.18, 0.19, 0.56) for part in (
+    a(0.42, 0.78, 0.2, 0, 1.4, z, "paper"), a(0.3, 0.1, 0.22, 0, 1.82, z, "paper"),
+    a(0.43, 0.5, 0.04, 0, 1.45, z + 0.09, "night"))]
 # A bust on a plinth, for the gallery.
 tiles["bust"] = [
     b(0.55, 1.6, 0.55, 0, 0.8, 0, "marble"),
@@ -349,6 +357,8 @@ put("kitchen_island", -18.0, -2.0)
 put("kitchen_counter", -23.3, -6.0)
 put("kitchen_counter", -23.3, 7.0)
 put("shelving", -13.0, -6.5)
+put("coat_rail", -23.3, -8.6)
+sign("STAFF", -23.75, 2.5, -8.6, 30, 90)
 put("crate_stack", -13.2, 8.4)
 room_light(-18.0, -18.0, 9.0, 1.3)
 put("wall_screens", -18.0, -25.2)
@@ -512,7 +522,7 @@ civilians = [
     person("Porter", -5.0, 6.0, 180, [0.30, 0.04, 0.05], "clerk", "Invitations are on trust tonight, sir."),
     person("Attache", 17.0, -4.0, 90, [0.14, 0.14, 0.18], "handler", "This library is closed to guests."),
     person("Cook", -21.0, 3.0, 90, [0.66, 0.66, 0.62], "clerk", "Out of my kitchen."),
-    person("Scullion", -15.0, -7.0, 0, [0.40, 0.42, 0.40], "clerk", "The back door sticks. Lean on it."),
+    person("Scullion", -15.0, -7.0, 0, [0.40, 0.42, 0.40], "clerk", "We are a waiter short. The jackets are by the wall."),
     person("Chauffeur1", -11.0, 44.0, 90, BLACK, "clerk", "He said an hour. That was three ago."),
     person("Chauffeur2", 16.0, 44.0, -90, BLACK, "clerk", "Do not lean on the paint."),
     person("Driver", 28.0, -57.0, -90, [0.12, 0.12, 0.14], "clerk", "Engine's cold. Say when."),
@@ -531,6 +541,16 @@ map_data = {
     "spawn": [-9.0, 0.05, 52.0],
     "public": [[-52, 36, 52, 56], [-23, 10, 23, 36], [-3, 35, 3, 37], [-12, -26, 12, 10]],
     "private": [],
+    # Where somebody in a waiter's jacket has business.
+    "service": [[-23.8, -9.8, -12.0, 9.8], [12.0, -9.8, 23.8, 9.8], [12.0, -25.8, 23.8, -10.0], [-12.0, -39.8, 12.0, -26.0]],
+    "wardrobe": {"at": [-22.4, 0.05, -8.6]},
+    # The ambassador's toast: who leaves their post for it, and where they stand.
+    "toast": {
+        "speaker": "Ambassador",
+        "room": 9.0,
+        "guards": [["GuardHall", -3.0, -8.0], ["GuardGallery", -5.0, -23.0], ["SecurityChief", 7.0, -20.0]],
+        "movers": [["Arrival1", -2.0, -11.0], ["Arrival2", 2.0, -10.6], ["Arrival3", 0.4, -9.4], ["Waiter", -3.4, -12.6], ["Waitress", 3.4, -13.0]],
+    },
     "interiors": [[-24, -40, 24, 10]],
     "guards": [
         guard("GuardGate", [[-7.0, 39.0], [7.0, 39.0]]),

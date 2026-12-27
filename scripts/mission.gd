@@ -753,7 +753,9 @@ func _physics_process(delta: float) -> void:
 		toward_agent.y = 0.0
 		# Standing still, the body stays where it lies instead of swinging round.
 		drag.follow(player, motion if motion.length() > 0.2 else toward_agent, delta)
+	drag.advance(delta)
 	player.set("dragging", drag.active())
+	player.set("haul_at", drag.carried.global_position if drag.active() else Vector3.INF)
 	var body_target := drag.target(player.global_position, security_roster() + contract_targets()) if not drag.active() else null
 	var roster := security_roster()
 	var loot_target: Node3D = BodyLoot.target(player.global_position, roster) if not drag.active() and loot_body == null else null

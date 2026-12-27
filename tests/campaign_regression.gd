@@ -4522,7 +4522,11 @@ func check_body_drag(hotel: Node) -> void:
 	var drag = drag_script.new()
 	check(drag.target(kept_at, [sentry]) == null, "a standing guard is not a body to drag")
 	check(not drag.grab(sentry), "only a fallen guard can be picked up")
+	# A real fall, so there are limbs to haul.
+	var visual = preload("res://scripts/character_visual.gd")
+	visual.physical_falls = true
 	sentry.call("fall", Vector3(0, 0, -1))
+	visual.physical_falls = false
 	check(drag.target(kept_at, [sentry]) == sentry, "a fallen guard in reach can be dragged")
 	check(drag.target(kept_at + Vector3(4.0, 0.0, 0.0), [sentry]) == null, "a body out of reach cannot")
 	check(drag.grab(sentry) and drag.active() and drag.target(kept_at, [sentry]) == null, "a carried body is not offered again")
@@ -4532,6 +4536,20 @@ func check_body_drag(hotel: Node) -> void:
 		drag.follow(agent, heading, 1.0 / 30.0)
 	var gap := Vector2(sentry.global_position.x - kept_at.x, sentry.global_position.z - kept_at.z)
 	check(absf(gap.length() - drag_script.TRAIL) < 0.35 and sentry.global_position.z > kept_at.z, "the body trails behind the agent")
+	check(drag.limbs != null, "a man who fell has limbs to take hold of")
+	if drag.limbs != null:
+		var hips: Node3D = drag.limbs.get_node("hips")
+		var head: Node3D = drag.limbs.get_node("head")
+		var wrist: Node3D = drag.limbs.get_node("forearm_r")
+		check(head.global_position.z < hips.global_position.z and head.global_position.y > hips.global_position.y + 0.15, "he is hauled head first, shoulders off the floor")
+		var hand: Vector3 = wrist.global_transform * Vector3(0, -0.3, 0)
+		check(hand.y > hips.global_position.y and hand.distance_to(agent.global_position + Vector3.UP * 0.65) < 0.85, "his arms reach up to the hands that have him")
+		var lain = drag.limbs
+		drag.release()
+		for step in 12:
+			drag.advance(1.0 / 30.0)
+		check(head.global_position.y - sentry.global_position.y < 0.3, "let go, he lies flat")
+		check(drag.grab(sentry) and drag.limbs == lain, "and can be taken up again")
 	check(drag_script.DRAG_SPEED < agent.WALK_SPEED, "dragging is slower than walking")
 	var cupboard_at := [kept_at.x + 3.0, 0.05, kept_at.z]
 	check(drag.stash_near(kept_at, [cupboard_at]) == Vector3.INF, "a cupboard out of reach is not offered")

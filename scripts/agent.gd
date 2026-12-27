@@ -77,6 +77,8 @@ var field_inventory: CanvasLayer
 var tactical_map: CanvasLayer
 # Set by the mission while a body is being dragged: slow and quiet-footed work.
 var dragging := false
+# Where the man being dragged is: the agent faces him and backs away with him.
+var haul_at := Vector3.INF
 # Seconds left in which something just done (a takedown, a rifled pocket) gives him away.
 var openly_remaining := 0.0
 # While a kick lasts he squares up to the door he is kicking.
@@ -718,7 +720,11 @@ func _physics_process(delta: float) -> void:
 		air_time = 0.0
 	if cover_active and not cover_contact():
 		leave_cover()
-	if aiming or hip_left > 0.0:
+	if dragging and haul_at != Vector3.INF:
+		var behind := global_transform.basis.inverse() * (haul_at - global_position)
+		if Vector2(behind.x, behind.z).length() > 0.05:
+			model.rotation.y = lerp_angle(model.rotation.y, atan2(-behind.x, -behind.z), 1.0 - exp(-10.0 * delta))
+	elif aiming or hip_left > 0.0:
 		model.rotation.y = lerp_angle(model.rotation.y, 0.0, 1.0 - exp(-(32.0 if hip_left > 0.0 else 22.0) * delta))
 	elif cover_active:
 		var local_wall := transform.basis.inverse() * cover_normal

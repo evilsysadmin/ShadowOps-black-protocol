@@ -128,6 +128,7 @@ var grip_hands: Array[MeshInstance3D] = []
 var idle_hands: Array[MeshInstance3D] = []
 # Both hands are on something heavy: a body being dragged.
 var hauling := false
+var haul_blend := 0.0
 # Given up: both hands where they can be seen.
 var hands_up := false
 var surrender_blend := 0.0
@@ -1982,7 +1983,27 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	if reloading or not drawn:
 		end_clear()
 	clear_jam(delta)
+	haul_pose(blend)
 	show_hands()
+
+# Bent over a man's wrists, knees soft, looking where he is going.
+func haul_pose(blend: float) -> void:
+	haul_blend = lerpf(haul_blend, 1.0 if hauling else 0.0, blend)
+	if haul_blend < 0.01 or shoulders.size() < 2:
+		return
+	# Already low when crouched: the knees have less left to give.
+	var bend := haul_blend * (1.0 - stance)
+	hips.position.y -= 0.20 * bend
+	torso.rotation.x = lerpf(torso.rotation.x, -0.62, haul_blend)
+	head.rotation.x = lerpf(head.rotation.x, 0.45, haul_blend)
+	for i in 2:
+		thighs[i].rotation.x += 0.48 * bend
+		knees[i].rotation.x -= 0.80 * bend
+		ankles[i].rotation.x += 0.32 * bend
+		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 1.05, haul_blend)
+		shoulders[i].rotation.y = lerpf(shoulders[i].rotation.y, 0.0, haul_blend)
+		shoulders[i].rotation.z = lerpf(shoulders[i].rotation.z, 0.10 if i == 0 else -0.10, haul_blend)
+		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.22, haul_blend)
 
 # How far into a kick: x the knee brought up, y the leg driven out.
 static func kick_envelope(seconds: float) -> Vector2:

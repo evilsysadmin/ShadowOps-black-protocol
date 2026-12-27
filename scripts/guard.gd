@@ -10,6 +10,16 @@ var mission: Node
 var waypoint := 1
 var suspicion := 0.0
 var health := 3
+var full_health := 3
+# Somebody has a wire round his neck: he does nothing but fight it.
+var held := false
+var choke_clock := 0.0
+var collision_kept := Vector2i.ZERO
+# The knocked out colleague he means to shake awake, and how long he has been at it.
+var waking: Node3D
+var wake_clock := 0.0
+const WAKE_REACH := 3.2
+const WAKE_SECONDS := 2.5
 # Wears plate over the torso: soft rounds (hollow points) do far less there.
 var armored := false
 # Wounds from called shots: legs slow the guard, an arm spoils the aim.
@@ -295,6 +305,7 @@ func _ready() -> void:
 	add_child(body)
 	var spec: Dictionary = KINDS.get(kind, KINDS["patrol"])
 	health = int(spec["health"])
+	full_health = health
 	armored = bool(spec.get("armored", false))
 	helmet = int(spec.get("helmet", 0))
 	walk_speed = float(spec["speed"])
@@ -396,6 +407,14 @@ func _physics_process(delta: float) -> void:
 		body.advance_collapse(delta)
 		status.position.y = lerpf(2.05, 0.65, body.collapse_elapsed / body.COLLAPSE_DURATION)
 		return
+	if held:
+		choke_clock += delta
+		velocity = Vector3.ZERO
+		speech.visible = false
+		body.choking = true
+		body.animate_pose(delta, 0.0, false, false)
+		return
+	body.choking = false
 	if not bool(player.get("controls_enabled")):
 		velocity = Vector3.ZERO
 		body.animate_pose(delta, 0.0, false, false)
@@ -553,6 +572,7 @@ func countered(from: Vector3) -> bool:
 		return false
 	swing = -1.0
 	set_meta("clean_clothes", true)
+	set_meta("knocked", true)
 	Effects.puff(get_parent(), global_position)
 	fall(global_position - from)
 	return true
@@ -904,10 +924,52 @@ func open_to_takedown(from: Vector3) -> bool:
 func take_down(from: Vector3) -> bool:
 	if not open_to_takedown(from):
 		return false
-	# No blood on a man put down by hand: his clothes are worth more.
+	# No blood on a man put down by hand: his clothes are worth more. He is out
+	# cold, and a colleague can bring him round.
 	set_meta("clean_clothes", true)
+	set_meta("knocked", true)
 	Effects.puff(get_parent(), global_position)
 	fall(global_position - from)
+	return true
+
+# The wire or the knife: he does not get up again. "how" is "strangled" or
+# "stabbed"; only the blade leaves blood on him.
+func finish_by_hand(from: Vector3, how: String) -> bool:
+	if health <= 0 or (not held and not open_to_takedown(from)):
+		return false
+	held = false
+	body.choking = false
+	set_meta(how, true)
+	if how == "strangled":
+		set_meta("clean_clothes", true)
+	Effects.puff(get_parent(), global_position)
+	fall(global_position - from)
+	return true
+
+# Dead by somebody's hand, as opposed to out cold, asleep or unlucky.
+func killed() -> bool:
+	return health <= 0 and not has_meta("accident") and (has_meta("strangled") or not has_meta("clean_clothes"))
+
+# Shaken awake: back on his feet, shaken and looking for whoever did it.
+func revive() -> bool:
+	if health > 0 or not has_meta("knocked") or bool(get("stashed")):
+		return false
+	remove_meta("knocked")
+	remove_meta("clean_clothes")
+	health = maxi(1, ceili(full_health * 0.5))
+	body.stand_up()
+	if collision_kept != Vector2i.ZERO:
+		collision_layer = collision_kept.x
+		collision_mask = collision_kept.y
+	set("found", false)
+	status.position.y = 2.05
+	cautious = true
+	ever_alerted = true
+	last_seen_position = global_position
+	has_last_seen = true
+	begin_search(false)
+	say("Somebody jumped me!", 2.6)
+	update_status()
 	return true
 
 func fall(incoming_world: Vector3) -> void:
@@ -917,9 +979,13 @@ func fall(incoming_world: Vector3) -> void:
 	weapon_up = false
 	if is_instance_valid(speech):
 		speech.visible = false
+	if collision_layer != 0:
+		collision_kept = Vector2i(collision_layer, collision_mask)
 	collision_layer = 0
 	collision_mask = 0
 	velocity = Vector3.ZERO
+	held = false
+	waking = null
 	# Whoever this guard had found has not been reported yet.
 	if body_report_remaining > 0.0 and is_instance_valid(reported_body):
 		reported_body.set("found", false)
@@ -1139,6 +1205,8 @@ func drop_torch() -> void:
 	(mission.get("drops") as Node3D).call("leave", {"kind": "torch", "yaw": rotation.y + randf_range(-0.7, 0.7)}, beside, rotation.y + PI)
 	torch.lit = false
 	torch.visible = false
+	# It is on the floor now; a man who comes round does not have another.
+	torch.broken = true
 
 func can_see_body(at: Vector3) -> bool:
 	var origin := global_position + Vector3(0, 1.65, 0)
@@ -1200,10 +1268,30 @@ func spot_body() -> void:
 		member.set("found", true)
 		reported_body = member as Node3D
 		body_report_remaining = BODY_REPORT_DELAY
+		if member.has_meta("knocked"):
+			waking = member as Node3D
+			wake_clock = 0.0
 		hear_noise(at)
 		return
 
+# Close enough and left in peace, he brings a knocked out man round.
+func advance_waking(delta: float) -> void:
+	if waking == null:
+		return
+	if not is_instance_valid(waking) or int(waking.get("health")) > 0 or bool(waking.get("stashed")):
+		waking = null
+		return
+	var carried: Variant = mission.get("drag").get("carried") if is_instance_valid(mission) and mission.get("drag") != null else null
+	if carried == waking or global_position.distance_to(waking.global_position) > WAKE_REACH:
+		wake_clock = 0.0
+		return
+	wake_clock += delta
+	if wake_clock >= WAKE_SECONDS:
+		waking.call("revive")
+		waking = null
+
 func advance_body_report(delta: float) -> void:
+	advance_waking(delta)
 	if body_report_remaining <= 0.0 or health <= 0:
 		return
 	body_report_remaining = maxf(0.0, body_report_remaining - delta)

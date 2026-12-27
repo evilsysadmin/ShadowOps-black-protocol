@@ -111,10 +111,10 @@ func map_open() -> bool:
 	var map: Variant = player.get("tactical_map")
 	return is_instance_valid(map) and bool(map.get("is_open"))
 
-# What the line on screen offers, as {"key", "label"} for each [E] or [G] in it.
+# What the line on screen offers, as {"key", "label"} for each [E], [G], [1] or [2].
 static func offers(text: String) -> Array:
 	var found: Array = []
-	var tag := RegEx.create_from_string("\\[(E|G)\\]")
+	var tag := RegEx.create_from_string("\\[(E|G|1|2)\\]")
 	var marks := tag.search_all(text)
 	for i in marks.size():
 		var mark: RegExMatch = marks[i]
@@ -122,7 +122,7 @@ static func offers(text: String) -> Array:
 		var label := text.substr(mark.get_end(), end - mark.get_end()).split("  ·")[0].split("\n")[0].strip_edges()
 		if text.substr(0, mark.get_start()).to_lower().contains("hold"):
 			label = "Hold " + label
-		found.append({"key": KEY_E if mark.get_string(1) == "E" else KEY_G, "label": label})
+		found.append({"key": {"E": KEY_E, "G": KEY_G, "1": KEY_1, "2": KEY_2}[mark.get_string(1)], "label": label})
 	return found
 
 # The prompt label of whoever runs this scene: the mission, or the safehouse.

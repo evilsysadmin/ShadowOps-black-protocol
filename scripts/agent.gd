@@ -79,6 +79,10 @@ var tactical_map: CanvasLayer
 var dragging := false
 # Where the man being dragged is: the agent faces him and backs away with him.
 var haul_at := Vector3.INF
+# The man he has on the end of the wire, and where he has been told to look.
+var strangling: Node3D
+var face_at := Vector3.ZERO
+var face_left := 0.0
 # Seconds left in which something just done (a takedown, a rifled pocket) gives him away.
 var openly_remaining := 0.0
 # While a kick lasts he squares up to the door he is kicking.
@@ -668,6 +672,8 @@ func _physics_process(delta: float) -> void:
 	var speed := crouch_speed if crouched else (2.0 if aiming else (sprint_speed if sprint else WALK_SPEED))
 	if dragging:
 		speed = minf(speed, preload("res://scripts/body_drag.gd").DRAG_SPEED * Progress.drag_factor())
+	if strangling != null:
+		speed = 0.0
 	daze = maxf(0.0, daze - delta)
 	speed *= mobility() * Progress.pace() * (DAZE_PACE if daze > 0.0 else 1.0)
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
@@ -736,6 +742,11 @@ func _physics_process(delta: float) -> void:
 		kick_left -= delta
 		var toward := global_transform.basis.inverse() * (kick_at - global_position)
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-toward.x, -toward.z), 1.0 - exp(-30.0 * delta))
+	if face_left > 0.0:
+		face_left -= delta
+		var there := global_transform.basis.inverse() * (face_at - global_position)
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(-there.x, -there.z), 1.0 - exp(-24.0 * delta))
+	model.strangling = strangling != null
 	advance_torch()
 	var actual_motion := get_real_velocity()
 	var planar_motion := Vector3(actual_motion.x, 0.0, actual_motion.z)
@@ -1092,6 +1103,10 @@ func advance_torch() -> void:
 # Nothing fires from the holster: asking for the sights draws the gun first, and
 # they only come up once it is in the hand.
 func raise_weapon(wanted: bool) -> bool:
+	# Both hands are on the wire.
+	if strangling != null:
+		model.drawn = false
+		return false
 	if wanted:
 		weapon_drawn = true
 	model.drawn = weapon_drawn and (not dragging or wanted)
@@ -1100,7 +1115,7 @@ func raise_weapon(wanted: bool) -> bool:
 # Click without aiming: quick and wild, for a man met round a corner. Army
 # weapons are too much to loose off like that.
 func hip_fire() -> bool:
-	if not field_mode or not controls_enabled or not weapon_drawn or health <= 0 or fallen or dragging or vaulting():
+	if not field_mode or not controls_enabled or not weapon_drawn or health <= 0 or fallen or dragging or strangling != null or vaulting():
 		return false
 	if str(combat.get("weapon_id")) == Weapons.UNARMED or bool(combat.call("heavy_held")) or not model.gun_ready():
 		return false
@@ -1362,6 +1377,11 @@ func kick_door(at: Vector3) -> void:
 		model.trigger_act("kick")
 	if is_instance_valid(event_audio):
 		event_audio.cue("takedown", 1.0)
+
+# Turns him to something for a moment, whatever his feet are doing.
+func face(at: Vector3, seconds: float) -> void:
+	face_at = at
+	face_left = seconds
 
 func play_cue(key: String, loudness := 1.0) -> void:
 	if key == "whiz":

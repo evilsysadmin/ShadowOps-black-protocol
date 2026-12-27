@@ -98,6 +98,12 @@ static func drop(rig: Node3D, host: Node3D, push: Vector3) -> Node3D:
 		var parent: RigidBody3D = bodies[LINKS[key][0]]
 		offsets[key] = parent.global_transform.affine_inverse() * (bodies[key] as RigidBody3D).global_position
 	root.set_meta("offsets", offsets)
+	# How each joint hung on the rig, should he ever get up again.
+	var rest := []
+	for key in ["hips", "torso", "head", "upper_arm_l", "upper_arm_r", "forearm_l", "forearm_r", "thigh_l", "thigh_r", "shin_l", "shin_r"]:
+		var j: Node3D = nodes[key]
+		rest.append([j, j.get_parent(), j.transform])
+	root.set_meta("rest", rest)
 	# Deepest joints first, so a limb is never carried away inside its parent.
 	for key in ["forearm_l", "forearm_r", "shin_l", "shin_r", "head", "upper_arm_l", "upper_arm_r", "thigh_l", "thigh_r", "torso", "hips"]:
 		var j: Node3D = nodes[key]
@@ -148,6 +154,16 @@ static func advance(root: Node3D, delta: float) -> bool:
 		CorpseBake.bake(root)
 		return true
 	return false
+
+# Hands the limbs back to the rig and clears the ragdoll away.
+static func restore(root: Node3D) -> void:
+	CorpseBake.unbake(root)
+	for entry: Array in root.get_meta("rest", []):
+		var j: Node3D = entry[0]
+		j.reparent(entry[1], false)
+		j.transform = entry[2]
+	root.get_parent().remove_child(root)
+	root.queue_free()
 
 static func freeze(root: Node3D) -> void:
 	if bool(root.get_meta("frozen", false)):

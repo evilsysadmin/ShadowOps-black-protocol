@@ -129,6 +129,12 @@ var idle_hands: Array[MeshInstance3D] = []
 # Both hands are on something heavy: a body being dragged.
 var hauling := false
 var haul_blend := 0.0
+# Both ends of the garrote: the hands that pull it, and the neck it is round.
+var strangling := false
+var choking := false
+var wire_blend := 0.0
+var choke_blend := 0.0
+var choke_time := 0.0
 # Given up: both hands where they can be seen.
 var hands_up := false
 var surrender_blend := 0.0
@@ -739,7 +745,7 @@ func baton_pose(blend: float) -> void:
 func show_hands() -> void:
 	if grip_hands.size() < 2:
 		return
-	var both := hauling or act_kind == "lunge" or act_kind == "kick" or reload_pose > 0.15 or clear_clock >= 0.0
+	var both := hauling or strangling or choking or act_kind == "lunge" or act_kind == "kick" or reload_pose > 0.15 or clear_clock >= 0.0
 	var closed: Array[bool] = [both or aim_blend > 0.15 or torch_blend > 0.15,
 		both or baton_out or (held_prop != null and held_prop.visible)]
 	for i in 2:
@@ -1616,6 +1622,23 @@ static func collapse_ease(progress: float) -> float:
 	var p := clampf(progress, 0.0, 1.0)
 	return p * p * (3.0 - 2.0 * p)
 
+# Back on his feet: the limbs return to the rig as they were before the fall.
+func stand_up() -> void:
+	if not collapsing:
+		return
+	if ragdoll != null and is_instance_valid(ragdoll):
+		Ragdoll.restore(ragdoll)
+		ragdoll = null
+	collapsing = false
+	collapse_elapsed = 0.0
+	rotation.x = 0.0
+	rotation.z = 0.0
+	position.y = 0.0
+	hips.position = collapse_start_hips
+	for i in range(collapse_joints.size()):
+		collapse_joints[i].rotation = collapse_rest[i]
+	held_prop.show()
+
 # Staged visual-only collapse: bend first, rotate, then settle.
 # The owner has already disabled gameplay and collision.
 func advance_collapse(delta: float) -> void:
@@ -1984,7 +2007,37 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 		end_clear()
 	clear_jam(delta)
 	haul_pose(blend)
+	wire_pose(delta, blend)
 	show_hands()
+
+# Where a hand is in the world.
+func palm(side: int) -> Vector3:
+	return elbows[side].global_transform * Vector3(0, -PALM_REACH, 0)
+
+# Hands up round a neck from behind, or clawing at the wire from in front of it.
+func wire_pose(delta: float, blend: float) -> void:
+	wire_blend = lerpf(wire_blend, 1.0 if strangling else 0.0, blend)
+	choke_blend = lerpf(choke_blend, 1.0 if choking else 0.0, blend)
+	if shoulders.size() < 2 or (wire_blend < 0.01 and choke_blend < 0.01):
+		choke_time = 0.0
+		return
+	if choke_blend >= 0.01:
+		choke_time += delta
+	var fight := sin(choke_time * 13.0)
+	torso.rotation.x += 0.10 * wire_blend + 0.30 * choke_blend
+	torso.rotation.y += fight * 0.14 * choke_blend
+	head.rotation.x += 0.38 * choke_blend
+	hips.position.y -= 0.05 * wire_blend + 0.08 * choke_blend
+	for i in 2:
+		var mirror := -1.0 if i == 0 else 1.0
+		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 1.15, wire_blend)
+		shoulders[i].rotation.z = lerpf(shoulders[i].rotation.z, -mirror * 0.16, wire_blend)
+		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.85, wire_blend)
+		shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 0.75 + mirror * fight * 0.12, choke_blend)
+		shoulders[i].rotation.z = lerpf(shoulders[i].rotation.z, -mirror * 0.22, choke_blend)
+		elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 2.15, choke_blend)
+		thighs[i].rotation.x += (0.30 + fight * mirror * 0.22) * choke_blend
+		knees[i].rotation.x -= (0.55 + fight * mirror * 0.18) * choke_blend
 
 # Bent over a man's wrists, knees soft, looking where he is going.
 func haul_pose(blend: float) -> void:

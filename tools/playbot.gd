@@ -416,7 +416,7 @@ func fight() -> bool:
 		mouse(MOUSE_BUTTON_LEFT, false)
 		mouse(MOUSE_BUTTON_RIGHT, false)
 		return false
-	if not ghost and use_in <= 0.0 and "Silent takedown" in (mission.get("prompt") as Label).text:
+	if not ghost and use_in <= 0.0 and "Knock out" in (mission.get("prompt") as Label).text:
 		use_in = 0.6
 		takedowns += 1
 		tap(KEY_E)
@@ -708,7 +708,7 @@ func think(delta: float) -> void:
 		use_in = 0.6
 		tap(KEY_E)
 		return
-	if "Silent takedown" in prompt and (not ghost or mission.call("takedown_target") == chasing_key):
+	if "Knock out" in prompt and (not ghost or mission.call("takedown_target") == chasing_key):
 		var mark: Node3D = mission.call("contract_target")
 		var man: Node3D = mission.call("takedown_target")
 		var on_mark: bool = mark != null and man == mark

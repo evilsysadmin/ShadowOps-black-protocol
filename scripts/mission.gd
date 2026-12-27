@@ -48,10 +48,13 @@ var drops: Node3D
 var doors: Node3D
 var door_entries: Array = []
 const BodyDrag = preload("res://scripts/body_drag.gd")
+const Melee = preload("res://scripts/melee.gd")
 const BodyLoot = preload("res://scripts/body_loot.gd")
 const LootPanel = preload("res://scripts/loot_panel.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 var drag := BodyDrag.new()
+var melee := Melee.new()
+var melee_requested := ""
 var stash_entries: Array = []
 # The backs of the parked vehicles, which take a body as well as any cupboard.
 var boot_entries: Array = []
@@ -174,6 +177,8 @@ func _ready() -> void:
 	overlay = FieldOverlay.new()
 	overlay.set("player", player)
 	hud.add_child(overlay)
+	add_child(melee)
+	melee.setup(player)
 	side = SideObjectives.new()
 	add_child(side)
 	if Jobs.is_job(operation_id):
@@ -612,6 +617,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		retry_operation()
 	elif event.physical_keycode == KEY_R and (stage == Stage.COMPLETE or stage == Stage.FAILED):
 		return_to_safehouse()
+	elif loot_body == null and pointer_captured() and event.physical_keycode in [KEY_1, KEY_2] and (stage == Stage.RECOVER or stage == Stage.EXTRACT):
+		melee_requested = "garrote" if event.physical_keycode == KEY_1 else "knife"
 	elif event.physical_keycode == KEY_E and pointer_captured():
 		interact_requested = true
 	elif event.physical_keycode == KEY_G and pointer_captured():
@@ -739,7 +746,18 @@ func _physics_process(delta: float) -> void:
 		advance_hold_up(delta, aimed_man())
 	refresh_overlay()
 	var opening := advance_counter(delta)
-	var mark := takedown_target()
+	melee.advance(delta)
+	var mark := takedown_target() if not melee.busy() and not drag.active() else null
+	if melee.busy():
+		interact_requested = false
+		search_requested = false
+	if is_instance_valid(mark) and mark.get("surrendered") != true and not melee_requested.is_empty() and pointer_captured():
+		if melee_requested == "garrote":
+			melee.strangle(mark)
+		else:
+			melee.stab(mark)
+		mark = null
+	melee_requested = ""
 	if is_instance_valid(mark) and interact_requested and pointer_captured():
 		perform_takedown(mark)
 		mark = null
@@ -804,9 +822,15 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 		reachable = false
 		body_target = null
-	if is_instance_valid(mark):
+	if melee.busy():
+		prompt.text = "Hold him..."
+		reachable = false
+	elif is_instance_valid(mark):
 		# A guard within arm's reach comes before anything on the desk.
-		var verb := "[E] Question him" if mark.get("surrendered") == true and mark.get("questioned") != true else "[E] Silent takedown"
+		var verb := "[E] Question him" if mark.get("surrendered") == true and mark.get("questioned") != true else "[E] Knock out"
+		# Nobody who has given up is finished off.
+		if mark.get("surrendered") != true:
+			verb += "  ·  [1] Garrote  ·  [2] Knife"
 		prompt.text = verb + ("  ·  [G] Lift his key" if can_lift(mark) else "")
 		interact_requested = false
 		reachable = false
@@ -977,12 +1001,12 @@ func settle_reputation(paid: bool) -> void:
 	var response: int = police.call("reached") if is_instance_valid(police) else 0
 	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee, unarmed_shot())
 
-# Guards with no gun who were killed with one. A man put down by hand is only
-# out cold, and an accident is nobody's doing.
+# Guards with no gun who were killed for it, by shot, blade or wire. A man
+# knocked out is only out cold, and an accident is nobody's doing.
 func unarmed_shot() -> int:
 	var count := 0
 	for member in security_roster():
-		if member.get("baton") == true and int(member.get("health")) <= 0 and not member.has_meta("clean_clothes") and not member.has_meta("accident"):
+		if member.get("baton") == true and bool(member.call("killed")):
 			count += 1
 	return count
 

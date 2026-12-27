@@ -963,6 +963,7 @@ func run_regression() -> void:
 		check(cover_hint.text.is_empty(), "missing-cover feedback expires without leaving stale HUD text")
 	await check_civilians(hotel)
 	await check_body_drag(hotel)
+	await check_melee(hotel)
 	check_end_report_layout(hotel)
 	hotel.queue_free()
 	await get_tree().process_frame
@@ -4507,6 +4508,54 @@ func check_stealth_tools() -> void:
 	check(bool(dispatcher.call("call_backup", listener, listener.global_position)) and bool(dispatcher.call("backup_recent")), "a radio call goes out")
 	check(not bool(dispatcher.call("call_backup", listener, listener.global_position)), "a second call straight after is redundant")
 	hotel.queue_free()
+	await get_tree().process_frame
+
+# Knocked out, strangled or stabbed: who is dead, and who can be got up again.
+func check_melee(hotel: Node) -> void:
+	var level_map_script = preload("res://scripts/level_map.gd")
+	var visual = preload("res://scripts/character_visual.gd")
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	var mission: Node = hotel.get_node("Mission")
+	var kept_at: Vector3 = agent.global_position
+	var kept_health := int(agent.get("health"))
+	var men: Array = []
+	for how in ["ko", "wire", "blade"]:
+		var man: CharacterBody3D = level_map_script.guard({"name": "Melee" + how, "at": [0.0, 0.05, 0.0], "patrol": [[0.0, 0.0]]})
+		hotel.add_child(man)
+		man.global_position = kept_at + Vector3(0.0, 0.0, -1.0)
+		man.set("facing", Vector3(0, 0, -1))
+		men.append(man)
+		await get_tree().physics_frame
+		man.global_position = kept_at + Vector3(0.0, 0.0, -1.0)
+		man.set("facing", Vector3(0, 0, -1))
+		agent.global_position = kept_at
+		if how == "ko":
+			visual.physical_falls = true
+			check(man.call("take_down", agent.global_position), "bare hands put him down from behind")
+			visual.physical_falls = false
+			check(man.has_meta("knocked") and not man.call("killed"), "he is out cold, not dead")
+			var rig = man.get("body")
+			check(rig.ragdoll != null and rig.hips.get_parent() != rig, "his limbs are loose on the floor")
+			check(man.call("revive"), "a colleague can bring him round")
+			check(int(man.get("health")) > 0 and man.collision_layer != 0 and not man.has_meta("knocked") and not man.has_meta("clean_clothes"), "he is back on his feet and solid")
+			check(rig.ragdoll == null and rig.hips.get_parent() == rig and rig.torso.get_parent() == rig.hips and not rig.collapsing, "his limbs are back on the rig")
+		elif how == "wire":
+			var melee = mission.get("melee")
+			check(melee.strangle(man), "the wire goes round his neck")
+			check(man.get("held") and agent.get("strangling") == man, "both of them are busy")
+			check(not melee.advance(0.5) and int(man.get("health")) > 0, "it takes a moment")
+			for step in 20:
+				melee.advance(0.2)
+			check(int(man.get("health")) <= 0 and man.has_meta("strangled") and man.has_meta("clean_clothes") and man.call("killed"), "he is dead and his clothes are clean")
+			check(agent.get("strangling") == null and not man.get("held") and not man.call("revive"), "there is no waking him")
+		else:
+			check(mission.get("melee").stab(man), "the knife is at once")
+			check(man.has_meta("stabbed") and not man.has_meta("clean_clothes") and man.call("killed") and not man.call("revive"), "he is dead and there is blood on him")
+	for man in men:
+		man.queue_free()
+	mission.get("melee").advance(2.0)
+	agent.global_position = kept_at
+	agent.set("health", kept_health)
 	await get_tree().process_frame
 
 func check_body_drag(hotel: Node) -> void:

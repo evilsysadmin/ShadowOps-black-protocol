@@ -129,7 +129,7 @@ func mess() -> float:
 	for member in mission.call("security_roster"):
 		if int(member.get("health")) <= 0 and not member.has_meta("reinforcement"):
 			# Shooting a man who had no gun brings them twice as fast.
-			total += 2.0 if member.get("baton") == true and not member.has_meta("clean_clothes") and not member.has_meta("accident") else 1.0
+			total += 2.0 if member.get("baton") == true and bool(member.call("killed")) else 1.0
 	var combat: Node = player.get("combat")
 	if is_instance_valid(combat):
 		total += float(combat.get("shots_fired")) * 0.25

@@ -8,6 +8,7 @@ const SurfaceKit = preload("res://scripts/surface_kit.gd")
 var box_mesh_cache: Dictionary = {}
 var opaque_material_cache: Dictionary = {}
 
+const FieldHud = preload("res://scripts/field_hud_style.gd")
 const TERMINAL := Vector3(0, 1.25, -3.0)
 const DOSSIER := Vector3(2.65, 1.25, -3.6)
 const ARMORY := Vector3(-2.65, 1.25, -3.6)
@@ -38,6 +39,8 @@ var prompt: Label
 var requested := false
 var hud: CanvasLayer
 var sheet_button: Button
+# Hung over the terminal until the first job has been played.
+var pointer: Label
 var sheet: Control
 
 func _ready() -> void:
@@ -96,6 +99,14 @@ func _ready() -> void:
 	if Reputation.heat > 0:
 		dossier.text += " | Name: %s (clients hold back %d%%)" % [Reputation.name_for(Reputation.heat), roundi(Reputation.cut_for(Reputation.heat) * 100.0)]
 	hud.add_child(dossier)
+	if Campaign.intel_choice.is_empty():
+		# Nothing to report yet, and one thing to do.
+		dossier.visible = false
+		pointer = Label.new()
+		pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pointer.text = "YOUR FIRST JOB"
+		FieldHud.dress(pointer, 18, FieldHud.ACCENT, true)
+		hud.add_child(pointer)
 	sheet_button = Button.new()
 	sheet_button.position = Vector2(24, 122)
 	sheet_button.focus_mode = Control.FOCUS_NONE
@@ -112,6 +123,13 @@ func _ready() -> void:
 	prompt.offset_bottom = -20
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_font_size_override("font_size", 22)
+
+func point_at_terminal() -> void:
+	var camera: Camera3D = player.get("camera")
+	var above := TERMINAL + Vector3(0, 0.55, 0)
+	pointer.visible = not camera.is_position_behind(above) and player.global_position.distance_to(TERMINAL) > 2.0
+	if pointer.visible:
+		pointer.position = camera.unproject_position(above) - pointer.size * 0.5
 
 # Furniture and clutter are level data (tools/build_safehouse.py). Entries tagged
 # "when" or "unless" follow what has been bought for the hideout.
@@ -370,6 +388,9 @@ func _physics_process(_delta: float) -> void:
 	prompt.text = "Approach operations, your locker or the bed"
 	if has_bench or has_board:
 		prompt.text = "Approach operations, field records, armory, your locker or the bed"
+	if pointer != null:
+		prompt.text = "Your first job is waiting at the operations terminal"
+		point_at_terminal()
 	if bed_distance <= 1.5 and bed_distance < minf(locker_distance, operations_distance):
 		prompt.text = "[E] The bed: fit out the place"
 		destination = "res://scenes/hideout.tscn"

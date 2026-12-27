@@ -13,6 +13,8 @@ static var learned := {}
 const BASIC_PATIENCE := 30.0
 const MOMENT_PATIENCE := 20.0
 const BREATH := 1.2
+# Nothing to do about this one but read it.
+const NOTICE_PATIENCE := 10.0
 const WALKED := 2.5
 
 # [keys, thumbs]
@@ -23,12 +25,13 @@ const LINES := {
 	"takedown": ["He has not seen you. E puts him down quietly.", "He has not seen you. Tap the button to put him down quietly."],
 	"drag": ["A body raises the alarm. E drags him out of sight.", "A body raises the alarm. Tap to drag him out of sight."],
 	"cover": ["C takes cover behind this.", "COVER gets you behind this."],
+	"restricted": ["Off limits now: a guard who sees you will challenge you. Stay out of sight.", "Off limits now: a guard who sees you will challenge you. Stay out of sight."],
 	"lure": ["Hold F, aim and let go: a thrown lure draws a guard away.", "MORE, then hold LURE: it draws a guard away."],
 	"shoot": ["Hold right mouse to aim, left to fire. A shot carries far.", "AIM, then FIRE. A shot carries far."],
 }
 const BASICS := ["move", "sneak", "run"]
 # What is in front of him comes before what can wait, the most urgent first.
-const MOMENTS := ["takedown", "drag", "shoot", "lure", "cover"]
+const MOMENTS := ["takedown", "drag", "shoot", "restricted", "lure", "cover"]
 
 var mission: Node
 var panel: PanelContainer
@@ -114,7 +117,8 @@ func step(delta: float) -> void:
 	if current.is_empty():
 		return
 	shown[current] = float(shown.get(current, 0.0)) + delta
-	if float(shown[current]) >= (BASIC_PATIENCE if current in BASICS else MOMENT_PATIENCE):
+	var patience := BASIC_PATIENCE if current in BASICS else (NOTICE_PATIENCE if current == "restricted" else MOMENT_PATIENCE)
+	if float(shown[current]) >= patience:
 		learn(current)
 
 func learn(id: String) -> void:
@@ -159,6 +163,10 @@ func at_hand(id: String, agent: CharacterBody3D) -> bool:
 			query.exclude = [agent.get_rid()]
 			var obstacle := agent.get_world_3d().direct_space_state.intersect_ray(query).get("collider") as StaticBody3D
 			return obstacle != null and obstacle.is_in_group("low_cover")
+		"restricted":
+			# Only where the ground is marked out at all, and not in one of their jackets.
+			var site := agent.get_parent()
+			return not (site.get_meta("public_zones", []) as Array).is_empty() and not bool(agent.call("in_public_zone")) and not bool(agent.call("disguised"))
 	return false
 
 func clear_to(agent: CharacterBody3D, guard: Node3D) -> bool:

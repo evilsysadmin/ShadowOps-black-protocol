@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'first-job',kind:'improvement',text:'Primera partida: el terminal del primer trabajo va señalado y se avisa al entrar en zona restringida.'},
  {id:'readable-speech',kind:'fix',text:'Lo que dicen guardias y civiles ahora se lee: texto nítido y más grande, y las paredes lo siguen tapando.'},
  {id:'lighter-batons',kind:'improvement',text:'Los guardias pesan menos al dibujar: algo más de fluidez en hotel, archivo y repetidor.'},
  {id:'procession-warning',kind:'improvement',text:'Saint\'s Eve: la radio avisa antes de que salga el santo y los guardias de la puerta ya no se quedan atrás.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'baton-counter',kind:'new',text:'Cuando un guardia levante la porra, pulsa E (o el botón) para tumbarlo sin matarlo. Si pulsas antes de tiempo, te quedas vendido.'},
  {id:'baton-guards',kind:'improvement',text:'Hotel, archivo y repetidor: la seguridad lleva porra, carga, aturde y pide policía. Disparar a un desarmado cuesta caro.'},
  {id:'embassy-toast-and-jacket',kind:'new',text:'En la embajada, el brindis saca a tres guardias de su puesto y en la cocina hay chaquetas de camarero para moverte por el servicio.'},
- {id:'smoother-cover',kind:'improvement',text:'C te desliza a cubierto desde unos pasos, andar hacia atrás te saca, Espacio salta el parapeto y un impacto descoloca al guardia.'},
 ]);

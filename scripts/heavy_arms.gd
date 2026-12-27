@@ -160,7 +160,7 @@ func take_the_shot(draw := -1.0) -> bool:
 	var to := chest()
 	var level := guard.get_parent() as Node3D
 	Effects.muzzle_flash(level, from, guard.get("facing"), 1.6)
-	agent.call("play_cue", "guard_fire")
+	agent.call("shot_from", muzzle()) if agent.has_method("shot_from") else agent.call("play_cue", "guard_fire")
 	var speed := Vector2(agent.velocity.x, agent.velocity.z).length()
 	var roll := draw if draw >= 0.0 else randf()
 	if roll < snipe_chance(speed, bool(agent.get("cover_active"))):
@@ -192,7 +192,7 @@ func rocket(delta: float) -> bool:
 		var at := player().global_position + Vector3(0, 0.4, 0)
 		Ordnance.send(guard.get_parent(), Ordnance.Kind.ROCKET, from, at, ROCKET_RADIUS, ROCKET_DAMAGE, player(), guard)
 		Effects.muzzle_flash(guard.get_parent(), from, guard.get("facing"), 2.0)
-		player().call("play_cue", "guard_fire")
+		player().call("shot_from", muzzle()) if player().has_method("shot_from") else player().call("play_cue", "guard_fire")
 	return true
 
 func aim(share: float) -> void:

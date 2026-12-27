@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'hear-where-shots-come-from',kind:'improvement',text:'Los disparos enemigos suenan desde donde vienen y el rojo del impacto entra por ese lado.'},
  {id:'screens-match-menu',kind:'improvement',text:'Armería, taquilla, contacto y expedientes estrenan el estilo del menú principal.'},
  {id:'dressed-arrivals',kind:'improvement',text:'Las llegadas a las misiones ya no están vacías: tu coche, cajas y contenedores que también cubren.'},
  {id:'quieter-arrival',kind:'improvement',text:'Al llegar a una misión la pantalla está más despejada: primero el título, luego el mensaje.'},

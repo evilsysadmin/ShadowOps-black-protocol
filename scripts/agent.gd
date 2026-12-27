@@ -340,6 +340,9 @@ func _ready() -> void:
 	damage_overlay = ColorRect.new()
 	damage_overlay.color = Color(0.75, 0.08, 0.06, 0.0)
 	damage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lean := ShaderMaterial.new()
+	lean.shader = preload("res://scripts/hit_side.gdshader")
+	damage_overlay.material = lean
 	hud.add_child(damage_overlay)
 	damage_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	graze_overlay = TextureRect.new()
@@ -1092,9 +1095,21 @@ func wound_text() -> String:
 		parts.append("ARM HIT")
 	return " · ".join(parts)
 
+# Where on the screen a round travelling this way came from: up is ahead of the
+# camera, down is behind it. Zero when there is no telling.
+static func hit_side(view: Basis, travel: Vector3) -> Vector2:
+	var back := view.inverse() * -travel
+	return Vector2(back.x, back.z).normalized()
+
+# A guard's shot sounds from where he stands.
+func shot_from(at: Vector3) -> void:
+	if is_instance_valid(event_audio):
+		event_audio.cue_at("guard_fire", at)
+
 func receive_damage(amount: int, incoming_world := Vector3.ZERO, zone := HitZones.Zone.TORSO) -> void:
 	if not field_mode or not controls_enabled or amount <= 0:
 		return
+	(damage_overlay.material as ShaderMaterial).set_shader_parameter("from", hit_side(camera.global_transform.basis, incoming_world))
 	if zone == HitZones.Zone.HEAD:
 		# No armour covers the head. The first round there of a job only grazes:
 		# badly hurt, still standing. The second ends it.

@@ -110,6 +110,9 @@ var outfit: Node3D
 var head: Node3D
 # Set before build(): "agent", "guard", "clerk", "guest", "handler" or "rook".
 var look := "agent"
+# The agent before he can afford to look the part: tee, jeans and old issue boots.
+var casual := false
+const BOOT_LEATHER := Color(0.135, 0.085, 0.052)
 # Set before build(): a guard without the peaked cap, so a patrol is not four caps.
 var bareheaded := false
 # Set before build(): somebody else's clothes on this particular skin and hair.
@@ -335,6 +338,8 @@ func build(uniform: Color, trousers: Color, equipment := "") -> void:
 		elbows.append(joint(shoulder, ELBOW * mirror))
 	if fighting:
 		dress_fighter(style, cloth, pants)
+	elif casual:
+		dress_casual(style, cloth, pants)
 	else:
 		dress(style, cloth, pants)
 	# Stylized presentation-only prop, attached to the hand rig.
@@ -672,6 +677,46 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 	show_hands()
 	merge_all()
 
+# Street clothes off the same anatomy the guards' kit is cut from: the shirt
+# without its kit, short sleeves over bare forearms, and the boots he kept.
+func dress_casual(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
+	var tints := {"jacket": cloth, "trousers": pants}
+	tints["skin"] = make_material(style.get("skin", AUTHORED_SKIN))
+	(tints["skin"] as StandardMaterial3D).roughness = 0.62
+	tints["hair"] = make_material(style.get("hair", AUTHORED_HAIR))
+	tints["leather"] = make_material(BOOT_LEATHER)
+	tints["sole"] = make_material(Color(0.045, 0.036, 0.030))
+	var bare := tints.duplicate()
+	bare["jacket"] = tints["skin"]
+	for part in ["TacChest", "TacPelvis"]:
+		attach_part(part, torso, tints)
+	# No belt or pouches to hide the join: a flat core inside the hips closes
+	# the gap that opened at the seat mid-stride.
+	var seat := MeshInstance3D.new()
+	var core := SphereMesh.new()
+	core.radius = 0.1
+	core.height = 0.2
+	core.radial_segments = 16
+	core.rings = 8
+	seat.mesh = core
+	seat.material_override = pants
+	seat.position = Vector3(0, -0.045, 0.012)
+	seat.scale = Vector3(1.25, 0.8, 0.82)
+	torso.add_child(seat)
+	for part in ["Head", "Sclera", "Iris", "Hair"]:
+		attach_part(part + str(style["head"]), head, tints, part)
+	for i in range(2):
+		var tag := "L" if i == 0 else "R"
+		attach_part("TacArm" + tag, shoulders[i], tints, "UpperArm" + tag)
+		attach_part("TacSleeve" + tag, elbows[i], bare, "Forearm" + tag)
+		attach_hand(tag, elbows[i], tints)
+		attach_part("Cargo" + tag, thighs[i], tints, "Thigh" + tag)
+		attach_part("Greave" + tag, knees[i], tints, "Shin" + tag)
+		attach_part("JumpBoot" + tag, ankles[i], tints, "Shoe" + tag)
+		attach_part("JumpSole" + tag, ankles[i], tints, "Sole" + tag)
+	show_hands()
+	merge_all()
+
 # One mesh for every guard's baton: it was seven draws a man, a third of all
 # that the figures on a level cost.
 static var baton_mesh: ArrayMesh
@@ -968,7 +1013,7 @@ func attach_part(part: String, host: Node3D, tints: Dictionary, as_name := "") -
 	var surface: String = mesh.mesh.surface_get_material(0).resource_name
 	mesh.material_override = tints.get(surface)
 	# Only figures that keep named pieces: merged crowds stay rigid.
-	if not merge_parts and look != "guard" and host == torso and mesh.mesh.get_aabb().position.y < HEM_TOP:
+	if not merge_parts and look != "guard" and not casual and host == torso and mesh.mesh.get_aabb().position.y < HEM_TOP:
 		mesh.mesh = cloth_mesh(part, mesh.mesh)
 		hem_pieces.append(mesh)
 	if part in DETAIL_PARTS or as_name in DETAIL_PARTS:

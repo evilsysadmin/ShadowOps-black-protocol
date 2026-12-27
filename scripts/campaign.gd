@@ -38,9 +38,11 @@ var weapon_equipped := ""
 # Ammunition grades and accessories bought, and the ones currently fitted (one per slot).
 var gear_owned: Array[String] = []
 var gear_fitted: Array[String] = []
-const EQUIPMENT_COSTS := {"light_armor": 80, "utility_rig": 70, "quiet_kit": 65, "garrote": 40, "knife": 35}
+const EQUIPMENT_COSTS := {"light_armor": 80, "utility_rig": 70, "quiet_kit": 65, "garrote": 40, "knife": 35, "suit": 120}
 # Carried on every job once bought; they take no equipment slot.
 const HAND_TOOLS := ["garrote", "knife"]
+# Jobs behind him before a tailor believes he can pay: a name, not just money.
+const SUIT_NAME := 3
 const INTEL_STANDARD_COST := 60
 const INTEL_COORDINATED_COST := 40
 const INTEL_ROOK_COST := 50
@@ -526,6 +528,8 @@ func buy_equipment(item: String) -> bool:
 	if save_blocked or intel_choice.is_empty() or not EQUIPMENT_COSTS.has(item) or owns_equipment(item):
 		return false
 	if item == "quiet_kit" and not independent_supplier_available():
+		return false
+	if item == "suit" and jobs_done() < SUIT_NAME:
 		return false
 	if available_credits() < int(EQUIPMENT_COSTS[item]):
 		return false

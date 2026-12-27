@@ -72,6 +72,12 @@ static func grass(map, floors: Array, interiors: Array) -> void:
 		if not slab[2] in GRASS:
 			continue
 		var area: Rect2 = slab[0]
+		# Only what lies over this lawn can cover its tufts; asking every slab
+		# of the place about every tuft took a second in a big garden.
+		var above := floors.filter(func(other: Array) -> bool:
+			return float(other[1]) > float(slab[1]) + 0.005 and (other[0] as Rect2).intersects(area))
+		var roofs := interiors.filter(func(box: Array) -> bool:
+			return Rect2(Vector2(box[0], box[1]), Vector2(box[2] - box[0], box[3] - box[1])).abs().intersects(area))
 		for x in range(int(ceil(area.position.x / spacing)), int(floor(area.end.x / spacing)) + 1):
 			for z in range(int(ceil(area.position.y / spacing)), int(floor(area.end.y / spacing)) + 1):
 				var cell := Vector2i(x, z)
@@ -79,7 +85,7 @@ static func grass(map, floors: Array, interiors: Array) -> void:
 					continue
 				var roll := absi(hash(cell))
 				var spot := Vector2(cell) * spacing + (Vector2(roll % 97, (roll / 97) % 89) / Vector2(96.0, 88.0) - Vector2(0.5, 0.5)) * spacing
-				if not area.has_point(spot) or covered(floors, interiors, spot, float(slab[1])):
+				if not area.has_point(spot) or covered(above, roofs, spot, float(slab[1])):
 					continue
 				done[cell] = true
 				var key := [Vector2i((spot / TUFT_PATCH).floor()), str(slab[2])]

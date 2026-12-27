@@ -372,6 +372,14 @@ func add_rank(held: String) -> void:
 		var bars := 2 if held == "sergeant" else 1
 		for bar in bars:
 			cuboid(kit, Vector3(side * 0.205, 0.585, 0.045 - 0.060 * float(bar)), Vector3(0.085, 0.022, 0.042), brass)
+	# All the brass is one draw.
+	var bars_cut: Array = kit.get_children().map(func(piece: MeshInstance3D) -> Array: return [piece.mesh, piece.transform])
+	var boards := MeshInstance3D.new()
+	boards.mesh = MeshData.from_arrays(MeshData.merged(bars_cut))
+	boards.material_override = brass
+	for piece in kit.get_children():
+		piece.free()
+	kit.add_child(boards)
 	if held == "sergeant" and not bareheaded:
 		var band := make_material(Color(0.62, 0.10, 0.09))
 		var ring := CylinderMesh.new()
@@ -657,34 +665,42 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 	show_hands()
 	merge_all()
 
+# One mesh for every guard's baton: it was seven draws a man, a third of all
+# that the figures on a level cost.
+static var baton_mesh: ArrayMesh
+static var baton_finish: StandardMaterial3D
+
 func build_baton(elbow: Node3D) -> void:
 	var stick := joint(elbow, Vector3(0, -0.33, -0.035))
 	stick.name = "Baton"
-	var steel := make_material(Color(0.36, 0.38, 0.43))
-	steel.metallic = 0.55
-	steel.roughness = 0.32
-	var grip := make_material(Color(0.09, 0.09, 0.10))
-	# A telescopic baton, from the hand down: pommel, taped grip, two tubes and a knob.
-	rod(stick, 0.095, 0.022, grip)
-	rod(stick, 0.008, 0.030, steel)
-	rod(stick, -0.030, 0.012, grip, 0.12)
-	rod(stick, -0.095, 0.022, steel, 0.012)
-	rod(stick, -0.205, 0.017, steel, 0.21)
-	rod(stick, -0.355, 0.013, steel, 0.10)
-	rod(stick, -0.418, 0.021, steel, 0.028)
+	if baton_mesh == null:
+		var steel := Color(0.36, 0.38, 0.43)
+		var grip := Color(0.09, 0.09, 0.10)
+		# A telescopic baton, from the hand down: pommel, taped grip, two tubes and a knob.
+		var parts: Array = [
+			rod(0.095, 0.022, 0.02, grip), rod(0.008, 0.030, 0.02, steel), rod(-0.030, 0.012, 0.12, grip),
+			rod(-0.095, 0.022, 0.012, steel), rod(-0.205, 0.017, 0.21, steel), rod(-0.355, 0.013, 0.10, steel),
+			rod(-0.418, 0.021, 0.028, steel),
+		]
+		baton_mesh = MeshData.from_arrays(MeshData.merged(parts))
+		baton_finish = Kinds.standard()
+		baton_finish.metallic = 0.45
+		baton_finish.roughness = 0.36
+		Kinds.paint(baton_finish, true)
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = baton_mesh
+	mesh.material_override = baton_finish
+	stick.add_child(mesh)
 
-func rod(parent: Node3D, at: float, radius: float, mat: StandardMaterial3D, length := 0.02) -> void:
+# One length of it, ready to be merged with the rest.
+static func rod(at: float, radius: float, length: float, color: Color) -> Array:
 	var tube := CylinderMesh.new()
 	tube.top_radius = radius
 	tube.bottom_radius = radius
 	tube.height = length
 	tube.radial_segments = 8
 	tube.rings = 1
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = tube
-	mesh.material_override = mat
-	mesh.position = Vector3(0, at, -0.02)
-	parent.add_child(mesh)
+	return [tube, Transform3D(Basis.IDENTITY, Vector3(0, at, -0.02)), color]
 
 # Somebody who never holds anything has only idle hands.
 func attach_hand(tag: String, elbow: Node3D, tints: Dictionary) -> void:

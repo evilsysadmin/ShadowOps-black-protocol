@@ -6,7 +6,7 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Typography = preload("res://scripts/typography.gd")
 
 const FIELD := [
-	["WASD", "Move"], ["Shift", "Sprint (loud)"], ["Ctrl / V", "Sneak (hold / toggle)"], ["Space", "Jump"],
+	["WASD", "Move"], ["Shift", "Sprint (loud)"], ["Ctrl / V", "Sneak (hold / toggle)"], ["Space", "Jump / over cover"],
 	["C", "Cover"], ["Q", "Swap shoulder"], ["E", "Use / takedown / drag"], ["G", "Search body"],
 	["RMB", "Aim"], ["LMB", "Fire (loud)"], ["LMB without aiming", "Hip fire: quick and wild"], ["RMB on a lone guard", "Hold him up"], ["R", "Reload (quicker before dry)"], ["X", "Change weapon"],
 	["H", "Holster / draw"], ["L", "Torch"], ["Hold F", "Aim lure, release"], ["B", "Use dressing"],

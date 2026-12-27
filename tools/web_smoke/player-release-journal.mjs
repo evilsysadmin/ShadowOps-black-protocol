@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'guard-search-countdown',kind:'improvement',text:'El aviso sobre un guardia indica cuántos segundos le quedan de búsqueda o investigación.'},
  {id:'screens-match-menu',kind:'improvement',text:'Armería, taquilla, contacto y expedientes estrenan el estilo del menú principal.'},
  {id:'dressed-arrivals',kind:'improvement',text:'Las llegadas a las misiones ya no están vacías: tu coche, cajas y contenedores que también cubren.'},
  {id:'quieter-arrival',kind:'improvement',text:'Al llegar a una misión la pantalla está más despejada: primero el título, luego el mensaje.'},

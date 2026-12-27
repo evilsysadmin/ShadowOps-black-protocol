@@ -49,7 +49,28 @@ func check_coach() -> void:
 	GameSettings.field_tips = true
 	for id in Coach.LINES:
 		check(Coach.LINES[id].size() == 2, "both wordings for " + id)
+	agent.global_position = Vector3(-30.0, 0.05, 63.0)
+	Coach.learned = {"move": true}
+	coach.set("current", "")
+	coach.set("breath", 0.0)
+	coach.call("step", 0.1)
+	check(not bool(agent.call("in_public_zone")) and coach.get("current") == "restricted", "crossing into ground that is off limits is said out loud")
+	coach.call("step", Coach.NOTICE_PATIENCE)
+	check(Coach.learned.has("restricted"), "and said once")
 	hotel.queue_free()
+	await get_tree().process_frame
+	var home: Node = load("res://scenes/safehouse.tscn").instantiate()
+	add_child(home)
+	await settle(3)
+	check(home.get("pointer") != null and str((home.get("prompt") as Label).text).begins_with("Your first job"), "a new player is pointed at the operations terminal")
+	home.queue_free()
+	await get_tree().process_frame
+	Campaign.intel_choice = "retain"
+	home = load("res://scenes/safehouse.tscn").instantiate()
+	add_child(home)
+	await settle(3)
+	check(home.get("pointer") == null, "and no longer once the first job is done")
+	home.queue_free()
 	await get_tree().process_frame
 	Campaign.intel_choice = completed
 	Coach.learned.clear()

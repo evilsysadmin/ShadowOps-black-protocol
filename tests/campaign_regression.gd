@@ -6113,7 +6113,10 @@ func check_feast_procession() -> void:
 	var saint := march.get_node("Saint") as Node3D
 	var rest := saint.position
 	check(march.walkers.size() == 9 and march.escorts.size() == 2, "the saint has his people and two guards to follow him")
-	march.step(march.FIRST + 0.1)
+	march.step(march.FIRST - march.NOTICE + 0.1)
+	check(march.announced and march.phase == march.Phase.RESTING, "the agent is told before the saint comes out")
+	porch.set("pause_time", 3.0)
+	march.step(march.NOTICE)
 	check(march.phase == march.Phase.WALKING, "at midnight the saint sets out")
 	for i in 300:
 		march.step(0.1)
@@ -6122,6 +6125,7 @@ func check_feast_procession() -> void:
 	check(bearer.global_position.distance_to(saint.position) < 3.0, "his bearers stay under him")
 	var goal: Vector3 = (porch.get("patrol_points") as Array)[0]
 	check(goal.distance_to(saint.position) < 12.0, "the door guard is called away to walk behind")
+	check(is_zero_approx(float(porch.get("pause_time"))), "and does not stand about while the saint walks off")
 	for i in ceili(march.total / march.PACE * 10.0):
 		march.step(0.1)
 		if march.phase == march.Phase.RESTING:

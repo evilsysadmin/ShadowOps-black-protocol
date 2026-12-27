@@ -12,6 +12,8 @@ enum Phase { RESTING, WALKING }
 # Seconds before the first midnight and between one round and the next.
 const FIRST := 75.0
 const EVERY := 120.0
+# Warning enough to get into place by the door.
+const NOTICE := 20.0
 const PACE := 0.85
 # Guards this close to the saint stop to watch him pass.
 const WATCH_RANGE := 9.0
@@ -22,6 +24,7 @@ const BEARERS_NEEDED := 3
 
 var phase: int = Phase.RESTING
 var remaining := FIRST
+var announced := false
 # How far round the route the saint has got.
 var travelled := 0.0
 var route: Array[Vector3] = []
@@ -107,6 +110,9 @@ func _physics_process(delta: float) -> void:
 func step(delta: float) -> void:
 	if phase == Phase.RESTING:
 		remaining -= delta
+		if remaining <= NOTICE and not announced:
+			announced = true
+			radio("AGENT / The church is lighting candles. The saint comes out shortly, and the door guards walk with him.")
 		if remaining <= 0.0:
 			set_out()
 		return
@@ -133,13 +139,17 @@ func set_out() -> void:
 		voice.stream = SoundSynth.stream("bells")
 		voice.volume_db = linear_to_db(GameSettings.effects_volume)
 		voice.play()
+	radio("AGENT / Midnight. The saint is coming out, and the door guards walk with him.")
+
+func radio(line: String) -> void:
 	var mission := get_parent().get_node_or_null("Mission")
 	if mission != null:
-		mission.call("show_radio", "AGENT / Midnight. The saint is coming out, and the door guards walk with him.")
+		mission.call("show_radio", line)
 
 func come_home() -> void:
 	phase = Phase.RESTING
 	remaining = EVERY
+	announced = false
 	for escort in escorts:
 		send_back(escort)
 	settle()
@@ -194,6 +204,10 @@ func lead_escorts() -> void:
 		var goal := place_for(escort)
 		var spot: Array[Vector3] = [goal, goal]
 		guard.set("patrol_points", spot)
+		# No dawdling: a man walking behind the saint does not stop for breath.
+		guard.set("walked", 0.0)
+		guard.set("easy_time", 0.0)
+		guard.set("pause_time", 0.0)
 
 func send_back(escort: Dictionary) -> void:
 	var post: Array = escort["post"]

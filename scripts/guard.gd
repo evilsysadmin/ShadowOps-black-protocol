@@ -559,7 +559,7 @@ func fire_at_player(draw := -1.0) -> bool:
 	var to := target_point()
 	body.trigger_shot()
 	Effects.muzzle_flash(level, from, facing)
-	player.call("play_cue", "guard_fire")
+	player.call("shot_from", muzzle_point()) if player.has_method("shot_from") else player.call("play_cue", "guard_fire")
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
 	var speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
 	var chance := GuardFire.hit_chance(flat, bool(player.get("crouched")), bool(player.get("cover_active")), speed, arm_wounded, lerpf(0.7, 1.0, grade) * float(profile["aim"]), float(profile["precise"]), gun_reach)
@@ -1735,7 +1735,7 @@ func blind_fire(delta: float) -> void:
 	Effects.tracer(level, from, end)
 	if not hit.is_empty():
 		Effects.sparks(level, end, (from - end).normalized())
-	player.call("play_cue", "guard_fire")
+	player.call("shot_from", muzzle_point()) if player.has_method("shot_from") else player.call("play_cue", "guard_fire")
 	blind_shots += 1
 	if player.global_position.distance_to(end) < 3.5:
 		player.call("play_cue", "whiz")

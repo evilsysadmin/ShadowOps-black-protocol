@@ -5316,6 +5316,12 @@ func check_civilians(hotel: Node) -> void:
 		cues_ready = cues_ready and voices.has(key)
 		agent.call("play_cue", key)
 	check(cues_ready, "guard fire, near-miss, aim warning and heal cues are built")
+	var Agent = preload("res://scripts/agent.gd")
+	check(Agent.hit_side(Basis(), Vector3(0, 0, 1)).is_equal_approx(Vector2(0, -1)), "a round from ahead reddens the top of the view")
+	check(Agent.hit_side(Basis(), Vector3(-1, 0, 0)).is_equal_approx(Vector2(1, 0)) and Agent.hit_side(Basis(), Vector3.ZERO) == Vector2.ZERO, "one from the right reddens the right, and an unknown one all round")
+	agent.call("shot_from", agent.global_position + Vector3(4, 1.5, 0))
+	var near: Array = (agent.get("event_audio") as Node).get("placed")
+	check(near.any(func(voice: AudioStreamPlayer3D) -> bool: return voice.global_position.is_equal_approx(agent.global_position + Vector3(4, 1.5, 0))), "a guard's shot is placed where he stands")
 	var Synth = preload("res://scripts/sound_synth.gd")
 	var weapon_cues := true
 	for id in preload("res://scripts/weapons.gd").CATALOG.keys():

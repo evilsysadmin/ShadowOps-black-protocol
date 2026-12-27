@@ -7,6 +7,12 @@ const SoundSynth = preload("res://scripts/sound_synth.gd")
 const POOL := 3
 var voices: Dictionary = {}
 var next_voice: Dictionary = {}
+# Voices placed in the world, for sounds whose direction matters.
+const PLACED := 4
+# Metres at which a placed sound plays at full strength; it thins out beyond.
+const PLACED_REACH := 12.0
+var placed: Array[AudioStreamPlayer3D] = []
+var next_placed := 0
 
 func _ready() -> void:
 	for key in SoundSynth.keys():
@@ -39,6 +45,26 @@ func cue(key: String, loudness := 1.0, vary := 0.03) -> void:
 	var voice := pool[index] as AudioStreamPlayer
 	if not is_instance_valid(voice):
 		return
+	voice.volume_db = linear_to_db(maxf(GameSettings.effects_volume * loudness, 0.0001))
+	voice.pitch_scale = 1.0 + randf_range(-vary, vary)
+	voice.play()
+
+# The same cue coming from a point, so the ear can tell which way it is.
+func cue_at(key: String, at: Vector3, loudness := 1.0, vary := 0.03) -> void:
+	if GameSettings.effects_volume <= 0.0 or not voices.has(key):
+		return
+	if placed.size() < PLACED:
+		var made := AudioStreamPlayer3D.new()
+		made.top_level = true
+		made.unit_size = PLACED_REACH
+		made.max_db = 0.0
+		made.panning_strength = 1.6
+		add_child(made)
+		placed.append(made)
+	var voice := placed[next_placed % placed.size()]
+	next_placed += 1
+	voice.stream = (voices[key][0] as AudioStreamPlayer).stream
+	voice.global_position = at
 	voice.volume_db = linear_to_db(maxf(GameSettings.effects_volume * loudness, 0.0001))
 	voice.pitch_scale = 1.0 + randf_range(-vary, vary)
 	voice.play()

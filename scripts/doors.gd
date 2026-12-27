@@ -189,6 +189,9 @@ func offer(player: Node3D, asked: bool, held: bool, delta: float, kicked := fals
 	if index < 0:
 		return ""
 	var door := doors[index]
+	# Held open for somebody else: there is nothing to do to it.
+	if bool(door["locked"]) and float(door["open"]) > 0.5:
+		return ""
 	if bool(door["locked"]):
 		if has_key(door):
 			if asked:

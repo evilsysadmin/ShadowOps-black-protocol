@@ -95,6 +95,12 @@ func _ready() -> void:
 	add_child(gate)
 	populate()
 	LevelMap.new().fuse_children(self)
+	# Last, so it is not fused with the scenery.
+	var moment := Node3D.new()
+	moment.name = "Delivery"
+	moment.set_script(preload("res://scripts/delivery.gd"))
+	moment.set("plan", map.get("moment", {}))
+	add_child(moment)
 
 # Who else is here tonight, besides the house.
 func populate() -> void:

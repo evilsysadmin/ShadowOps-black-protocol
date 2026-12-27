@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'procession-warning',kind:'improvement',text:'Saint\'s Eve: la radio avisa antes de que salga el santo y los guardias de la puerta ya no se quedan atrás.'},
  {id:'hotel-lobby-dressed',kind:'improvement',text:'El hotel estrena papel pintado, recepción con casillero de llaves y lámparas, y parapetos con paneles y encimera.'},
  {id:'paintings-lamps-baton',kind:'improvement',text:'Cuadros pintados de verdad en las paredes, apliques nuevos en el hotel y una porra extensible que ya no parece un palo.'},
  {id:'faster-hud',kind:'improvement',text:'Más fluidez en todos los mapas: el texto en pantalla se dibuja ahora con muchísimo menos coste, sobre todo en el hotel.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'smoother-cover',kind:'improvement',text:'C te desliza a cubierto desde unos pasos, andar hacia atrás te saca, Espacio salta el parapeto y un impacto descoloca al guardia.'},
  {id:'embassy-mission',kind:'new',text:'Misión nueva tras Saint\'s Eve: Persona non grata, una recepción en una embajada con varias formas de llegar a la sala de cifrado.'},
  {id:'hear-where-shots-come-from',kind:'improvement',text:'Los disparos enemigos suenan desde donde vienen y el rojo del impacto entra por ese lado.'},
- {id:'screens-match-menu',kind:'improvement',text:'Armería, taquilla, contacto y expedientes estrenan el estilo del menú principal.'},
 ]);

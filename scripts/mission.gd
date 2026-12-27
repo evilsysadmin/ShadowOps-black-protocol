@@ -39,8 +39,10 @@ var side_entries: Array = []
 var alarm_entries: Array = []
 var alarm: Node3D
 var police: Node3D
-# A guard has come across one of his own lying there.
+# What could end in a call to the police: a body somebody came across, or a
+# bystander who saw or heard enough to shout for security.
 var body_found := false
+var witnessed := false
 # Cameras that have a clear clip of the agent this job (by camera name).
 var footage: Array[String] = []
 var side: Node3D
@@ -988,11 +990,11 @@ func _physics_process(delta: float) -> void:
 					lesson["level"] = Progress.level()
 			if not final_field_report.is_empty():
 				var seen_times: int = trace.seen.filter(func(mark): return mark["kind"] == "spotted").size()
-				var points := FieldRecords.score(final_field_report, seen_times, Challenges.par(operation_id), side.call("done_count"), side.jobs.size())
+				var points := maxi(0, FieldRecords.score(final_field_report, seen_times, Challenges.par(operation_id), side.call("done_count"), side.jobs.size()) - 1000 * guards_killed())
 				score_card = {"points": points, "before": -1}
 				# A favour, the first night and a one-off contract have no run to beat.
 				if not Practice.active and not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
-					FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
+					FieldRecords.keep(operation_id, job_rating(), side.call("done_count"), side.jobs.size())
 					score_card["before"] = FieldRecords.keep_score(operation_id, points, int(elapsed_seconds))
 			settle_reputation(true)
 			side.checklist.hide()
@@ -1019,7 +1021,27 @@ func settle_reputation(paid: bool) -> void:
 	if paid and not Practice.active and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
 		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * Operations.noise_factor(operation_id, final_field_report) * accident_bonus() * (Progress.pay_factor() if Jobs.is_job(operation_id) else 1.0) * Jobs.terms_factor(operation_id, final_field_report))
 	var response: int = police.call("reached") if is_instance_valid(police) else 0
-	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee, unarmed_shot())
+	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee, unarmed_shot(), guards_killed(), massacre())
+
+# The site's own security he killed; officers who came for him are another matter.
+func guards_killed() -> int:
+	return security_roster().filter(func(member: Node) -> bool: return not member.has_meta("reinforcement") and bool(member.call("killed"))).size()
+
+func massacre() -> bool:
+	var count := int(security_summary()["count"])
+	return count >= 2 and guards_killed() >= count
+
+# The rating a report earns, less what the bodies take off it.
+func job_rating() -> int:
+	var earned := FieldRecords.rating(final_field_report)
+	if guards_killed() > 0:
+		earned = mini(earned, 0 if massacre() else 1)
+	return earned
+
+func rating_hint(earned: int) -> String:
+	if guards_killed() > 0:
+		return "a butcher's job" if massacre() else "bodies left behind"
+	return FieldRecords.HINTS[earned]
 
 # Guards with no gun who were killed for it, by shot, blade or wire. A man
 # knocked out is only out cold, and an accident is nobody's doing.
@@ -1154,9 +1176,9 @@ func debrief_facts() -> Dictionary:
 		if int(member.get("health")) <= 0 and member.get("stashed") != true:
 			bodies.append(MissionTrace.flat((member as Node3D).global_position))
 	var failed := stage == Stage.FAILED
-	var rating := -1 if failed or final_field_report.is_empty() else FieldRecords.rating(final_field_report)
+	var rating := -1 if failed or final_field_report.is_empty() else job_rating()
 	return {"failed": failure_reason if failed else "",
-		"title": "RETURN FAVOUR" if favour_assignment else Operations.title_for(operation_id), "rating": rating,
+		"title": "RETURN FAVOUR" if favour_assignment else Operations.title_for(operation_id), "rating": rating, "hint": "" if rating < 0 else rating_hint(rating),
 		"score": {} if failed else score_card,
 		"stats": stats, "path": trace.path, "seen": trace.seen, "taken": trace.taken,
 		"exit": MissionTrace.flat(exit_point), "bodies": bodies}
@@ -1606,6 +1628,9 @@ func call_backup(source: Node, at: Vector3) -> bool:
 	# A man with a baton is only shouting for his mates, who come to beat the
 	# intruder: no siren and no police until there is real trouble (they phone).
 	var unarmed: bool = is_instance_valid(source) and source.get("baton") == true
+	# Whoever heard the shot has now told the others.
+	if is_instance_valid(source) and source.get("knows_gunfire") == true:
+		witnessed = true
 	if unarmed:
 		show_radio("SECURITY / Intruder! Get over here!")
 	else:
@@ -1713,8 +1738,8 @@ func refresh_report() -> void:
 			report_label.text += "\n" + ("Archived contract: " if campaign_replay else "Contract: ") + contract
 			report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if stage != Stage.FAILED and not final_field_report.is_empty():
-		var earned := FieldRecords.rating(final_field_report)
-		report_label.text += "\nRating: %s — %s" % [FieldRecords.NAMES[earned], FieldRecords.HINTS[earned]]
+		var earned := job_rating()
+		report_label.text += "\nRating: %s — %s" % [FieldRecords.NAMES[earned], rating_hint(earned)]
 		if not side.jobs.is_empty():
 			report_label.text += "\nOptional: %d of %d" % [side.call("done_count"), side.jobs.size()]
 	if not reputation_change.is_empty():

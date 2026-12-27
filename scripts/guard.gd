@@ -157,6 +157,8 @@ const PHONE_SECONDS := 7.0
 const PHONE_BROKEN_BY := 2.6
 var phoning := 0.0
 var gesture_before_phone := ""
+# He heard a shot, or was shot and lived: something he can tell the police.
+var knows_gunfire := false
 const COVER_LIMIT := 25.0
 # How far a man standing in the light is made out: by a guard fighting, hunting
 # or going about his round. In shadow the second set applies.
@@ -1675,6 +1677,7 @@ var wound_side := 0.0
 func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
 	if health <= 0:
 		return
+	knows_gunfire = true
 	# A head shot kills whatever the round is worth: soft or worn ammunition that
 	# rounds to no damage elsewhere on the body still ends it here.
 	if zone == HitZones.Zone.HEAD:
@@ -2229,7 +2232,10 @@ func advance_speech(delta: float) -> void:
 func hear_gunfire(at: Vector3) -> bool:
 	if not tactics:
 		return hear_noise(at)
-	if health <= 0 or watching or state == GuardState.ALERT:
+	if health <= 0:
+		return false
+	knows_gunfire = true
+	if watching or state == GuardState.ALERT:
 		return false
 	note_shot()
 	if state == GuardState.COVER:
@@ -2242,9 +2248,15 @@ func hear_gunfire(at: Vector3) -> bool:
 func hear_distant_gunfire(at: Vector3) -> bool:
 	if not tactics:
 		return false
-	if health <= 0 or watching or state == GuardState.ALERT:
+	if health <= 0:
+		return false
+	if watching or state == GuardState.ALERT:
+		knows_gunfire = true
 		return false
 	note_shot()
+	# One far bang could be anything; the second is a shot.
+	if shots_heard >= 2 or ever_alerted:
+		knows_gunfire = true
 	if state == GuardState.COVER:
 		keep_down(at)
 		return true

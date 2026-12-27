@@ -3795,9 +3795,17 @@ func check_police(scene: Node3D, agent: CharacterBody3D) -> void:
 			member.call("fall", Vector3.RIGHT)
 			dead.append(member)
 	mission.call("record_security_alert")
+	for member in mission.call("security_roster"):
+		member.set("knows_gunfire", false)
+	mission.set("body_found", false)
+	mission.set("witnessed", false)
 	police.set("check_clock", 0.0)
 	police.call("_physics_process", 0.1)
-	check(police.state == police.Call.DIALLING and police.banner.visible, "three guards down and somebody dials")
+	check(police.state == police.Call.NONE, "what nobody heard or found brings nobody")
+	mission.set("body_found", true)
+	police.set("check_clock", 0.0)
+	police.call("_physics_process", 0.1)
+	check(police.state == police.Call.DIALLING and police.banner.visible, "a body found and somebody dials")
 	check(police.call("cancel") and police.state == police.Call.NONE, "the line can be cut while dialling")
 	police.set("check_clock", 0.0)
 	police.call("_physics_process", 0.1)
@@ -6809,7 +6817,19 @@ func check_baton_guards() -> void:
 	check(int(police.get("state")) == 0 and not bool(alarm.get("ringing")), "a baton man shouting for his mates brings no police and no siren")
 	police.set("check_clock", 0.0)
 	police.call("_physics_process", 0.1)
-	check(police.get("caller") == null and not bool(police.call("provoked")), "nor does the sight of him make anybody phone")
+	check(police.get("caller") == null and not bool(police.call("known")), "nor does the sight of him make anybody phone")
+	agent.get("combat").set("shots_fired", 3)
+	police.set("check_clock", 0.0)
+	police.call("_physics_process", 0.1)
+	check(police.get("caller") == null, "shots nobody heard are nothing to ring about")
+	var were_tactical: bool = Guard.tactics
+	Guard.tactics = true
+	man.call("hear_distant_gunfire", agent.global_position)
+	man.call("hear_distant_gunfire", agent.global_position)
+	Guard.tactics = were_tactical
+	check(bool(police.call("known")), "a guard who has heard them knows")
+	man.set("knows_gunfire", false)
+	agent.get("combat").set("shots_fired", 0)
 	mission.set("body_found", true)
 	man.global_position = agent.global_position + Vector3(0, 0, 8.0)
 	police.set("check_clock", 0.0)
@@ -6841,6 +6861,16 @@ func check_baton_guards() -> void:
 	Reputation.heat = 0
 	var shot: Dictionary = Reputation.settle(0, 0, false, 1000, 2)
 	check(int(shot["after"]) > int(quiet["after"]), "shooting unarmed men is talked about")
+	Reputation.heat = 0
+	Reputation.withheld = 0
+	Reputation.blood = 0
+	var two: Dictionary = Reputation.settle(0, 0, false, 100, 0, 2)
+	check(int(two["cut"]) >= 30 and Reputation.blood == 2 and Reputation.brute_name(Reputation.blood) == "Heavy-handed", "bodies cost pay and make a name even when nobody came")
+	var all: Dictionary = Reputation.settle(0, 0, false, 100, 0, 3, true)
+	check(int(all["cut"]) >= 75 and Reputation.brute_name(Reputation.blood) == "Brute" and Reputation.debrief_line(all).contains("killed everyone"), "killing the lot is a butcher's job")
+	Reputation.settle(0, 0, false, 100)
+	check(Reputation.blood == 3, "clean work lets the name cool")
+	Reputation.blood = 0
 	Reputation.heat = kept_heat
 	Reputation.withheld = kept_withheld
 	Reputation.save()

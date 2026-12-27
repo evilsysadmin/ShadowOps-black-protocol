@@ -58,11 +58,11 @@ const HUNT_ERROR := 6.0
 const SIREN_SECONDS := 9.0
 const FLASH_HZ := 2.2
 
-# Where security carry batons the police come only if one of them phones: after
-# gunfire, a death, two men down or a body found, never for the sight of him.
+# The police only come for what somebody knows about: a body found, a shot
+# somebody heard, a witness. What nobody saw or heard never happened. Where
+# security carry batons, one of them also has to get his phone out and call.
 const RETRY_SECONDS := 4.0
 const CALLER_STANDS_OFF := 4.0
-const MEN_DOWN := 2
 
 var caller: Node
 var retry_wait := 0.0
@@ -161,12 +161,12 @@ func _physics_process(delta: float) -> void:
 			elif check_clock <= 0.0:
 				check_clock = 0.5
 				var now := mess()
-				if mission.get("alert_announced") != true or mission.get("stood_down") == true:
+				if mission.get("stood_down") == true or now <= forgiven:
 					return
 				if phones_needed():
-					if provoked() and now > forgiven and retry_wait <= 0.0:
+					if known() and retry_wait <= 0.0:
 						find_caller()
-				elif now >= MESS_LIMIT and now > forgiven:
+				elif mission.get("body_found") == true or (mission.get("alert_announced") == true and now >= MESS_LIMIT and known()):
 					dial()
 		Call.DIALLING:
 			countdown = maxf(0.0, countdown - delta)
@@ -187,39 +187,28 @@ func dial() -> void:
 func phones_needed() -> bool:
 	return mission.call("security_roster").any(func(man: Node) -> bool: return man.get("baton") == true)
 
-func gunfire() -> bool:
-	var combat: Node = player.get("combat")
-	return is_instance_valid(combat) and int(combat.get("shots_fired")) > 0
-
-func provoked() -> bool:
-	if gunfire() or mission.get("body_found") == true or mess() >= MESS_LIMIT:
+# Has anybody alive heard or seen something worth ringing about?
+func known() -> bool:
+	if mission.get("body_found") == true or mission.get("witnessed") == true:
 		return true
-	var down := 0
-	for member in mission.call("security_roster"):
-		if int(member.get("health")) <= 0:
-			if bool(member.call("killed")):
-				return true
-			down += 1
-	return down >= MEN_DOWN
+	return mission.call("security_roster").any(knows)
 
-# The furthest man from him who is still fit does the phoning.
+func knows(member: Node) -> bool:
+	return int(member.get("health")) > 0 and member.get("knows_gunfire") == true
+
+# The furthest man from him who knows, and is still fit, does the phoning.
 func find_caller() -> bool:
+	var all_know: bool = mission.get("body_found") == true or mission.get("witnessed") == true
 	var best: Node
 	var gap := CALLER_STANDS_OFF
-	var fit := false
 	for member in mission.call("security_roster"):
-		if int(member.get("health")) <= 0 or member.get("surrendered") == true or member.has_meta("reinforcement"):
+		if int(member.get("health")) <= 0 or member.get("surrendered") == true or member.has_meta("reinforcement") or not (all_know or knows(member)):
 			continue
-		fit = true
 		var away: float = (member as Node3D).global_position.distance_to(player.global_position)
 		if away > gap:
 			best = member
 			gap = away
 	if best == null:
-		# Nobody left to do it, but shots carry to the neighbours.
-		if not fit and gunfire():
-			mission.call("show_radio", "DISPATCH / Neighbours report gunfire.")
-			phoned()
 		return false
 	caller = best
 	caller.call("start_phone")

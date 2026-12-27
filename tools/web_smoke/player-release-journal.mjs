@@ -1,7 +1,7 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'pause-menu-fits',kind:'fix',text:'El menú de pausa cabe en pantalla y ya se puede abandonar la misión.'},
- {id:'phone-for-police',kind:'improvement',text:'Los de la porra van primero a por ti. Solo si la lías uno saca el móvil y llama a la policía, y puedes impedírselo.'},
+ {id:'phone-for-police',kind:'improvement',text:'La policía solo viene si alguien sabe algo: un cuerpo, un disparo oído, un testigo. Los de la porra llaman por móvil y puedes cortarlo.'},
  {id:'small-jobs-first',kind:'new',text:'Dos encargos pequeños antes del hotel: El cobro y El recado. Si montas alarma, el cliente paga la mitad.'},
  {id:'what-you-carry-out',kind:'improvement',text:'Lo que sacas de un trabajo se queda contigo: también las linternas y el cuchillo de cocina.'},
  {id:'jeans-and-a-tee',kind:'new',text:'Empiezas en vaqueros y camiseta. El traje se compra en la armería cuando ya tienes tres trabajos a la espalda.'},

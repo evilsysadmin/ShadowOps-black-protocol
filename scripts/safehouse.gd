@@ -98,6 +98,8 @@ func _ready() -> void:
 	Reputation.ensure()
 	if Reputation.heat > 0:
 		dossier.text += " | Name: %s (clients hold back %d%%)" % [Reputation.name_for(Reputation.heat), roundi(Reputation.cut_for(Reputation.heat) * 100.0)]
+	if Reputation.blood > 0:
+		dossier.text += " | Known as: %s" % Reputation.brute_name(Reputation.blood)
 	hud.add_child(dossier)
 	if Campaign.intel_choice.is_empty():
 		# Nothing to report yet, and one thing to do.

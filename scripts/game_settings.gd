@@ -53,10 +53,18 @@ func _ready() -> void:
 			light_graphics = integrated_gpu()
 	else:
 		light_graphics = integrated_gpu()
+	cheap_text_shadows()
 	apply_graphics()
 	if fullscreen and not OS.has_feature("web"):
 		apply_fullscreen()
 	add_child(preload("res://scripts/perf_overlay.gd").new())
+
+# The engine's default puts a one pixel outline round every text shadow, and
+# drawing it takes two draw calls a letter: the HUD alone came to several hundred.
+# A plain offset shadow looks all but the same and draws with its text.
+func cheap_text_shadows() -> void:
+	var theme := ThemeDB.get_default_theme()
+	theme.set_constant("shadow_outline_size", "Label", 0)
 
 # First run, before the player has chosen: laptops with shared-memory graphics
 # start on the light profile (no edge smoothing, no bloom). The name is all the

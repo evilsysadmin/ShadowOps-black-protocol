@@ -6529,6 +6529,7 @@ func check_embassy_scene() -> void:
 	await get_tree().process_frame
 	await check_baton_guards()
 	await check_site_moments()
+	check(ThemeDB.get_default_theme().get_constant("shadow_outline_size", "Label") == 0, "text shadows draw with their text, not letter by letter")
 
 # Ordinary security carry batons on the early sites; only the captain has a gun.
 func check_baton_guards() -> void:

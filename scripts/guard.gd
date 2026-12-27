@@ -157,8 +157,8 @@ const NEAR_LOOK := 5.5
 const FAR_SHARE := 0.15
 # In the dark a man who keeps still is not there. One who moves is a shape,
 # seen this far off (less when creeping): enough to be challenged.
-const SHAPE_SIGHT := 15.0
-const SHAPE_SIGHT_LOW := 8.0
+const SHAPE_SIGHT := 11.0
+const SHAPE_SIGHT_LOW := 6.0
 const SHAPE_MOVING := 0.6
 # How fast a shape that keeps moving turns into an intruder.
 const SHAPE_NOTICE := 0.35

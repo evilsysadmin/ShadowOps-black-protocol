@@ -719,6 +719,7 @@ def audit():
 
 
 docks = {
+    "moment": {"notice_line": "AGENT / A van on the south road. They are opening the vehicle gate for it.", "start_line": "AGENT / Unloading. The gate stands open and the yard is short of eyes.", "first": 75, "every": 180, "notice": 35, "length": 45, "gate": "Vehicle gate", "van": {"from": [-8, 46], "to": [-8, 21.5]}, "guards": [["GuardLane", -10.6, 21.0], ["GuardAisle", -5.4, 21.0], ["GuardRows", -8, 18.4]], "chatter": ["Who ordered this lot?", "Mind the straps.", "Count them twice.", "My back..."]},
     "tiles": "res://data/tiles/docks.json",
     "guards": guards,
     "civilians": civilians,

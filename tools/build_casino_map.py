@@ -911,6 +911,7 @@ EXTRA_DOORS += [
 ]
 
 casino = {
+    "moment": {"notice_line": "AGENT / Shift change coming. The man in the counting room is due a break.", "start_line": "AGENT / They are handing over in the staff corridor. His post is empty.", "first": 75, "every": 180, "notice": 25, "length": 35, "face": [-10, -11], "guards": [["GuardCounting", -9.2, -11.0], ["GuardVip", -11.0, -11.0], ["GuardHall", -10.0, -12.4]], "chatter": ["Long night?", "Table six owes again.", "Sign the sheet.", "Your turn for coffee."]},
     "tiles": "res://data/tiles/casino.json",
     "guards": guards,
     "civilians": civilians,

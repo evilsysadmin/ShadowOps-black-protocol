@@ -6528,6 +6528,7 @@ func check_embassy_scene() -> void:
 	house.queue_free()
 	await get_tree().process_frame
 	await check_baton_guards()
+	await check_site_moments()
 
 # Ordinary security carry batons on the early sites; only the captain has a gun.
 func check_baton_guards() -> void:
@@ -6628,6 +6629,43 @@ func check_baton_guards() -> void:
 	Guard.batons = false
 	hotel.queue_free()
 	await get_tree().process_frame
+
+# A van at the docks and a shift change at the casino empty some posts for a while.
+func check_site_moments() -> void:
+	for site in [["docks", "Delivery"], ["casino", "ShiftChange"]]:
+		var house: Node3D = load("res://scenes/%s.tscn" % site[0]).instantiate()
+		add_child(house)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var moment := house.get_node(str(site[1]))
+		moment.set_physics_process(false)
+		check(moment.listeners.size() == 3, "%s: three guards have somewhere to be" % site[0])
+		var walk := walked_from(house, house.SPAWN)
+		for listener in moment.listeners:
+			check(walk.call(listener["spot"].x, listener["spot"].z, 1), "%s: %s can walk to his place" % [site[0], listener["node"].name])
+		var man: Node = moment.listeners[0]["node"]
+		var rounds: Array = (man.get("patrol_points") as Array).duplicate()
+		var pace: float = man.get("walk_speed")
+		moment.step(moment.first - moment.notice + 0.1)
+		check(moment.phase == moment.Phase.GATHERING and float(man.get("walk_speed")) >= moment.HURRY, "%s: the men are told and step out briskly" % site[0])
+		moment.step(moment.notice)
+		moment.step(0.1)
+		check(moment.phase == moment.Phase.SPEAKING and man.get("patrol_points")[0] == moment.listeners[0]["spot"], "%s: the post is left empty" % site[0])
+		if site[0] == "docks":
+			var door: Dictionary = house.get_node("Mission").get("doors").call("door_named", "Vehicle gate")
+			moment.drive(60.0)
+			check(moment.van.visible and moment.along == 1.0 and bool(door["by_player"]) and bool(door["locked"]), "the gate stands open for the van, lock and all")
+		moment.step(moment.length)
+		check(moment.phase == moment.Phase.WAITING and man.get("patrol_points") == rounds and is_equal_approx(float(man.get("walk_speed")), pace), "%s: and filled again afterwards" % site[0])
+		if site[0] == "docks":
+			moment.drive(60.0)
+			check(not moment.van.visible and not bool(moment.gate["by_player"]), "the van leaves and the gate shuts behind it")
+		moment.step(moment.every - moment.notice + 0.1)
+		house.get_node("Mission").set("alert_announced", true)
+		moment.step(0.1)
+		check(moment.phase == moment.Phase.WAITING and man.get("patrol_points") == rounds, "%s: an alarm calls it off" % site[0])
+		house.queue_free()
+		await get_tree().process_frame
 
 # The toast takes three men off their posts and gives them back.
 func check_embassy_toast(house: Node) -> void:

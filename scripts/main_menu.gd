@@ -5,12 +5,16 @@ const Typography = preload("res://scripts/typography.gd")
 const FieldHud = preload("res://scripts/field_hud_style.gd")
 const SaveSlots = preload("res://scripts/save_slots.gd")
 const Difficulty = preload("res://scripts/difficulty.gd")
+const Practice = preload("res://scripts/practice.gd")
+const Operations = preload("res://scripts/operation_catalog.gd")
+# Every story job, for trying one out without playing up to it (F2 on the front page).
+const JOBS := [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST, Operations.EMBASSY]
 const SAFEHOUSE := "res://scenes/safehouse.tscn"
 const BACKDROP := "res://assets/ui/menu_backdrop.jpg"
 const RAIN := preload("res://scripts/menu_rain.gdshader")
 const RED := Color(0.86, 0.15, 0.11)
 
-enum Page { MAIN, NEW_GAME, LOAD, OPTIONS }
+enum Page { MAIN, NEW_GAME, LOAD, OPTIONS, PRACTICE }
 
 var column: VBoxContainer
 var page := Page.MAIN
@@ -20,6 +24,8 @@ var title: Label
 var doomed := 0
 
 func _ready() -> void:
+	# Whatever a practice run changed is undone before anything is shown.
+	var restored := Practice.end()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var picture := TextureRect.new()
@@ -83,6 +89,8 @@ func _ready() -> void:
 	FieldHud.dress(notice, 15, FieldHud.AMBER)
 	stack.add_child(notice)
 	show_page(Page.MAIN)
+	if not restored:
+		notice.text = "Could not put your game back after practising."
 
 func button(text: String, action: Callable, host: Control = null) -> Button:
 	var made := Button.new()
@@ -189,6 +197,15 @@ func show_page(next: Page) -> void:
 			var back := button("Back", func() -> void: show_page(Page.MAIN))
 			if first == null:
 				first = back
+		Page.PRACTICE:
+			line("Practice any job. Nothing you do there is kept.", 15, FieldHud.MUTED)
+			for job in JOBS:
+				var pick := button(Operations.title_for(job), practise.bind(job))
+				pick.custom_minimum_size.y = 40
+				pick.add_theme_font_size_override("font_size", 20)
+				if first == null:
+					first = pick
+			button("Back", func() -> void: show_page(Page.MAIN))
 		Page.OPTIONS:
 			var audio := VBoxContainer.new()
 			audio.custom_minimum_size.x = 420
@@ -231,7 +248,22 @@ func play() -> void:
 	if result != OK:
 		notice.text = "Could not open the safehouse."
 
+func practise(operation: String) -> void:
+	if not Practice.begin():
+		notice.text = "Could not set your game aside."
+		return
+	# Some jobs read how the first one ended.
+	if Campaign.intel_choice.is_empty():
+		Campaign.intel_choice = "retain"
+	if SceneTransition.request(Operations.scene_for(operation)) != OK:
+		Practice.end()
+		notice.text = "Could not open that job."
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2 and page == Page.MAIN:
+		get_viewport().set_input_as_handled()
+		show_page(Page.PRACTICE)
+		return
 	if event.is_action_pressed("ui_cancel") and page != Page.MAIN:
 		get_viewport().set_input_as_handled()
 		doomed = 0

@@ -32,6 +32,7 @@ var debrief_screen: CanvasLayer
 var debrief_shown := false
 const GuardRoutines = preload("res://scripts/guard_routines.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
+const Practice = preload("res://scripts/practice.gd")
 const Footage = preload("res://scripts/footage.gd")
 const AwarenessHud = preload("res://scripts/awareness_hud.gd")
 var side_entries: Array = []
@@ -336,6 +337,9 @@ func _ready() -> void:
 		show_radio(Handler.deployment_message(operation_id == Operations.ARCHIVE, Campaign.intel_choice))
 	build_guard_net(hud)
 	build_operation_intro(hud)
+	if Practice.active:
+		loot_notice = "PRACTICE RUN  ·  nothing is kept"
+		loot_notice_remaining = 6.0
 	# One thing at a time: the title, then the handler. The job list starts folded.
 	radio_label.hide()
 	side.call("fold")
@@ -882,7 +886,9 @@ func _physics_process(delta: float) -> void:
 			# Whatever the cameras kept of the agent goes out into the world with them.
 			if not campaign_replay and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
 				Footage.file(operation_id, footage.size())
-			if favour_assignment:
+			if Practice.active:
+				stage = Stage.COMPLETE
+			elif favour_assignment:
 				favour_condition_met = Campaign.favour_assignment_qualifies(final_field_report)
 				stage = Stage.DEBRIEF if favour_condition_met else Stage.COMPLETE
 			elif operation_id == Operations.NIGHT_VISIT:
@@ -918,7 +924,7 @@ func _physics_process(delta: float) -> void:
 				stage = Stage.COMPLETE
 			else:
 				stage = Stage.DEBRIEF
-			if not record_failed and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
+			if not Practice.active and not record_failed and not favour_assignment and operation_id != Operations.NIGHT_VISIT:
 				lesson = Progress.award(operation_id, final_field_report, accident_bonus() > 1.0, side.call("done_labels"))
 				if not final_field_report.is_empty():
 					challenges = Challenges.award(operation_id, {"seconds": int(elapsed_seconds), "guard_down": final_field_report.get("guard_down", true),
@@ -930,7 +936,7 @@ func _physics_process(delta: float) -> void:
 				var points := FieldRecords.score(final_field_report, seen_times, Challenges.par(operation_id), side.call("done_count"), side.jobs.size())
 				score_card = {"points": points, "before": -1}
 				# A favour, the first night and a one-off contract have no run to beat.
-				if not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
+				if not Practice.active and not favour_assignment and operation_id != Operations.NIGHT_VISIT and not Jobs.is_job(operation_id):
 					FieldRecords.keep(operation_id, FieldRecords.rating(final_field_report), side.call("done_count"), side.jobs.size())
 					score_card["before"] = FieldRecords.keep_score(operation_id, points, int(elapsed_seconds))
 			settle_reputation(true)
@@ -952,7 +958,7 @@ func settle_reputation(paid: bool) -> void:
 		if is_ancestor_of(person) and int(person.get("health")) <= 0 and not person.is_in_group("targets"):
 			dead += 1
 	var fee := 0
-	if paid and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
+	if paid and not Practice.active and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
 		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * accident_bonus() * (Progress.pay_factor() if Jobs.is_job(operation_id) else 1.0) * Jobs.terms_factor(operation_id, final_field_report))
 	var response: int = police.call("reached") if is_instance_valid(police) else 0
 	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee)

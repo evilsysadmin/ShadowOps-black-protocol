@@ -41,6 +41,8 @@ var sheet_button: Button
 var sheet: Control
 
 func _ready() -> void:
+	# Coming home from a practice run, the real game is the one that is here.
+	preload("res://scripts/practice.gd").end()
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
 	world.environment.background_mode = Environment.BG_COLOR

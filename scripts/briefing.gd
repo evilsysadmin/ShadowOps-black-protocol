@@ -138,10 +138,11 @@ func _ready() -> void:
 	kit_selection.item_selected.connect(update_kit_description)
 	kit_selection.select(0)
 	update_kit_description(0)
-	if not Campaign.equipment_owned.is_empty():
+	var slot_items := Campaign.equipment_owned.filter(func(item: String) -> bool: return not Campaign.HAND_TOOLS.has(item))
+	if not slot_items.is_empty():
 		equipment_selection = OptionButton.new()
 		equipment_selection.add_item("Equipment slot: none")
-		for item in Campaign.equipment_owned:
+		for item in slot_items:
 			equipment_ids.append(item)
 			match item:
 				"light_armor":

@@ -81,6 +81,8 @@ var dragging := false
 var haul_at := Vector3.INF
 # The man he has on the end of the wire, and where he has been told to look.
 var strangling: Node3D
+# A knife picked up in a kitchen: his until the job is over.
+var blade_found := false
 var face_at := Vector3.ZERO
 var face_left := 0.0
 # Seconds left in which something just done (a takedown, a rifled pocket) gives him away.

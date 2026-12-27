@@ -22,7 +22,7 @@ const LINES := {
 	"move": ["WASD moves. The mouse looks around.", "Left thumb moves. Drag on the right to look."],
 	"sneak": ["V crouches: harder to see. They hear running, not walking.", "SNEAK crouches: harder to see. They hear running, not walking."],
 	"run": ["Hold Shift to run. Running is loud.", "Push the stick past its ring to run. Running is loud."],
-	"takedown": ["He has not seen you. E knocks him out; 1 and 2 kill.", "He has not seen you. Tap a button to put him down quietly."],
+	"takedown": ["He has not seen you. E knocks him out.", "He has not seen you. Tap a button to put him down quietly."],
 	"drag": ["A body raises the alarm. E drags him out of sight.", "A body raises the alarm. Tap to drag him out of sight."],
 	"cover": ["C takes cover behind this.", "COVER gets you behind this."],
 	"restricted": ["Off limits now: a guard who sees you will challenge you. Stay out of sight.", "Off limits now: a guard who sees you will challenge you. Stay out of sight."],

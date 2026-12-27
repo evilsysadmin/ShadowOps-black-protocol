@@ -16,9 +16,9 @@ var rook_caption: Label
 var rook_reaction := ""
 var rook_elapsed := 0.0
 const ROOK_REACTION_DURATION := 1.6
-const ITEMS := ["light_armor", "utility_rig", "quiet_kit"]
-const NAMES := {"light_armor": "Light armor", "utility_rig": "Utility rig", "quiet_kit": "Independent movement kit"}
-const EFFECTS := {"light_armor": "+15 maximum field health", "utility_rig": "+8 reserve rounds per deployment", "quiet_kit": "+0.25 crouch speed in the field"}
+const ITEMS := ["light_armor", "utility_rig", "garrote", "knife", "quiet_kit"]
+const NAMES := {"light_armor": "Light armor", "utility_rig": "Utility rig", "quiet_kit": "Independent movement kit", "garrote": "Garrote", "knife": "Fighting knife"}
+const EFFECTS := {"light_armor": "+15 maximum field health", "utility_rig": "+8 reserve rounds per deployment", "quiet_kit": "+0.25 crouch speed in the field", "garrote": "[1] from behind: silent, a couple of seconds, no blood", "knife": "[2] from behind: silent and at once, stains the uniform"}
 var panel: VBoxContainer
 var balance: Label
 var status: Label

@@ -4554,6 +4554,24 @@ func check_melee(hotel: Node) -> void:
 	for man in men:
 		man.queue_free()
 	mission.get("melee").advance(2.0)
+	# Bare hands to start with: the wire and the blade are bought, or borrowed from a kitchen.
+	var owned: Array = Campaign.equipment_owned.duplicate()
+	Campaign.equipment_owned.clear()
+	check(mission.call("finishers").is_empty(), "nothing to kill with on a first job")
+	var knives = mission.get("knives")
+	check(not knives.blades.is_empty(), "the hotel kitchen has a knife lying out")
+	if not knives.blades.is_empty():
+		agent.global_position = knives.blades[0].global_position + Vector3(0.0, -0.9, 1.0)
+		check(knives.offer(agent, false, false) == "[E] Take kitchen knife", "it is offered to an unarmed man beside it")
+		knives.offer(agent, true, false)
+		check(mission.call("finishers") == ["knife"] and not knives.blades[0].visible, "taken, it is his for the job")
+		agent.set("blade_found", false)
+		knives.blades[0].visible = true
+	Campaign.equipment_owned.append("garrote")
+	check(mission.call("finishers") == ["garrote"], "a bought garrote comes along")
+	Campaign.equipment_owned.clear()
+	for item in owned:
+		Campaign.equipment_owned.append(item)
 	agent.global_position = kept_at
 	agent.set("health", kept_health)
 	await get_tree().process_frame

@@ -200,19 +200,25 @@ tiles["tub_plant"] = [
     {"foliage": [0.9, 1.1, 0.9], "at": [0, 1.2, 0], "color": "leaf", "art": True},
 ]
 
-tiles["painting"] = [
-    b(1.5, 1.0, 0.06, 0, 0, 0, "gold", art=True),
-    b(1.36, 0.86, 0.02, 0, 0, 0.04, "night", art=True),
-    b(0.5, 0.4, 0.02, -0.2, 0.05, 0.05, "amber", art=True, glow=True),
-    b(0.4, 0.25, 0.02, 0.35, -0.1, 0.05, "wine", art=True),
-]
+# A raised gilt frame round one of the painted canvases (scripts/paintings.gd).
+def framed(turned=False):
+    wide, high, edge, deep = 1.5, 1.0, 0.085, 0.075
+    bars = [(wide, edge, 0, (high - edge) / 2), (wide, edge, 0, -(high - edge) / 2),
+            (edge, high - 2 * edge, -(wide - edge) / 2, 0), (edge, high - 2 * edge, (wide - edge) / 2, 0)]
+    parts = []
+    for w, h, x, y in bars:
+        size, at = (w, h, deep), (x, y, 0.008)
+        if turned:
+            size, at = size[::-1], at[::-1]
+        parts.append(b(*(round(v, 3) for v in size), *(round(v, 3) for v in at), "gold", art=True))
+    canvas = {"canvas": [round(wide - 2 * edge + 0.02, 3), round(high - 2 * edge + 0.02, 3)], "at": [0, 0, 0], "art": True}
+    if turned:
+        canvas["turn"] = [0, 1.5708, 0]
+    return parts + [canvas]
 
-tiles["painting_x"] = [
-    b(0.06, 1.0, 1.5, 0, 0, 0, "gold", art=True),
-    b(0.02, 0.86, 1.36, 0.04, 0, 0, "night", art=True),
-    b(0.02, 0.4, 0.5, 0.05, 0.05, -0.2, "amber", art=True, glow=True),
-    b(0.02, 0.25, 0.4, 0.05, -0.1, 0.35, "wine", art=True),
-]
+
+tiles["painting"] = framed()
+tiles["painting_x"] = framed(turned=True)
 
 library = {"palette": palette, "tiles": tiles}
 

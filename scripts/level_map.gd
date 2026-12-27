@@ -6,6 +6,7 @@ const Typography = preload("res://scripts/typography.gd")
 const MeshData = preload("res://scripts/mesh_data.gd")
 const MeshKit = preload("res://scripts/mesh_kit.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const Paintings = preload("res://scripts/paintings.gd")
 const WaterShader = preload("res://scripts/water.gdshader")
 # A palette entry with "water": open sea, a lit pool or a small basin.
 const WATERS := {
@@ -21,7 +22,7 @@ const CarDressing = preload("res://scripts/car_dressing.gd")
 const WallDressing = preload("res://scripts/wall_dressing.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
-const SHAPES := ["box", "wall", "lamp", "sign", "neon", "cylinder", "leaf", "foliage", "lathe", "loft", "soft", "drape"]
+const SHAPES := ["box", "wall", "lamp", "sign", "neon", "cylinder", "leaf", "foliage", "lathe", "loft", "soft", "drape", "canvas"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
 # Small boxes sharing a material are fused per square of floor this wide: fewer
@@ -99,7 +100,7 @@ static func check_entry(entry: Dictionary, colors: Dictionary, known: Dictionary
 	if kinds[0] == "tile":
 		if not known.has(entry["tile"]):
 			found.append("%s: unknown tile \"%s\"" % [where, entry["tile"]])
-	elif kinds[0] != "sign" and not colors.has(entry.get("color")):
+	elif not kinds[0] in ["sign", "canvas"] and not colors.has(entry.get("color")):
 		found.append("%s: unknown color \"%s\"" % [where, entry.get("color")])
 	if kinds[0] == "wall" and entry.get("at") is Array and (entry["at"] as Array).size() == 3:
 		var end: Array = entry["wall"].get("to", [])
@@ -261,6 +262,15 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 			light_pool(position, part["lamp"]["range"], part["lamp"]["energy"], color(part["color"]), parent)
 			pool = parent.get_child(parent.get_child_count() - 1)
 		lamp_list.append([light, pool])
+	elif part.has("canvas"):
+		node = Node3D.new()
+		attach(node, position, parent)
+		var picture := Paintings.hang(Vector2(part["canvas"][0], part["canvas"][1]), position)
+		if part.has("turn"):
+			picture.rotation = vec(part["turn"])
+		node.add_child(picture)
+		if not part.has("tag") and not part.has("name"):
+			fusable.append(picture)
 	elif part.has("neon"):
 		node = neon(part)
 		attach(node, position, parent)

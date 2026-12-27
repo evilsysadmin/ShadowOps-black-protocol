@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'paintings-lamps-baton',kind:'improvement',text:'Cuadros pintados de verdad en las paredes, apliques nuevos en el hotel y una porra extensible que ya no parece un palo.'},
  {id:'faster-hud',kind:'improvement',text:'Más fluidez en todos los mapas: el texto en pantalla se dibuja ahora con muchísimo menos coste, sobre todo en el hotel.'},
  {id:'quicker-baton',kind:'improvement',text:'Los porrazos caen más rápido: hay que estar atento para contragolpear.'},
  {id:'docks-van-casino-shift',kind:'new',text:'En el muelle llega una furgoneta que abre el portón, y en el casino hay un cambio de turno: hay puestos vacíos un rato.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'hear-where-shots-come-from',kind:'improvement',text:'Los disparos enemigos suenan desde donde vienen y el rojo del impacto entra por ese lado.'},
  {id:'screens-match-menu',kind:'improvement',text:'Armería, taquilla, contacto y expedientes estrenan el estilo del menú principal.'},
  {id:'dressed-arrivals',kind:'improvement',text:'Las llegadas a las misiones ya no están vacías: tu coche, cajas y contenedores que también cubren.'},
- {id:'quieter-arrival',kind:'improvement',text:'Al llegar a una misión la pantalla está más despejada: primero el título, luego el mensaje.'},
 ]);

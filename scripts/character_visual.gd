@@ -660,8 +660,31 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 func build_baton(elbow: Node3D) -> void:
 	var stick := joint(elbow, Vector3(0, -0.33, -0.035))
 	stick.name = "Baton"
-	cuboid(stick, Vector3(0, -0.20, -0.02), Vector3(0.042, 0.46, 0.042), make_material(Color(0.30, 0.32, 0.35)))
-	cuboid(stick, Vector3(0, 0.02, -0.02), Vector3(0.048, 0.12, 0.048), make_material(Color(0.11, 0.11, 0.12)))
+	var steel := make_material(Color(0.36, 0.38, 0.43))
+	steel.metallic = 0.55
+	steel.roughness = 0.32
+	var grip := make_material(Color(0.09, 0.09, 0.10))
+	# A telescopic baton, from the hand down: pommel, taped grip, two tubes and a knob.
+	rod(stick, 0.095, 0.022, grip)
+	rod(stick, 0.008, 0.030, steel)
+	rod(stick, -0.030, 0.012, grip, 0.12)
+	rod(stick, -0.095, 0.022, steel, 0.012)
+	rod(stick, -0.205, 0.017, steel, 0.21)
+	rod(stick, -0.355, 0.013, steel, 0.10)
+	rod(stick, -0.418, 0.021, steel, 0.028)
+
+func rod(parent: Node3D, at: float, radius: float, mat: StandardMaterial3D, length := 0.02) -> void:
+	var tube := CylinderMesh.new()
+	tube.top_radius = radius
+	tube.bottom_radius = radius
+	tube.height = length
+	tube.radial_segments = 8
+	tube.rings = 1
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = tube
+	mesh.material_override = mat
+	mesh.position = Vector3(0, at, -0.02)
+	parent.add_child(mesh)
 
 # Somebody who never holds anything has only idle hands.
 func attach_hand(tag: String, elbow: Node3D, tints: Dictionary) -> void:

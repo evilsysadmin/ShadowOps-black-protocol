@@ -185,7 +185,8 @@ area((-1.3 + aside, 2.0, 1.9), chest, 120, (1.0, 0.20, 0.13), 0.4, 1.4)
 area((-1.6 + aside, -2.4, 2.6), chest, 95 if man else 62, (0.72, 0.82, 1.0), 1.6)
 if man:
     # a bare face and arms want their own light, or the night swallows them
-    area((stand.x - 0.5, -1.5, 1.95), (stand.x, 0, 1.6), 9, (1.0, 0.86, 0.72), 0.5)
+    # from one side and above, so the face has a lit half, a shadow half and a brow
+    area((stand.x - 0.95, -0.80, 2.15), (stand.x, 0, 1.6), 13, (1.0, 0.86, 0.72), 0.3)
     area((stand.x + 0.9, -1.2, 0.8), (stand.x, -0.3, 1.1), 7, (0.6, 0.75, 1.0), 0.7)
 area((0.0, 3.0, 6.0), (0,3,0), 60, (0.4, 0.55, 0.8), 6.0)
 area((-7, 5, 2.5), (-4.6, 7.6, 2.0), 80, (0.3, 0.55, 0.9), 2.0)

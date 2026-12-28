@@ -60,12 +60,12 @@ class Body:
         for name, amount in (("caucasian-male-young", 1.0), ("universal-male-young-maxmuscle-averageweight", 0.42)):
             apply_target(self.verts, macro + name + ".target.gz", amount)
         # a harder skull and jaw than the base man's
-        for name, amount in (("chin/chin-width-incr", 0.30), ("chin/chin-prominent-incr", 0.25), ("head/head-square", 0.25)):
+        for name, amount in (("chin/chin-width-incr", 0.45), ("chin/chin-prominent-incr", 0.35), ("head/head-square", 0.40)):
             apply_target(self.verts, data + "/targets/" + name + ".target.gz", amount)
         neutral = [v.copy() for v in self.verts]
         # "what on earth am I doing here": MakeHuman's own expression units
-        for name, amount in (("eye-left-opened-up", 0.30), ("eye-right-opened-up", 0.30), ("mouth-depression", 0.22), ("eyebrows-left-down", 0.45),
-                ("eyebrows-right-down", 0.30), ("eyebrows-left-inner-up", 0.20), ("mouth-compression", 0.18)):
+        for name, amount in (("eye-left-opened-up", 0.48), ("eye-right-opened-up", 0.48), ("eyebrows-left-down", 0.55), ("eyebrows-right-down", 0.55),
+                ("mouth-compression", 0.30), ("mouth-depression", 0.10), ("nose-compression", 0.12)):
             apply_target(self.verts, units + name + ".target.gz", amount)
         self.express = [v - n for v, n in zip(self.verts, neutral)]
         body = {i for f in self.faces["body"] for i in f}
@@ -136,116 +136,81 @@ class Body:
         return out if table else point.copy()
 
 
-FINGER = 0.0092  # half a finger's thickness
+def reach_to(man, side, wrist, pole, forward, across):
+    """Two-bone reach: the elbow bends toward the pole, the hand points and rolls as told."""
+    a, b, c = "upperarm_" + side, "lowerarm_" + side, "hand_" + side
+    shoulder = man.carry(man.parent(a), man.head[a])
+    rest_s, rest_e, rest_w = man.head[a], man.head[b], man.head[c]
+    upper, fore = (rest_e - rest_s).length, (rest_w - rest_e).length
+    reach = wrist - shoulder
+    d = min(reach.length, (upper + fore) * 0.995)
+    along = reach.normalized()
+    x = (upper * upper - fore * fore + d * d) / (2 * d)
+    h = math.sqrt(max(0.0, upper * upper - x * x))
+    pole = (pole - along * pole.dot(along)).normalized()
+    elbow = shoulder + along * x + pole * h
+    wrist = shoulder + along * d
+    flex = V((0, -1, 0))
+    man.set(a, turn(rest_e - rest_s, flex, elbow - shoulder, wrist - elbow))
+    hand_f = man.head["middle_01_" + side] - rest_w
+    hand_a = man.head["index_01_" + side] - man.head["pinky_01_" + side]
+    hand = turn(hand_f, hand_a, forward, across)
+    # half of the hand's roll is taken up along the forearm
+    bent = turn(rest_w - rest_e, flex, wrist - elbow, elbow - shoulder).to_quaternion()
+    rolled = turn(rest_w - rest_e, hand_a, wrist - elbow, hand @ hand_a).to_quaternion()
+    if bent.dot(rolled) < 0:
+        rolled.negate()
+    man.set(b, bent.slerp(rolled, 0.72).to_matrix())
+    man.set(c, hand)
+    return hand
 
 
-def close_on(man, finger, side, hand, palm, limits, obstacles, least=(0, 0, 0)):
-    """Each joint folds toward the palm until its segment meets something, so a
-    finger lies round what it holds and never through it."""
-    bones = ["%s_0%d_%s" % (finger, i + 1, side) for i in range(3)]
-    total = 0.0
-    for bone, limit, start_at in zip(bones, limits, least):
-        line = man.tail[bone] - man.head[bone]
-        axis = (hand @ line.cross(palm)).normalized()
-
-        def fold(angle):
-            man.set(bone, Matrix.Rotation(math.radians(total + angle), 3, axis) @ hand)
-
-        angle = float(start_at)
-        while angle < limit:
-            fold(angle + 3.0)
-            start, end = man.carry(bone, man.head[bone]), man.carry(bone, man.tail[bone])
-            if any(touches(start.lerp(end, k)) for k in (0.45, 0.65, 0.85, 1.0) for touches in obstacles):
-                break
-            angle += 3.0
-        fold(angle)
-        total += angle
-
-
-def near_mesh(tree):
-    return lambda point: tree.find_nearest(point)[3] < FINGER
-
-
-def near_fingers(man, side, names):
-    spheres = []
-    for finger in names:
-        for i in (1, 2, 3):
-            bone = "%s_0%d_%s" % (finger, i, side)
-            start, end = man.carry(bone, man.head[bone]), man.carry(bone, man.tail[bone])
-            spheres += [start.lerp(end, k / 4) for k in range(5)]
-    return lambda point: any((point - centre).length < FINGER * 1.7 for centre in spheres)
+def lay(man, finger, side, hand, ways):
+    """Each segment of a finger points where it is told, keeping the hand's roll."""
+    for i, way in enumerate(ways):
+        bone = "%s_0%d_%s" % (finger, i + 1, side)
+        now = (hand @ (man.tail[bone] - man.head[bone])).normalized()
+        man.set(bone, now.rotation_difference(way.normalized()).to_matrix() @ hand)
 
 
 def pose(man, grip, aim, up, right, place_gun):
+    """A two-handed low ready, laid out on the pistol itself: x along the bore,
+    y to the gun's right, z up, from the middle of its handle."""
     for name in ("spine_02", "spine_03"):
         man.add(name, rot((1, 0, 0), 4.0))
-    man.add("clavicle_l", rot((0, 1, 0), 1.0) @ rot((0, 0, 1), -6.0))
-    man.add("clavicle_r", rot((0, 1, 0), -1.0) @ rot((0, 0, 1), 6.0))
-    # the head stays up off the sights and finds the camera
-    man.add("neck_01", rot((1, 0, 0), 1.0) @ rot((0, 0, 1), -7.0))
-    man.add("head", rot((0, 0, 1), -9.0) @ rot((0, 1, 0), 4.0) @ rot((1, 0, 0), 0.0))
+    man.add("clavicle_l", rot((0, 1, 0), 1.0) @ rot((0, 0, 1), -9.0))
+    man.add("clavicle_r", rot((0, 1, 0), -1.0) @ rot((0, 0, 1), 4.0))
+    man.add("neck_01", rot((1, 0, 0), 3.0) @ rot((0, 0, 1), -7.0))
+    man.add("head", rot((0, 0, 1), -9.0) @ rot((0, 1, 0), 2.0) @ rot((1, 0, 0), 3.0))
     for side, sign in (("l", 1), ("r", -1)):
         man.add("thigh_" + side, rot((0, 1, 0), -1.2 * sign))
-    hands = {
-        "r": (grip - aim * 0.078 + right * 0.024 - up * 0.004, aim - right * 0.20, up, -1),
-        "l": (grip, aim * 0.60 + right * 0.70 - up * 0.38, up + aim * 0.35, 1),
-    }
-    held = grip
-    for side in ("r", "l"):
-        wrist, forward, across, sign = hands[side]
-        if side == "l":
-            wrist = held - aim * 0.012 - right * 0.080 + up * 0.026
-        a, b, c = "upperarm_" + side, "lowerarm_" + side, "hand_" + side
-        shoulder = man.carry(man.parent(a), man.head[a])
-        rest_s, rest_e, rest_w = man.head[a], man.head[b], man.head[c]
-        upper, fore = (rest_e - rest_s).length, (rest_w - rest_e).length
-        reach = wrist - shoulder
-        d = min(reach.length, (upper + fore) * 0.995)
-        along = reach.normalized()
-        x = (upper * upper - fore * fore + d * d) / (2 * d)
-        h = math.sqrt(max(0.0, upper * upper - x * x))
-        pole = V((sign * 0.60, 0.35, -0.70))
-        pole = (pole - along * pole.dot(along)).normalized()
-        elbow = shoulder + along * x + pole * h
-        wrist = shoulder + along * d
-        flex = V((0, -1, 0))
-        man.set(a, turn(rest_e - rest_s, flex, elbow - shoulder, wrist - elbow))
-        hand_f = man.head["middle_01_" + side] - rest_w
-        hand_a = man.head["index_01_" + side] - man.head["pinky_01_" + side]
-        hand = turn(hand_f, hand_a, forward, across)
-        # half of the hand's roll is taken up along the forearm
-        bent = turn(rest_w - rest_e, flex, wrist - elbow, elbow - shoulder).to_quaternion()
-        rolled = turn(rest_w - rest_e, hand_a, wrist - elbow, hand @ hand_a).to_quaternion()
-        if bent.dot(rolled) < 0:
-            rolled.negate()
-        man.set(b, bent.slerp(rolled, 0.72).to_matrix())
-        man.set(c, hand)
-        palm = hand_f.cross(hand_a).normalized()
-        if palm.x * sign > 0:
-            palm = -palm
-        if side == "r":
-            knuckle = man.head["middle_01_r"]
-            held = man.carry(c, rest_w.lerp(knuckle, 0.72)) + hand @ palm * 0.022
-            held += up * 0.009 - aim * 0.007 - right * 0.004
-            gun = near_mesh(place_gun(held))
-            # off the trigger, along the frame
-            for i, lean in enumerate((0.05, -0.06, -0.10)):
-                bone = "index_0%d_r" % (i + 1)
-                now = (hand @ (man.tail[bone] - man.head[bone])).normalized()
-                man.set(bone, now.rotation_difference((aim + right * lean + up * 0.10).normalized()).to_matrix() @ hand)
-            for finger in ("middle", "ring", "pinky"):
-                close_on(man, finger, side, hand, palm, (100, 105, 60), [gun])
-            right_hand = near_fingers(man, "r", ("middle", "ring", "pinky"))
-        else:
-            # the support hand closes over the firing hand
-            for finger in ("index", "middle", "ring", "pinky"):
-                close_on(man, finger, side, hand, palm, (85, 95, 55), [gun, right_hand], (42, 52, 25))
-        thumb = man.tail["thumb_03_" + side] - man.head["thumb_01_" + side]
-        # both thumbs lie forward along the left of the frame
-        want = (aim + up * 0.10 + right * (0.10 if side == "l" else -0.34)).normalized()
-        now = (hand @ thumb).normalized()
-        man.set("thumb_01_" + side, Matrix.Identity(3).lerp(now.rotation_difference(want).to_matrix(), 0.85) @ hand)
-    return held
+    def at(x, y, z):
+        return grip + aim * x + right * y + up * z
+
+    def way(x, y, z):
+        return aim * x + right * y + up * z
+
+    place_gun(grip)
+    hands = {}
+    for side, knuckle, forward, across, pole in (
+            ("r", at(0.014, 0.027, 0.000), way(1.0, -0.06, -0.12), way(0.28, 0.0, 1.0), V((-0.75, 0.35, -0.55))),
+            ("l", at(0.020, -0.035, -0.022), way(0.80, 0.22, -0.50), way(0.55, -0.05, 0.85), V((0.75, 0.10, -0.65)))):
+        rest_w = man.head["hand_" + side]
+        offset = man.head["middle_01_" + side] - rest_w
+        across_rest = man.head["index_01_" + side] - man.head["pinky_01_" + side]
+        hand = turn(offset, across_rest, forward, across)
+        wanted = knuckle - hand @ offset
+        hands[side] = reach_to(man, side, wanted, pole, forward, across)
+
+    # the firing hand: three fingers round the front strap, the index along the frame
+    for finger in ("middle", "ring", "pinky"):
+        lay(man, finger, "r", hands["r"], (way(0.42, -0.90, -0.05), way(-0.62, -0.78, -0.05), way(-1.0, -0.12, -0.05)))
+    lay(man, "index", "r", hands["r"], (way(1.0, -0.14, 0.14), way(1.0, -0.03, 0.02), way(1.0, -0.02, 0.0)))
+    lay(man, "thumb", "r", hands["r"], (way(0.45, -0.80, 0.35), way(0.90, -0.40, 0.10), way(1.0, -0.05, 0.02)))
+    # the support hand: its fingers lie over the other's, its thumb forward under that thumb
+    for finger in ("index", "middle", "ring", "pinky"):
+        lay(man, finger, "l", hands["l"], (way(0.70, 0.72, -0.04), way(0.05, 1.0, -0.02), way(-0.55, 0.83, 0.0)))
+    lay(man, "thumb", "l", hands["l"], (way(0.85, 0.30, 0.10), way(1.0, 0.12, -0.02), way(1.0, 0.05, 0.0)))
 
 
 def material(name, color, rough=0.6, metal=0.0):
@@ -518,12 +483,13 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     before = set(bpy.context.scene.objects)
     man = Body(root)
     right = V((-1, 0, 0))
-    aim = V((0.09, -0.66, -0.74)).normalized()
+    aim = V((-0.78, -0.36, -0.51)).normalized()
     up = (UP - aim * UP.dot(aim)).normalized()
     pelvis, neck = man.head["pelvis"], man.head["neck_01"]
-    grip = V((-0.02, neck.y - 0.375, neck.z - 0.500))
+    grip = V((-0.085, neck.y - 0.335, neck.z - 0.430))
     place_gun = load_pistol(pistol_glb, aim, up)
-    grip = pose(man, grip, aim, up, right, place_gun)
+    right = aim.cross(UP).normalized()
+    pose(man, grip, aim, up, right, place_gun)
 
     waist = man.head["spine_01"].z + 0.035
     ankle = man.head["foot_l"].z
@@ -570,6 +536,14 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
 
     shirt.swell(ease)
     shirt.relax(3, 0.4)
+    # a tee hangs flat over a chest: it does not follow each pectoral
+    for _ in range(40):
+        new = list(shirt.co)
+        for i, p in enumerate(shirt.co):
+            if i not in shirt.rim and waist < p.z < neck.z - 0.07 and p.y < neck.y and abs(p.x) < 0.17:
+                mean = sum((shirt.co[j] for j in shirt.near[i]), V()) / len(shirt.near[i])
+                new[i] = V((p.x, min(p.y, p.y + (mean.y - p.y) * 0.8), p.z))
+        shirt.co = new
     for side, sign in (("l", 1), ("r", -1)):
         s, e = man.head["upperarm_" + side], man.head["lowerarm_" + side]
         shirt.fill(s.lerp(e, 0.40), s.lerp(e, 0.66), 0.050, 0.049, lambda i, p: arm_weight(shirt.weights[i]) > 0.55 and p.x * sign > 0)
@@ -683,7 +657,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         if w.get("head", 0) + w.get("neck_01", 0) > 0.5:
             # stubble shadow, warmer nose and cheeks, lips
             beard = smooth01(mouth_z + 0.028, mouth_z + 0.004, p.z) * smooth01(neck.z - 0.01, neck.z + 0.04, p.z) * smooth01(neck.y + 0.03, neck.y - 0.02, p.y)
-            base = base.lerp(V((0.19, 0.125, 0.105)), 0.55 * beard)
+            base = base.lerp(V((0.15, 0.100, 0.085)), 0.70 * beard)
             lip = smooth01(0.030, 0.018, abs(p.x)) * smooth01(0.012, 0.004, abs(p.z - mouth_z)) * smooth01(front + 0.030, front + 0.014, p.y)
             base = base.lerp(V((0.34, 0.095, 0.080)), 0.8 * lip)
             flush = max(0.0, 1.0 - (V((abs(p.x), p.y, p.z)) - V((0.040, front + 0.02, eye_z - 0.038))).length / 0.035)
@@ -721,13 +695,13 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     look_rest = look_at.copy()
     yaw_turn = rot((0, 0, 1), yaw)
     white = material("sclera", (0.52, 0.45, 0.42), 0.12)
-    iris = material("iris", (0.055, 0.026, 0.010), 0.08)
+    iris = material("iris", (0.085, 0.040, 0.014), 0.08)
     pupil = material("pupil", (0.002, 0.002, 0.002), 0.05)
     for s in ("l", "r"):
-        at = man.carry("head", eyes[s] + V((0, -0.0012, 0)))
+        at = man.carry("head", eyes[s] + V((0, -0.0017, 0)))
         gaze = (yaw_turn.transposed() @ look_rest - at).normalized()
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=48, radius=0.0122)
+        bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=48, radius=0.0125)
         me = bpy.data.meshes.new("eye")
         bm.to_mesh(me)
         bm.free()
@@ -779,7 +753,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         flow = V((0.75 * top, 0.45, 0.15 * top - 0.9 * (1 - top))).normalized()
         flow = (flow - n * flow.dot(n)).normalized()
         fade = smooth01(eye_z + 0.02, eye_z + 0.085, p.z)
-        length = (0.0016 + 0.004 * fade + 0.011 * top) * rnd.uniform(0.6, 1.35)
+        length = (0.0016 + 0.0035 * fade + 0.0060 * top) * rnd.uniform(0.6, 1.35)
         lift = 0.30 + 0.45 * top
         jitter = V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.36
         d1 = (flow + n * lift + jitter).normalized()
@@ -794,7 +768,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         return 0.0 if lips else k
 
     stubble = []
-    for p, n in scatter(60000, jaw):
+    for p, n in scatter(95000, jaw):
         d = (n + V((0, 0, -0.6))).normalized()
         stubble.append(place([p, p + d * rnd.uniform(0.0008, 0.0018)]))
     strands("stubble", stubble, hair_mat, 0.00007)
@@ -803,7 +777,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     for s, sign in (("l", 1), ("r", -1)):
         e = eyes[s]
         lift = 0.0008 if s == "l" else 0.0
-        line = [(0.009, 0.0205), (0.020, 0.0222), (0.032, 0.0228), (0.044, 0.0212), (0.055, 0.0170)]
+        line = [(0.009, 0.0160), (0.020, 0.0190), (0.032, 0.0206), (0.044, 0.0200), (0.055, 0.0165)]
         for _ in range(760):
             t = rnd.random() ** 1.1
             k = t * (len(line) - 1)
@@ -824,7 +798,26 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
             d = (way + n * 0.25).normalized()
             start = hit[0] + n * 0.0001
             brows.append(place([start, start + d * rnd.uniform(0.004, 0.0075)]))
-    strands("brows", brows, hair_mat, 0.00014)
+    strands("brows", brows, hair_mat, 0.00012)
+
+    # the lids' own edge: without lashes the eyes are two beads in the skin
+    lashes = []
+    for s in ("l", "r"):
+        upper = {}
+        for i in head_ids:
+            p = man.verts[i]
+            dx, dz = p.x - eyes[s].x, p.z - eyes[s].z
+            if (p - eyes[s]).length < 0.022 and p.y < eyes[s].y - 0.0085 and dz > 0 and abs(dx) < 0.016:
+                key = int((dx + 0.016) / 0.0032)
+                if key not in upper or dz < upper[key].z - eyes[s].z:
+                    upper[key] = p
+        line = [upper[k] for k in sorted(upper)]
+        for a, b in zip(line, line[1:]):
+            for _ in range(22):
+                p = a.lerp(b, rnd.random()) + V((0, -0.0006, 0))
+                d = V((rnd.uniform(-0.2, 0.2), -1.0, 0.25 + rnd.uniform(-0.15, 0.15))).normalized()
+                lashes.append(place([p, p + d * 0.0022, p + d * 0.0034 + V((0, 0, 0.0012))]))
+    strands("lashes", lashes, hair_mat, 0.00012)
 
     made = [o for o in bpy.context.scene.objects if o not in before]
     pivot = bpy.data.objects.new("hero", None)

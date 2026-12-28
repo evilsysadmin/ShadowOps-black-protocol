@@ -14,6 +14,14 @@ const FIELD := [
 	["P", "Binoculars: mark guards"], ["J", "Disguise / balaclava"],
 	["N", "Mute sirens"], ["F3", "Performance"], ["Esc", "Pause"],
 ]
+const PAD := [
+	["L stick", "Move"], ["R stick", "Look"], ["L3", "Sprint (loud)"], ["B", "Sneak"], ["Y", "Jump / over cover"],
+	["LB", "Cover (tap)"], ["R3", "Swap shoulder"], ["A", "Use / knock out / drag"], ["RB", "Search body"],
+	["LT", "Aim"], ["RT", "Fire (loud)"], ["X", "Reload"], ["◄", "Change weapon"], ["►", "Holster / draw"],
+	["▲ hold", "Aim lure, release"], ["▼", "Use dressing"], ["Back", "Tactical map"], ["Start", "Pause"],
+	["LB + A", "Disguise / balaclava"], ["LB + B / X", "Garrote / knife"], ["LB + Y", "Torch"],
+	["LB + ▲", "Binoculars"], ["LB + ▼", "Put on looted gear"], ["LB + ◄", "Inventory"], ["LB + ►", "Optional jobs"],
+]
 const SAFEHOUSE := [["WASD", "Move"], ["Mouse", "Look"], ["E", "Interact"], ["Esc", "Pause"]]
 
 var field := true
@@ -38,6 +46,21 @@ func _ready() -> void:
 	keys.add_theme_constant_override("h_separation", 14)
 	keys.add_theme_constant_override("v_separation", 6)
 	column.add_child(keys)
+	fill(keys)
+	var close := Label.new()
+	close.text = "F1 to close"
+	FieldHud.dress(close, 13, FieldHud.MUTED)
+	column.add_child(close)
+	hide()
+
+# Written for whatever is in his hands: redone if that changes between looks.
+var listed_pad := false
+
+func fill(keys: GridContainer) -> void:
+	listed_pad = field and Gamepad.active
+	for old in keys.get_children():
+		keys.remove_child(old)
+		old.queue_free()
 	for binding in bindings():
 		var tag := Label.new()
 		tag.text = String(binding[0])
@@ -50,16 +73,17 @@ func _ready() -> void:
 		action.custom_minimum_size.x = 170
 		FieldHud.dress(action, 15, FieldHud.TEXT)
 		keys.add_child(action)
-	var close := Label.new()
-	close.text = "F1 to close"
-	FieldHud.dress(close, 13, FieldHud.MUTED)
-	column.add_child(close)
-	hide()
 
 # A menu that stops the game has the screen to itself.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED:
 		hide()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and visible and listed_pad != (field and Gamepad.active):
+		var keys := find_child("Keys", true, false) as GridContainer
+		if keys != null:
+			fill(keys)
 
 func bindings() -> Array:
+	if field and Gamepad.active:
+		return PAD
 	return FIELD if field else SAFEHOUSE

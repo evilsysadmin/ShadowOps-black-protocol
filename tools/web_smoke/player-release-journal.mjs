@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'gamepad-support',kind:'new',text:'Ya se puede jugar con mando. LB es la segunda capa: disfraz, garrote, cuchillo, linterna o inventario. F1 (LB + Back) lo lista.'},
  {id:'dirty-work-contracts',kind:'new',text:'Contratos nuevos en el tablón: robar, colocar pruebas y secuestrar a alguien vivo. Garrote y cuchillo ya funcionan sobre el objetivo.'},
  {id:'false-faces-and-witnesses',kind:'new',text:'Gafas, bigote, barba, peluca y pasamontañas (tecla J). Quien te vea la cara puede describirte, salvo que lo convenzas a punta de pistola.'},
  {id:'reload-keeps-your-place',kind:'fix',text:'Recargar o cerrar la pestaña ya no te deja sin partida: «Continue» vuelve a la misión por donde ibas.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'jeans-and-a-tee',kind:'new',text:'Empiezas en vaqueros y camiseta. El traje se compra en la armería cuando ya tienes tres trabajos a la espalda.'},
  {id:'wire-and-blade',kind:'new',text:'Garrote (tecla 1) y puñal (tecla 2) se compran en la armería; de salida solo puedes noquear.'},
  {id:'kitchen-knives',kind:'new',text:'En las cocinas hay cuchillos que puedes llevarte: sirven para ese trabajo y salen gratis.'},
- {id:'knocked-not-dead',kind:'new',text:'E solo noquea: si otro guardia encuentra al noqueado y nadie lo impide, lo reanima. Escóndelo.'},
 ]);

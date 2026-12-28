@@ -6758,6 +6758,7 @@ func check_embassy_scene() -> void:
 	check_embassy_toast(house)
 	check_waiter_jacket(house)
 	await check_face_cover(house)
+	check_gamepad()
 	house.queue_free()
 	await get_tree().process_frame
 	await check_baton_guards()
@@ -7070,6 +7071,12 @@ func check_face_cover(house: Node) -> void:
 	guest.set("silenced", false)
 	man.set_physics_process(true)
 	guest.set_physics_process(true)
+
+# The pad's sums; its buttons are pressed for real in the transition test.
+func check_gamepad() -> void:
+	check(InputMap.action_get_events("ui_accept").any(func(event): return event is InputEventJoypadButton), "a pad can press a menu button")
+	check(Gamepad.shaped(Vector2(0.1, 0.05)) == Vector2.ZERO and is_equal_approx(Gamepad.shaped(Vector2(0, -1)).y, -1.0), "a stick at rest is still and hard over is full")
+	check(Gamepad.pulled(0.5, false) and Gamepad.pulled(0.3, true) and not Gamepad.pulled(0.3, false), "a trigger does not chatter")
 
 # The outdoor walls carry tube signs and lanterns that are real, shootable lamps.
 func check_street_walls(casino: Node) -> void:

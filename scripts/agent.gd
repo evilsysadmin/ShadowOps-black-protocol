@@ -700,6 +700,7 @@ func _physics_process(delta: float) -> void:
 		).limit_length()
 		if TouchControls.active:
 			axes = (axes + TouchControls.move).limit_length()
+		axes = (axes + Gamepad.move).limit_length()
 	refresh_weight(delta)
 	advance_distraction_feedback(delta)
 	advance_cover_feedback(delta)

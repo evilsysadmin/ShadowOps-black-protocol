@@ -60,6 +60,29 @@ func check_checkpoint(level: Node) -> void:
 		await get_tree().physics_frame
 	check(int(fresh.get_node("Mission").get("stage")) == 0 and not Checkpoint.has_for(fresh), "starting over forgets the checkpoint")
 
+# A pad's buttons arrive as the keys the game reads, with LB as a second set.
+func pad(button: int, down: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = down
+	Input.parse_input_event(event)
+	for i in 3:
+		await get_tree().process_frame
+
+func check_gamepad() -> void:
+	check(TouchControls.playing(), "in a level the pad plays")
+	await pad(JOY_BUTTON_A, true)
+	check(Gamepad.active and Input.is_physical_key_pressed(KEY_E), "A is use, held as long as it is held")
+	await pad(JOY_BUTTON_A, false)
+	check(not Input.is_physical_key_pressed(KEY_E), "and let go with it")
+	await pad(JOY_BUTTON_LEFT_SHOULDER, true)
+	await pad(JOY_BUTTON_X, true)
+	check(Input.is_physical_key_pressed(KEY_2) and not Input.is_physical_key_pressed(KEY_R), "held, LB makes X the knife")
+	await pad(JOY_BUTTON_X, false)
+	await pad(JOY_BUTTON_LEFT_SHOULDER, false)
+	Gamepad.release_all()
+	Gamepad.active = false
+
 # Close the tab half way through a job, open it again and carry on.
 func check_reload() -> void:
 	var level := get_tree().current_scene
@@ -111,6 +134,7 @@ func _ready() -> void:
 	check(second != first and second.scene_file_path == "res://scenes/hotel.tscn", "retry builds the same level again")
 	check(int(second.get_node("Mission").get("stage")) == 0, "the retried operation starts from the beginning")
 	check(not get_tree().paused and not SceneTransition.curtain.visible, "playing resumes after the retry")
+	await check_gamepad()
 	await check_checkpoint(second)
 	await check_reload()
 	check(SceneTransition.request("res://scenes/safehouse.tscn") == OK, "a change back to the safehouse is accepted")

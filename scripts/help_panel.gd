@@ -11,7 +11,7 @@ const FIELD := [
 	["RMB", "Aim"], ["LMB", "Fire (loud)"], ["LMB without aiming", "Hip fire: quick and wild"], ["RMB on a lone guard", "Hold him up"], ["R", "Reload (quicker before dry)"], ["X", "Change weapon"],
 	["H", "Holster / draw"], ["L", "Torch"], ["Hold F", "Aim lure, release"], ["B", "Use dressing"],
 	["I", "Inventory"], ["Z", "Put on looted gear"], ["M", "Tactical map"], ["O", "Optional jobs"],
-	["P", "Binoculars: mark guards"],
+	["P", "Binoculars: mark guards"], ["J", "Disguise / balaclava"],
 	["N", "Mute sirens"], ["F3", "Performance"], ["Esc", "Pause"],
 ]
 const SAFEHOUSE := [["WASD", "Move"], ["Mouse", "Look"], ["E", "Interact"], ["Esc", "Pause"]]

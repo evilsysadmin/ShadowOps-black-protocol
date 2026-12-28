@@ -17,6 +17,37 @@ const NAMES := {"patrol": "GUARD", "heavy": "GUARD", "police": "POLICE", "swat":
 # only the senior men know the staff well enough to look twice.
 const STAFF_LOOK := {"rookie": 0.0, "regular": 0.0, "veteran": 1.6, "sergeant": 2.5}
 
+# Things to hide a face with, bought at the locker. Soft pieces are worn
+# together and add up: from HIDES points a witness describes the wrong man, and
+# every point over that brings a veteran closer before he sees through it. A
+# balaclava tells nobody who he is and everybody what he is.
+const BALACLAVA := "balaclava"
+const SOFT := ["glasses", "moustache", "beard", "wig"]
+const WEIGHT := {"glasses": 1, "moustache": 1, "beard": 2, "wig": 2}
+const HIDES := 2
+const SEEN_THROUGH := {"veteran": 3.5, "sergeant": 5.0}
+const SEEN_THROUGH_STEP := 0.35
+# How long pulling one on takes, during which anybody watching wonders.
+const FACE_SECONDS := 1.5
+# How near a man in a balaclava gets before an ordinary person screams.
+const MASK_SEEN := 10.0
+
+static func strength(cover: String) -> int:
+	var total := 0
+	for piece: String in cover.split("+", false):
+		total += int(WEIGHT.get(piece, 0))
+	return total
+
+static func hides_face(cover: String) -> bool:
+	return cover == BALACLAVA or strength(cover) >= HIDES
+
+# How close a man of this rank has to be to know it for a false face.
+static func seen_through_range(rank: String, cover: String) -> float:
+	var points := strength(cover)
+	if points == 0 or not SEEN_THROUGH.has(rank):
+		return 0.0
+	return float(SEEN_THROUGH[rank]) - SEEN_THROUGH_STEP * maxi(0, points - HIDES)
+
 static func waiter() -> Dictionary:
 	return {"kind": "waiter", "rank": "regular", "stained": false, "uniform": Color(0.70, 0.68, 0.62), "trousers": Color(0.05, 0.05, 0.07)}
 

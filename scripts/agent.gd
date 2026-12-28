@@ -402,6 +402,43 @@ var disguise: Dictionary = {}
 func disguised() -> bool:
 	return not disguise.is_empty()
 
+# What he has over his face: nothing, his false pieces or a balaclava.
+var face_cover := ""
+
+# Bare, then every false piece he owns at once, then the balaclava.
+func face_choices() -> Array[String]:
+	var choices: Array[String] = [""]
+	var pieces := Disguise.SOFT.filter(func(piece: String) -> bool: return Campaign.owns_equipment(piece))
+	if not pieces.is_empty():
+		choices.append("+".join(PackedStringArray(pieces)))
+	if Campaign.owns_equipment(Disguise.BALACLAVA):
+		choices.append(Disguise.BALACLAVA)
+	return choices
+
+func change_face() -> bool:
+	var choices := face_choices()
+	if choices.size() < 2:
+		return false
+	var was := face_cover
+	wear_face(choices[(choices.find(face_cover) + 1) % choices.size()])
+	act_openly(Disguise.FACE_SECONDS)
+	play_cue("holster")
+	# A different face, changed where nobody could see it: he is a stranger again
+	# to all but the old hands.
+	if not (Disguise.hides_face(was) or Disguise.hides_face(face_cover)):
+		return true
+	for member in get_tree().get_nodes_in_group("field_security"):
+		if get_parent().is_ancestor_of(member) and member.get("watching") != true and str(member.get("rank")) in ["rookie", "regular"]:
+			member.set("seen_him", false)
+	return true
+
+func wear_face(cover: String) -> void:
+	face_cover = cover
+	remove_child(model)
+	model.queue_free()
+	build_model()
+	model.drawn = weapon_drawn
+
 # Change into a uniform taken off somebody. It takes a moment, and looks it.
 func wear_uniform(found: Dictionary) -> void:
 	disguise = found
@@ -422,6 +459,7 @@ func build_model() -> void:
 	model.fit_suppressor = bool(fitted["suppressor"])
 	model.fit_extension = str(carried["ext_model"]) if bool(fitted["extended"]) else ""
 	model.weapon_muzzle = carried["muzzle"]
+	model.face_cover = face_cover
 	add_child(model)
 	if disguised():
 		dress_as_them()
@@ -502,6 +540,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			borrowed_shoulder = false
 		elif field_mode and event.physical_keycode == KEY_H:
 			toggle_holster()
+		elif field_mode and event.physical_keycode == KEY_J:
+			change_face()
 		elif field_mode and event.physical_keycode == KEY_L:
 			toggle_torch()
 		elif field_mode and event.physical_keycode == KEY_P:

@@ -443,6 +443,7 @@ func _physics_process(delta: float) -> void:
 			shots_at_call = 0
 	advance_speech(delta)
 	var visible := sees_player() and not passes_as_public()
+	advance_scrutiny(delta)
 	watching = visible
 	if visible and (state == GuardState.ALERT or state == GuardState.COVER):
 		seen_him = true
@@ -538,7 +539,10 @@ func advance_exposed(delta: float, visible: bool) -> void:
 	else:
 		suspicion = maxf(0.0, suspicion - delta * 0.3)
 		state = GuardState.SUSPICIOUS if suspicion > 0.0 else GuardState.PATROL
-		patrol(delta)
+		if doubting:
+			look_twice()
+		else:
+			patrol(delta)
 
 var advance_goal := Vector3.INF
 
@@ -755,6 +759,35 @@ func knows_him() -> bool:
 # A stranger strolling where anyone may is not worth a second look, until this
 # guard has heard an alarm: from then on he knows who he is looking for. A
 # uniform gets further, but not past a man close enough to see whose face is in it.
+# A glance does not see through a disguise or a false face. A man who stays in
+# view, close enough, gets looked at twice; the senior ones come over to do it.
+# Right under a guard's nose there is no fooling him.
+const NOSE := 1.4
+const DOUBLE_TAKE := {"rookie": 4.0, "regular": 3.0, "veteran": 2.2, "sergeant": 1.6}
+const COMES_OVER := ["veteran", "sergeant"]
+const COMES_OVER_PACE := 0.6
+const STANDS_AT := 1.8
+const LOOKS_TWICE := ["Hold on... do I know you?", "Wait. What's your name?", "Haven't seen you before."]
+var scrutiny := 0.0
+var query_wait := 0.0
+
+func advance_scrutiny(delta: float) -> void:
+	query_wait = maxf(0.0, query_wait - delta)
+	if doubting:
+		scrutiny = minf(1.0, scrutiny + delta / float(DOUBLE_TAKE.get(rank, DOUBLE_TAKE["regular"])))
+	else:
+		scrutiny = maxf(0.0, scrutiny - delta * 0.25)
+
+func look_twice() -> void:
+	face_player()
+	var comes: bool = rank in COMES_OVER and scrutiny > 0.35 and gap_to_agent() > STANDS_AT
+	var pace := walk_speed * COMES_OVER_PACE if comes else 0.0
+	velocity.x = facing.x * pace
+	velocity.z = facing.z * pace
+	if scrutiny > 0.2 and query_wait <= 0.0:
+		query_wait = 8.0
+		say(LOOKS_TWICE[String(name).hash() % LOOKS_TWICE.size()], 2.4)
+
 func passes_as_public() -> bool:
 	doubting = false
 	if knows_him() or state == GuardState.ALERT or state == GuardState.COVER:
@@ -771,23 +804,24 @@ func passes_as_public() -> bool:
 		return false
 	if not (player.has_method("blends_in") and bool(player.call("blends_in"))):
 		return false
+	# How near he has to be to tell, by the uniform, the false face or the
+	# description going round, whichever gives most away.
+	var uniform := 0.0
 	if dressed and not bool(player.call("in_public_zone")):
-		if gap_to_agent() < Disguise.recognise_range(rank, bool(worn.get("stained", false)), site_on_alert(), staff):
-			doubting = sees_player()
-			return false
-	# A false face does not get past a man who has looked at a lot of them.
-	if gap_to_agent() < Disguise.seen_through_range(rank, cover):
-		doubting = sees_player()
-		return false
-	# A face that has been described is placed even where he may be.
+		uniform = Disguise.recognise_range(rank, bool(worn.get("stained", false)), site_on_alert(), staff)
 	Reputation.ensure()
-	if gap_to_agent() < Disguise.placed_range(rank, Reputation.face, cover):
-		doubting = sees_player()
-		if doubting and not placing:
-			placing = true
-			speak("placed")
-		return false
-	return true
+	var placed := Disguise.placed_range(rank, Reputation.face, cover)
+	var gap := gap_to_agent()
+	if gap >= maxf(uniform, maxf(Disguise.seen_through_range(rank, cover), placed)):
+		return true
+	doubting = sees_player()
+	# A described face in plain view takes no second look; one dressed up does.
+	if (dressed or not cover.is_empty()) and gap >= NOSE and scrutiny < 1.0:
+		return true
+	if doubting and gap < placed and not placing:
+		placing = true
+		speak("placed")
+	return false
 
 func agent_disguised() -> bool:
 	return is_instance_valid(player) and player.has_method("disguised") and bool(player.call("disguised"))

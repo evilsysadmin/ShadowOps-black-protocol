@@ -130,6 +130,18 @@ func check_shapes(arena: Node3D, agent: CharacterBody3D) -> void:
 	await get_tree().physics_frame
 	agent.velocity = Vector3.ZERO
 	check(not bool(post.call("sees_player")) and not bool(post.call("sees_shape")), "keeping still in the dark he is not there")
+	# Creeping right up to his back in the dark, moving all the way into contact.
+	for low in [false, true]:
+		for gap in [0.641, 1.0, 1.25]:
+			agent.global_position = post.global_position - post.facing * gap
+			agent.velocity = post.facing * 2.0
+			agent.set("crouched", low)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			check(not bool(post.call("sees_shape")) and not bool(post.call("sees_player")) and bool(post.call("open_to_takedown", agent.global_position)),
+				"moving %.3f m behind him in the dark (crouched %s) he can be knocked out" % [gap, low])
+	agent.set("crouched", false)
+	agent.velocity = Vector3.ZERO
 	# Crouching in the shadow counts whether they are on their round, hunting or shooting.
 	for case in [[Guard.GuardState.PATROL, 2.8, "on the round"], [Guard.GuardState.SEARCH, 4.3, "searching"], [Guard.GuardState.ALERT, 7.0, "in a fight"]]:
 		agent.global_position = Vector3(10.0, 0.05, 6.0 - float(case[1]))

@@ -1622,9 +1622,7 @@ func sees_player() -> bool:
 	if offset.length() > sight_range:
 		return false
 	var horizontal := Vector3(offset.x, 0, offset.z)
-	# Somebody pressed against his side is felt; somebody at his back is not, however close.
-	var bearing := facing.dot(horizontal.normalized())
-	if not (state == GuardState.ALERT or state == GuardState.COVER) and bearing < 0.5 and (horizontal.length() > 0.65 or bearing < -0.3):
+	if not (state == GuardState.ALERT or state == GuardState.COVER) and out_of_view(horizontal):
 		return false
 	# One face among many, unless he is close enough to pick it out.
 	if offset.length() > Crowd.PICKED_OUT and Crowd.hides(get_parent(), player):
@@ -1633,6 +1631,12 @@ func sees_player() -> bool:
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.get("collider") == player
+
+# Ahead of him, or at his side and all but touching: never at his back, however
+# close. Two bodies touch at 0.64 m, so a plain "too close to miss" covered it.
+func out_of_view(flat: Vector3) -> bool:
+	var bearing := facing.dot(flat.normalized())
+	return bearing < 0.5 and (flat.length() > 0.65 or bearing < -0.3)
 
 # Something moving where no lamp reaches: not him to the eye, but somebody.
 func sees_shape() -> bool:
@@ -1645,7 +1649,7 @@ func sees_shape() -> bool:
 	if offset.length() > far * float(profile["sight"]) * on_edge():
 		return false
 	var flat := Vector3(offset.x, 0, offset.z)
-	if flat.length() > 0.65 and facing.dot(flat.normalized()) < 0.5:
+	if out_of_view(flat):
 		return false
 	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, GuardCover.STANDING_EYE, 0), player.global_position + Vector3(0, float(player.call("eye_height")), 0))
 	query.exclude = [get_rid()]

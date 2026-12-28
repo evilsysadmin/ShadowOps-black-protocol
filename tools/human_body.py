@@ -440,7 +440,7 @@ class Body:
         across = np.abs(np.abs(x) - abs(eyes[0][0]))
         arch = 0.0215 - 4.0 * np.clip(across, 0.0, 0.05) ** 2
         brow = np.exp(-(((y - arch) / (0.0038 if woman else 0.0048)) ** 2)) * smooth01(0.030 - across, 0.0, 0.010) * smooth01(0.035 - z, 0.0, 0.01)
-        shade *= 1.0 - brow[:, None] * (0.62 if woman else 0.46)
+        shade *= 1.0 - brow[:, None] * (0.66 if woman else 0.68)
         if not woman:
             # A day's stubble over the jaw and upper lip.
             jaw = smooth01(-y, 0.045, 0.062) * smooth01(y, -0.135, -0.110) * smooth01(0.055 - z, 0.0, 0.02)
@@ -502,7 +502,7 @@ class Body:
         reads as a pot. Returns what piece() needs, on a finer mesh of its own.
         """
         relative = points - (0.0, middle[1], middle[2])
-        near = bare & (relative[:, 1] > -0.05)[self.faces].any(axis=1) & (relative[:, 1][self.faces].max(axis=1) > -0.01)
+        near = bare & (relative[:, 1][self.faces].max(axis=1) > -0.070)
         used, index = np.unique(self.faces[near], return_inverse=True)
         faces = index.reshape(self.faces[near].shape)
         fine, turned, tone = points[used], normals[used], strands[used]
@@ -513,13 +513,13 @@ class Body:
         side = np.abs(x)
         line = 0.063 + 0.015 * smooth01(side, 0.024, 0.046) - 0.026 * smooth01(side, 0.056, 0.068)
         longer = (((z < 0.045) & (y > line)) | ((z >= 0.045) & (y > 0.052 - 0.55 * (z - 0.045)))
-                  | ((z > 0.100) & (y > -0.030))
+                  | ((z > 0.088) & (y > -0.066 + 7.0 * x * x))
                   | ((side > 0.055) & (z > 0.022 + 0.45 * np.maximum(0.030 - y, 0.0)) & (z < 0.054) & (y > 0.006)))
         longer &= ~((side > 0.062) & (y < 0.028) & (y > -0.05) & (z > 0.052) & (z < 0.105))
         kept = faces[longer.astype(float)[faces].mean(axis=1) > 0.5]
         top = smooth01(y, 0.070, 0.116)
         quiff = smooth01(y, 0.072, 0.098) * (1.0 - smooth01(z, 0.012, 0.070))
-        grown = np.where(z < 0.045, smooth01(y - line, 0.0, 0.022), 1.0)
+        grown = np.where(z < 0.045, smooth01(y - line, 0.0, 0.022), smooth01(y + 0.062, 0.0, 0.050))
         comb = np.sin((x + 0.45 * z + 0.004 * np.sin(z * 70.0)) * math.tau / 0.019)
         lift = 0.0012 + grown * (0.0016 + top * (0.007 + 0.009 * smooth01(x, -0.040, 0.035)) + 0.007 * quiff
                                  + comb * (0.0004 + 0.0015 * top))
@@ -550,7 +550,7 @@ class Body:
                 vertices = straighten(vertices, 0.058 if woman else 0.064, 0.047 if woman else 0.054, 0.36,
                                       0.8 * smooth01(down, -0.02, 0.05))
             elif stem == "Thigh":
-                vertices = straighten(vertices, 0.082 if woman else 0.090, 0.058 if woman else 0.065, 0.42,
+                vertices = straighten(vertices, 0.076 if woman else 0.090, 0.058 if woman else 0.065, 0.42,
                                       0.7 * smooth01(down, 0.06, 0.24))
                 # The head of the leg turns under the jacket's skirt without showing through it.
                 under = smooth01(vertices[:, 1], -0.110, -0.040)
@@ -563,7 +563,7 @@ class Body:
             elif stem == "UpperArm":
                 out_by = ELBOWS[self.sex][0] - SHOULDERS[self.sex][0]
                 # From the joint down: the bare deltoid would stand out of the jacket as a knob.
-                vertices = straighten(vertices, 0.044 if woman else 0.050, 0.035 if woman else 0.042, 0.29,
+                vertices = straighten(vertices, 0.044 if woman else 0.050, 0.037 if woman else 0.046, 0.29,
                                       smooth01(down, -0.010, 0.030), (side * out_by, 0.0))
             elif stem == "Pelvis" or name.startswith("Pelvis"):
                 if woman:

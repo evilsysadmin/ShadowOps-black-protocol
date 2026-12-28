@@ -3487,7 +3487,7 @@ func check_wardrobe() -> void:
 	rig.casual = true
 	add_child(rig)
 	rig.build(Color(0.28, 0.3, 0.2), Color(0.13, 0.2, 0.34), "")
-	check(rig.find_child("AuthoredTacChest", true, false) != null and rig.find_child("AuthoredTie", true, false) == null, "street clothes: a shirt and no tie")
+	check(rig.find_child("AuthoredTee", true, false) != null and rig.find_child("AuthoredTie", true, false) == null, "street clothes: a shirt and no tie")
 	var forearm := rig.find_child("AuthoredForearmL", true, false) as MeshInstance3D
 	var head := rig.find_child("AuthoredHead", true, false) as MeshInstance3D
 	check(forearm != null and head != null and forearm.material_override == head.material_override, "his forearms are bare")
@@ -6571,7 +6571,7 @@ func check_figure_draws(scene: Node3D) -> void:
 	check(agent_pieces.size() <= 23, "the agent is drawn in few pieces (%d)" % agent_pieces.size())
 	check(agent_pieces.all(func(m: MeshInstance3D) -> bool: return m.material_overlay != null), "merged pieces keep the agent's edge light")
 	var visual := preload("res://scripts/character_visual.gd")
-	var worn: Array = ["TacChest", "TacPelvis"] if rig.get("casual") else ["Tie", "Chest"]
+	var worn: Array = ["Tee", "Jeans"] if rig.get("casual") else ["Tie", "Chest"]
 	check(worn.all(func(part: String) -> bool: return visual.has_part(rig, part)), "the agent still knows what he wears")
 	check(rig.find_children("AuthoredMerged*", "MeshInstance3D", true, false).all(func(m: MeshInstance3D) -> bool: return m.material_override != visual.flat_material),
 		"the agent keeps his finishes, weave and all")

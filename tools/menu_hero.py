@@ -59,10 +59,13 @@ class Body:
         units = data + "/targets/expression/units/caucasian/"
         for name, amount in (("caucasian-male-young", 1.0), ("universal-male-young-maxmuscle-averageweight", 0.42)):
             apply_target(self.verts, macro + name + ".target.gz", amount)
+        # a harder skull and jaw than the base man's
+        for name, amount in (("chin/chin-width-incr", 0.30), ("chin/chin-prominent-incr", 0.25), ("head/head-square", 0.25)):
+            apply_target(self.verts, data + "/targets/" + name + ".target.gz", amount)
         neutral = [v.copy() for v in self.verts]
         # "what on earth am I doing here": MakeHuman's own expression units
-        for name, amount in (("eye-left-opened-up", 1.45), ("eye-right-opened-up", 1.45), ("eyebrows-left-inner-up", 0.75),
-                ("eyebrows-right-inner-up", 0.45), ("eyebrows-left-up", 0.55)):
+        for name, amount in (("eye-left-opened-up", 0.30), ("eye-right-opened-up", 0.30), ("mouth-depression", 0.22), ("eyebrows-left-down", 0.45),
+                ("eyebrows-right-down", 0.30), ("eyebrows-left-inner-up", 0.20), ("mouth-compression", 0.18)):
             apply_target(self.verts, units + name + ".target.gz", amount)
         self.express = [v - n for v, n in zip(self.verts, neutral)]
         body = {i for f in self.faces["body"] for i in f}
@@ -140,7 +143,7 @@ def pose(man, grip, aim, up, right):
     man.add("clavicle_r", rot((0, 1, 0), -1.0) @ rot((0, 0, 1), 6.0))
     # the head stays up off the sights and finds the camera
     man.add("neck_01", rot((1, 0, 0), 1.0) @ rot((0, 0, 1), -7.0))
-    man.add("head", rot((0, 0, 1), -9.0) @ rot((0, 1, 0), 4.0) @ rot((1, 0, 0), -3.0))
+    man.add("head", rot((0, 0, 1), -9.0) @ rot((0, 1, 0), 4.0) @ rot((1, 0, 0), 0.0))
     for side, sign in (("l", 1), ("r", -1)):
         man.add("thigh_" + side, rot((0, 1, 0), -1.2 * sign))
     hands = {
@@ -151,7 +154,7 @@ def pose(man, grip, aim, up, right):
     for side in ("r", "l"):
         wrist, forward, across, sign = hands[side]
         if side == "l":
-            wrist = held - aim * 0.021 - right * 0.080 + up * 0.004
+            wrist = held - aim * 0.012 - right * 0.080 + up * 0.026
         a, b, c = "upperarm_" + side, "lowerarm_" + side, "hand_" + side
         shoulder = man.carry(man.parent(a), man.head[a])
         rest_s, rest_e, rest_w = man.head[a], man.head[b], man.head[c]
@@ -181,7 +184,7 @@ def pose(man, grip, aim, up, right):
         if palm.x * sign > 0:
             palm = -palm
         for finger in ("index", "middle", "ring", "pinky"):
-            curls = (48, 68, 45) if side == "l" else (62, 80, 40)
+            curls = (48, 68, 45) if side == "l" else (58, 76, 40)
             if finger == "index" and side == "r":
                 curls = (4, 6, 4)  # off the trigger, along the frame
             total = 0.0
@@ -193,8 +196,10 @@ def pose(man, grip, aim, up, right):
         if side == "r":
             knuckle = man.head["middle_01_r"]
             held = man.carry(c, rest_w.lerp(knuckle, 0.72)) + hand @ palm * 0.022
+            held += up * 0.009 - aim * 0.007 - right * 0.004
         thumb = man.tail["thumb_03_" + side] - man.head["thumb_01_" + side]
-        want = (aim + up * 0.10 + right * 0.10 * sign).normalized()
+        # both thumbs lie forward along the left of the frame
+        want = (aim + up * 0.10 + right * (0.10 if side == "l" else -0.34)).normalized()
         now = (hand @ thumb).normalized()
         man.set("thumb_01_" + side, Matrix.Identity(3).lerp(now.rotation_difference(want).to_matrix(), 0.85) @ hand)
     return held
@@ -457,7 +462,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
             s, e = man.head["upperarm_" + side], man.head["lowerarm_" + side]
             t = along_upper(p, side)
             return t < 0.66 or (t < 1.0 and (p - s.lerp(e, t)).length > 0.085 and p.z > waist)
-        return p.z > waist - 0.030 and not in_neckline(p)
+        return p.z > waist - 0.095 and not in_neckline(p)
 
     shirt = Cut(man, shirt_keep)
     for i, n in shirt.rim.items():
@@ -465,15 +470,16 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         side = "l" if p.x > 0 else "r"
         if arm_weight(shirt.weights[i]) > 0.45:
             shirt.co[i] = p + (man.head["lowerarm_" + side] - man.head["upperarm_" + side]) * (0.66 - along_upper(p, side))
-        elif p.z < waist + 0.06:
-            shirt.co[i] = V((p.x, p.y, waist - 0.025))
+        elif p.z < waist:
+            shirt.co[i] = V((p.x, p.y, waist - 0.092))
     shirt.even_edges(10)
     shirt.relax(9)
 
     def ease(p):
         arm = abs(p.x) > 0.21
-        blouse = smooth01(waist + 0.005, waist + 0.055, p.z) * smooth01(waist + 0.17, waist + 0.07, p.z)
-        return 0.0105 + (0.0 if arm else 0.008 * blouse)
+        # loose enough at the hips to fall over the waistband
+        hang = smooth01(waist + 0.10, waist + 0.01, p.z)
+        return 0.0105 + (0.0 if arm else 0.007 * hang)
 
     shirt.swell(ease)
     shirt.relax(3, 0.4)
@@ -492,12 +498,12 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     jeans = Cut(man, lambda p, f: ankle + 0.05 < p.z < waist - 0.008 and face_arm(f) < 0.2)
     jeans.even_edges()
     jeans.relax(8)
-    jeans.swell(lambda p: 0.008)
+    jeans.swell(lambda p: 0.005)
     for side, sign in (("l", 1), ("r", -1)):
         hip, knee, foot = man.head["thigh_" + side], man.head["calf_" + side], man.head["foot_" + side]
         leg = lambda i, p: p.x * sign > 0
-        jeans.fill(hip.lerp(knee, 0.18), knee, 0.090, 0.076, lambda i, p: p.x * sign > 0 and p.z < hip.z - 0.07, sign)
-        jeans.fill(knee, foot, 0.077, 0.073, lambda i, p: p.x * sign > 0 and p.z < knee.z, sign)
+        jeans.fill(hip.lerp(knee, 0.18), knee, 0.077, 0.061, lambda i, p: p.x * sign > 0 and p.z < hip.z - 0.07, sign)
+        jeans.fill(knee, foot, 0.062, 0.054, lambda i, p: p.x * sign > 0 and p.z < knee.z, sign)
     jeans.relax(4, 0.45)
     def worn(p, w):
         base = V((0.022, 0.038, 0.072))
@@ -567,27 +573,6 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     boots.swell(lambda p: 0.012)
     leather = grain(material("boot", (0.05, 0.028, 0.014), 0.55), 40, (0.035, 0.020, 0.010), (0.075, 0.043, 0.022), 0.3, 0.003)
     boots.make("boots", leather)
-
-    belt = Cut(man, lambda p, f: waist - 0.046 < p.z < waist - 0.004 and face_arm(f) < 0.2)
-    belt.even_edges()
-    belt.relax(5)
-    belt.swell(lambda p: 0.0125)
-    strap = belt.make("belt", material("belt", (0.018, 0.010, 0.006), 0.42), 2)
-    bpy.context.view_layer.update()
-    surface = BVHTree.FromObject(strap, bpy.context.evaluated_depsgraph_get())
-    at = on_cloth(0.0, waist - 0.025, 0.004)
-    if at:
-        bm = bmesh.new()
-        bmesh.ops.create_cube(bm, size=1.0)
-        bmesh.ops.scale(bm, vec=(0.040, 0.008, 0.030), verts=bm.verts)
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.0035, segments=2, affect="EDGES")
-        me = bpy.data.meshes.new("buckle")
-        bm.to_mesh(me)
-        bm.free()
-        me.materials.append(brass)
-        o = bpy.data.objects.new("buckle", me)
-        o.location = at
-        bpy.context.scene.collection.objects.link(o)
 
     # ---- the face asks what on earth he is doing here
     eyes = {s: man.centre("joint-%s-eye" % s) for s in ("l", "r")}
@@ -730,9 +715,9 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     brows = []
     for s, sign in (("l", 1), ("r", -1)):
         e = eyes[s]
-        lift = 0.0022 if s == "l" else 0.0
-        line = [(0.010, 0.0282), (0.020, 0.0272), (0.031, 0.0247), (0.044, 0.0214), (0.055, 0.0160)]
-        for _ in range(560):
+        lift = 0.0008 if s == "l" else 0.0
+        line = [(0.009, 0.0205), (0.020, 0.0222), (0.032, 0.0228), (0.044, 0.0212), (0.055, 0.0170)]
+        for _ in range(760):
             t = rnd.random() ** 1.1
             k = t * (len(line) - 1)
             i = min(int(k), len(line) - 2)
@@ -740,7 +725,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
             x = line[i][0] * (1 - f) + line[i + 1][0] * f
             z = line[i][1] * (1 - f) + line[i + 1][1] * f + lift * (1 - t)
             x += rnd.uniform(-0.0015, 0.0015)
-            z += rnd.gauss(0, 0.0019) * (1.0 - 0.55 * t)
+            z += rnd.gauss(0, 0.0023) * (1.0 - 0.55 * t)
             at = V((sign * x, e.y - 0.018, e.z + z))
             near = min(head_ids, key=lambda i: (man.verts[i] - man.express[i] - at).length_squared)
             hit = tree.ray_cast(V((sign * x, e.y - 0.2, e.z + z + man.express[near].z)), V((0, 1, 0)))

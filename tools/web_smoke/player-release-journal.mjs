@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'knockout-at-his-back',kind:'fix',text:'Pegado a la espalda de un guardia ya sale "Knock out": antes te veía aunque estuviera mirando al otro lado.'},
  {id:'menu-elbows',kind:'fix',text:'Portada: arreglados los codos del agente, que salían retorcidos como los de un muñeco.'},
  {id:'menu-straight-arms-mad-face',kind:'fix',text:'Portada: brazos menos doblados, la mano del gatillo a la vista y cara de bastante más mala leche.'},
  {id:'choose-your-way-in',kind:'new',text:'En el briefing eliges por dónde entrar: delante, por un lateral o, con el soplo del sitio comprado, por detrás.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'cars-leave-a-way',kind:'fix',text:'La policía ya no aparca tapando la salida ni el único paso hasta ella, como pasaba en el casino.'},
  {id:'haul-through-doors',kind:'fix',text:'Arrastrando un cuerpo, E ante una puerta cerrada la abre en vez de soltarlo.'},
  {id:'menu-first-night',kind:'improvement',text:'Portada nueva: él antes del traje, en vaqueros, con la pistola en las manos y cara de dónde me he metido.'},
- {id:'soft-joints',kind:'improvement',text:'Codos, rodillas, hombros y cuello se doblan de verdad en vez de ser piezas sueltas. El cañón de los fusiles ya no flota.'},
 ]);

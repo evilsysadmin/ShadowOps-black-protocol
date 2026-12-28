@@ -385,6 +385,26 @@ func check_duels(arena: Node3D, agent: CharacterBody3D) -> void:
 
 # Out of the lamplight he is seen from closer and made out more slowly; a torch
 # or a lit lamp takes that away.
+# Walked right up to from behind, the two bodies all but touching: he has seen
+# nothing and can be knocked out. At his shoulder he does feel somebody there.
+func check_at_his_back(arena: Node3D, agent: CharacterBody3D) -> void:
+	var home := agent.global_position
+	var man := add_guard(arena, "AtHisBack", "regular", Vector3(-12.0, 0.05, 12.0))
+	man.facing = Vector3.FORWARD
+	await get_tree().physics_frame
+	for gap in [0.641, 0.9, 1.25]:
+		agent.global_position = man.global_position - man.facing * gap
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		check(not bool(man.call("sees_player")), "%.3f m behind him the agent is not seen" % gap)
+	agent.global_position = man.global_position + Vector3(0.641, 0, 0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(bool(man.call("sees_player")), "pressed against his shoulder he notices")
+	man.free()
+	agent.global_position = home
+	await get_tree().physics_frame
+
 func check_darkness(arena: Node3D, agent: CharacterBody3D) -> void:
 	var Darkness: Script = load("res://scripts/darkness.gd")
 	var lamp := OmniLight3D.new()
@@ -501,6 +521,7 @@ func check_arena() -> void:
 	await get_tree().physics_frame
 	var agent: CharacterBody3D = arena.get_node("Agent")
 	var mission: Node = arena.get_node("Mission")
+	await check_at_his_back(arena, agent)
 	await check_darkness(arena, agent)
 	await check_torch(arena, agent)
 	check_zones()

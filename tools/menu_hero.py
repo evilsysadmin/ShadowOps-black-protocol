@@ -63,9 +63,12 @@ class Body:
         for name, amount in (("chin/chin-width-incr", 0.45), ("chin/chin-prominent-incr", 0.35), ("head/head-square", 0.40)):
             apply_target(self.verts, data + "/targets/" + name + ".target.gz", amount)
         neutral = [v.copy() for v in self.verts]
-        # "what on earth am I doing here": MakeHuman's own expression units
-        for name, amount in (("eye-left-opened-up", 0.48), ("eye-right-opened-up", 0.48), ("eyebrows-left-down", 0.55), ("eyebrows-right-down", 0.55),
-                ("mouth-compression", 0.30), ("mouth-depression", 0.10), ("nose-compression", 0.12)):
+        # tense rather than pleading: narrowed eyes, lips pressed thin and wide
+        for name, amount in (("mouth-upperlip-volume-decr", 0.55), ("mouth-lowerlip-volume-decr", 0.60), ("mouth-upperlip-height-decr", 0.30),
+                ("mouth-lowerlip-height-decr", 0.40), ("mouth-scale-horiz-incr", 0.35), ("mouth-trans-backward", 0.20)):
+            apply_target(self.verts, data + "/targets/mouth/" + name + ".target.gz", amount)
+        for name, amount in (("eye-left-opened-up", 0.80), ("eye-right-opened-up", 0.42), ("eyebrows-left-down", 0.38), ("eyebrows-right-down", 0.48),
+                ("mouth-compression", 0.45), ("nose-compression", 0.18)):
             apply_target(self.verts, units + name + ".target.gz", amount)
         self.express = [v - n for v, n in zip(self.verts, neutral)]
         body = {i for f in self.faces["body"] for i in f}
@@ -193,8 +196,8 @@ def pose(man, grip, aim, up, right, place_gun):
     place_gun(grip)
     hands = {}
     for side, knuckle, forward, across, pole in (
-            ("r", at(0.014, 0.027, 0.000), way(1.0, -0.06, -0.12), way(0.28, 0.0, 1.0), V((-0.75, 0.35, -0.55))),
-            ("l", at(0.020, -0.035, -0.022), way(0.80, 0.22, -0.50), way(0.55, -0.05, 0.85), V((0.75, 0.10, -0.65)))):
+            ("r", at(0.014, 0.027, 0.000), way(1.0, -0.06, -0.12), way(0.28, 0.0, 1.0), V((-0.40, 0.25, -0.88))),
+            ("l", at(0.020, -0.035, -0.022), way(0.80, 0.22, -0.50), way(0.55, -0.05, 0.85), V((0.50, 0.15, -0.85)))):
         rest_w = man.head["hand_" + side]
         offset = man.head["middle_01_" + side] - rest_w
         across_rest = man.head["index_01_" + side] - man.head["pinky_01_" + side]
@@ -483,10 +486,10 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     before = set(bpy.context.scene.objects)
     man = Body(root)
     right = V((-1, 0, 0))
-    aim = V((-0.78, -0.36, -0.51)).normalized()
+    aim = V((0.40, -0.66, -0.64)).normalized()
     up = (UP - aim * UP.dot(aim)).normalized()
     pelvis, neck = man.head["pelvis"], man.head["neck_01"]
-    grip = V((-0.085, neck.y - 0.335, neck.z - 0.430))
+    grip = V((-0.11, neck.y - 0.350, neck.z - 0.520))
     place_gun = load_pistol(pistol_glb, aim, up)
     right = aim.cross(UP).normalized()
     pose(man, grip, aim, up, right, place_gun)
@@ -659,7 +662,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
             beard = smooth01(mouth_z + 0.028, mouth_z + 0.004, p.z) * smooth01(neck.z - 0.01, neck.z + 0.04, p.z) * smooth01(neck.y + 0.03, neck.y - 0.02, p.y)
             base = base.lerp(V((0.15, 0.100, 0.085)), 0.70 * beard)
             lip = smooth01(0.030, 0.018, abs(p.x)) * smooth01(0.012, 0.004, abs(p.z - mouth_z)) * smooth01(front + 0.030, front + 0.014, p.y)
-            base = base.lerp(V((0.34, 0.095, 0.080)), 0.8 * lip)
+            base = base.lerp(V((0.28, 0.10, 0.085)), 0.5 * lip)
             flush = max(0.0, 1.0 - (V((abs(p.x), p.y, p.z)) - V((0.040, front + 0.02, eye_z - 0.038))).length / 0.035)
             base = base.lerp(V((0.45, 0.155, 0.110)), 0.45 * flush)
             if scalp(p) > 0:

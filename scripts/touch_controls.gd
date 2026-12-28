@@ -62,7 +62,7 @@ static func on_a_phone() -> bool:
 
 # The mouse is "in the game" when captured; a touch screen always is.
 func engaged() -> bool:
-	return active or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	return active or Gamepad.active or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 func send_key(code: Key, down: bool) -> void:
 	var event := InputEventKey.new()

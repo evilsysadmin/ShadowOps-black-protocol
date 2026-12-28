@@ -65,10 +65,12 @@ class Body:
         neutral = [v.copy() for v in self.verts]
         # tense rather than pleading: narrowed eyes, lips pressed thin and wide
         for name, amount in (("mouth-upperlip-volume-decr", 0.55), ("mouth-lowerlip-volume-decr", 0.60), ("mouth-upperlip-height-decr", 0.30),
-                ("mouth-lowerlip-height-decr", 0.40), ("mouth-scale-horiz-incr", 0.35), ("mouth-trans-backward", 0.20)):
+                ("mouth-lowerlip-height-decr", 0.40), ("mouth-scale-horiz-incr", 0.35), ("mouth-trans-backward", 0.20), ("mouth-angles-down", 0.30)):
             apply_target(self.verts, data + "/targets/mouth/" + name + ".target.gz", amount)
-        for name, amount in (("eye-left-opened-up", 0.80), ("eye-right-opened-up", 0.42), ("eyebrows-left-down", 0.38), ("eyebrows-right-down", 0.48),
-                ("mouth-compression", 0.45), ("nose-compression", 0.18)):
+        for name, amount in (("eye-left-opened-up", 0.80), ("eye-right-opened-up", 0.42), ("eyebrows-left-down", 0.55), ("eyebrows-right-down", 0.60),
+                ("eyebrows-left-inner-up", -0.75), ("eyebrows-right-inner-up", -0.75), ("nose-left-elevation", 0.30), ("nose-right-elevation", 0.30),
+                ("nose-left-dilatation", 0.45), ("nose-right-dilatation", 0.45),
+                ("mouth-compression", 0.55), ("nose-compression", 0.40)):
             apply_target(self.verts, units + name + ".target.gz", amount)
         self.express = [v - n for v, n in zip(self.verts, neutral)]
         body = {i for f in self.faces["body"] for i in f}
@@ -184,7 +186,7 @@ def pose(man, grip, aim, up, right, place_gun):
     man.add("clavicle_l", rot((0, 1, 0), 1.0) @ rot((0, 0, 1), -9.0))
     man.add("clavicle_r", rot((0, 1, 0), -1.0) @ rot((0, 0, 1), 4.0))
     man.add("neck_01", rot((1, 0, 0), 3.0) @ rot((0, 0, 1), -7.0))
-    man.add("head", rot((0, 0, 1), -9.0) @ rot((0, 1, 0), 2.0) @ rot((1, 0, 0), 3.0))
+    man.add("head", rot((0, 0, 1), -9.0) @ rot((0, 1, 0), 2.0) @ rot((1, 0, 0), 9.0))
     for side, sign in (("l", 1), ("r", -1)):
         man.add("thigh_" + side, rot((0, 1, 0), -1.2 * sign))
     def at(x, y, z):
@@ -489,7 +491,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     aim = V((0.40, -0.66, -0.64)).normalized()
     up = (UP - aim * UP.dot(aim)).normalized()
     pelvis, neck = man.head["pelvis"], man.head["neck_01"]
-    grip = V((-0.11, neck.y - 0.350, neck.z - 0.520))
+    grip = V((0.0, neck.y - 0.405, neck.z - 0.590))
     place_gun = load_pistol(pistol_glb, aim, up)
     right = aim.cross(UP).normalized()
     pose(man, grip, aim, up, right, place_gun)
@@ -780,7 +782,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     for s, sign in (("l", 1), ("r", -1)):
         e = eyes[s]
         lift = 0.0008 if s == "l" else 0.0
-        line = [(0.009, 0.0160), (0.020, 0.0190), (0.032, 0.0206), (0.044, 0.0200), (0.055, 0.0165)]
+        line = [(0.007, 0.0095), (0.020, 0.0150), (0.032, 0.0202), (0.044, 0.0222), (0.055, 0.0192)]
         for _ in range(760):
             t = rnd.random() ** 1.1
             k = t * (len(line) - 1)

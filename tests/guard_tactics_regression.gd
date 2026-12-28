@@ -417,6 +417,32 @@ func check_at_his_back(arena: Node3D, agent: CharacterBody3D) -> void:
 	agent.global_position = home
 	await get_tree().physics_frame
 
+# A man sent to look at a noise keeps his eyes on the spot and glances to either
+# side: whoever threw it can walk up behind him.
+func check_looking_into_it(arena: Node3D, agent: CharacterBody3D) -> void:
+	var home := agent.global_position
+	agent.global_position = Vector3(30.0, 0.05, 30.0)
+	var man := add_guard(arena, "LookingIntoIt", "regular", Vector3(-12.0, 0.05, 12.0))
+	man.facing = Vector3.FORWARD
+	await get_tree().physics_frame
+	man.hear_noise(man.global_position + Vector3(0, 0, -0.3))
+	man.advance_search(0.1, man.global_position)
+	var arrived: Vector3 = man.facing
+	var widest := 0.0
+	var seconds := 0.0
+	var behind := true
+	while man.state == Guard.GuardState.SEARCH and seconds < 30.0:
+		man.advance_search(0.1, man.global_position)
+		seconds += 0.1
+		widest = maxf(widest, arrived.angle_to(man.facing))
+		behind = behind and man.open_to_takedown(man.global_position - arrived * 1.0)
+	check(seconds >= 6.0, "he spends a while over it (%.1f s)" % seconds)
+	check(widest > 0.3 and widest < 0.8, "he glances aside without turning round (%.2f rad)" % widest)
+	check(behind, "his back stays open for as long as he looks")
+	man.free()
+	agent.global_position = home
+	await get_tree().physics_frame
+
 func check_darkness(arena: Node3D, agent: CharacterBody3D) -> void:
 	var Darkness: Script = load("res://scripts/darkness.gd")
 	var lamp := OmniLight3D.new()
@@ -534,6 +560,7 @@ func check_arena() -> void:
 	var agent: CharacterBody3D = arena.get_node("Agent")
 	var mission: Node = arena.get_node("Mission")
 	await check_at_his_back(arena, agent)
+	await check_looking_into_it(arena, agent)
 	await check_darkness(arena, agent)
 	await check_torch(arena, agent)
 	check_zones()

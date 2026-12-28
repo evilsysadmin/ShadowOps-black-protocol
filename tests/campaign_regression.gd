@@ -6778,6 +6778,20 @@ func check_feast_crowd() -> void:
 	check(sentry.call("sees_player"), "and up close he is picked out")
 	var band := town.get_node("Band")
 	check(band.playing and town.get_node("Dancer1").get("dancing"), "the band plays and pairs dance")
+	var panel := VBoxContainer.new()
+	panel.set_script(preload("res://scripts/audio_settings.gd"))
+	add_child(panel)
+	var kept_music: float = GameSettings.music_volume
+	panel.music_slider.value = 0.0
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(is_zero_approx(GameSettings.music_volume) and not band.voice.playing and band.playing, "music at nothing is silent at once, and they play on")
+	panel.music_slider.value = 0.5
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(band.voice.playing, "and back as soon as it is turned up")
+	panel.music_slider.value = kept_music
+	panel.queue_free()
 	town.get_node("Pianist").call("hear_alarm", agent.global_position)
 	await get_tree().physics_frame
 	await get_tree().physics_frame

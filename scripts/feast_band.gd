@@ -38,3 +38,12 @@ func _physics_process(_delta: float) -> void:
 	var pianist := get_parent().get_node_or_null("Pianist")
 	if pianist != null and (int(pianist.get("mood")) != 0 or int(pianist.get("health")) <= 0):
 		set_playing(false)
+		return
+	# The slider is heard at once, down to silence and back.
+	var volume := GameSettings.music_volume * LOUDNESS
+	if volume <= 0.0:
+		voice.stop()
+		return
+	voice.volume_db = linear_to_db(volume)
+	if not voice.playing:
+		voice.play()

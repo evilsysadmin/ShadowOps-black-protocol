@@ -80,7 +80,7 @@ static func take(mission: Node) -> void:
 		"elapsed": mission.get("elapsed_seconds"), "announced": mission.get("alert_announced"),
 		"footage": copy(mission.get("footage")),
 		"log": log.get("entries").duplicate(true), "seen": log.get("seen").duplicate(),
-		"heat": Reputation.heat, "withheld": Reputation.withheld,
+		"heat": Reputation.heat, "withheld": Reputation.withheld, "blood": Reputation.blood,
 		"trace": mission.get("trace").snapshot(),
 	}
 
@@ -176,4 +176,5 @@ static func apply(mission: Node) -> void:
 	Reputation.ensure()
 	Reputation.heat = kept["heat"]
 	Reputation.withheld = kept["withheld"]
+	Reputation.blood = kept.get("blood", 0)
 	Reputation.save()

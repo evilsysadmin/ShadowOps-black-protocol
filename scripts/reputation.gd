@@ -15,11 +15,25 @@ const NAMES := ["Quiet", "Noticed", "Noticed", "Loud", "Loud", "Notorious", "Not
 static var loaded := false
 static var heat := 0
 static var withheld := 0
+# The dead he leaves behind, whether or not anybody came: a name of its own.
+const MAX_BLOOD := 20
+const BLOOD_PER_CLEAN_JOB := 2
+static var blood := 0
+
+# What a client still pays for work that left bodies.
+static func body_factor(kills: int, massacre: bool) -> float:
+	return 0.25 if massacre else 1.0 - minf(0.15 * float(kills), 0.6)
+
+static func brute_name(value: int) -> String:
+	if value <= 0:
+		return ""
+	return "Heavy-handed" if value < 3 else ("Brute" if value < 8 else "Killer")
 
 static func load_saved() -> void:
 	loaded = true
 	heat = 0
 	withheld = 0
+	blood = 0
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
 		return
@@ -29,6 +43,9 @@ static func load_saved() -> void:
 		heat = clampi(stored_heat, 0, MAX_HEAT)
 	if stored_withheld is int:
 		withheld = maxi(0, stored_withheld)
+	var stored_blood: Variant = config.get_value("reputation", "blood", 0)
+	if stored_blood is int:
+		blood = clampi(stored_blood, 0, MAX_BLOOD)
 
 static func ensure() -> void:
 	if not loaded:
@@ -38,6 +55,7 @@ static func save() -> bool:
 	var config := ConfigFile.new()
 	config.set_value("reputation", "heat", heat)
 	config.set_value("reputation", "withheld", withheld)
+	config.set_value("reputation", "blood", blood)
 	return config.save(SAVE_PATH) == OK
 
 static func cut_for(value: int) -> float:
@@ -56,18 +74,23 @@ static func held_back() -> int:
 # Killing guards who carried no gun is talked about too.
 const MAX_UNARMED_NOISE := 4
 
-static func settle(response: int, dead_civilians: int, alerted: bool, fee: int, unarmed := 0) -> Dictionary:
+static func settle(response: int, dead_civilians: int, alerted: bool, fee: int, unarmed := 0, kills := 0, massacre := false) -> Dictionary:
 	ensure()
 	var before := heat
-	var noise := response + dead_civilians * 2 + mini(unarmed, MAX_UNARMED_NOISE)
+	# A killing is talked about even when nobody came for it.
+	var noise := response + dead_civilians * 2 + mini(unarmed + kills, MAX_UNARMED_NOISE)
+	if kills + dead_civilians > 0:
+		blood = mini(MAX_BLOOD, maxi(blood + kills + dead_civilians, 3 if massacre else 0))
+	elif fee > 0:
+		blood = maxi(0, blood - BLOOD_PER_CLEAN_JOB)
 	if noise > 0:
 		heat = mini(MAX_HEAT, heat + noise)
 	elif not alerted and fee > 0:
 		heat = maxi(0, heat - 1)
-	var cut := roundi(float(fee) * cut_for(heat))
+	var cut := roundi(float(fee) * (1.0 - body_factor(kills, massacre) * (1.0 - cut_for(heat))))
 	withheld += cut
 	save()
-	return {"before": before, "after": heat, "cut": cut, "unarmed": unarmed}
+	return {"before": before, "after": heat, "cut": cut, "unarmed": unarmed, "kills": kills, "massacre": massacre}
 
 static func debrief_line(change: Dictionary) -> String:
 	var after := int(change["after"])
@@ -75,7 +98,10 @@ static func debrief_line(change: Dictionary) -> String:
 	if after == 0 and int(change["before"]) == 0:
 		return ""
 	var line := "Reputation: %s" % name_for(after)
-	if int(change.get("unarmed", 0)) > 0:
+	if int(change.get("kills", 0)) > 0:
+		line += " · known as a %s" % brute_name(blood).to_lower() if brute_name(blood) != "Heavy-handed" else " · known as heavy-handed"
+		line += " — you killed everyone" if bool(change.get("massacre", false)) else " — you left %d dead" % int(change["kills"])
+	elif int(change.get("unarmed", 0)) > 0:
 		line += " — you shot unarmed men"
 	elif after > int(change["before"]):
 		line += " — word of this gets around"

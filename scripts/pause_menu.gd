@@ -21,9 +21,15 @@ func _ready() -> void:
 	overlay.color = Color(0.015, 0.03, 0.04, 0.96)
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Scrolls if a screen is ever too small: nothing here may be out of reach.
+	var scroll := ScrollContainer.new()
+	scroll.name = "PauseScroll"
+	overlay.add_child(scroll)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
-	overlay.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
 	var frame := PanelContainer.new()
 	var frame_style := FieldHud.surface(FieldHud.ACCENT, 0.97)
 	frame_style.content_margin_left = 26.0
@@ -32,10 +38,15 @@ func _ready() -> void:
 	frame_style.content_margin_bottom = 22.0
 	frame.add_theme_stylebox_override("panel", frame_style)
 	center.add_child(frame)
+	# Keys on the left, settings and the ways out on the right: side by side they
+	# fit a wide screen, which one long column did not.
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 28)
+	frame.add_child(columns)
 	var panel := VBoxContainer.new()
-	panel.custom_minimum_size.x = 520
+	panel.custom_minimum_size.x = 460
 	panel.add_theme_constant_override("separation", 12)
-	frame.add_child(panel)
+	columns.add_child(panel)
 	var eyebrow := Label.new()
 	eyebrow.text = "SHADOWOPS / FIELD"
 	eyebrow.add_theme_font_size_override("font_size", 14)
@@ -81,7 +92,11 @@ func _ready() -> void:
 			action.add_theme_font_size_override("font_size", 15)
 			action.add_theme_color_override("font_color", FieldHud.TEXT)
 			keys.add_child(action)
-		panel.add_child(HSeparator.new())
+		var controls := VBoxContainer.new()
+		controls.custom_minimum_size.x = 520
+		controls.add_theme_constant_override("separation", 12)
+		columns.add_child(controls)
+		panel = controls
 	var audio := VBoxContainer.new()
 	audio.set_script(preload("res://scripts/audio_settings.gd"))
 	panel.add_child(audio)

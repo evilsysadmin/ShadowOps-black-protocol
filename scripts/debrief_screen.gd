@@ -80,7 +80,7 @@ func draw_side(at: Vector2) -> void:
 			if lit:
 				canvas.draw_rect(Rect2(row.position, Vector2(4, row.size.y)), ROUTE)
 				text(Vector2(at.x + 16, y + 30), str(FieldRecords.NAMES[tier]), 28, ROUTE, true)
-				text(Vector2(at.x + 16, y + 49), str(FieldRecords.HINTS[tier]), 13, FieldHud.TEXT)
+				text(Vector2(at.x + 16, y + 49), str(facts.get("hint", FieldRecords.HINTS[tier])), 13, FieldHud.TEXT)
 				draw_score(Vector2(at.x + SIDE - 130.0, y))
 			else:
 				text(Vector2(at.x + 16, y + 21), str(FieldRecords.NAMES[tier]), 15, Color(0.45, 0.52, 0.56), true)

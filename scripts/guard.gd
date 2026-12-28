@@ -151,6 +151,14 @@ var bark_turn := 0
 const COVER_RUN := 2.8
 const PEEK_PACE := 2.0
 const RADIO_TIME := 1.5
+# A man with a baton calls the police on his own phone, and only for real
+# trouble: it takes him this long, and anyone who reaches him stops it.
+const PHONE_SECONDS := 7.0
+const PHONE_BROKEN_BY := 2.6
+var phoning := 0.0
+var gesture_before_phone := ""
+# He heard a shot, or was shot and lived: something he can tell the police.
+var knows_gunfire := false
 const COVER_LIMIT := 25.0
 # How far a man standing in the light is made out: by a guard fighting, hunting
 # or going about his round. In shadow the second set applies.
@@ -447,6 +455,8 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0.0
 		weapon_up = true
 		face_player()
+	elif phoning > 0.0:
+		advance_phone(delta, visible)
 	elif disarmed:
 		advance_disarmed(delta, visible)
 	elif state == GuardState.COVER:
@@ -473,7 +483,7 @@ func _physics_process(delta: float) -> void:
 	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
 	set_ducked(ducking)
 	body.baton_swing = 0.0 if swing < 0.0 else 1.0 - swing / swing_time
-	body.baton_out = baton and not disarmed and state in [GuardState.ALERT, GuardState.SEARCH]
+	body.baton_out = baton and phoning <= 0.0 and not disarmed and state in [GuardState.ALERT, GuardState.SEARCH]
 	body.animate_pose(delta, actual_speed, ducking, not baton and startled <= 0.0 and not disarmed and ((state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up))
 	update_status()
 
@@ -973,6 +983,7 @@ func revive() -> bool:
 	return true
 
 func fall(incoming_world: Vector3) -> void:
+	hang_up()
 	health = 0
 	state = GuardState.DOWN
 	keying = false
@@ -1296,7 +1307,12 @@ func advance_body_report(delta: float) -> void:
 		return
 	body_report_remaining = maxf(0.0, body_report_remaining - delta)
 	if body_report_remaining <= 0.0 and is_instance_valid(reported_body) and is_instance_valid(mission) and not radio_broken:
-		mission.call("raise_external_alarm", reported_body.global_position, "DISPATCH / Civilian down, shots fired. All units." if reported_body.is_in_group("civilian_down") else "DISPATCH / Officer down. All units.")
+		var words := "DISPATCH / Civilian down, shots fired. All units." if reported_body.is_in_group("civilian_down") else "DISPATCH / Officer down. All units."
+		if baton:
+			words = "SECURITY / Man down! Somebody is in here."
+		# Somebody left lying there is trouble enough to phone about.
+		mission.set("body_found", true)
+		mission.call("raise_external_alarm", reported_body.global_position, words)
 		var away := global_position - reported_body.global_position
 		away.y = 0.0
 		scene_post = reported_body.global_position + (away.normalized() if away.length() > 0.1 else Vector3.RIGHT) * 2.2
@@ -1661,6 +1677,7 @@ var wound_side := 0.0
 func receive_zone_hit(amount: int, zone: int, incoming_world: Vector3) -> void:
 	if health <= 0:
 		return
+	knows_gunfire = true
 	# A head shot kills whatever the round is worth: soft or worn ammunition that
 	# rounds to no damage elsewhere on the body still ends it here.
 	if zone == HitZones.Zone.HEAD:
@@ -1715,6 +1732,7 @@ func stagger() -> void:
 
 # He is hit and still standing.
 func react_to_hit(incoming_world: Vector3) -> void:
+	hang_up()
 	stagger()
 	swing = -1.0
 	var local_travel := body.global_transform.basis.inverse() * incoming_world
@@ -1749,6 +1767,9 @@ func update_status() -> void:
 	if health == 0:
 		status.text = "DOWN"
 		status.modulate = Color(0.55, 0.65, 0.65)
+	elif phoning > 0.0:
+		status.text = "ON THE PHONE"
+		status.modulate = Color(0.55, 0.75, 1.0)
 	elif state == GuardState.COVER:
 		status.text = rank_prefix() + ("CALLING IT IN" if keying else ("LEANING OUT" if tactic == Tactic.PEEK else "TAKING COVER"))
 		status.modulate = Color(1.0, 0.42, 0.22)
@@ -2087,6 +2108,46 @@ func face_toward(point: Vector3) -> void:
 	if direction.length_squared() > 0.01:
 		facing = direction.normalized()
 
+# --- Telephone --------------------------------------------------------------
+
+func start_phone() -> void:
+	gesture_before_phone = body.gesture
+	body.gesture = "phone"
+	phoning = PHONE_SECONDS
+	keying = false
+	swing = -1.0
+	route.clear()
+	say("I'M CALLING THE COPS!", 2.6)
+	update_status()
+
+func hang_up() -> void:
+	if phoning <= 0.0:
+		return
+	phoning = 0.0
+	body.gesture = gesture_before_phone
+	update_status()
+
+func advance_phone(delta: float, visible: bool) -> void:
+	velocity.x = 0.0
+	velocity.z = 0.0
+	weapon_up = false
+	# With the agent on top of him he has something better to do with his hands.
+	if visible and gap_to_agent() <= PHONE_BROKEN_BY:
+		hang_up()
+		return
+	if visible:
+		face_player()
+	phoning -= delta
+	if phoning > 0.0:
+		return
+	phoning = 0.0
+	body.gesture = gesture_before_phone
+	var police: Node = mission.get("police") if is_instance_valid(mission) else null
+	if police != null:
+		police.call("phoned")
+	say("THEY'RE ON THEIR WAY!", 2.6)
+	update_status()
+
 # --- Radio ----------------------------------------------------------------
 
 func advance_radio(delta: float) -> void:
@@ -2114,7 +2175,10 @@ func advance_radio(delta: float) -> void:
 		return
 	keying = true
 	radio_remaining = RADIO_TIME
-	speak("radio")
+	if baton:
+		say("OI! OVER HERE!", 2.4)
+	else:
+		speak("radio")
 
 # Backup was called: go and see, cautiously. Not a sighting of the agent.
 func answer_backup(at: Vector3) -> void:
@@ -2168,7 +2232,10 @@ func advance_speech(delta: float) -> void:
 func hear_gunfire(at: Vector3) -> bool:
 	if not tactics:
 		return hear_noise(at)
-	if health <= 0 or watching or state == GuardState.ALERT:
+	if health <= 0:
+		return false
+	knows_gunfire = true
+	if watching or state == GuardState.ALERT:
 		return false
 	note_shot()
 	if state == GuardState.COVER:
@@ -2181,9 +2248,15 @@ func hear_gunfire(at: Vector3) -> bool:
 func hear_distant_gunfire(at: Vector3) -> bool:
 	if not tactics:
 		return false
-	if health <= 0 or watching or state == GuardState.ALERT:
+	if health <= 0:
+		return false
+	if watching or state == GuardState.ALERT:
+		knows_gunfire = true
 		return false
 	note_shot()
+	# One far bang could be anything; the second is a shot.
+	if shots_heard >= 2 or ever_alerted:
+		knows_gunfire = true
 	if state == GuardState.COVER:
 		keep_down(at)
 		return true

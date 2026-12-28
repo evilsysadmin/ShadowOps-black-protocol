@@ -507,7 +507,7 @@ func advance_exposed(delta: float, visible: bool) -> void:
 		velocity.z = 0.0
 		face_player()
 		# The beam finds a crouched man as fast as a standing one.
-		update_detection(delta, bool(player.get("crouched")) and not torch_on_agent())
+		update_detection(delta, bool(player.get("crouched")) and not torch_flushes())
 		if state == GuardState.ALERT:
 			if consider_cover(delta):
 				return
@@ -831,7 +831,7 @@ func update_detection(delta: float, player_crouched: bool) -> void:
 	if state == GuardState.ALERT or (state == GuardState.SEARCH and search_from_alert):
 		enter_alert(false)
 		return
-	var murk := Darkness.NOTICE if agent_shadowed() and not torch_on_agent() else 1.0
+	var murk := Darkness.NOTICE if agent_shadowed() and not torch_flushes() else 1.0
 	# With shots in his ears he is looking for whoever fired them.
 	var keyed_up := 2.5 if shots_heard > 0 else 1.0
 	if agent_disguised() and not knows_him():
@@ -1669,12 +1669,12 @@ func sees_player() -> bool:
 	var keen := float(profile["sight"]) * on_edge()
 	var sight_range := SIGHT_FIGHT if fighting else SIGHT_HUNT if hunting else (SIGHT_ROUND_LOW if crouching else SIGHT_ROUND) * keen
 	# Darkness only ever shortens it, so out of range needs no look at the lamps.
-	if offset.length() > maxf(sight_range, GuardTorch.REACH):
+	if offset.length() > maxf(sight_range, GuardTorch.SEES):
 		return false
 	if agent_shadowed():
 		sight_range = (DARK_FIGHT if fighting else DARK_HUNT if hunting else DARK_ROUND * keen) * (DARK_LOW if crouching else 1.0)
 	if torch != null and torch.covers(offset, facing):
-		sight_range = maxf(sight_range, GuardTorch.REACH)
+		sight_range = maxf(sight_range, GuardTorch.SEES)
 	if offset.length() > sight_range:
 		return false
 	var horizontal := Vector3(offset.x, 0, offset.z)
@@ -1737,6 +1737,10 @@ func agent_shadowed() -> bool:
 
 func torch_on_agent() -> bool:
 	return torch != null and torch.covers(player.global_position - global_position, facing)
+
+# Full in the beam: caught, crouched or not, as if the lights were on.
+func torch_flushes() -> bool:
+	return torch_on_agent() and gap_to_agent() <= GuardTorch.FLUSHES
 
 func receive_hit(amount: int) -> void:
 	receive_hit_from(amount, Vector3.ZERO)

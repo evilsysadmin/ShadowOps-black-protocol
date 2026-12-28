@@ -4,6 +4,10 @@ const Kinds = preload("res://scripts/material_kinds.gd")
 # searching; whoever stands in the beam is seen, crouched or not.
 
 const REACH := 13.0
+# How far down the beam its bearer makes anybody out, and how near the light
+# gives a crouching man away: past that it is too thin to do either well.
+const SEES := 9.0
+const FLUSHES := 6.0
 const HALF_ANGLE := 0.40
 const MOUNT := Vector3(-0.17, 1.36, -0.22)
 # A spot counts as dark when no lamp has it within this share of its range.
@@ -155,6 +159,6 @@ func in_dark(level: Node, at: Vector3) -> bool:
 # True when a point this far from the guard falls inside the lit beam.
 func covers(offset: Vector3, facing: Vector3) -> bool:
 	var flat := Vector3(offset.x, 0, offset.z)
-	if not lit or flat.length() > REACH or flat.length() < 0.1:
+	if not lit or flat.length() > SEES or flat.length() < 0.1:
 		return false
 	return facing.dot(flat.normalized()) >= cos(HALF_ANGLE)

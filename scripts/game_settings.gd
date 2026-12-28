@@ -9,6 +9,10 @@ var music_volume := 0.6
 # resolution (the HUD stays sharp), no edge smoothing, no bloom.
 var light_graphics := false
 const LIGHT_SCALE := 0.75
+# Light graphics with the jagged edges taken off: the half-way choice for a
+# machine that stutters at full quality. Bloom and the rest stay off.
+var smooth_edges := false
+const SMOOTH_SCALE := 0.85
 # How far the view turns for the same movement of a mouse or a thumb.
 var look_sensitivity := 1.0
 const LOOK_MIN := 0.3
@@ -51,6 +55,7 @@ func _ready() -> void:
 			light_graphics = config.get_value("video", "light_graphics", false) == true
 		else:
 			light_graphics = integrated_gpu()
+		smooth_edges = config.get_value("video", "smooth_edges", false) == true
 	else:
 		light_graphics = integrated_gpu()
 	cheap_text_shadows()
@@ -127,6 +132,13 @@ func save_light_graphics(on: bool) -> bool:
 	apply_graphics()
 	return true
 
+func save_smooth_edges(on: bool) -> bool:
+	if not store("video", "smooth_edges", on):
+		return false
+	smooth_edges = on
+	apply_graphics()
+	return true
+
 func save_look_sensitivity(value: float) -> bool:
 	if not is_finite(value):
 		return false
@@ -173,9 +185,11 @@ func apply_graphics() -> void:
 		return
 	# Phones are always drawn light, whatever the switch says.
 	var touch := get_node_or_null("/root/TouchControls")
-	var thrifty: bool = light_graphics or (touch != null and touch.get("active") == true)
-	get_tree().root.msaa_3d = Viewport.MSAA_DISABLED if thrifty else Viewport.MSAA_2X
-	get_tree().root.scaling_3d_scale = LIGHT_SCALE if thrifty else 1.0
+	var handheld: bool = touch != null and touch.get("active") == true
+	var thrifty: bool = light_graphics or handheld
+	var smoothed: bool = smooth_edges and not handheld
+	get_tree().root.msaa_3d = Viewport.MSAA_DISABLED if thrifty and not smoothed else Viewport.MSAA_2X
+	get_tree().root.scaling_3d_scale = (SMOOTH_SCALE if smoothed else LIGHT_SCALE) if thrifty else 1.0
 	Engine.physics_ticks_per_second = LIGHT_TICKS if thrifty else FULL_TICKS
 	for node in get_tree().root.find_children("*", "WorldEnvironment", true, false):
 		var world := node as WorldEnvironment

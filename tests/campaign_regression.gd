@@ -1063,6 +1063,8 @@ func run_regression() -> void:
 		check(not GameSettings.light_graphics and get_tree().root.msaa_3d == Viewport.MSAA_2X, "graphics start at full quality")
 		check(GameSettings.save_light_graphics(true) and GameSettings.light_graphics and get_tree().root.msaa_3d == Viewport.MSAA_DISABLED, "light graphics switch off edge smoothing at once")
 		check(is_equal_approx(get_tree().root.scaling_3d_scale, GameSettings.LIGHT_SCALE), "light graphics draw the 3D view smaller")
+		check(GameSettings.save_smooth_edges(true) and get_tree().root.msaa_3d == Viewport.MSAA_2X and is_equal_approx(get_tree().root.scaling_3d_scale, GameSettings.SMOOTH_SCALE), "smooth edges are the half-way choice on light graphics")
+		check(GameSettings.save_smooth_edges(false) and get_tree().root.msaa_3d == Viewport.MSAA_DISABLED, "and come off again")
 		var live_world := WorldEnvironment.new()
 		live_world.environment = Environment.new()
 		live_world.environment.glow_enabled = true

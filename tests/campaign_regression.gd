@@ -1172,6 +1172,7 @@ func run_regression() -> void:
 	await check_bodies_hidden()
 	check_score()
 	await check_windows()
+	await check_cars_leave_a_way()
 	await check_entry_traces()
 	await check_quiet_contracts()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -2489,6 +2490,28 @@ func check_entry_traces() -> void:
 		check(watch.call("open_traces").size() == 1, "a picked door left open is a trace too")
 		door["by_player"] = false
 		check(watch.call("open_traces").is_empty(), "and closing it removes it")
+	house.queue_free()
+	await get_tree().process_frame
+
+# In the casino yard the cars used to take the exit and the only lane to it.
+func check_cars_leave_a_way() -> void:
+	const NavGrid = preload("res://scripts/nav_grid.gd")
+	var house: Node = load("res://scenes/casino.tscn").instantiate()
+	add_child(house)
+	for i in 3:
+		await get_tree().physics_frame
+	var mission := house.get_node("Mission")
+	var police: Node = mission.get("police")
+	var agent := house.get_node("Agent") as CharacterBody3D
+	agent.global_position = Vector3(-20.0, 0.05, 22.0)
+	var navigator = NavGrid.for_level(police.call("level"))
+	var from: Vector2i = navigator.free_cell(agent.global_position)
+	var out: Vector2i = navigator.free_cell(mission.get("exit_point"))
+	check(not navigator.grid.get_id_path(from, out).is_empty(), "casino: there is a way out to begin with")
+	for kind in ["police", "swat", "soldier"]:
+		police.call("send_wave", kind)
+	check(not (police.get("cars") as Array).is_empty(), "casino: the vehicles still find somewhere to park")
+	check(not navigator.grid.get_id_path(from, out).is_empty(), "casino: and leave a way between him and the exit")
 	house.queue_free()
 	await get_tree().process_frame
 
@@ -4730,6 +4753,40 @@ func check_melee(hotel: Node) -> void:
 	agent.set("health", kept_health)
 	await get_tree().process_frame
 
+# Hauling him up to a shut door: E opens it and he is still in hand.
+func check_haul_through_door(mission: Node, agent: CharacterBody3D, sentry: CharacterBody3D) -> void:
+	var doors: Node = mission.get_node("Doors")
+	var haul = mission.get("drag")
+	var list: Array = doors.get("doors")
+	check(not list.is_empty(), "the hotel has a door to haul him through")
+	if list.is_empty():
+		return
+	var door: Dictionary = list[0]
+	var before := door.duplicate()
+	var stood := agent.global_position
+	door["locked"] = false
+	door["by_player"] = false
+	door["open"] = 0.0
+	agent.global_position = door["at"]
+	sentry.show()
+	sentry.set("stashed", false)
+	sentry.global_position = agent.global_position + Vector3(0.0, 0.0, 1.0)
+	check(haul.grab(sentry), "the body is in hand at the door")
+	var captured: bool = mission.get("assume_pointer_captured")
+	mission.set("assume_pointer_captured", true)
+	mission.set("interact_requested", true)
+	mission.call("_physics_process", 0.016)
+	check(haul.active() and bool(door["by_player"]), "E at a shut door opens it and keeps hold of him")
+	door["open"] = 1.0
+	mission.set("interact_requested", true)
+	mission.call("_physics_process", 0.016)
+	check(not haul.active(), "with the door open E puts him down")
+	door.merge(before, true)
+	mission.set("assume_pointer_captured", captured)
+	mission.set("interact_requested", false)
+	agent.set("dragging", false)
+	agent.global_position = stood
+
 func check_body_drag(hotel: Node) -> void:
 	var drag_script = preload("res://scripts/body_drag.gd")
 	var level_map_script = preload("res://scripts/level_map.gd")
@@ -4783,6 +4840,7 @@ func check_body_drag(hotel: Node) -> void:
 	drag.release()
 	check(not drag.active(), "dropping the body lets go")
 	check(mission.get("drag") != null and not bool(agent.get("dragging")), "the mission owns the drag and the agent walks free by default")
+	check_haul_through_door(mission, agent, sentry)
 	for level_name in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town", "embassy"]:
 		var level_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % level_name))
 		check(level_json.get("stashes", []).size() >= 2, level_name + " has cupboards for bodies")

@@ -26,6 +26,8 @@ const CARS := 2
 # How near to him a vehicle may pull up, and how near if he would watch it appear.
 const CLOSEST_PARKING := 9.0
 const IN_VIEW_PARKING := 18.0
+# How far round a car to look for what it would cut off.
+const PARKING_LOOK := 4.0
 const OFFICERS_PER_CAR := 2
 # What each kind of response arrives in, and how many it brings.
 const WAVES := {
@@ -441,12 +443,16 @@ func parking_spots(navigator, wanted: int) -> Array[Dictionary]:
 	var origin := way_in()
 	origin.y = 0.0
 	var home: Vector2i = navigator.free_cell(player.global_position)
+	# The floor as it was, to put back: the chosen spots are only tried on here.
+	var tried: Array[Dictionary] = []
+	var keep: Array[Vector2i] = [home, navigator.free_cell(mission.get("exit_point"))]
 	# Nobody should pop into existence in front of him: first out of his sight or
 	# well away, and only if the site has no such room, anywhere not on top of him.
 	for careful in [true, false]:
 		for ring in range(2, 24):
 			for step in 24:
 				if found.size() >= wanted:
+					unpark(navigator, tried)
 					return found
 				var angle := TAU * float(step) / 24.0
 				var at := origin + Vector3(sin(angle), 0, cos(angle)) * float(ring) * 1.5
@@ -469,10 +475,70 @@ func parking_spots(navigator, wanted: int) -> Array[Dictionary]:
 					shape.size = Vector3(half.x * 2.0 + 0.4, 1.4, half.y * 2.0 + 0.4)
 					room.shape = shape
 					room.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.0, 0))
-					if space.intersect_shape(room, 1).is_empty():
+					if space.intersect_shape(room, 1).is_empty() and park_leaving_a_way(navigator, at, half, keep, tried):
 						found.append({"at": at, "yaw": yaw})
 						break
+	unpark(navigator, tried)
 	return found
+
+# Blocks the floor under a car there, unless that would cut apart floor that was
+# one stretch (the only lane, a doorway, the way out). False leaves it as it was.
+func park_leaving_a_way(navigator, at: Vector3, half: Vector2, keep: Array[Vector2i], tried: Array[Dictionary]) -> bool:
+	var grid: AStarGrid2D = navigator.grid
+	var reach := half + Vector2(PARKING_LOOK, PARKING_LOOK)
+	var spacing := grid.cell_size.x
+	var from := Vector2i(floori((at.x - reach.x - grid.offset.x) / spacing), floori((at.z - reach.y - grid.offset.y) / spacing))
+	var to := Vector2i(floori((at.x + reach.x - grid.offset.x) / spacing), floori((at.z + reach.y - grid.offset.y) / spacing))
+	var window := Rect2i(from, to - from + Vector2i.ONE).intersection(grid.region)
+	var was := {}
+	for x in range(window.position.x, window.end.x):
+		for y in range(window.position.y, window.end.y):
+			was[Vector2i(x, y)] = grid.is_point_solid(Vector2i(x, y))
+	var before := stretches(grid, window)
+	navigator.block(at, half)
+	var after := stretches(grid, window)
+	# Every stretch that reaches the edge of the window, or holds him or the way
+	# out, must still be a single one.
+	var became := {}
+	for cell: Vector2i in before:
+		var edge: bool = cell.x == window.position.x or cell.y == window.position.y or cell.x == window.end.x - 1 or cell.y == window.end.y - 1
+		if not edge and not cell in keep:
+			continue
+		var cut: bool = not after.has(cell) and cell in keep
+		if after.has(cell):
+			cut = became.get_or_add(before[cell], after[cell]) != after[cell]
+		if cut:
+			unpark(navigator, [was])
+			return false
+	tried.append(was)
+	return true
+
+# Cell -> number of the stretch of free floor it is on, looking only inside the window.
+static func stretches(grid: AStarGrid2D, window: Rect2i) -> Dictionary:
+	var number := {}
+	var count := 0
+	for x in range(window.position.x, window.end.x):
+		for y in range(window.position.y, window.end.y):
+			var first := Vector2i(x, y)
+			if number.has(first) or grid.is_point_solid(first):
+				continue
+			count += 1
+			number[first] = count
+			var open: Array[Vector2i] = [first]
+			while not open.is_empty():
+				var here: Vector2i = open.pop_back()
+				for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					var next := here + step
+					if window.has_point(next) and not number.has(next) and not grid.is_point_solid(next):
+						number[next] = count
+						open.append(next)
+	return number
+
+static func unpark(navigator, tried: Array) -> void:
+	for i in range(tried.size() - 1, -1, -1):
+		var was: Dictionary = tried[i]
+		for cell: Vector2i in was:
+			navigator.grid.set_point_solid(cell, was[cell])
 
 # Whether he could see the vehicle, or whoever steps out beside it.
 func in_view(space: PhysicsDirectSpaceState3D, at: Vector3) -> bool:

@@ -179,6 +179,16 @@ func nearest(from: Vector3) -> int:
 func has_key(door: Dictionary) -> bool:
 	return Inventory.has_key(str(door["key"]))
 
+# A shut door in reach that E would open as it is: not locked, or he has the key.
+func opens_for(from: Vector3) -> bool:
+	var index := nearest(from)
+	if index < 0:
+		return false
+	var door := doors[index]
+	if float(door["open"]) > 0.5 or bool(door["by_player"]):
+		return false
+	return not bool(door["locked"]) or has_key(door)
+
 # A shut door closer to him than a spot: E at the two of them means the door.
 func nearer_than(from: Vector3, spot: Vector3) -> bool:
 	var index := nearest(from)

@@ -59,6 +59,8 @@ const BodyLoot = preload("res://scripts/body_loot.gd")
 const LootPanel = preload("res://scripts/loot_panel.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 var drag := BodyDrag.new()
+# Seconds after a theft before anybody misses what went.
+var noticed_in := 40.0
 var melee := Melee.new()
 var melee_requested := ""
 var knives := KitchenKnives.new()
@@ -748,6 +750,7 @@ func _physics_process(delta: float) -> void:
 		return
 	elapsed_seconds += delta
 	advance_autosave(delta)
+	advance_loss(delta)
 	incident_log.observe(elapsed_seconds, get_parent())
 	trace.advance(delta, get_parent(), player)
 	if stage != Stage.RECOVER or alert_announced or bool(player.get("aiming")) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or interact_requested:
@@ -827,6 +830,10 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 	var cupboard := drag.stash_near(player.global_position, stash_entries) if drag.active() else Vector3.INF
 	var boot := drag.stash_near(player.global_position, boot_entries) if drag.active() and cupboard == Vector3.INF else Vector3.INF
+	# A man wanted alive goes in the van at the way out and nowhere else.
+	if drag.active() and drag.carried == contract_target() and Jobs.kind_of(operation_id) == "kidnap":
+		cupboard = Vector3.INF
+		boot = exit_point if can_reach(exit_point) else Vector3.INF
 	if not is_instance_valid(mark) and interact_requested and pointer_captured() and (drag.active() or body_target != null):
 		if drag.active():
 			if cupboard != Vector3.INF or boot != Vector3.INF:
@@ -858,7 +865,7 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 		reachable = false
 	elif drag.active():
-		prompt.text = "[E] Stash body" if cupboard != Vector3.INF else ("[E] Load body into the back" if boot != Vector3.INF else "[E] Drop body")
+		prompt.text = "[E] Stash body" if cupboard != Vector3.INF else (("[E] Load him into the van" if drag.carried == contract_target() else "[E] Load body into the back") if boot != Vector3.INF else "[E] Drop body")
 		interact_requested = false
 		reachable = false
 	elif body_target != null and not reachable:
@@ -1522,6 +1529,9 @@ func follow_contract() -> void:
 	var mark := contract_target()
 	if mark == null or stage != Stage.RECOVER:
 		return
+	if Jobs.kind_of(operation_id) == "kidnap":
+		follow_snatch(mark)
+		return
 	if int(mark.get("health")) <= 0:
 		if get_parent().has_node("Surveillance"):
 			failure_reason = "They wanted him breathing"
@@ -1533,6 +1543,35 @@ func follow_contract() -> void:
 	intel.global_position = intel_point
 	# The overlay marks him; the thing-on-a-desk marker would sit on top of it.
 	intel.hide()
+
+# Wanted alive: asleep, hauled to the way out and loaded.
+func follow_snatch(mark: Node3D) -> void:
+	if int(mark.get("health")) > 0:
+		intel_point = mark.global_position + Vector3(0, 2.35, 0)
+		intel.global_position = intel_point
+		intel.hide()
+		return
+	if not mark.has_meta("knocked") or mark.has_meta("strangled") or mark.has_meta("stabbed"):
+		failure_reason = "They wanted him alive"
+		agent_incapacitated()
+		return
+	if bool(mark.get("stashed")):
+		mark_done("AGENT / %s is in the van. Go." % mark_name())
+		return
+	intel.hide()
+	exit.show()
+
+# Theft does not stay secret for long.
+func advance_loss(delta: float) -> void:
+	if stage != Stage.EXTRACT or noticed_in <= 0.0 or Jobs.kind_of(operation_id) != "steal":
+		return
+	noticed_in -= delta
+	if noticed_in > 0.0:
+		return
+	show_radio("AGENT / They have noticed it is gone.")
+	for member in security_roster():
+		if member.has_method("investigate_alarm"):
+			member.call("investigate_alarm", Jobs.offer(operation_id)["at"])
 
 func mark_name() -> String:
 	return str(Jobs.offer(operation_id)["mark"]) if Jobs.is_job(operation_id) else "Ferrant"

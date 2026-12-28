@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'dirty-work-contracts',kind:'new',text:'Contratos nuevos en el tablón: robar, colocar pruebas y secuestrar a alguien vivo. Garrote y cuchillo ya funcionan sobre el objetivo.'},
  {id:'false-faces-and-witnesses',kind:'new',text:'Gafas, bigote, barba, peluca y pasamontañas (tecla J). Quien te vea la cara puede describirte, salvo que lo convenzas a punta de pistola.'},
  {id:'reload-keeps-your-place',kind:'fix',text:'Recargar o cerrar la pestaña ya no te deja sin partida: «Continue» vuelve a la misión por donde ibas.'},
  {id:'bodies-cost',kind:'improvement',text:'Matar guardias recorta la paga y te da fama de bruto, aunque nadie se entere. Cargártelos a todos es una chapuza. Noquear no cuenta.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'wire-and-blade',kind:'new',text:'Garrote (tecla 1) y puñal (tecla 2) se compran en la armería; de salida solo puedes noquear.'},
  {id:'kitchen-knives',kind:'new',text:'En las cocinas hay cuchillos que puedes llevarte: sirven para ese trabajo y salen gratis.'},
  {id:'knocked-not-dead',kind:'new',text:'E solo noquea: si otro guardia encuentra al noqueado y nadie lo impide, lo reanima. Escóndelo.'},
- {id:'drag-by-the-wrists',kind:'improvement',text:'Arrastrar cuerpos se ve como debe: el agente tira de las muñecas andando hacia atrás y deja el cuerpo tumbado al soltarlo.'},
 ]);

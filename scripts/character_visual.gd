@@ -186,6 +186,13 @@ const FACES := 4
 # Heads nobody else is issued: the agent's, the handler's and the supplier's.
 const OWN_FACES := {"agent": "4", "handler": "5", "rook": "6"}
 const WOMEN := ["clerk"]
+const HAIR_EASE := 1.035
+
+# The staff are women; so is a share of the guests, by name.
+static func is_woman(kind: String, who: String) -> bool:
+	if kind in WOMEN:
+		return true
+	return kind == "guest" and who != "" and (who.contains("Widow") or trait_of(who, "woman", 5) < 2)
 # The skins that suit each of the four heads.
 const FACE_SKINS := [[0, 1, 5], [3, 4, 3], [5, 1, 0], [0, 2, 1]]
 # Who wears a helmet, and which of them fight in camouflage.
@@ -210,7 +217,8 @@ const LOOKS := {
 	"guard": {"drop": [], "add": [], "limb_add": [], "skin": Color(0.46, 0.30, 0.22)},
 	"clerk": {"drop": [], "add": ["Bun", "NameBadge"], "limb_add": [],
 		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
-	"guest": {"drop": ["Tie", "PocketL", "PocketR", "ShirtCollar", "JacketCollar"], "add": ["CoatSkirt", "CoatBelt", "Scarf", "ScarfEnd"], "limb_add": [],
+	# No tie and an open neck: the contract's man is the one in a full suit.
+	"guest": {"drop": ["Tie", "PocketL", "PocketR"], "add": [], "limb_add": [],
 		"skin": Color(0.64, 0.46, 0.36), "hair": Color(0.36, 0.34, 0.31)},
 	# A contract's man: the full suit, so he reads at a glance among coats and waistcoats.
 	"collector": {"drop": [], "add": [], "limb_add": [],
@@ -246,7 +254,7 @@ static func persona_style(kind: String, who: String) -> Dictionary:
 		hair = HAIRS[trait_of(who, "hair", 2)]
 	style["hair"] = hair
 	# The clerk's bun marks a woman's figure: no whiskers there.
-	if kind != "clerk":
+	if not is_woman(kind, who):
 		var whiskers := trait_of(who, "whiskers", 10)
 		if whiskers == 0:
 			style["add"].append("Beard")
@@ -283,7 +291,7 @@ const SPEECH_OPEN := 0.55
 
 func build(uniform: Color, trousers: Color, equipment := "") -> void:
 	var fighting := look == "guard"
-	var woman := look in WOMEN
+	var woman := is_woman(look, persona)
 	grip_hands.clear()
 	idle_hands.clear()
 	var style: Dictionary = persona_style(look, persona)
@@ -671,6 +679,10 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 		on_head.append("Goatee")
 	for part: String in on_head:
 		attach_part(part + str(style["head"]), head, tints, part)
+	# Her cut sits a hair's breadth too close at the brow, where skin shows through it.
+	var cut := head.get_node_or_null("AuthoredHair") as Node3D
+	if cut != null and str(style["head"]).begins_with("F"):
+		cut.scale *= HAIR_EASE
 	for part in style["add"]:
 		if part != "Beard":
 			attach_part(part, head if part in ["Bun", "Glasses"] else torso, tints)
@@ -803,14 +815,14 @@ func show_hands() -> void:
 static func head_tag(kind: String, who: String) -> String:
 	if OWN_FACES.has(kind) and (kind != "handler" or who == ""):
 		return OWN_FACES[kind]
-	if kind in WOMEN:
+	if is_woman(kind, who):
 		return "F%d" % (0 if who == "" else trait_of(who, "face", 3))
 	return "C%d" % (0 if who == "" else trait_of(who, "face", FACES))
 
 # A woman's own cut of a piece where there is one (an F before the side).
 func fitted(part: String, side := "") -> String:
 	var hers := part + "F" + side
-	return hers if look in WOMEN and load_authored_meshes().has(hers) else part + side
+	return hers if is_woman(look, persona) and load_authored_meshes().has(hers) else part + side
 
 func merge_all() -> void:
 	cover_face()

@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'guests-men-and-women',kind:'improvement',text:'Los invitados ya no van todos con el mismo abrigo: hay hombres y mujeres, con chaqueta. Arreglado el flequillo del personal.'},
  {id:'menu-tired-soldier',kind:'improvement',text:'Portada retocada: cara de curtido en vez de pasmado, la pistola bien cogida y unos vaqueros de su talla.'},
  {id:'guest-list-out-of-the-desk',kind:'fix',text:'Los contratos sobre la lista de invitados del casino ya se pueden completar: estaba metida dentro del mueble.'},
  {id:'cars-leave-a-way',kind:'fix',text:'La policía ya no aparca tapando la salida ni el único paso hasta ella, como pasaba en el casino.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'dirty-work-contracts',kind:'new',text:'Contratos nuevos en el tablón: robar, colocar pruebas y secuestrar a alguien vivo. Garrote y cuchillo ya funcionan sobre el objetivo.'},
  {id:'false-faces-and-witnesses',kind:'new',text:'Gafas, bigote, barba, peluca y pasamontañas (tecla J). Quien te vea la cara puede describirte, salvo que lo convenzas a punta de pistola.'},
  {id:'reload-keeps-your-place',kind:'fix',text:'Recargar o cerrar la pestaña ya no te deja sin partida: «Continue» vuelve a la misión por donde ibas.'},
- {id:'bodies-cost',kind:'improvement',text:'Matar guardias recorta la paga y te da fama de bruto, aunque nadie se entere. Cargártelos a todos es una chapuza. Noquear no cuenta.'},
 ]);

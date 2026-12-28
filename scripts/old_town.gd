@@ -11,6 +11,7 @@ const Mission = preload("res://scripts/mission.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const SecurityCamera = preload("res://scripts/security_camera.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
+const Entries = preload("res://scripts/entries.gd")
 const MAP_PATH := "res://data/maps/old_town.json"
 const SPAWN := Vector3(0.0, 0.05, 61.0)
 # The sealed deeds, in the notary's safe at the back of the palazzo.
@@ -65,7 +66,9 @@ func spawn_people(map: Dictionary) -> void:
 	var player := CharacterBody3D.new()
 	player.name = "Agent"
 	player.set_script(Agent)
-	player.position = SPAWN
+	player.position = Entries.start(Operations.FEAST if job_id.is_empty() else job_id, "old_town", SPAWN)
+	if player.position != SPAWN:
+		player.rotation.y = Entries.heading(player.position)
 	add_child(player)
 	var mission := Node3D.new()
 	mission.name = "Mission"

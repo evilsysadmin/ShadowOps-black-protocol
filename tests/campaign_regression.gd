@@ -979,6 +979,7 @@ func run_regression() -> void:
 	check(SceneTransition.request("res://scenes/safehouse.tscn") == ERR_BUSY, "transition does not steal existing pause")
 	get_tree().paused = false
 	await check_briefing_fits()
+	await check_ways_in()
 	var safehouse: Node = preload("res://scenes/safehouse.tscn").instantiate()
 	add_child(safehouse)
 	await get_tree().physics_frame
@@ -7657,3 +7658,65 @@ func check_stutter_history() -> void:
 	check(overlay.history(140000000).contains("worst frame 16 ms"), "old stutters are forgotten after half a minute")
 	overlay.starter.free()
 	overlay.free()
+
+# Every side and back way: room to stand, clear of every round and camera,
+# nobody looking at him on arrival, and a way through on foot to the prize.
+func check_ways_in() -> void:
+	var Entries := preload("res://scripts/entries.gd")
+	var Intel := preload("res://scripts/site_intel.gd")
+	var Nav := preload("res://scripts/nav_grid.gd")
+	Intel.ensure()
+	var owned: Array = Intel.owned.duplicate()
+	check(Entries.start("villa", "villa", Vector3.ONE) == Vector3.ONE, "unpicked, he comes in by the front")
+	Entries.choose("villa", "back")
+	Intel.owned.clear()
+	check(Entries.start("villa", "villa", Vector3.ONE) == Vector3.ONE, "the back way needs the tip-off")
+	Intel.owned.append("villa")
+	check(Entries.start("villa", "villa", Vector3.ONE) != Vector3.ONE, "and opens with it")
+	Intel.owned = owned
+	for site: String in Entries.SITES:
+		var level: Node3D = load("res://scenes/%s.tscn" % site).instantiate()
+		add_child(level)
+		for frame in 4:
+			await get_tree().physics_frame
+		var agent := level.get_node("Agent") as CharacterBody3D
+		var front := agent.global_position
+		var navigator: RefCounted = Nav.for_level(level)
+		var goal: Vector3 = level.get_node("Mission").get("intel_point")
+		var guards := get_tree().get_nodes_in_group("field_security").filter(func(member: Node) -> bool: return level.is_ancestor_of(member))
+		var cameras := level.get_children().filter(func(member: Node) -> bool: return member.get("base_yaw") != null)
+		for entry: Dictionary in Entries.SITES[site]:
+			var at: Vector3 = entry["at"]
+			var label := "%s / %s" % [site, entry["label"]]
+			check(piece_near(navigator, at, 0) != 0 and piece_near(navigator, at, 0) == piece_near(navigator, front, 3), label + ": room to stand, on the same ground as the front")
+			check(piece_near(navigator, goal, 6) == piece_near(navigator, at, 0), label + ": the prize can be walked to")
+			agent.global_position = at
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			for member: Node3D in guards:
+				check(not bool(member.call("sees_player")), label + ": " + str(member.name) + " does not see him arrive")
+				var rounds: Array = member.get("patrol_points")
+				for index in rounds.size():
+					var nearest := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(rounds[index].x, rounds[index].z), Vector2(rounds[(index + 1) % rounds.size()].x, rounds[(index + 1) % rounds.size()].z))
+					check(nearest.distance_to(Vector2(at.x, at.z)) >= 8.0, label + ": clear of " + str(member.name) + "'s round")
+			for camera: Node3D in cameras:
+				check(Vector2(camera.position.x - at.x, camera.position.z - at.z).length() >= 8.0, label + ": clear of " + str(camera.name))
+		level.queue_free()
+		await get_tree().process_frame
+	Entries.choose("", Entries.MAIN)
+
+# The walled-off piece of floor at a point, or the nearest within "reach" cells.
+func piece_near(navigator: RefCounted, at: Vector3, reach: int) -> int:
+	var grid: AStarGrid2D = navigator.get("grid")
+	var pieces: PackedInt32Array = navigator.get("pieces")
+	var centre := Vector2i((Vector2(at.x, at.z) / 0.35).round())
+	for ring in reach + 1:
+		for x in range(-ring, ring + 1):
+			for y in range(-ring, ring + 1):
+				var cell := centre + Vector2i(x, y)
+				if maxi(absi(x), absi(y)) != ring or not grid.region.has_point(cell):
+					continue
+				var piece := pieces[(cell.y - grid.region.position.y) * grid.region.size.x + cell.x - grid.region.position.x]
+				if piece != 0:
+					return piece
+	return 0

@@ -8,6 +8,7 @@ const HOTEL_SCENE := "res://scenes/hotel.tscn"
 const ARCHIVE_SCENE := "res://scenes/archive.tscn"
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Jobs = preload("res://scripts/job_board.gd")
+const Entries = preload("res://scripts/entries.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 const Footage = preload("res://scripts/footage.gd")
 const FieldRecords = preload("res://scripts/field_records.gd")
@@ -38,6 +39,9 @@ var relay_route_ids: Array[String] = []
 var intel_button: Button
 var intel_confirmation: ConfirmationDialog
 var pending_intel_price := -1
+var way_picker: OptionButton
+var way_ids: Array[String] = []
+var way_operation := ""
 var site_intel_button: Button
 var site_intel_confirmation: ConfirmationDialog
 var kit_selection: OptionButton
@@ -100,6 +104,13 @@ func _ready() -> void:
 		relay_route_picker.select(maxi(0, previous_route))
 	relay_route_picker.item_selected.connect(preview_relay_route)
 	panel.add_child(relay_route_picker)
+	way_picker = OptionButton.new()
+	way_picker.name = "WayIn"
+	way_picker.custom_minimum_size.y = 36
+	way_picker.fit_to_longest_item = false
+	way_picker.clip_text = true
+	way_picker.item_selected.connect(preview_way)
+	panel.add_child(way_picker)
 	intel_button = Button.new()
 	intel_button.clip_text = true
 	intel_button.pressed.connect(request_intel)
@@ -233,6 +244,7 @@ func update_operation(index: int) -> void:
 	relay_route_picker.visible = operation == Operations.RELAY and relay_route_ids.size() > 1
 	operation_description.text = Operations.description_for(operation, Campaign.intel_choice, previewed_relay_route())
 	if operation == Operations.NIGHT_VISIT:
+		way_picker.visible = false
 		operation_status.text = "INCOMING / %d clips of you are out there\nNo pay. The crew carries better kit than any guard you have met, and what they carry is yours. Win and the tapes go with them." % Footage.pending()
 		update_site_plan(operation)
 		intel_button.visible = false
@@ -255,6 +267,7 @@ func update_operation(index: int) -> void:
 	if not best.is_empty():
 		operation_status.text += "\n" + best
 	operation_status.text += "\n" + Challenges.briefing(operation)
+	update_ways(operation)
 	update_site_plan(operation)
 	update_site_intel(operation)
 	intel_button.visible = operation == Operations.ARCHIVE
@@ -275,6 +288,29 @@ func update_operation(index: int) -> void:
 
 # Where the agent comes in, which the briefing may show: the way in is known, what waits inside is not.
 func site_entry(operation: String) -> Vector3:
+	return Entries.start(operation, Entries.site_of(Operations.map_for(operation)), front_entry(operation))
+
+# The ways into this job's ground; the ones only a tip-off knows stay locked.
+func update_ways(operation: String) -> void:
+	var options := Entries.options(Entries.site_of(Operations.map_for(operation)))
+	way_picker.visible = not options.is_empty()
+	way_picker.clear()
+	way_ids.clear()
+	way_operation = operation
+	var picked := Entries.chosen if Entries.chosen_for == operation else Entries.MAIN
+	for entry: Dictionary in options:
+		var usable := Entries.open(entry, operation)
+		way_ids.append(str(entry["id"]))
+		way_picker.add_item("Way in: %s%s" % [entry["label"], "" if usable else " (needs site intel)"])
+		way_picker.set_item_disabled(way_picker.item_count - 1, not usable)
+		if usable and str(entry["id"]) == picked:
+			way_picker.select(way_picker.item_count - 1)
+
+func preview_way(index: int) -> void:
+	Entries.choose(way_operation, way_ids[index])
+	update_site_plan(way_operation)
+
+func front_entry(operation: String) -> Vector3:
 	if Jobs.is_job(operation):
 		match Jobs.offer(operation)["site"]:
 			"casino":

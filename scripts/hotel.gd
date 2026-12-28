@@ -6,6 +6,8 @@ const LevelMap = preload("res://scripts/level_map.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const RoamingRain = preload("res://scripts/roaming_rain.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
+const Entries = preload("res://scripts/entries.gd")
+const Operations = preload("res://scripts/operation_catalog.gd")
 const MAP_PATH := "res://data/maps/hotel.json"
 const RAIN_BOTTOM := 1.53
 const RAIN_TOP := 3.32
@@ -75,7 +77,10 @@ func spawn_actors(map: Dictionary) -> void:
 	var player := CharacterBody3D.new()
 	player.name = "Agent"
 	player.set_script(preload("res://scripts/agent.gd"))
-	player.position = LevelMap.vec(map["spawn"])
+	var front := LevelMap.vec(map["spawn"])
+	player.position = Entries.start(Operations.HOTEL, "hotel", front)
+	if player.position != front:
+		player.rotation.y = Entries.heading(player.position)
 	add_child(player)
 	var mission := Node3D.new()
 	mission.name = "Mission"

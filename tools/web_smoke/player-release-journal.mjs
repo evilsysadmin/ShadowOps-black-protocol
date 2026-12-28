@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'choose-your-way-in',kind:'new',text:'En el briefing eliges por dónde entrar: delante, por un lateral o, con el soplo del sitio comprado, por detrás.'},
  {id:'your-face-follows-you',kind:'new',text:'Quien pueda describirte hace que en próximos trabajos los veteranos te reconozcan. Tápate la cara o limpia tu nombre.'},
  {id:'menu-two-hand-grip',kind:'fix',text:'Portada: el agente sujeta la pistola con las dos manos como es debido y tiene la cara más dura.'},
  {id:'guests-men-and-women',kind:'improvement',text:'Los invitados ya no van todos con el mismo abrigo: hay hombres y mujeres, con chaqueta. Arreglado el flequillo del personal.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'soft-joints',kind:'improvement',text:'Codos, rodillas, hombros y cuello se doblan de verdad en vez de ser piezas sueltas. El cañón de los fusiles ya no flota.'},
  {id:'premium-people',kind:'improvement',text:'Personajes rehechos: cuello y solapas de verdad, pelo hasta la nuca y el agente de calle con camiseta, cinturón y vaqueros.'},
  {id:'gamepad-support',kind:'new',text:'Ya se puede jugar con mando. LB es la segunda capa: disfraz, garrote, cuchillo, linterna o inventario. F1 (LB + Back) lo lista.'},
- {id:'dirty-work-contracts',kind:'new',text:'Contratos nuevos en el tablón: robar, colocar pruebas y secuestrar a alguien vivo. Garrote y cuchillo ya funcionan sobre el objetivo.'},
 ]);

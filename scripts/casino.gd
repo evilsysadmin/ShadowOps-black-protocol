@@ -6,6 +6,7 @@ const Typography = preload("res://scripts/typography.gd")
 const SurfaceKit = preload("res://scripts/surface_kit.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const RoamingRain = preload("res://scripts/roaming_rain.gd")
+const Entries = preload("res://scripts/entries.gd")
 const MAP_PATH := "res://data/maps/casino.json"
 
 const SPAWN := Vector3(40.0, 0.05, 53.5)
@@ -56,7 +57,9 @@ func _ready() -> void:
 	var player := CharacterBody3D.new()
 	player.name = "Agent"
 	player.set_script(preload("res://scripts/agent.gd"))
-	player.position = SPAWN
+	player.position = Entries.start(job_id, "casino", SPAWN)
+	if player.position != SPAWN:
+		player.rotation.y = Entries.heading(player.position)
 	add_child(player)
 	var mission := Node3D.new()
 	mission.name = "Mission"

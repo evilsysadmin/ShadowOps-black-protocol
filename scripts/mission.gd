@@ -1041,10 +1041,14 @@ func settle_reputation(paid: bool) -> void:
 	if paid and not Practice.active and not record_failed and not campaign_replay and not favour_assignment and not final_field_report.is_empty():
 		fee = Campaign.reward_for_completion(true, final_field_report, Operations.pay_scale(operation_id) * Operations.noise_factor(operation_id, final_field_report) * accident_bonus() * (Progress.pay_factor() if Jobs.is_job(operation_id) else 1.0) * Jobs.terms_factor(operation_id, final_field_report))
 	var response: int = police.call("reached") if is_instance_valid(police) else 0
-	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee, unarmed_shot(), guards_killed(), massacre(), face_witnesses())
+	reputation_change = Reputation.settle(response, dead, bool(security_summary()["alerted"]), fee, unarmed_shot(), guards_killed(), massacre(), face_witnesses(), guard_witnesses())
 
 func face_witnesses() -> int:
 	return get_tree().get_nodes_in_group("civilians").filter(func(member: Node) -> bool: return get_parent().is_ancestor_of(member) and bool(member.call("can_describe"))).size()
+
+# Security who saw his bare face and are still able to talk about it.
+func guard_witnesses() -> int:
+	return security_roster().filter(func(member: Node) -> bool: return member.get("saw_face") == true and not bool(member.call("killed"))).size()
 
 # The site's own security he killed; officers who came for him are another matter.
 func guards_killed() -> int:

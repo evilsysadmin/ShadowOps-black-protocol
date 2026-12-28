@@ -4,6 +4,7 @@ extends RefCounted
 
 const LINES := {
 	"police": {
+		"placed": ["I know that face.", "Haven't I seen your picture?"],
 		"lamp": ["Lights are out. Check it.", "Who killed that lamp?"],
 		"lamp_partner": ["On your six.", "Torch up, I'm with you."],
 		"halt": ["POLICE! STOP RIGHT THERE!", "You! In the dark! Halt!"],
@@ -20,6 +21,7 @@ const LINES := {
 		"hurt": ["I need a medic!", "Stay back!"],
 	},
 	"swat": {
+		"placed": ["I know that face.", "That's the description."],
 		"lamp": ["Light's gone. Investigate.", "Dark spot. Moving."],
 		"lamp_partner": ["Covering.", "With you."],
 		"halt": ["Freeze! Step into the light!", "Movement! Halt!"],
@@ -36,6 +38,7 @@ const LINES := {
 		"hurt": ["Bleeding. Holding here.", "Cover me!"],
 	},
 	"soldier": {
+		"placed": ["I know that face.", "That's him, the one described."],
 		"lamp": ["That lamp's out. Check it.", "Lights down. Eyes open."],
 		"lamp_partner": ["Right behind you.", "Covering you."],
 		"halt": ["Halt! Identify yourself!", "Movement! Stand still!"],
@@ -52,6 +55,7 @@ const LINES := {
 		"hurt": ["Medic! Medic!", "I'm out of it!"],
 	},
 	"rookie": {
+		"placed": ["Hey... do I know you?"],
 		"door": ["Did somebody leave that open?"],
 		"door_locked": ["That was locked! Wasn't that locked?"],
 		"lamp": ["Uh, the light just went out...", "Why is it dark over there?"],
@@ -70,6 +74,7 @@ const LINES := {
 		"hurt": ["It hurts! Somebody help me!", "I'm bleeding, I'm bleeding!"],
 	},
 	"regular": {
+		"placed": ["Wait. I've heard about you.", "That face..."],
 		"door": ["Who left that open?"],
 		"door_locked": ["Hang on. That door was locked."],
 		"lamp": ["Hey, the light's out.", "Who turned that off?"],
@@ -88,6 +93,7 @@ const LINES := {
 		"hurt": ["I'm hurt. Staying down. Need help!", "Hit. I'm not going out there."],
 	},
 	"veteran": {
+		"placed": ["I know that face.", "You match a description."],
 		"door": ["Door's open. Shouldn't be."],
 		"door_locked": ["That was locked. Somebody's been here."],
 		"lamp": ["Light's out. Not by itself.", "Dark over there. Checking."],
@@ -106,6 +112,7 @@ const LINES := {
 		"hurt": ["Hit. Holding here. Send someone.", "Wounded. Staying put."],
 	},
 	"sergeant": {
+		"placed": ["I know exactly who you are.", "That face. Stay there."],
 		"door": ["Who keeps leaving doors open?"],
 		"door_locked": ["That door stays locked. Checking it."],
 		"lamp": ["Lamp's out. You, with me.", "Somebody wants it dark. Move."],

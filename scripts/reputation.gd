@@ -20,6 +20,10 @@ const MAX_BLOOD := 20
 const BLOOD_PER_CLEAN_JOB := 2
 const MAX_WITNESS_NOISE := 2
 static var blood := 0
+# How well his face is known, from the people who got away able to describe it.
+# It goes with him to the next job: senior men place it where he may be.
+const MAX_FACE := 3
+static var face := 0
 
 # What a client still pays for work that left bodies.
 static func body_factor(kills: int, massacre: bool) -> float:
@@ -35,6 +39,7 @@ static func load_saved() -> void:
 	heat = 0
 	withheld = 0
 	blood = 0
+	face = 0
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
 		return
@@ -47,6 +52,9 @@ static func load_saved() -> void:
 	var stored_blood: Variant = config.get_value("reputation", "blood", 0)
 	if stored_blood is int:
 		blood = clampi(stored_blood, 0, MAX_BLOOD)
+	var stored_face: Variant = config.get_value("reputation", "face", 0)
+	if stored_face is int:
+		face = clampi(stored_face, 0, MAX_FACE)
 
 static func ensure() -> void:
 	if not loaded:
@@ -57,6 +65,7 @@ static func save() -> bool:
 	config.set_value("reputation", "heat", heat)
 	config.set_value("reputation", "withheld", withheld)
 	config.set_value("reputation", "blood", blood)
+	config.set_value("reputation", "face", face)
 	return config.save(SAVE_PATH) == OK
 
 static func cut_for(value: int) -> float:
@@ -75,7 +84,7 @@ static func held_back() -> int:
 # Killing guards who carried no gun is talked about too.
 const MAX_UNARMED_NOISE := 4
 
-static func settle(response: int, dead_civilians: int, alerted: bool, fee: int, unarmed := 0, kills := 0, massacre := false, witnesses := 0) -> Dictionary:
+static func settle(response: int, dead_civilians: int, alerted: bool, fee: int, unarmed := 0, kills := 0, massacre := false, witnesses := 0, guard_witnesses := 0) -> Dictionary:
 	ensure()
 	var before := heat
 	# A killing is talked about even when nobody came for it.
@@ -89,15 +98,22 @@ static func settle(response: int, dead_civilians: int, alerted: bool, fee: int, 
 		heat = mini(MAX_HEAT, heat + noise)
 	elif not alerted and fee > 0:
 		heat = maxi(0, heat - 1)
+	var face_before := face
+	if witnesses + guard_witnesses > 0:
+		face = mini(MAX_FACE, face + mini(witnesses + guard_witnesses, MAX_WITNESS_NOISE))
+	elif fee > 0:
+		face = maxi(0, face - 1)
 	var cut := roundi(float(fee) * (1.0 - body_factor(kills, massacre) * (1.0 - cut_for(heat))))
 	withheld += cut
 	save()
-	return {"before": before, "after": heat, "cut": cut, "unarmed": unarmed, "kills": kills, "massacre": massacre, "witnesses": witnesses}
+	return {"before": before, "after": heat, "cut": cut, "unarmed": unarmed, "kills": kills, "massacre": massacre, "witnesses": witnesses, "face_before": face_before, "face": face}
 
 static func debrief_line(change: Dictionary) -> String:
 	var after := int(change["after"])
 	var cut := int(change["cut"])
-	if after == 0 and int(change["before"]) == 0:
+	var known := int(change.get("face", 0))
+	var known_before := int(change.get("face_before", 0))
+	if after == 0 and int(change["before"]) == 0 and known == known_before:
 		return ""
 	var line := "Reputation: %s" % name_for(after)
 	if int(change.get("kills", 0)) > 0:
@@ -114,4 +130,8 @@ static func debrief_line(change: Dictionary) -> String:
 	var described := int(change.get("witnesses", 0))
 	if described > 0:
 		line += " · %d %s describe your face" % [described, "person can" if described == 1 else "people can"]
+	if known > known_before:
+		line += " · senior guards will know your face next time: cover it"
+	elif known < known_before:
+		line += " · your face is being forgotten"
 	return line

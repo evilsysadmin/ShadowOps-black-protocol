@@ -12,8 +12,9 @@ const Reputation = preload("res://scripts/reputation.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Jobs = preload("res://scripts/job_board.gd")
 const Progress = preload("res://scripts/progress.gd")
+const Session = preload("res://scripts/session.gd")
 
-const FILES := ["campaign.cfg", "reputation.cfg", "records.cfg", "inventory.cfg", "footage.cfg", "hideout.cfg", "site_intel.cfg", "jobs.cfg", "progress.cfg", "difficulty.cfg"]
+const FILES := ["campaign.cfg", "reputation.cfg", "records.cfg", "inventory.cfg", "footage.cfg", "hideout.cfg", "site_intel.cfg", "jobs.cfg", "progress.cfg", "difficulty.cfg", "session.cfg"]
 const COUNT := 5
 const ROOT := "user://saves"
 const INDEX := "user://saves/index.cfg"
@@ -40,8 +41,9 @@ static func place(slot: int) -> String:
 
 static func has_game(slot: int) -> bool:
 	var at := place(slot)
-	# A difficulty picked and nothing done yet is not a game to keep.
-	return FILES.any(func(file: String) -> bool: return file != "difficulty.cfg" and FileAccess.file_exists(at.path_join(file)))
+	# A difficulty picked and nothing done yet is not a game to keep; a job half
+	# done is.
+	return FILES.any(func(file: String) -> bool: return not file in ["difficulty.cfg", Session.FILE] and FileAccess.file_exists(at.path_join(file))) or Session.in_mission(at)
 
 # The first empty slot other than the one in play, or 0 when all are taken.
 static func free_slot() -> int:

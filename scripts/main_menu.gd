@@ -6,6 +6,8 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const SaveSlots = preload("res://scripts/save_slots.gd")
 const Difficulty = preload("res://scripts/difficulty.gd")
 const Practice = preload("res://scripts/practice.gd")
+const Session = preload("res://scripts/session.gd")
+const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Operations = preload("res://scripts/operation_catalog.gd")
 # Every story job, for trying one out without playing up to it (F2 on the front page).
 const JOBS := [Operations.HOTEL, Operations.ARCHIVE, Operations.RELAY, Operations.CASINO, Operations.DOCKS, Operations.VILLA, Operations.FEAST, Operations.EMBASSY]
@@ -148,9 +150,14 @@ func show_page(next: Page) -> void:
 	var first: Button = null
 	match page:
 		Page.MAIN:
-			if SaveSlots.has_game(SaveSlots.active()):
+			var waiting := Session.read()
+			if SaveSlots.has_game(SaveSlots.active()) or not waiting.is_empty():
 				first = button("Continue", play)
 				var found := SaveSlots.describe(SaveSlots.active()).replace("  ·  current", "")
+				if str(waiting.get("scene", "")) != "":
+					found += "\nIn the middle of: " + Operations.title_for(str(waiting["operation"]))
+				elif not SaveSlots.has_game(SaveSlots.active()):
+					found = "At the safehouse"
 				var saved := line(found, 14, FieldHud.MUTED)
 				saved.name = "SaveLine"
 				var indent := StyleBoxEmpty.new()
@@ -243,10 +250,22 @@ func delete_slot(slot: int) -> void:
 	if not done:
 		notice.text = "Could not delete that game."
 
+# Back to wherever he was: the job he was in the middle of, or the safehouse.
 func play() -> void:
-	var result := SceneTransition.request(SAFEHOUSE)
-	if result != OK:
-		notice.text = "Could not open the safehouse."
+	var waiting := Session.read()
+	var scene := str(waiting.get("scene", ""))
+	if scene == "":
+		if SceneTransition.request(SAFEHOUSE) != OK:
+			notice.text = "Could not open the safehouse."
+		return
+	Campaign.selected_operation = waiting["operation"]
+	Campaign.selected_relay_route = waiting["route"]
+	Checkpoint.clear()
+	if not (waiting["snapshot"] as Dictionary).is_empty():
+		Checkpoint.kept = waiting["snapshot"]
+		Checkpoint.resume = true
+	if SceneTransition.request(scene) != OK:
+		notice.text = "Could not open the job."
 
 func practise(operation: String) -> void:
 	if not Practice.begin():

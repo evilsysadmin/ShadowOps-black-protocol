@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'reload-keeps-your-place',kind:'fix',text:'Recargar o cerrar la pestaña ya no te deja sin partida: «Continue» vuelve a la misión por donde ibas.'},
  {id:'bodies-cost',kind:'improvement',text:'Matar guardias recorta la paga y te da fama de bruto, aunque nadie se entere. Cargártelos a todos es una chapuza. Noquear no cuenta.'},
  {id:'pause-menu-fits',kind:'fix',text:'El menú de pausa cabe en pantalla y ya se puede abandonar la misión.'},
  {id:'phone-for-police',kind:'improvement',text:'La policía solo viene si alguien sabe algo: un cuerpo, un disparo oído, un testigo. Los de la porra llaman por móvil y puedes cortarlo.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'knocked-not-dead',kind:'new',text:'E solo noquea: si otro guardia encuentra al noqueado y nadie lo impide, lo reanima. Escóndelo.'},
  {id:'drag-by-the-wrists',kind:'improvement',text:'Arrastrar cuerpos se ve como debe: el agente tira de las muñecas andando hacia atrás y deja el cuerpo tumbado al soltarlo.'},
  {id:'grass-load',kind:'improvement',text:'Desplegar en la villa y en el casco antiguo tarda menos: el césped se siembra mucho más rápido.'},
- {id:'packed-download',kind:'improvement',text:'El juego descarga 28 MB en vez de 68 al entrar: la carga inicial en web es bastante más rápida.'},
 ]);

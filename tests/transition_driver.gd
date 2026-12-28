@@ -1,5 +1,7 @@
 extends Node
 const Checkpoint = preload("res://scripts/checkpoint.gd")
+const Session = preload("res://scripts/session.gd")
+const SaveSlots = preload("res://scripts/save_slots.gd")
 
 var failures := 0
 
@@ -58,6 +60,38 @@ func check_checkpoint(level: Node) -> void:
 		await get_tree().physics_frame
 	check(int(fresh.get_node("Mission").get("stage")) == 0 and not Checkpoint.has_for(fresh), "starting over forgets the checkpoint")
 
+# Close the tab half way through a job, open it again and carry on.
+func check_reload() -> void:
+	var level := get_tree().current_scene
+	var mission: Node = level.get_node("Mission")
+	var agent: CharacterBody3D = level.get_node("Agent")
+	check(Session.in_mission() and SaveSlots.has_game(SaveSlots.active()), "a job just started is already a game to carry on")
+	var guard_name := str(mission.call("security_roster")[0].name)
+	mission.call("security_roster")[0].call("fall", Vector3.FORWARD)
+	agent.global_position += Vector3(0.0, 0.0, -0.6)
+	agent.set("health", 63)
+	mission.set("elapsed_seconds", 33.0)
+	var at := agent.global_position
+	mission.call("advance_autosave", 60.0)
+	# Nothing held in memory survives a reload.
+	Checkpoint.clear()
+	check(SceneTransition.request("res://scenes/main_menu.tscn") == OK, "back at the front door")
+	await settle()
+	var menu := get_tree().current_scene
+	var line: Label = menu.find_child("SaveLine", true, false)
+	check(line != null and line.text.contains("In the middle of"), "it says a job is waiting")
+	menu.call("play")
+	await settle()
+	for i in range(4):
+		await get_tree().physics_frame
+	var again := get_tree().current_scene
+	var back: Node = again.get_node("Mission")
+	var man: CharacterBody3D = again.get_node("Agent")
+	check(again.scene_file_path == "res://scenes/hotel.tscn" and int(back.get("stage")) == 0, "Continue goes back into the job")
+	check(man.global_position.distance_to(at) < 0.5 and int(man.get("health")) == 63 and float(back.get("elapsed_seconds")) >= 33.0, "where and how he left it")
+	check(back.call("security_roster").any(func(member): return str(member.name) == guard_name and int(member.get("health")) == 0), "with the same man down")
+	check(not Checkpoint.has_for(again) and back.get("intel").visible, "and the prize still to be taken")
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in range(5):
@@ -78,9 +112,11 @@ func _ready() -> void:
 	check(int(second.get_node("Mission").get("stage")) == 0, "the retried operation starts from the beginning")
 	check(not get_tree().paused and not SceneTransition.curtain.visible, "playing resumes after the retry")
 	await check_checkpoint(second)
+	await check_reload()
 	check(SceneTransition.request("res://scenes/safehouse.tscn") == OK, "a change back to the safehouse is accepted")
 	await settle()
 	check(get_tree().current_scene.scene_file_path == "res://scenes/safehouse.tscn" and not get_tree().paused, "the safehouse is reachable again")
+	check(not Session.in_mission(), "leaving for the safehouse drops the job in progress")
 	# From the safehouse's pause screen back to the front door.
 	var agent := get_tree().current_scene.get_node("Agent")
 	var pause: Node = agent.find_children("*", "CanvasLayer", true, false).filter(func(node): return node.has_method("to_main_menu"))[0]

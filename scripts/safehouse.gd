@@ -17,6 +17,7 @@ const BED := Vector3(-2.2, 1.25, 1.5)
 const Hideout = preload("res://scripts/hideout.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Reputation = preload("res://scripts/reputation.gd")
+const Session = preload("res://scripts/session.gd")
 const Progress = preload("res://scripts/progress.gd")
 const SkillsPanel = preload("res://scripts/skills_panel.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
@@ -44,6 +45,7 @@ var pointer: Label
 var sheet: Control
 
 func _ready() -> void:
+	Session.at_safehouse()
 	# Coming home from a practice run, the real game is the one that is here.
 	preload("res://scripts/practice.gd").end()
 	var world := WorldEnvironment.new()

@@ -28,10 +28,16 @@ static func copy(value: Variant) -> Variant:
 	return value.duplicate(true) if value is Array or value is Dictionary else value
 
 static func take(mission: Node) -> void:
+	var taken := snapshot(mission)
+	if not taken.is_empty():
+		kept = taken
+
+# The level as it stands, in plain values that can be written to disk.
+static func snapshot(mission: Node) -> Dictionary:
 	var player: Node3D = mission.get("player")
 	var combat: Node = player.get("combat")
 	if not is_instance_valid(combat):
-		return
+		return {}
 	Reputation.ensure()
 	var agent := {}
 	for field in AGENT_FIELDS:
@@ -70,8 +76,10 @@ static func take(mission: Node) -> void:
 		if kits[i]["used"]:
 			used.append(i)
 	var log: RefCounted = mission.get("incident_log")
-	kept = {
+	return {
 		"scene": mission.get_parent().scene_file_path,
+		# Taken before the prize was in hand: the job carries on, not the way out.
+		"open": mission.get("stage") == mission.Stage.RECOVER,
 		"run": Shuffle.current,
 		"position": player.global_position, "turn": player.rotation.y,
 		"agent": agent, "weapon": weapon, "disguise": copy(player.get("disguise")),

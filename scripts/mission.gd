@@ -13,6 +13,7 @@ const SideObjectives = preload("res://scripts/side_objectives.gd")
 const Alarm = preload("res://scripts/alarm.gd")
 const PoliceResponse = preload("res://scripts/police_response.gd")
 const Reputation = preload("res://scripts/reputation.gd")
+const Session = preload("res://scripts/session.gd")
 const LevelMap = preload("res://scripts/level_map.gd")
 const Score = preload("res://scripts/score.gd")
 const Windows = preload("res://scripts/windows.gd")
@@ -368,9 +369,11 @@ func _ready() -> void:
 	refresh_objective()
 	# Back from the checkpoint: put things right once the whole level is in.
 	if Checkpoint.resume and Checkpoint.has_for(get_parent()):
+		keep_place(Checkpoint.kept)
 		Shuffle.apply.call_deferred(self, int(Checkpoint.kept.get("run", 0)))
 		restore_checkpoint.call_deferred()
 	else:
+		keep_place({})
 		Checkpoint.clear()
 		Shuffle.apply.call_deferred(self, Shuffle.draw())
 	Checkpoint.resume = false
@@ -744,6 +747,7 @@ func _physics_process(delta: float) -> void:
 		interact_requested = false
 		return
 	elapsed_seconds += delta
+	advance_autosave(delta)
 	incident_log.observe(elapsed_seconds, get_parent())
 	trace.advance(delta, get_parent(), player)
 	if stage != Stage.RECOVER or alert_announced or bool(player.get("aiming")) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or interact_requested:
@@ -997,6 +1001,8 @@ func _physics_process(delta: float) -> void:
 					FieldRecords.keep(operation_id, job_rating(), side.call("done_count"), side.jobs.size())
 					score_card["before"] = FieldRecords.keep_score(operation_id, points, int(elapsed_seconds))
 			settle_reputation(true)
+			if stage == Stage.COMPLETE:
+				Session.at_safehouse()
 			side.checklist.hide()
 			player.set("controls_enabled", false)
 			exit.hide()
@@ -1074,23 +1080,49 @@ func resolve_intel(choice: IntelDecision) -> void:
 		record_failed = true
 	intel_decision = choice
 	stage = Stage.COMPLETE
+	Session.at_safehouse()
 	refresh_objective()
 
 func save_checkpoint() -> void:
 	Checkpoint.take(self)
 	if not Checkpoint.kept.is_empty():
+		keep_place(Checkpoint.kept)
 		loot_notice = "Checkpoint saved"
 		loot_notice_remaining = 3.0
 
 func restore_checkpoint() -> void:
 	Checkpoint.apply(self)
-	stage = Stage.EXTRACT
-	intel.hide()
-	exit.show()
+	var still_open := bool(Checkpoint.kept.get("open", false))
+	if still_open:
+		# Picked up mid job: there is nothing to go back to if he dies now.
+		Checkpoint.clear()
+	else:
+		stage = Stage.EXTRACT
+		intel.hide()
+		exit.show()
 	hide_operation_intro()
 	refresh_objective()
-	loot_notice = "Back at the checkpoint"
+	loot_notice = "Back where you were" if still_open else "Back at the checkpoint"
 	loot_notice_remaining = 3.0
+
+# What a reload would come back to. Practice runs are thrown away anyway.
+func keep_place(snapshot: Dictionary) -> void:
+	if not Practice.active:
+		Session.keep_mission(get_parent().scene_file_path, Campaign.selected_operation, Campaign.selected_relay_route, snapshot)
+
+# Every few seconds while nobody is after him: a reload is not a way out of a fight.
+const AUTOSAVE_SECONDS := 5.0
+var autosave_in := AUTOSAVE_SECONDS
+
+func advance_autosave(delta: float) -> void:
+	autosave_in -= delta
+	if autosave_in > 0.0:
+		return
+	autosave_in = AUTOSAVE_SECONDS
+	if stage in [Stage.RECOVER, Stage.EXTRACT] and int(player.get("health")) > 0 and not hunted():
+		var taken := Checkpoint.snapshot(self)
+		if not taken.is_empty():
+			keep_place(taken)
 
 func resume_from_checkpoint() -> void:
 	Checkpoint.resume = true
@@ -1104,6 +1136,8 @@ func agent_incapacitated() -> void:
 		return
 	stage = Stage.FAILED
 	settle_reputation(false)
+	# Reloading now is the same as choosing from the failure screen.
+	keep_place(Checkpoint.kept if Checkpoint.has_for(get_parent()) else {})
 	player.call("play_cue", "failure")
 	interact_requested = false
 	player.set("controls_enabled", false)

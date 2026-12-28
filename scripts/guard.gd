@@ -1622,7 +1622,9 @@ func sees_player() -> bool:
 	if offset.length() > sight_range:
 		return false
 	var horizontal := Vector3(offset.x, 0, offset.z)
-	if not (state == GuardState.ALERT or state == GuardState.COVER) and horizontal.length() > 0.65 and facing.dot(horizontal.normalized()) < 0.5:
+	# Somebody pressed against his side is felt; somebody at his back is not, however close.
+	var bearing := facing.dot(horizontal.normalized())
+	if not (state == GuardState.ALERT or state == GuardState.COVER) and bearing < 0.5 and (horizontal.length() > 0.65 or bearing < -0.3):
 		return false
 	# One face among many, unless he is close enough to pick it out.
 	if offset.length() > Crowd.PICKED_OUT and Crowd.hides(get_parent(), player):

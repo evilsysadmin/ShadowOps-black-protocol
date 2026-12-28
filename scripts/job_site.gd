@@ -31,7 +31,7 @@ static func populate(level: Node) -> void:
 		black_out(level)
 	if (job["conditions"] as Array).has("extra"):
 		reinforce(level, job)
-	if job["kind"] not in ["hit", "tail"]:
+	if job["kind"] not in Jobs.MARK_KINDS:
 		return
 	var routine: Array = job["routine"]
 	var mishaps: Dictionary = job["mishaps"]
@@ -65,6 +65,8 @@ static func populate(level: Node) -> void:
 		var camera := Surveillance.new()
 		camera.mark = target
 		level.add_child(camera)
+		return
+	if job["kind"] == "kidnap":
 		return
 	var rigs := Accidents.new()
 	rigs.mark = target

@@ -50,9 +50,26 @@ func open_to_takedown(from: Vector3) -> bool:
 	var ahead := -body.global_transform.basis.z
 	return distance > 0.01 and distance <= TAKEDOWN_REACH and Vector3(ahead.x, 0.0, ahead.z).normalized().dot(offset / distance) < -0.3
 
+# Somebody has a wire round his neck: he goes nowhere.
+var held := false
+var facing: Vector3:
+	get:
+		return -body.global_transform.basis.z if body != null else Vector3.FORWARD
+
+# The wire or the knife, which he does not get up from.
+func finish_by_hand(from: Vector3, how: String) -> bool:
+	if health <= 0 or (not held and not open_to_takedown(from)):
+		return false
+	held = false
+	set_meta(how, true)
+	Effects.puff(get_parent(), global_position)
+	fall(global_position - from)
+	return true
+
 func take_down(from: Vector3) -> bool:
 	if not open_to_takedown(from):
 		return false
+	set_meta("knocked", true)
 	Effects.puff(get_parent(), global_position)
 	fall(global_position - from)
 	return true
@@ -72,6 +89,8 @@ func panic() -> void:
 	super()
 
 func _physics_process(delta: float) -> void:
+	if held and health > 0:
+		return
 	if got_away:
 		return
 	if not settled_in:

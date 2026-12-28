@@ -12,7 +12,13 @@ const SLOTS := 3
 # Jobs finished (any kind) before clients offer the next grade of work.
 const TIER_JOBS := [0, 2, 5]
 const TIER_GRADE := [0.15, 0.5, 0.85]
-const PAY_BASE := {"copy": 0.5, "wire": 0.6, "sabotage": 0.7, "hit": 0.8, "tail": 0.7}
+const PAY_BASE := {"copy": 0.5, "wire": 0.6, "sabotage": 0.7, "hit": 0.8, "tail": 0.7, "steal": 0.75, "frame": 0.8, "kidnap": 0.85}
+# The work that is a man with a round to walk, and not a thing on a table.
+const MARK_KINDS := ["hit", "tail", "kidnap"]
+# Taking and planting are done where the other work already stands.
+const BORROWED := {"steal": ["copy"], "frame": ["sabotage", "copy"]}
+# What is left of a framing fee when somebody got hurt on the night.
+const FRAME_HURT := 0.4
 const PAY_PER_TIER := 0.35
 
 const SITES := {
@@ -153,7 +159,7 @@ const ACCIDENT_PAY := 1.5
 const CONDITIONS := {
 	"extra": {"pay": 1.25, "tell": "extra men on site (+25%)"},
 	"blackout": {"pay": 1.1, "tell": "grid fault, half the lights are out (+10%)"},
-	"short": {"pay": 1.2, "tell": "he is only staying seven minutes (+20%)", "kinds": ["hit", "tail"]},
+	"short": {"pay": 1.2, "tell": "he is only staying seven minutes (+20%)", "kinds": ["hit", "tail", "kidnap"]},
 	"silent": {"pay": 1.0, "tell": "not one shot: 30% more, or they pay 60%", "kinds": ["hit"]},
 }
 # Paid at the end, on what the agent actually did.
@@ -167,6 +173,9 @@ const CLIENTS := {
 	"wire": [["A union organiser", "wants to hear what is said when he is not in the room"], ["A claims adjuster", "cannot ask a judge"], ["A jealous partner", "in business, or so he says"]],
 	"sabotage": [["A haulier", "lost his licence and remembers who took it"], ["A competitor", "wants one bad night for them"], ["A tenant", "was put out on the street and has saved up"]],
 	"tail": [["A wife's solicitor", "needs to know who he meets"], ["A newspaper man", "pays for faces, not rumours"], ["A nervous partner", "wants proof before moving against him"]],
+	"steal": [["A dealer", "has a buyer waiting and no questions"], ["A sacked foreman", "says they owe him and will not pay"], ["A collector", "was refused the sale and remembers it"]],
+	"frame": [["A councillor", "needs a rival explaining himself for a month"], ["A business partner", "wants the blame to fall somewhere else"], ["An ex-wife's brother", "has waited a long time for this"]],
+	"kidnap": [["A moneylender", "wants a long talk about a debt"], ["A family", "was robbed and wants him to say where it went"], ["A quiet man with a van", "does not say who he works for"]],
 	"hit": [["The families of three debtors", "have pooled what is left to see him stop"], ["A former partner", "was sold out and wants it settled"], ["A woman who gives no name", "says the law had its chance"]],
 }
 
@@ -304,15 +313,19 @@ static func draw(board: int, tier: int, slot: int) -> Dictionary:
 		"expenses": roundi(scale * 25.0), "conditions": conditions, "scene": SITES[site]["scene"], "map": SITES[site]["map"],
 		"context": "%s / A PAID JOB" % SITES[site]["name"],
 		# Only a mark may be taken loudly: the rest is worth nothing once they know.
-		"unseen": kind != "hit"}
-	if kind == "hit" or kind == "tail":
+		"unseen": kind not in ["hit", "kidnap", "steal"]}
+	if kind in MARK_KINDS:
 		describe_hit(job, client, MARKS[own.randi() % MARKS.size()], own)
 		job["look"] = LOOKS[own.randi() % LOOKS.size()]
 		if kind == "tail":
 			describe_tail(job, client)
+		elif kind == "kidnap":
+			describe_kidnap(job, client)
 		job["description"] += " He is in %s." % job["look"][2]
 	else:
-		var places: Array = SPOTS[site][kind]
+		var places: Array = []
+		for source: String in BORROWED.get(kind, [kind]):
+			places.append_array(SPOTS[site][source])
 		describe_work(job, client, places[own.randi() % places.size()])
 	if not conditions.is_empty():
 		var told := " · ".join(conditions.map(func(condition): return str(CONDITIONS[condition]["tell"])))
@@ -330,9 +343,16 @@ static func has_condition(operation: String, condition: String) -> bool:
 
 # What keeping, or breaking, the client's terms does to the fee.
 static func terms_factor(operation: String, report: Dictionary) -> float:
-	if not has_condition(operation, "silent"):
-		return 1.0
-	return SILENT_KEPT if int(report.get("shots", 0)) == 0 else SILENT_BROKEN
+	var factor := 1.0
+	if kind_of(operation) == "frame" and bool(report.get("guard_down", false)):
+		factor *= FRAME_HURT
+	if has_condition(operation, "silent"):
+		factor *= SILENT_KEPT if int(report.get("shots", 0)) == 0 else SILENT_BROKEN
+	return factor
+
+# What sort of work this is, or nothing when it is not off the board.
+static func kind_of(operation: String) -> String:
+	return str(offer(operation)["kind"]) if is_job(operation) else ""
 
 static func shuffled(items: Array, deck: RandomNumberGenerator) -> Array:
 	var result := items.duplicate()
@@ -347,22 +367,32 @@ static func describe_work(job: Dictionary, client: Array, place: Array) -> void:
 	var item: String = place[0]
 	var thing: String = place[1]
 	var kind: String = job["kind"]
-	var verb: String = {"copy": "Photograph", "wire": "Wire", "sabotage": "Tamper with"}[kind]
-	var title: String = {"copy": "COPY", "wire": "WIRE", "sabotage": "ACCIDENT"}[kind]
+	var verb: String = {"copy": "Photograph", "wire": "Wire", "sabotage": "Tamper with", "steal": "Take", "frame": "Plant evidence at"}[kind]
+	var title: String = {"copy": "COPY", "wire": "WIRE", "sabotage": "ACCIDENT", "steal": "THEFT", "frame": "FRAME"}[kind]
 	job["at"] = Vector3(place[2][0], place[2][1], place[2][2])
 	job["title"] = "%s / %s" % [title, item]
 	job["item"] = item
-	job["seconds"] = {"copy": 4.0, "wire": 5.0, "sabotage": 7.0}[kind]
+	job["seconds"] = {"copy": 4.0, "wire": 5.0, "sabotage": 7.0, "steal": 6.0, "frame": 6.0}[kind]
 	# Tools on metal carry.
 	job["noise"] = 6.0 if kind == "sabotage" else 0.0
 	job["prompt"] = "Hold [E] to %s %s" % [verb.to_lower(), thing]
-	job["working"] = {"copy": "Photographing", "wire": "Fitting the wire", "sabotage": "Working on it"}[kind]
+	job["working"] = {"copy": "Photographing", "wire": "Fitting the wire", "sabotage": "Working on it", "steal": "Packing it up", "frame": "Planting it"}[kind]
 	job["radio"] = "AGENT / The job is %s. If they ever think somebody was here, nobody pays." % thing
 	job["done"] = "AGENT / Done. Out, and nobody the wiser."
 	job["description"] = "%s %s. %s %s and leave. One full alert and the whole thing is worth nothing." % [client[0], client[1], verb, thing]
 	job["recover"] = "SIDE JOB: %s | %s %s" % [title, verb, thing]
 	job["secured"] = "DONE | Leave the way you came"
-	job["complete"] = "JOB COMPLETE | %s" % {"copy": "The copy is sold", "wire": "Somebody is listening", "sabotage": "It will look like bad luck"}[kind]
+	job["complete"] = "JOB COMPLETE | %s" % {"copy": "The copy is sold", "wire": "Somebody is listening", "sabotage": "It will look like bad luck", "steal": "Somebody is poorer tonight", "frame": "Somebody is in for a bad month"}[kind]
+
+	if kind == "steal":
+		job["radio"] = "AGENT / Take %s. It will be missed soon, so do not linger." % thing
+		job["done"] = "AGENT / Got it. Walk before they count."
+		job["description"] = "%s %s. Take %s and walk out with it. Less than a minute after it goes, they will notice." % [client[0], client[1], thing]
+		job["secured"] = "DONE | Get out before it is missed"
+	elif kind == "frame":
+		job["radio"] = "AGENT / Something of somebody else's goes to %s. Nobody sees, nobody gets hurt." % thing
+		job["done"] = "AGENT / It's there. Somebody will find it."
+		job["description"] = "%s %s. Plant the evidence at %s and leave. One full alert and it is worthless; knock anybody down and they pay less than half." % [client[0], client[1], thing]
 
 # The stops of one night's round, in the order he walks them, and which of them
 # has his drink and which has the load over it.
@@ -405,6 +435,19 @@ static func describe_tail(job: Dictionary, client: Array) -> void:
 	job["recover"] = "SIDE JOB: TAIL | Photograph %s at three stops" % mark
 	job["secured"] = "THREE GOOD FRAMES | Walk out the way you came"
 	job["complete"] = "JOB COMPLETE | The pictures are sold"
+	job["prompt"] = ""
+
+# The same round again, and this time he goes home with the agent.
+static func describe_kidnap(job: Dictionary, client: Array) -> void:
+	var mark: String = job["mark"]
+	var surname := mark.get_slice(" ", 1)
+	var place := str(SITES[job["site"]]["name"]).capitalize()
+	job["title"] = "SNATCH / %s" % surname.to_upper()
+	job["radio"] = "AGENT / %s, alive. Put him to sleep and get him to the van, the way you came in." % mark
+	job["description"] = "%s %s: bring in %s from %s, breathing. Knock him out from behind, drag him to the way you came in and load him. If he dies, nobody pays." % [client[0], client[1], mark, place]
+	job["recover"] = "SIDE JOB: SNATCH | Knock out %s and drag him to your way out" % mark
+	job["secured"] = "HE IS IN THE VAN | Get in and go"
+	job["complete"] = "JOB COMPLETE | Delivered, breathing"
 	job["prompt"] = ""
 
 static func describe_hit(job: Dictionary, client: Array, mark: String, own: RandomNumberGenerator) -> void:

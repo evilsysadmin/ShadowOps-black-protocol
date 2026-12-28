@@ -2000,7 +2000,7 @@ func check_side_job_board() -> void:
 				kinds[job["kind"]] = true
 				check(tier >= int(Jobs.SITES[job["site"]]["from_tier"]), "an unknown agent is not sent to the better addresses")
 				check(Ops.title_for(id) == job["title"] and Ops.map_for(id) == job["map"] and ResourceLoader.exists(Ops.scene_for(id)), "a drawn job has its words, map and scene")
-				check(Ops.is_quiet(id) == (job["kind"] not in ["hit", "tail"]) and Ops.must_stay_unseen(id) == (job["kind"] != "hit"), "only a mark may be taken loudly")
+				check(Ops.is_quiet(id) == (job["kind"] not in Jobs.MARK_KINDS) and Ops.must_stay_unseen(id) == (job["kind"] not in ["hit", "kidnap", "steal"]), "each kind of work has its own terms")
 				check(float(job["scale"]) > 0.3 and float(job["scale"]) < 2.6, "pay stays in proportion")
 			check(kinds.size() == Jobs.SLOTS, "three different kinds of work on a board")
 	var rounds := {}
@@ -2016,6 +2016,12 @@ func check_side_job_board() -> void:
 				rounds[str(route)] = true
 				check(route.size() == 4 and int(job["mishaps"]["drink"]) != int(job["mishaps"]["load"]) and job["routine"][job["mishaps"]["drink"]]["act"] == "drink", "a round has a drink and a load on different stops")
 	check(seen.size() == Jobs.CONDITIONS.size() and rounds.size() > 40, "nights differ: %d rounds" % rounds.size())
+	var framed := ""
+	for board in 40:
+		for slot in Jobs.SLOTS:
+			if Jobs.offer("job_%d_0_%d" % [board, slot])["kind"] == "frame":
+				framed = "job_%d_0_%d" % [board, slot]
+	check(framed != "" and is_equal_approx(Jobs.terms_factor(framed, {"guard_down": true}), Jobs.FRAME_HURT) and is_equal_approx(Jobs.terms_factor(framed, {"guard_down": false}), 1.0), "a framing with somebody hurt pays less than half")
 	Jobs.seed_value = 7
 	Jobs.drawn = {}
 	check(Jobs.tier_for(0) == 0 and Jobs.tier_for(2) == 1 and Jobs.tier_for(9) == 2, "better work follows a bigger name")
@@ -2072,10 +2078,10 @@ func check_side_job_scenes() -> void:
 				var id := "job_%d_2_%d" % [board, slot]
 				var job := Jobs.offer(id)
 				if job["site"] == site:
-					wanted[job["kind"] if job["kind"] in ["hit", "tail"] else "held"] = id
-			if wanted.size() == 3:
+					wanted[job["kind"] if job["kind"] in Jobs.MARK_KINDS else "held"] = id
+			if wanted.size() == 4:
 				break
-		check(wanted.size() == 3, "the board sends every kind of job to " + site)
+		check(wanted.size() == 4, "the board sends every kind of job to " + site)
 		for kind in wanted:
 			var job := Jobs.offer(wanted[kind])
 			Campaign.selected_operation = wanted[kind]
@@ -2122,6 +2128,13 @@ func check_side_job_scenes() -> void:
 					check(near >= 0.8, "the mark on %s does not stand on a guard's post (%.2f at %s)" % [site, near, stop["at"]])
 				if kind == "tail":
 					check_tail(level)
+					# Last: the wire and the knife work on a mark as on anybody.
+					var from: Vector3 = mark.global_position - (mark.get("facing") as Vector3) * 0.9
+					from.y = mark.global_position.y
+					mark.set("mood", 0)
+					check(mark.has_method("finish_by_hand") and bool(mark.call("finish_by_hand", from, "stabbed")) and int(mark.get("health")) == 0, "a knife reaches a mark")
+				elif kind == "kidnap":
+					check_snatch(level)
 				else:
 					await check_accident(level, job, str(site) == "casino")
 			level.queue_free()
@@ -2129,6 +2142,21 @@ func check_side_job_scenes() -> void:
 			await get_tree().process_frame
 	Campaign.selected_operation = was
 	Jobs.load_saved()
+
+# Put to sleep from behind, and done only once he is loaded.
+func check_snatch(level: Node) -> void:
+	var mission := level.get_node("Mission")
+	var mark := level.get_node("Mark") as Node3D
+	mark.set_physics_process(false)
+	var from: Vector3 = mark.global_position - (mark.get("facing") as Vector3) * 0.9
+	from.y = mark.global_position.y
+	var before: int = mission.get("stage")
+	check(bool(mark.call("take_down", from)) and mark.has_meta("knocked"), "he can be put to sleep from behind")
+	mission.call("follow_contract")
+	check(int(mission.get("stage")) == before, "asleep in the road is not delivered")
+	mark.set("stashed", true)
+	mission.call("follow_contract")
+	check(int(mission.get("stage")) != before, "loaded into the van, the job is done")
 
 # Experience, points and what they buy, and the doors that ask for it.
 func check_progress() -> void:

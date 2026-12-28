@@ -8,7 +8,7 @@ const Jobs = preload("res://scripts/job_board.gd")
 const XP := 40
 # Seconds allowed to be quick. A man who has to be waited for takes longer.
 const PAR := 300
-const JOB_PAR := {"hit": 360, "tail": 480}
+const JOB_PAR := {"hit": 360, "tail": 480, "kidnap": 420}
 
 static func par(operation: String) -> int:
 	if Jobs.is_job(operation):

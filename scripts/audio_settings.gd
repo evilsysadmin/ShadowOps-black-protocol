@@ -9,14 +9,8 @@ func _ready() -> void:
 	effects_slider = add_volume_row("Effects", GameSettings.effects_volume)
 	ambient_slider = add_volume_row("Ambience", GameSettings.ambient_volume)
 	music_slider = add_volume_row("Music", GameSettings.music_volume)
-	var actions := HBoxContainer.new()
-	add_child(actions)
-	var apply := Button.new()
-	apply.text = "Save audio"
-	apply.pressed.connect(_save)
-	actions.add_child(apply)
 	status = Label.new()
-	actions.add_child(status)
+	add_child(status)
 	var sirens := CheckButton.new()
 	sirens.name = "SirenSound"
 	sirens.text = "Hear alarm and police sirens  (N in the field)"
@@ -154,10 +148,14 @@ func add_volume_row(caption: String, initial: float) -> HSlider:
 	row.add_child(value_label)
 	slider.value_changed.connect(func(value: float) -> void:
 		value_label.text = "%d%%" % roundi(value * 100.0)
+		# Heard and kept at once, like every other control here.
 		if is_instance_valid(status):
-			status.text = "Unsaved"
+			_save()
 	)
 	return slider
 
 func _save() -> void:
+	# The sliders are built one after another: nothing to keep until all three are.
+	if music_slider == null:
+		return
 	status.text = "Saved" if GameSettings.save_audio_volumes(effects_slider.value, ambient_slider.value, music_slider.value) else "Save failed"

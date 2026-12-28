@@ -1,6 +1,7 @@
 extends CharacterBody3D
 const Progress = preload("res://scripts/progress.gd")
 const Disguise = preload("res://scripts/disguise.gd")
+const Reputation = preload("res://scripts/reputation.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 var patrol_points: Array[Vector3] = [Vector3(0.8, 0.0, -6.0), Vector3(0.8, 0.0, 2.0)]
@@ -199,6 +200,10 @@ var search_remaining := 0.0
 var ever_alerted := false
 # He has had the agent in front of him with no doubt who he was.
 var seen_him := false
+# He got a look at the face under it all, and can say what it looks like.
+var saw_face := false
+# He is placing a face he has had described to him.
+var placing := false
 var search_from_alert := false
 var last_seen_position := Vector3.ZERO
 var has_last_seen := false
@@ -441,6 +446,8 @@ func _physics_process(delta: float) -> void:
 	watching = visible
 	if visible and (state == GuardState.ALERT or state == GuardState.COVER):
 		seen_him = true
+		if not Disguise.hides_face(str(player.get("face_cover"))):
+			saw_face = true
 	advance_body_report(delta)
 	# Lining up a heavy weapon roots him to the spot.
 	var lining_up: bool = startled <= 0.0 and not disarmed and arms != null and arms.advance(delta)
@@ -771,6 +778,14 @@ func passes_as_public() -> bool:
 	# A false face does not get past a man who has looked at a lot of them.
 	if gap_to_agent() < Disguise.seen_through_range(rank, cover):
 		doubting = sees_player()
+		return false
+	# A face that has been described is placed even where he may be.
+	Reputation.ensure()
+	if gap_to_agent() < Disguise.placed_range(rank, Reputation.face, cover):
+		doubting = sees_player()
+		if doubting and not placing:
+			placing = true
+			speak("placed")
 		return false
 	return true
 

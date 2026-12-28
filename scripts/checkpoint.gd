@@ -48,11 +48,14 @@ static func snapshot(mission: Node) -> Dictionary:
 	var down := {}
 	var alerted: Array[String] = []
 	var seen: Array[String] = []
+	var faces: Array[String] = []
 	for member in people(mission):
 		if member.get("ever_alerted") == true:
 			alerted.append(str(member.name))
 		if member.get("seen_him") == true:
 			seen.append(str(member.name))
+		if member.get("saw_face") == true:
+			faces.append(str(member.name))
 		if int(member.get("health")) > 0:
 			continue
 		var metas := {}
@@ -84,11 +87,11 @@ static func snapshot(mission: Node) -> Dictionary:
 		"position": player.global_position, "turn": player.rotation.y,
 		"agent": agent, "weapon": weapon, "disguise": copy(player.get("disguise")), "face": player.get("face_cover"),
 		"inventory": Inventory.session.duplicate(true),
-		"down": down, "alerted": alerted, "seen_him": seen, "stood_down": mission.get("stood_down"), "jobs": jobs, "unlocked": unlocked, "used": used, "drops": mission.get("coffee").get("drops_left"), "insider": mission.get("insider").get("done"),
+		"down": down, "alerted": alerted, "seen_him": seen, "saw_face": faces, "stood_down": mission.get("stood_down"), "jobs": jobs, "unlocked": unlocked, "used": used, "drops": mission.get("coffee").get("drops_left"), "insider": mission.get("insider").get("done"),
 		"elapsed": mission.get("elapsed_seconds"), "announced": mission.get("alert_announced"),
 		"footage": copy(mission.get("footage")),
 		"log": log.get("entries").duplicate(true), "seen": log.get("seen").duplicate(),
-		"heat": Reputation.heat, "withheld": Reputation.withheld, "blood": Reputation.blood,
+		"heat": Reputation.heat, "withheld": Reputation.withheld, "blood": Reputation.blood, "known_face": Reputation.face,
 		"trace": mission.get("trace").snapshot(),
 	}
 
@@ -129,6 +132,8 @@ static func apply(mission: Node) -> void:
 			member.set("ever_alerted", true)
 		if str(member.name) in kept.get("seen_him", []):
 			member.set("seen_him", true)
+		if str(member.name) in kept.get("saw_face", []):
+			member.set("saw_face", true)
 		if not kept["down"].has(str(member.name)):
 			continue
 		var body: Dictionary = kept["down"][str(member.name)]
@@ -187,4 +192,5 @@ static func apply(mission: Node) -> void:
 	Reputation.heat = kept["heat"]
 	Reputation.withheld = kept["withheld"]
 	Reputation.blood = kept.get("blood", 0)
+	Reputation.face = kept.get("known_face", 0)
 	Reputation.save()

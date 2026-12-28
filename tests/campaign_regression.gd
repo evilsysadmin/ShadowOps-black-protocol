@@ -7160,14 +7160,23 @@ func check_face_cover(house: Node) -> void:
 	guest.call("cow", 2.0, true)
 	check(not bool(guest.call("can_describe")), "a gun close up and they saw nothing")
 
-	var kept := [Reputation.heat, Reputation.withheld]
+	var kept := [Reputation.heat, Reputation.withheld, Reputation.face]
 	Reputation.heat = 0
+	Reputation.face = 0
 	var unseen: Dictionary = Reputation.settle(0, 0, false, 1000)
 	Reputation.heat = 0
 	var seen: Dictionary = Reputation.settle(0, 0, false, 1000, 0, 0, false, 3)
 	check(int(seen["after"]) == int(unseen["after"]) + 2 and Reputation.debrief_line(seen).contains("3 people can describe your face"), "witnesses make a name, up to a point")
+	check(int(seen["face"]) == 2 and Reputation.debrief_line(seen).contains("cover it"), "and a face that is remembered")
+	var by_guard: Dictionary = Reputation.settle(0, 0, false, 0, 0, 0, false, 0, 1)
+	check(int(by_guard["face"]) == 3, "a guard who saw it tells it too")
+	check(int(Reputation.settle(0, 0, false, 0)["face"]) == 3, "a job that paid nothing cools nothing")
+	var cooled: Dictionary = Reputation.settle(0, 0, false, 1000)
+	check(int(cooled["face"]) == 2 and Reputation.debrief_line(cooled).contains("forgotten"), "clean paid work and it is forgotten")
 	Reputation.heat = kept[0]
 	Reputation.withheld = kept[1]
+	Reputation.face = kept[2]
+	Reputation.save()
 
 	agent.global_position = was[0]
 	man.global_position = was[1]

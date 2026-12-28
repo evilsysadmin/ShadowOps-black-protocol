@@ -21,6 +21,7 @@ var crouched := false
 var cover_active := false
 var hits := 0
 var blending := false
+var face_cover := ""
 func blends_in() -> bool:
 	return blending
 func eye_height() -> float:
@@ -470,6 +471,18 @@ func check_blending(arena: Node3D, agent: CharacterBody3D) -> void:
 	check(bool(doorman.call("sees_player")) and bool(doorman.call("passes_as_public")), "a guest in a public place is seen but passes")
 	drive(doorman, 1.0)
 	check(float(doorman.get("suspicion")) == 0.0 and int(doorman.get("state")) == Guard.GuardState.PATROL, "and draws no suspicion")
+	# A face that has been described is placed by men who should know it.
+	var Known := preload("res://scripts/reputation.gd")
+	Known.ensure()
+	var kept_face := Known.face
+	Known.face = 3
+	check(not bool(doorman.call("passes_as_public")), "a well known face does not pass, even where anyone may be")
+	agent.set("face_cover", "beard+wig+glasses")
+	check(bool(doorman.call("passes_as_public")), "enough false face and he is just a guest again")
+	agent.set("face_cover", "")
+	Known.face = 1
+	check(bool(doorman.call("passes_as_public")), "once seen, only a sergeant would place him")
+	Known.face = kept_face
 	doorman.facing = Vector3.FORWARD
 	agent.set("blending", false)
 	drive(doorman, 0.5)

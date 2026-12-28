@@ -27,6 +27,9 @@ const WEIGHT := {"glasses": 1, "moustache": 1, "beard": 2, "wig": 2}
 const HIDES := 2
 const SEEN_THROUGH := {"veteran": 3.5, "sergeant": 5.0}
 const SEEN_THROUGH_STEP := 0.35
+# How near a man of each rank places a face that has been going round, by how
+# well it is known. Each point of false face takes one off that.
+const PLACED := [{}, {"sergeant": 4.0}, {"veteran": 4.0, "sergeant": 6.0}, {"regular": 4.0, "veteran": 6.0, "sergeant": 8.0}]
 # How long pulling one on takes, during which anybody watching wonders.
 const FACE_SECONDS := 1.5
 # How near a man in a balaclava gets before an ordinary person screams.
@@ -40,6 +43,12 @@ static func strength(cover: String) -> int:
 
 static func hides_face(cover: String) -> bool:
 	return cover == BALACLAVA or strength(cover) >= HIDES
+
+static func placed_range(rank: String, known: int, cover: String) -> float:
+	if cover == BALACLAVA:
+		return 0.0
+	var level := clampi(known - strength(cover), 0, PLACED.size() - 1)
+	return float(PLACED[level].get(rank, 0.0))
 
 # How close a man of this rank has to be to know it for a false face.
 static func seen_through_range(rank: String, cover: String) -> float:

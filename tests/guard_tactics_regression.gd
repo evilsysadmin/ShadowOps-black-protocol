@@ -744,6 +744,8 @@ func check_arena() -> void:
 		var passerby := add_guard(arena, "Watch%s%d%s" % [case[0], int(case[1]), case[2]], case[0], Vector3(8.0, 0.05, -6.0 + float(case[1])))
 		passerby.set("player", stranger)
 		stranger.set("disguise", {"kind": "patrol", "stained": case[2]})
+		# How near each rank can tell, once he has had his second look.
+		passerby.set("scrutiny", 1.0)
 		check(passerby.passes_as_public() == case[3], "a %s %d m off, stained %s: passes %s" % [case[0], int(case[1]), case[2], case[3]])
 		stranger.set("disguise", {})
 		check(not passerby.passes_as_public(), "in his own clothes he is challenged where he may not be")

@@ -54,9 +54,9 @@ static func standing(public: bool, blown: bool, odd: bool, shadowed := false, wo
 	var shade := "  ·  IN SHADOW" if shadowed else ""
 	if crowded:
 		shade += "  ·  IN THE CROWD"
+	if doubted:
+		return ["HE DOUBTS THAT FACE", FieldHud.AMBER]
 	if not worn.is_empty():
-		if doubted:
-			return ["HE DOUBTS THAT FACE", FieldHud.AMBER]
 		if odd:
 			return ["DRESSED AS %s  ·  SUSPICIOUS%s" % [worn, shade], FieldHud.AMBER]
 		return ["DRESSED AS %s%s" % [worn, shade], FieldHud.ACCENT]

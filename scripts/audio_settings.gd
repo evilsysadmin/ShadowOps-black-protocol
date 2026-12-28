@@ -37,13 +37,15 @@ func _ready() -> void:
 	smooth.name = "SmoothEdges"
 	smooth.text = "Smooth edges with light graphics (a little slower)"
 	smooth.button_pressed = GameSettings.smooth_edges
-	# Full graphics smooth them anyway, and phones are always drawn light.
-	smooth.visible = GameSettings.light_graphics and not TouchControls.active
+	# Greyed out with full graphics, which smooth them anyway; phones are
+	# always drawn light.
+	smooth.disabled = not GameSettings.light_graphics
+	smooth.visible = not TouchControls.active
 	smooth.toggled.connect(func(on: bool) -> void:
 		status.text = "Saved" if GameSettings.save_smooth_edges(on) else "Save failed"
 	)
 	light.toggled.connect(func(on: bool) -> void:
-		smooth.visible = on and not TouchControls.active
+		smooth.disabled = not on
 	)
 	add_child(smooth)
 	add_look_controls()

@@ -31,7 +31,7 @@ COLORS = {
     "lapel": (0.135, 0.165, 0.200), "leather": (0.045, 0.050, 0.055),
     "sole": (0.025, 0.025, 0.028), "metal": (0.40, 0.43, 0.45),
     "vest": (0.085, 0.095, 0.080), "cap": (0.090, 0.115, 0.095),
-    "scarf": (0.36, 0.12, 0.09),
+    "scarf": (0.36, 0.12, 0.09), "stitch": (0.20, 0.25, 0.34),
     "armor": (0.10, 0.11, 0.09), "pouch": (0.12, 0.13, 0.10), "helmet": (0.11, 0.13, 0.09),
     "mask": (0.05, 0.052, 0.055), "glove": (0.055, 0.050, 0.045), "lens": (0.04, 0.07, 0.09),
     "brass": (0.55, 0.42, 0.16), "ghillie": (0.25, 0.23, 0.12), "olive": (0.19, 0.23, 0.11),
@@ -531,13 +531,13 @@ def girth(surface, y, slack=0.012):
     return ((max(xs) + min(xs)) / 2, (max(zs) + min(zs)) / 2, (max(xs) - min(xs)) / 2, (max(zs) - min(zs)) / 2)
 
 
-def hoop(name, surface, heights, mat, loose=0.004, segments=36, gap=0.0):
+def hoop(name, surface, heights, mat, loose=0.004, segments=36, gap=0.0, roundness=1.0):
     rings = []
     for y in heights:
         cx, cz, rx, rz = girth(surface, y)
         rings.append((y, rx + loose, rz + loose, cz))
         centre = cx
-    obj = band(name, rings, mat, segments, gap=gap)
+    obj = band(name, rings, mat, segments, roundness, gap=gap)
     obj.location.x = centre
     select_only([obj])
     bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
@@ -872,7 +872,7 @@ def tactical():
 
 # ---- the townspeople: suit, faces and what each look adds --------------------------
 
-def tailored_jacket(body, name, waist=False, slack_more=0.0):
+def tailored_jacket(body, name, waist=False, slack_more=0.0, cap_more=0.0):
     """A jacket cut to the body's own measurements: smooth, as cloth is, not muscled.
     A shirt stops at the waist instead of covering the seat."""
     women = body.sex == "women"
@@ -894,17 +894,22 @@ def tailored_jacket(body, name, waist=False, slack_more=0.0):
     parts = [loft(top + rings)]
     for side in (-1, 1):
         # The padded shoulder swallows the head of the sleeve, however the arm swings.
-        cap = 0.049 if women else 0.055
+        cap = (0.047 if women else 0.052) + cap_more
         parts += limb([((0.0, 0.632, 0.008), 0.052), ((side * half * 0.68, high + 0.022, 0.008), 0.048),
                        ((side * (half - 0.006), high - 0.010, 0.002), cap),
                        ((side * (half - 0.030), high - 0.095, 0.004), cap - 0.012)])
-    return sculpt(parts, name, "jacket", 0.007, 5, 3200)
+    return sculpt(parts, name, "jacket", 0.007, 7, 3200)
 
 
-def neck_bands(body, f, head_surface):
+def neck_bands(body, f, head_surface, jacket):
     cx, cz, rx, rz = girth(head_surface, human_body.HIPS + 0.662 - human_body.HEAD)
-    band("ShirtCollar" + f, [(0.682, rx + 0.004, rz + 0.004, cz), (0.672, rx + 0.007, rz + 0.007, cz - 0.001),
-                             (0.646, rx + 0.009, rz + 0.009, cz - 0.003), (0.628, rx + 0.008, rz + 0.008, cz - 0.003)], "shirt", 48)
+    ring = band("ShirtBand" + f, [(0.670, rx + 0.003, rz + 0.003, cz), (0.660, rx + 0.006, rz + 0.006, cz - 0.001),
+                                  (0.645, rx + 0.009, rz + 0.009, cz - 0.003), (0.632, rx + 0.009, rz + 0.009, cz - 0.003)],
+                "shirt", 48)
+    # The points of a turned-down collar, resting on the lapels either side of the knot.
+    points = [decal("Point%s%d" % (f, side + 1), [(side * 0.004, 0.650), (side * 0.050, 0.652), (side * 0.033, 0.604)],
+                    "shirt", jacket, 0.013, 4) for side in (-1, 1)]
+    merge("ShirtCollar" + f, [ring] + points)
     band("JacketCollar" + f, [(0.663, rx + 0.007, rz + 0.008, cz + 0.005), (0.650, rx + 0.013, rz + 0.013, cz + 0.004),
                               (0.616, rx + 0.027, rz + 0.024, cz + 0.002), (0.598, rx + 0.033, rz + 0.027, cz - 0.002)],
          "jacket", 48, gap=1.9)
@@ -914,9 +919,11 @@ def lapelled_front(jacket, f, narrow):
     def cut(points):
         return [(x * narrow, y) for x, y in points]
 
-    decal("Shirt" + f, cut([(-0.056, 0.628), (0.056, 0.628), (0.004, 0.375), (-0.004, 0.375)]), "shirt", jacket, 0.003)
-    decal("Tie" + f, cut([(-0.020, 0.616), (0.020, 0.616), (0.012, 0.590), (0.025, 0.425), (0.0, 0.392),
-                          (-0.025, 0.425), (-0.012, 0.590)]), "tie", jacket, 0.008)
+    decal("Shirt" + f, cut([(-0.042, 0.654), (0.042, 0.654), (0.057, 0.626), (0.004, 0.375), (-0.004, 0.375),
+                            (-0.057, 0.626)]), "shirt", jacket, 0.0055, 11)
+    # A knot under the collar, then a blade that widens as it falls.
+    decal("Tie" + f, cut([(-0.019, 0.642), (0.019, 0.642), (0.010, 0.608), (0.026, 0.425), (0.0, 0.392),
+                          (-0.026, 0.425), (-0.010, 0.608)]), "tie", jacket, 0.008)
     for side, tag in ((-1, "L"), (1, "R")):
         decal("Lapel" + f + tag, cut([(side * x, y) for x, y in
               [(0.052, 0.636), (0.092, 0.612), (0.106, 0.570), (0.078, 0.558), (0.100, 0.534),
@@ -938,18 +945,65 @@ def suit_body(body):
     for name, (vertices, faces, mat, _, _) in body.suit().items():
         from_arrays(name, vertices, faces, mat)
     joint_balls(f)
+    if f:
+        # Her jacket stops at the hip, so what is under it shows: one seat, not
+        # a band of anatomy with a hole at the fork.
+        bpy.data.objects.remove(bpy.data.objects["PelvisF"])
+        seat = [(height, wide, (back - front) / 2, (back + front) / 2) for height, wide, front, back in (
+            (0.060, 0.108, -0.092, 0.070), (-0.020, 0.122, -0.100, 0.082), (-0.070, 0.140, -0.096, 0.078),
+            (-0.125, 0.085, -0.074, 0.054))]
+        sculpt([loft(seat)], "PelvisF", "trousers", 0.006, 4, 700)
     jacket = tailored_jacket(body, "Chest" + f)
     lapelled_front(jacket, f, 0.80 if f else 0.90)
     # A head of this sex, only to measure the neck by.
     skull = body.head(0, "Guide", *body.skull())["HeadGuide"]
     guide = from_arrays("HeadGuide", skull[0], skull[1], "skin")
-    neck_bands(body, f, guide)
+    neck_bands(body, f, guide, jacket)
     bpy.data.objects.remove(guide)
     for side, tag in ((-1, "L"), (1, "R")):
         hoop("Cuff" + f + tag, bpy.data.objects["Forearm" + f + tag], (-0.236, -0.247, -0.259), "shirt", 0.003, 36)
         if not f:
             oxford(tag)
     return jacket
+
+
+def casual_kit(body):
+    """What he wears before there is a suit: a fitted tee tucked into jeans.
+
+    The limbs are the suit's own, so he is as trim in one as in the other.
+    """
+    tee = tailored_jacket(body, "Tee", waist=True, slack_more=-0.005, cap_more=0.004)
+    skull = body.head(0, "Guide", *body.skull())["HeadGuide"]
+    guide = from_arrays("HeadGuide", skull[0], skull[1], "skin")
+    cx, cz, rx, rz = girth(guide, human_body.HIPS + 0.662 - human_body.HEAD)
+    bpy.data.objects.remove(guide)
+    neck = band("TeeNeck", [(0.668, rx + 0.004, rz + 0.004, cz), (0.656, rx + 0.009, rz + 0.009, cz - 0.001),
+                            (0.642, rx + 0.017, rz + 0.016, cz - 0.002)], "jacket", 48)
+    belt = hoop("Belt", tee, (0.078, 0.063, 0.048), "leather", 0.005, 48, roundness=0.82)
+    made = [tee, neck, belt]
+    front = surface_z(belt, 0.0, 0.064)
+    made.append(box("Buckle", (0.0, 0.064, front - 0.003), (0.044, 0.032, 0.008), "metal", 0.003))
+    # Jeans cut as one seat, from under the belt to the top of each leg: the
+    # suit's hips are a band of anatomy with a ragged edge its jacket hides.
+    # (height, half width, front, back), drawn in to meet the thighs underneath
+    # so there is no ledge where the two pieces cross.
+    seat = [(height, wide, (back_of - front_of) / 2, (back_of + front_of) / 2) for height, wide, front_of, back_of in (
+        (0.070, 0.165, -0.147, 0.090), (0.030, 0.171, -0.145, 0.097), (-0.020, 0.175, -0.138, 0.095),
+        (-0.060, 0.173, -0.124, 0.082), (-0.100, 0.146, -0.108, 0.062))]
+    pelvis = sculpt([loft(seat)], "Jeans", "trousers", 0.006, 4, 900)
+    made.append(pelvis)
+    # The fly, stitched.
+    made.append(decal("JeansFly", [(-0.0016, 0.040), (0.0016, 0.040), (0.0016, -0.046), (-0.0016, -0.046)],
+                      "stitch", pelvis, 0.0025, 5))
+    for side, tag in ((-1, "L"), (1, "R")):
+        # Patch pockets on the seat, stitched round: the chase camera looks right at them.
+        for name, mat, lift, inset in (("JeansPocket", "stitch", 0.002, 0.0), ("JeansPatch", "trousers", 0.0042, 0.0045)):
+            made.append(back_decal(name + tag, [(side * x, y) for x, y in
+                        [(0.022 + inset, 0.030 - inset), (0.092 - inset, 0.030 - inset), (0.090 - inset, -0.046 + inset),
+                         (0.057, -0.066 + inset), (0.024 + inset, -0.046 + inset)]], mat, pelvis, lift, 3))
+        made.append(shell("TeeSleeve" + tag, bpy.data.objects["UpperArm" + tag], "jacket",
+                          [((0, -0.168, 0), (0, 1, 0))], 0.0035, 0.004))
+    return made
 
 
 def joint_balls(f):
@@ -1070,10 +1124,12 @@ def wardrobe(men, women):
     stand_in = [jacket]
     skirt = []
     # Its top edge starts inside the jacket, so there is no ledge at the waist.
-    for height, slack in ((0.110, 0.006), (0.030, 0.032), (-0.060, 0.046), (-0.180, 0.056), (-0.320, 0.064)):
+    for height, slack in ((0.110, 0.006), (0.030, 0.024), (-0.060, 0.036), (-0.180, 0.048), (-0.320, 0.058)):
         wide, front, back = men.girth(height)
         skirt.append((height, wide + slack, (back - front) / 2 + slack, (back + front) / 2))
     sculpt([loft(skirt)], "CoatSkirt", "jacket", 0.008, 3, 900)
+    # A tie belt where the skirt leaves the jacket, or the join reads as an apron.
+    hoop("CoatBelt", jacket, (0.108, 0.094, 0.080), "leather", 0.009, 40, roundness=0.82)
     skull = men.head(0, "Guide", *men.skull())["HeadGuide"]
     guide = from_arrays("HeadGuide", skull[0], skull[1], "skin")
     cx, cz, rx, rz = girth(guide, human_body.HIPS + 0.662 - human_body.HEAD)
@@ -1109,7 +1165,12 @@ def build():
     women = human_body.Body("women", "suit")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     suit_body(men)
-    bake_occlusion([o for o in bpy.data.objects])
+    suit = list(bpy.data.objects)
+    bake_occlusion(suit)
+    # Baked apart from the suit, which fills the same space.
+    casual = casual_kit(men)
+    limbs = [o for o in suit if o.name.startswith(("UpperArm", "Forearm", "Thigh", "Shin", "Pelvis"))]
+    bake_occlusion(casual, occluders=casual + limbs)
     export("agent.glb")
     wardrobe(men, women)
     tactical()

@@ -201,7 +201,7 @@ const DETAIL_PARTS := ["GloveCuffL", "GloveCuffR", "ChinStrap", "GoggleStrap", "
 	"Lace0L", "Lace0R", "Lace1L", "Lace1R", "Lace2L", "Lace2R", "Sclera0", "Sclera1", "Sclera2", "Sclera3",
 	"Iris0", "Iris1", "Iris2", "Iris3", "TacCapBadge", "CargoFlapL", "CargoFlapR", "Button0", "Button1", "Seam", "Vent", "PocketL", "PocketR", "ShirtCollar",
 	"CuffL", "CuffR", "SoleL", "SoleR", "Tie", "Zip", "FlapL", "FlapR", "NameBadge", "Badge",
-	"Glasses", "Sclera", "Iris"]
+	"Glasses", "Sclera", "Iris", "Buckle", "JeansFly", "JeansPocketL", "JeansPocketR", "JeansPatchL", "JeansPatchR"]
 const DETAIL_RANGE := 15.0
 # Torso and head pieces swapped per look, plus skin and hair colours.
 const LOOKS := {
@@ -210,7 +210,7 @@ const LOOKS := {
 	"guard": {"drop": [], "add": [], "limb_add": [], "skin": Color(0.46, 0.30, 0.22)},
 	"clerk": {"drop": [], "add": ["Bun", "NameBadge"], "limb_add": [],
 		"skin": Color(0.72, 0.52, 0.41), "hair": Color(0.20, 0.08, 0.035)},
-	"guest": {"drop": ["Tie", "PocketL", "PocketR", "ShirtCollar", "JacketCollar"], "add": ["CoatSkirt", "Scarf", "ScarfEnd"], "limb_add": [],
+	"guest": {"drop": ["Tie", "PocketL", "PocketR", "ShirtCollar", "JacketCollar"], "add": ["CoatSkirt", "CoatBelt", "Scarf", "ScarfEnd"], "limb_add": [],
 		"skin": Color(0.64, 0.46, 0.36), "hair": Color(0.36, 0.34, 0.31)},
 	# A contract's man: the full suit, so he reads at a glance among coats and waistcoats.
 	"collector": {"drop": [], "add": [], "limb_add": [],
@@ -643,6 +643,11 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 	tints["skin"] = make_material(style.get("skin", AUTHORED_SKIN))
 	(tints["skin"] as StandardMaterial3D).roughness = 0.62
 	tints["hair"] = make_material(style.get("hair", AUTHORED_HAIR))
+	# Lapels and seams are the coat's own cloth, a shade apart so they still read.
+	var facing := cloth.duplicate() as StandardMaterial3D
+	var tone := cloth.albedo_color
+	facing.albedo_color = tone.lightened(0.07) if tone.get_luminance() < 0.15 else tone.darkened(0.16)
+	tints["lapel"] = facing
 	if style.has("shirt"):
 		tints["shirt"] = make_material(style["shirt"])
 	if style.get("plain_cuffs", false):
@@ -681,8 +686,10 @@ func dress(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial
 	show_hands()
 	merge_all()
 
-# Street clothes off the same anatomy the guards' kit is cut from: the shirt
-# without its kit, short sleeves over bare forearms, and the boots he kept.
+# Street clothes on the suit's own limbs: a fitted tee tucked into jeans, bare
+# forearms, and the boots he kept.
+const CASUAL_TORSO := ["Tee", "TeeNeck", "Belt", "Buckle", "Jeans", "JeansFly", "JeansPocketL", "JeansPocketR",
+	"JeansPatchL", "JeansPatchR"]
 func dress_casual(style: Dictionary, cloth: StandardMaterial3D, pants: StandardMaterial3D) -> void:
 	var tints := {"jacket": cloth, "trousers": pants}
 	tints["skin"] = make_material(style.get("skin", AUTHORED_SKIN))
@@ -692,32 +699,23 @@ func dress_casual(style: Dictionary, cloth: StandardMaterial3D, pants: StandardM
 	tints["sole"] = make_material(Color(0.045, 0.036, 0.030))
 	var bare := tints.duplicate()
 	bare["jacket"] = tints["skin"]
-	for part in ["TacChest", "TacPelvis"]:
+	for part: String in CASUAL_TORSO:
 		attach_part(part, torso, tints)
-	# No belt or pouches to hide the join: a flat core inside the hips closes
-	# the gap that opened at the seat mid-stride.
-	var seat := MeshInstance3D.new()
-	var core := SphereMesh.new()
-	core.radius = 0.1
-	core.height = 0.2
-	core.radial_segments = 16
-	core.rings = 8
-	seat.mesh = core
-	seat.material_override = pants
-	seat.position = Vector3(0, -0.045, 0.012)
-	seat.scale = Vector3(1.25, 0.8, 0.82)
-	torso.add_child(seat)
 	for part in ["Head", "Sclera", "Iris", "Hair"]:
 		attach_part(part + str(style["head"]), head, tints, part)
 	for i in range(2):
 		var tag := "L" if i == 0 else "R"
-		attach_part("TacArm" + tag, shoulders[i], tints, "UpperArm" + tag)
-		attach_part("TacSleeve" + tag, elbows[i], bare, "Forearm" + tag)
+		attach_part("UpperArm" + tag, shoulders[i], bare)
+		attach_part("TeeSleeve" + tag, shoulders[i], tints)
+		attach_part("Forearm" + tag, elbows[i], bare)
 		attach_hand(tag, elbows[i], tints)
-		attach_part("Cargo" + tag, thighs[i], tints, "Thigh" + tag)
-		attach_part("Greave" + tag, knees[i], tints, "Shin" + tag)
+		attach_part("Thigh" + tag, thighs[i], tints)
+		attach_part("Shin" + tag, knees[i], tints)
 		attach_part("JumpBoot" + tag, ankles[i], tints, "Shoe" + tag)
 		attach_part("JumpSole" + tag, ankles[i], tints, "Sole" + tag)
+		# A touch wider than a soldier's blouse needs, so the jeans stay inside.
+		for worn: String in ["AuthoredShoe", "AuthoredSole"]:
+			(ankles[i].get_node(worn + tag) as MeshInstance3D).scale = Vector3(1.09, 1.0, 1.05)
 	show_hands()
 	merge_all()
 

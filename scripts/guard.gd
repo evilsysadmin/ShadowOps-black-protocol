@@ -728,12 +728,12 @@ func fire_at_player(draw := -1.0) -> bool:
 	player.call("play_cue", "whiz")
 	return false
 
-# How much a guard sweeps their head: a searching guard standing at the last
-# sighting looks all around, one walking there only glances about.
+# How much a guard sweeps their head: one hunting the agent looks all around
+# where he lost him; on the way there, or over a mere noise, he only glances.
 func scan_target() -> float:
 	if state != GuardState.SEARCH:
 		return 0.0
-	return 0.35 if search_moving else 1.0
+	return 0.35 if search_moving or not search_from_alert else 1.0
 
 # Once the alarm has gone off anywhere on the site every guard is sharper for the
 # rest of the job: they notice faster and see a little further. Stood down, less
@@ -1352,7 +1352,20 @@ func begin_search(from_alert: bool) -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
 	route.clear()
+	study_spot()
 	plan_search_time()
+
+# A noise or a dead lamp, not a man he has seen: he stares at it, then glances
+# to either side, long enough to be crept up on. Only a hunt turns him round.
+const LOOK_AT_IT := 7.0
+const STARE := 3.0
+const GLANCE := 0.6
+var studied := Vector3.ZERO
+var study_clock := 0.0
+
+func study_spot() -> void:
+	studied = facing
+	study_clock = 0.0
 
 # An alarm reaches the whole site in one frame, and a path across it costs some
 # milliseconds: only one guard works his out per frame, the rest a beat later.
@@ -1430,9 +1443,18 @@ func advance_search(delta: float, at: Vector3) -> void:
 				velocity.z = facing.z * pace
 				return
 		search_moving = false
+		study_spot()
+		if not search_from_alert and search_linger <= 0.0:
+			search_remaining = maxf(search_remaining, LOOK_AT_IT)
 	velocity.x = 0.0
 	velocity.z = 0.0
-	facing = facing.rotated(Vector3.UP, delta * 1.4)
+	if search_from_alert:
+		facing = facing.rotated(Vector3.UP, delta * 1.4)
+		return
+	if studied == Vector3.ZERO:
+		study_spot()
+	study_clock += delta
+	facing = studied.rotated(Vector3.UP, sin(maxf(0.0, study_clock - STARE) * 0.9) * GLANCE)
 
 func face_player() -> void:
 	var direction := player.global_position - global_position

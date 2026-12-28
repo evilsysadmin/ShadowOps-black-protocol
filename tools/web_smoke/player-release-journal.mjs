@@ -1,5 +1,7 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'cars-leave-a-way',kind:'fix',text:'La policía ya no aparca tapando la salida ni el único paso hasta ella, como pasaba en el casino.'},
+ {id:'haul-through-doors',kind:'fix',text:'Arrastrando un cuerpo, E ante una puerta cerrada la abre en vez de soltarlo.'},
  {id:'menu-first-night',kind:'improvement',text:'Portada nueva: él antes del traje, en vaqueros, con la pistola en las manos y cara de dónde me he metido.'},
  {id:'soft-joints',kind:'improvement',text:'Codos, rodillas, hombros y cuello se doblan de verdad en vez de ser piezas sueltas. El cañón de los fusiles ya no flota.'},
  {id:'premium-people',kind:'improvement',text:'Personajes rehechos: cuello y solapas de verdad, pelo hasta la nuca y el agente de calle con camiseta, cinturón y vaqueros.'},
@@ -10,6 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'bodies-cost',kind:'improvement',text:'Matar guardias recorta la paga y te da fama de bruto, aunque nadie se entere. Cargártelos a todos es una chapuza. Noquear no cuenta.'},
  {id:'pause-menu-fits',kind:'fix',text:'El menú de pausa cabe en pantalla y ya se puede abandonar la misión.'},
  {id:'phone-for-police',kind:'improvement',text:'La policía solo viene si alguien sabe algo: un cuerpo, un disparo oído, un testigo. Los de la porra llaman por móvil y puedes cortarlo.'},
- {id:'small-jobs-first',kind:'new',text:'Dos encargos pequeños antes del hotel: El cobro y El recado. Si montas alarma, el cliente paga la mitad.'},
- {id:'what-you-carry-out',kind:'improvement',text:'Lo que sacas de un trabajo se queda contigo: también las linternas y el cuchillo de cocina.'},
 ]);

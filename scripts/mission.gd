@@ -834,7 +834,9 @@ func _physics_process(delta: float) -> void:
 	if drag.active() and drag.carried == contract_target() and Jobs.kind_of(operation_id) == "kidnap":
 		cupboard = Vector3.INF
 		boot = exit_point if can_reach(exit_point) else Vector3.INF
-	if not is_instance_valid(mark) and interact_requested and pointer_captured() and (drag.active() or body_target != null):
+	# Hauling him up to a shut door, E is for the door: he keeps hold and goes through.
+	var at_shut_door := drag.active() and cupboard == Vector3.INF and boot == Vector3.INF and bool(doors.call("opens_for", player.global_position))
+	if not is_instance_valid(mark) and interact_requested and pointer_captured() and (drag.active() or body_target != null) and not at_shut_door:
 		if drag.active():
 			if cupboard != Vector3.INF or boot != Vector3.INF:
 				drag.stash(drag.carried)
@@ -866,7 +868,8 @@ func _physics_process(delta: float) -> void:
 		reachable = false
 	elif drag.active():
 		prompt.text = "[E] Stash body" if cupboard != Vector3.INF else (("[E] Load him into the van" if drag.carried == contract_target() else "[E] Load body into the back") if boot != Vector3.INF else "[E] Drop body")
-		interact_requested = false
+		if not at_shut_door:
+			interact_requested = false
 		reachable = false
 	elif body_target != null and not reachable:
 		prompt.text = "[E] Drag body" + ("   [G] Search body" if loot_target != null else "")
@@ -884,7 +887,11 @@ func _physics_process(delta: float) -> void:
 		player.call("close_help")
 	side.call("set_fighting", fighting)
 	var asked := interact_requested and pointer_captured()
-	if not is_instance_valid(mark) and not reachable:
+	if not is_instance_valid(mark) and (drag.active() or body_target != null) and int(side.get("active")) < 0:
+		# His hands are spoken for, or about to be: nothing else may claim E.
+		if at_shut_door:
+			prompt.text = doors.call("offer", player, asked, false, delta)
+	elif not is_instance_valid(mark) and not reachable:
 		var rigs := get_parent().get_node_or_null("Accidents")
 		var offer: String = rigs.call("offer", asked) if rigs != null else ""
 		if offer.is_empty() and not door_before_task():

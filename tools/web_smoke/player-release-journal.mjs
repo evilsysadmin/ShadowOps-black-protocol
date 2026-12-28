@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'menu-first-night',kind:'improvement',text:'Portada nueva: él antes del traje, en vaqueros, con la pistola en las manos y cara de dónde me he metido.'},
  {id:'soft-joints',kind:'improvement',text:'Codos, rodillas, hombros y cuello se doblan de verdad en vez de ser piezas sueltas. El cañón de los fusiles ya no flota.'},
  {id:'premium-people',kind:'improvement',text:'Personajes rehechos: cuello y solapas de verdad, pelo hasta la nuca y el agente de calle con camiseta, cinturón y vaqueros.'},
  {id:'gamepad-support',kind:'new',text:'Ya se puede jugar con mando. LB es la segunda capa: disfraz, garrote, cuchillo, linterna o inventario. F1 (LB + Back) lo lista.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'phone-for-police',kind:'improvement',text:'La policía solo viene si alguien sabe algo: un cuerpo, un disparo oído, un testigo. Los de la porra llaman por móvil y puedes cortarlo.'},
  {id:'small-jobs-first',kind:'new',text:'Dos encargos pequeños antes del hotel: El cobro y El recado. Si montas alarma, el cliente paga la mitad.'},
  {id:'what-you-carry-out',kind:'improvement',text:'Lo que sacas de un trabajo se queda contigo: también las linternas y el cuchillo de cocina.'},
- {id:'jeans-and-a-tee',kind:'new',text:'Empiezas en vaqueros y camiseta. El traje se compra en la armería cuando ya tienes tres trabajos a la espalda.'},
 ]);

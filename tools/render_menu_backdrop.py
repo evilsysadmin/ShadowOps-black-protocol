@@ -1,13 +1,19 @@
 """Renders assets/ui/menu_backdrop.jpg: the agent on a wet roof over a lit city.
+With --man <mpfb2 dir> he is the man he was before the suit (see menu_hero.py),
+and the GLB only lends him its pistol.
 
     godot --path . res://tools/export_menu_agent.tscn        # poses him as the game does
-    python tools/render_menu_backdrop.py /tmp/menu_agent.glb /tmp/menu.png 1600 900 90 112
+    python tools/render_menu_backdrop.py /tmp/menu_agent.glb /tmp/menu.png 1600 900 90 --man ../mpfb2
 
 Needs the bpy module (Blender 5). Save the PNG as the JPEG at quality 88.
 """
-import bpy, sys, math, random
+import bpy, os, sys, math, random
 from mathutils import Vector
 args = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else sys.argv[1:]
+man = None
+if "--man" in args:
+    at = args.index("--man")
+    man, args = args[at+1], args[:at] + args[at+2:]
 glb, out, W, H, SPP = args[0], args[1], int(args[2]), int(args[3]), int(args[4])
 random.seed(11)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -40,32 +46,44 @@ def cyl(r, depth, at, m, verts=24):
     bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=depth, location=at, vertices=verts)
     o = bpy.context.object; o.data.materials.append(m); return o
 
-# ---- the agent, exactly as the game poses him
-bpy.ops.import_scene.gltf(filepath=glb)
-agent = [o for o in sc.objects]
-roots = [o for o in agent if o.parent is None]
-pivot = bpy.data.objects.new("pivot", None); sc.collection.objects.link(pivot)
-for r in roots:
-    r.parent = pivot
-for o in agent:
-    if o.type == "MESH":
-        for p in o.data.polygons: p.use_smooth = True
-        for s in o.material_slots:
-            m = s.material
-            if m and m.use_nodes:
-                b = m.node_tree.nodes.get("Principled BSDF")
-                if b:
-                    b.inputs["Emission Strength"].default_value = 0.0
-                    r = b.inputs["Roughness"]
-                    if not r.is_linked: r.default_value = min(r.default_value, 0.72)
-bpy.context.view_layer.update()
-pts = [o.matrix_world @ Vector(c) for o in agent if o.type == "MESH" for c in o.bound_box]
-lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
-hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
-print("AGENT", [round(v,2) for v in lo], [round(v,2) for v in hi])
-# he faces +Y as imported; the camera stands at -Y looking +Y, so turn him to face it
-pivot.rotation_euler.z = math.radians(float(args[5]) if len(args) > 5 else 155)
-pivot.location = (0.82, 0, -lo.z)
+# Where he stands, and the camera that frames him: the man is taken from the knees up.
+if man:
+    stand, camera = Vector((0.66, 0, 0)), Vector((-0.15, -3.5, 1.36))
+else:
+    stand, camera = Vector((0.82, 0, 0)), Vector((-0.15, -4.15, 1.42))
+
+if man:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import menu_hero
+    hero = menu_hero.build(man, glb, yaw=14.0, look_at=camera - stand)
+    hero.location = stand
+else:
+    # ---- the agent, exactly as the game poses him
+    bpy.ops.import_scene.gltf(filepath=glb)
+    agent = [o for o in sc.objects]
+    roots = [o for o in agent if o.parent is None]
+    pivot = bpy.data.objects.new("pivot", None); sc.collection.objects.link(pivot)
+    for r in roots:
+        r.parent = pivot
+    for o in agent:
+        if o.type == "MESH":
+            for p in o.data.polygons: p.use_smooth = True
+            for s in o.material_slots:
+                m = s.material
+                if m and m.use_nodes:
+                    b = m.node_tree.nodes.get("Principled BSDF")
+                    if b:
+                        b.inputs["Emission Strength"].default_value = 0.0
+                        r = b.inputs["Roughness"]
+                        if not r.is_linked: r.default_value = min(r.default_value, 0.72)
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(c) for o in agent if o.type == "MESH" for c in o.bound_box]
+    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    print("AGENT", [round(v,2) for v in lo], [round(v,2) for v in hi])
+    # he faces +Y as imported; the camera stands at -Y looking +Y, so turn him to face it
+    pivot.rotation_euler.z = math.radians(float(args[5]) if len(args) > 5 else 155)
+    pivot.location = (0.82, 0, -lo.z)
 
 # ---- the roof: wet concrete, a parapet, plant
 def wet_floor():
@@ -160,18 +178,23 @@ def area(at, aim, energy, color, size, size_y=None):
     o.rotation_euler = (Vector(aim) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
     o.visible_camera = False
     return o
-chest = (0.82, 0, 1.35)
-area((2.7, 1.5, 2.5), chest, 250, (0.35, 0.68, 1.0), 0.5, 1.8)
-area((-1.3, 2.0, 1.9), chest, 120, (1.0, 0.20, 0.13), 0.4, 1.4)
-area((-1.6, -2.4, 2.6), chest, 62, (0.72, 0.82, 1.0), 1.6)
+chest = (stand.x, 0, 1.35)
+aside = stand.x - 0.82
+area((2.7 + aside, 1.5, 2.5), chest, 250, (0.35, 0.68, 1.0), 0.5, 1.8)
+area((-1.3 + aside, 2.0, 1.9), chest, 120, (1.0, 0.20, 0.13), 0.4, 1.4)
+area((-1.6 + aside, -2.4, 2.6), chest, 95 if man else 62, (0.72, 0.82, 1.0), 1.6)
+if man:
+    # a bare face and arms want their own light, or the night swallows them
+    area((stand.x - 0.5, -1.5, 1.95), (stand.x, 0, 1.6), 9, (1.0, 0.86, 0.72), 0.5)
+    area((stand.x + 0.9, -1.2, 0.8), (stand.x, -0.3, 1.1), 7, (0.6, 0.75, 1.0), 0.7)
 area((0.0, 3.0, 6.0), (0,3,0), 60, (0.4, 0.55, 0.8), 6.0)
 area((-7, 5, 2.5), (-4.6, 7.6, 2.0), 80, (0.3, 0.55, 0.9), 2.0)
 
 cam = bpy.data.cameras.new("c"); cam.lens = 50; cam.shift_y = -0.045; cam.sensor_width = 36
 co = bpy.data.objects.new("c", cam); sc.collection.objects.link(co); sc.camera = co
-co.location = (-0.15, -4.15, 1.42)
+co.location = camera
 co.rotation_euler = (math.radians(89.0), 0, 0)
-cam.dof.use_dof = True; cam.dof.focus_distance = 4.1; cam.dof.aperture_fstop = 1.0
+cam.dof.use_dof = True; cam.dof.focus_distance = stand.y - camera.y - 0.05; cam.dof.aperture_fstop = 1.0
 
 sc.render.engine = "CYCLES"
 sc.cycles.samples = SPP; sc.cycles.use_denoising = True

@@ -7,6 +7,7 @@ const Darkness = preload("res://scripts/darkness.gd")
 const PublicZones = preload("res://scripts/public_zones.gd")
 const Guard = preload("res://scripts/guard.gd")
 const Lens = preload("res://scripts/security_camera.gd")
+const Civilian = preload("res://scripts/civilian.gd")
 
 var level: Node3D
 var agent: CharacterBody3D
@@ -67,12 +68,14 @@ func risk(guard: Node3D, at: Vector3, crouched: bool, ahead := 0.0, moving := tr
 	var state := int(guard.get("state"))
 	var fighting := state in [Guard.GuardState.ALERT, Guard.GuardState.COVER]
 	var keyed := state == Guard.GuardState.SEARCH or int(guard.get("shots_heard")) > 0
-	var reach := Guard.SIGHT_FIGHT if fighting else Guard.SIGHT_HUNT if keyed else (Guard.SIGHT_ROUND_LOW if crouched else Guard.SIGHT_ROUND)
+	# Veterans and a nervous house see further than the book says.
+	var keen := float(guard.get("profile")["sight"]) * float(guard.call("on_edge"))
+	var reach := Guard.SIGHT_FIGHT if fighting else Guard.SIGHT_HUNT if keyed else (Guard.SIGHT_ROUND_LOW if crouched else Guard.SIGHT_ROUND) * keen
 	if Darkness.covers(level, at) and agent.get("torch_on") != true:
-		reach = (Guard.DARK_FIGHT if fighting else Guard.DARK_HUNT if keyed else Guard.DARK_ROUND) * (Guard.DARK_LOW if crouched else 1.0)
+		reach = (Guard.DARK_FIGHT if fighting else Guard.DARK_HUNT if keyed else Guard.DARK_ROUND * keen) * (Guard.DARK_LOW if crouched else 1.0)
 		# Moving in the dark is still a shape.
 		if moving:
-			reach = maxf(reach, Guard.SHAPE_SIGHT_LOW if crouched else Guard.SHAPE_SIGHT)
+			reach = maxf(reach, (Guard.SHAPE_SIGHT_LOW if crouched else Guard.SHAPE_SIGHT) * keen)
 	var torch: Variant = guard.get("torch")
 	if torch != null and torch.lit and torch.covers(offset, facing):
 		reach = maxf(reach, 14.0)
@@ -132,3 +135,26 @@ func watcher(at: Vector3, crouched: bool) -> Node3D:
 				worst = value
 				found = guard
 	return found
+
+# Bystanders who have not taken fright yet: one of them sees a man go down from
+# any way round, a long way off, and is on the phone a second later.
+func bystanders() -> Array:
+	return level.get_tree().get_nodes_in_group("civilians").filter(func(person): return level.is_ancestor_of(person) and int(person.get("health")) > 0 and int(person.get("mood")) == Civilian.Mood.CALM)
+
+# Would one of them see this man fall where he stands?
+func seen_to_fall(man: Node3D) -> bool:
+	return bystanders().any(func(person): return in_sight(person, man.global_position + Vector3(0, 1.3, 0), Civilian.WITNESS_RANGE, man))
+
+# Would one of them come across a body left lying there?
+func body_shows(at: Vector3) -> bool:
+	return bystanders().any(func(person): return in_sight(person, at + Vector3(0, 0.25, 0), Civilian.BODY_SIGHT, null))
+
+func in_sight(person: Node3D, target: Vector3, reach: float, past: Node3D) -> bool:
+	var from := person.global_position + Vector3(0, Civilian.EYE_HEIGHT, 0)
+	if from.distance_to(target) > reach + 0.5:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from, target)
+	query.exclude = [agent.get_rid(), (person as CollisionObject3D).get_rid()]
+	if past != null:
+		query.exclude = query.exclude + [(past as CollisionObject3D).get_rid()]
+	return level.get_world_3d().direct_space_state.intersect_ray(query).is_empty()

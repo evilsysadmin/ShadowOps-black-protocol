@@ -94,6 +94,7 @@ class Body:
         self.tail = {n: self.joint(b["tail"]) for n, b in self.bones.items()}
         self.turns = {}
         self.moved = {}
+        self.twists = {}
 
     def joint(self, spec):
         if spec.get("strategy") == "CUBE":
@@ -125,6 +126,12 @@ class Body:
         return self.moved[bone]
 
     def carry(self, bone, point):
+        if bone in self.twists:
+            # the roll builds up along the bone: none at its root, all of it at its far end
+            axis, angle = self.twists[bone]
+            along = (point - self.head[bone]).dot(axis) / (self.tail[bone] - self.head[bone]).length
+            step = min(1.0, max(0.0, (along - 0.15) / 0.80))
+            point = self.head[bone] + Matrix.Rotation(angle * step * step * (3 - 2 * step), 3, axis) @ (point - self.head[bone])
         return self.origin(bone) + self.turned(bone) @ (point - self.head[bone])
 
     def set(self, bone, matrix):
@@ -160,12 +167,16 @@ def reach_to(man, side, wrist, pole, forward, across):
     hand_f = man.head["middle_01_" + side] - rest_w
     hand_a = man.head["index_01_" + side] - man.head["pinky_01_" + side]
     hand = turn(hand_f, hand_a, forward, across)
-    # half of the hand's roll is taken up along the forearm
-    bent = turn(rest_w - rest_e, flex, wrist - elbow, elbow - shoulder).to_quaternion()
+    # the hand's roll is taken up gradually along the forearm; turning the whole bone by it
+    # would wring the elbow like a sweet wrapper
+    # the inside of a bent elbow looks back toward the shoulder
+    bent = turn(rest_w - rest_e, flex, wrist - elbow, shoulder - elbow).to_quaternion()
     rolled = turn(rest_w - rest_e, hand_a, wrist - elbow, hand @ hand_a).to_quaternion()
-    if bent.dot(rolled) < 0:
-        rolled.negate()
-    man.set(b, bent.slerp(rolled, 0.72).to_matrix())
+    axis = (rest_w - rest_e).normalized()
+    q = bent.inverted() @ rolled
+    angle = 2 * math.atan2(V((q.x, q.y, q.z)).dot(axis), q.w)
+    man.set(b, bent.to_matrix())
+    man.twists[b] = (axis, (angle + math.pi) % (2 * math.pi) - math.pi)
     man.set(c, hand)
     return hand
 

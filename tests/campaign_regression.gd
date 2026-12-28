@@ -1173,6 +1173,7 @@ func run_regression() -> void:
 	check_score()
 	await check_windows()
 	await check_cars_leave_a_way()
+	await check_contract_spots()
 	await check_entry_traces()
 	await check_quiet_contracts()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -2514,6 +2515,42 @@ func check_cars_leave_a_way() -> void:
 	check(not navigator.grid.get_id_path(from, out).is_empty(), "casino: and leave a way between him and the exit")
 	house.queue_free()
 	await get_tree().process_frame
+
+# Every spot a contract can send him to must be one he can put his hand on: the
+# casino's guest list was once inside the desk it lies on.
+func check_contract_spots() -> void:
+	const Jobs = preload("res://scripts/job_board.gd")
+	for site: String in Jobs.SPOTS:
+		var house: Node = load("res://scenes/%s.tscn" % site).instantiate()
+		add_child(house)
+		for i in 3:
+			await get_tree().physics_frame
+		var mission := house.get_node("Mission")
+		var agent := house.get_node("Agent") as CharacterBody3D
+		var space := agent.get_world_3d().direct_space_state
+		var shape := CapsuleShape3D.new()
+		shape.radius = 0.32
+		shape.height = 1.6
+		var room := PhysicsShapeQueryParameters3D.new()
+		room.shape = shape
+		room.exclude = [agent.get_rid()]
+		for kind: String in Jobs.SPOTS[site]:
+			for spot: Array in Jobs.SPOTS[site][kind]:
+				var target := Vector3(spot[2][0], spot[2][1], spot[2][2])
+				var within := false
+				for step in 64:
+					var at := target + Vector3(sin(TAU * step / 16.0), 0.0, cos(TAU * step / 16.0)) * (0.5 + 0.3 * float(step / 16))
+					at.y = 0.05
+					room.transform = Transform3D(Basis(), at + Vector3(0, 0.9, 0))
+					if not space.intersect_shape(room, 1).is_empty():
+						continue
+					agent.global_position = at
+					if mission.call("can_reach", target):
+						within = true
+						break
+				check(within, "%s: a contract can reach %s" % [site, spot[1]])
+		house.queue_free()
+		await get_tree().process_frame
 
 func check_windows() -> void:
 	for site in ["hotel", "archive", "relay", "casino", "docks", "villa", "old_town", "embassy"]:

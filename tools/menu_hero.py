@@ -59,10 +59,13 @@ class Body:
         units = data + "/targets/expression/units/caucasian/"
         for name, amount in (("caucasian-male-young", 1.0), ("universal-male-young-maxmuscle-averageweight", 0.42)):
             apply_target(self.verts, macro + name + ".target.gz", amount)
+        # a harder skull and jaw than the base man's
+        for name, amount in (("chin/chin-width-incr", 0.30), ("chin/chin-prominent-incr", 0.25), ("head/head-square", 0.25)):
+            apply_target(self.verts, data + "/targets/" + name + ".target.gz", amount)
         neutral = [v.copy() for v in self.verts]
         # "what on earth am I doing here": MakeHuman's own expression units
-        for name, amount in (("eye-left-opened-up", 1.45), ("eye-right-opened-up", 1.45), ("eyebrows-left-inner-up", 0.75),
-                ("eyebrows-right-inner-up", 0.45), ("eyebrows-left-up", 0.55)):
+        for name, amount in (("eye-left-opened-up", 0.30), ("eye-right-opened-up", 0.30), ("mouth-depression", 0.22), ("eyebrows-left-down", 0.45),
+                ("eyebrows-right-down", 0.30), ("eyebrows-left-inner-up", 0.20), ("mouth-compression", 0.18)):
             apply_target(self.verts, units + name + ".target.gz", amount)
         self.express = [v - n for v, n in zip(self.verts, neutral)]
         body = {i for f in self.faces["body"] for i in f}
@@ -133,14 +136,54 @@ class Body:
         return out if table else point.copy()
 
 
-def pose(man, grip, aim, up, right):
+FINGER = 0.0092  # half a finger's thickness
+
+
+def close_on(man, finger, side, hand, palm, limits, obstacles, least=(0, 0, 0)):
+    """Each joint folds toward the palm until its segment meets something, so a
+    finger lies round what it holds and never through it."""
+    bones = ["%s_0%d_%s" % (finger, i + 1, side) for i in range(3)]
+    total = 0.0
+    for bone, limit, start_at in zip(bones, limits, least):
+        line = man.tail[bone] - man.head[bone]
+        axis = (hand @ line.cross(palm)).normalized()
+
+        def fold(angle):
+            man.set(bone, Matrix.Rotation(math.radians(total + angle), 3, axis) @ hand)
+
+        angle = float(start_at)
+        while angle < limit:
+            fold(angle + 3.0)
+            start, end = man.carry(bone, man.head[bone]), man.carry(bone, man.tail[bone])
+            if any(touches(start.lerp(end, k)) for k in (0.45, 0.65, 0.85, 1.0) for touches in obstacles):
+                break
+            angle += 3.0
+        fold(angle)
+        total += angle
+
+
+def near_mesh(tree):
+    return lambda point: tree.find_nearest(point)[3] < FINGER
+
+
+def near_fingers(man, side, names):
+    spheres = []
+    for finger in names:
+        for i in (1, 2, 3):
+            bone = "%s_0%d_%s" % (finger, i, side)
+            start, end = man.carry(bone, man.head[bone]), man.carry(bone, man.tail[bone])
+            spheres += [start.lerp(end, k / 4) for k in range(5)]
+    return lambda point: any((point - centre).length < FINGER * 1.7 for centre in spheres)
+
+
+def pose(man, grip, aim, up, right, place_gun):
     for name in ("spine_02", "spine_03"):
         man.add(name, rot((1, 0, 0), 4.0))
     man.add("clavicle_l", rot((0, 1, 0), 1.0) @ rot((0, 0, 1), -6.0))
     man.add("clavicle_r", rot((0, 1, 0), -1.0) @ rot((0, 0, 1), 6.0))
     # the head stays up off the sights and finds the camera
     man.add("neck_01", rot((1, 0, 0), 1.0) @ rot((0, 0, 1), -7.0))
-    man.add("head", rot((0, 0, 1), -9.0) @ rot((0, 1, 0), 4.0) @ rot((1, 0, 0), -3.0))
+    man.add("head", rot((0, 0, 1), -9.0) @ rot((0, 1, 0), 4.0) @ rot((1, 0, 0), 0.0))
     for side, sign in (("l", 1), ("r", -1)):
         man.add("thigh_" + side, rot((0, 1, 0), -1.2 * sign))
     hands = {
@@ -151,7 +194,7 @@ def pose(man, grip, aim, up, right):
     for side in ("r", "l"):
         wrist, forward, across, sign = hands[side]
         if side == "l":
-            wrist = held - aim * 0.021 - right * 0.080 + up * 0.004
+            wrist = held - aim * 0.012 - right * 0.080 + up * 0.026
         a, b, c = "upperarm_" + side, "lowerarm_" + side, "hand_" + side
         shoulder = man.carry(man.parent(a), man.head[a])
         rest_s, rest_e, rest_w = man.head[a], man.head[b], man.head[c]
@@ -180,21 +223,26 @@ def pose(man, grip, aim, up, right):
         palm = hand_f.cross(hand_a).normalized()
         if palm.x * sign > 0:
             palm = -palm
-        for finger in ("index", "middle", "ring", "pinky"):
-            curls = (48, 68, 45) if side == "l" else (62, 80, 40)
-            if finger == "index" and side == "r":
-                curls = (4, 6, 4)  # off the trigger, along the frame
-            total = 0.0
-            for i, angle in enumerate(curls):
-                bone = "%s_0%d_%s" % (finger, i + 1, side)
-                line = man.tail[bone] - man.head[bone]
-                total += angle
-                man.set(bone, Matrix.Rotation(math.radians(total), 3, (hand @ line.cross(palm)).normalized()) @ hand)
         if side == "r":
             knuckle = man.head["middle_01_r"]
             held = man.carry(c, rest_w.lerp(knuckle, 0.72)) + hand @ palm * 0.022
+            held += up * 0.009 - aim * 0.007 - right * 0.004
+            gun = near_mesh(place_gun(held))
+            # off the trigger, along the frame
+            for i, lean in enumerate((0.05, -0.06, -0.10)):
+                bone = "index_0%d_r" % (i + 1)
+                now = (hand @ (man.tail[bone] - man.head[bone])).normalized()
+                man.set(bone, now.rotation_difference((aim + right * lean + up * 0.10).normalized()).to_matrix() @ hand)
+            for finger in ("middle", "ring", "pinky"):
+                close_on(man, finger, side, hand, palm, (100, 105, 60), [gun])
+            right_hand = near_fingers(man, "r", ("middle", "ring", "pinky"))
+        else:
+            # the support hand closes over the firing hand
+            for finger in ("index", "middle", "ring", "pinky"):
+                close_on(man, finger, side, hand, palm, (85, 95, 55), [gun, right_hand], (42, 52, 25))
         thumb = man.tail["thumb_03_" + side] - man.head["thumb_01_" + side]
-        want = (aim + up * 0.10 + right * 0.10 * sign).normalized()
+        # both thumbs lie forward along the left of the frame
+        want = (aim + up * 0.10 + right * (0.10 if side == "l" else -0.34)).normalized()
         now = (hand @ thumb).normalized()
         man.set("thumb_01_" + side, Matrix.Identity(3).lerp(now.rotation_difference(want).to_matrix(), 0.85) @ hand)
     return held
@@ -423,6 +471,49 @@ def strands(name, roots, mat, radius):
     return o
 
 
+def load_pistol(pistol_glb, aim, up):
+    seen = set(bpy.context.scene.objects)
+    bpy.ops.import_scene.gltf(filepath=pistol_glb)
+    imported = [o for o in bpy.context.scene.objects if o not in seen]
+    bpy.context.view_layer.update()
+    gun = next(o for o in imported if o.name.startswith("Pistol"))
+    parts = [o for o in gun.children_recursive if o.type == "MESH"]
+
+    def middle(name):
+        o = next(o for o in parts if o.name.startswith(name))
+        return sum((o.matrix_world @ V(c) for c in o.bound_box), V()) / 8
+
+    front_sight, rear_sight, handle = middle("SightFront"), middle("SightRearBase"), middle("Grip")
+    src_aim = (front_sight - rear_sight).normalized()
+    src_up = rear_sight - handle
+    points = [o.matrix_world @ v.co for o in parts for v in o.data.vertices]
+    length = max(p.dot(src_aim) for p in points) - min(p.dot(src_aim) for p in points)
+    spin = turn(src_aim, src_up, aim, up)
+    size = 0.185 / length
+    rest = {o: o.matrix_world.copy() for o in parts}
+
+    def place(grip):
+        """Put the pistol with its handle there and return its surface."""
+        world = Matrix.Translation(grip) @ (spin * size).to_4x4() @ Matrix.Translation(-handle)
+        corners, faces = [], []
+        for o in parts:
+            m = world @ rest[o]
+            o.parent = None
+            o.matrix_world = m
+            faces.extend([[len(corners) + i for i in face.vertices] for face in o.data.polygons])
+            corners.extend(m @ v.co for v in o.data.vertices)
+            for slot in o.material_slots:
+                p = slot.material.node_tree.nodes.get("Principled BSDF") if slot.material and slot.material.use_nodes else None
+                if p:
+                    p.inputs["Emission Strength"].default_value = 0.0
+        for o in imported:
+            if o not in parts:
+                bpy.data.objects.remove(o)
+        return BVHTree.FromPolygons(corners, faces)
+
+    return place
+
+
 def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     before = set(bpy.context.scene.objects)
     man = Body(root)
@@ -431,7 +522,8 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     up = (UP - aim * UP.dot(aim)).normalized()
     pelvis, neck = man.head["pelvis"], man.head["neck_01"]
     grip = V((-0.02, neck.y - 0.375, neck.z - 0.500))
-    grip = pose(man, grip, aim, up, right)
+    place_gun = load_pistol(pistol_glb, aim, up)
+    grip = pose(man, grip, aim, up, right, place_gun)
 
     waist = man.head["spine_01"].z + 0.035
     ankle = man.head["foot_l"].z
@@ -457,7 +549,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
             s, e = man.head["upperarm_" + side], man.head["lowerarm_" + side]
             t = along_upper(p, side)
             return t < 0.66 or (t < 1.0 and (p - s.lerp(e, t)).length > 0.085 and p.z > waist)
-        return p.z > waist - 0.030 and not in_neckline(p)
+        return p.z > waist - 0.095 and not in_neckline(p)
 
     shirt = Cut(man, shirt_keep)
     for i, n in shirt.rim.items():
@@ -465,15 +557,16 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         side = "l" if p.x > 0 else "r"
         if arm_weight(shirt.weights[i]) > 0.45:
             shirt.co[i] = p + (man.head["lowerarm_" + side] - man.head["upperarm_" + side]) * (0.66 - along_upper(p, side))
-        elif p.z < waist + 0.06:
-            shirt.co[i] = V((p.x, p.y, waist - 0.025))
+        elif p.z < waist:
+            shirt.co[i] = V((p.x, p.y, waist - 0.092))
     shirt.even_edges(10)
     shirt.relax(9)
 
     def ease(p):
         arm = abs(p.x) > 0.21
-        blouse = smooth01(waist + 0.005, waist + 0.055, p.z) * smooth01(waist + 0.17, waist + 0.07, p.z)
-        return 0.0105 + (0.0 if arm else 0.008 * blouse)
+        # loose enough at the hips to fall over the waistband
+        hang = smooth01(waist + 0.10, waist + 0.01, p.z)
+        return 0.0105 + (0.0 if arm else 0.007 * hang)
 
     shirt.swell(ease)
     shirt.relax(3, 0.4)
@@ -492,12 +585,12 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     jeans = Cut(man, lambda p, f: ankle + 0.05 < p.z < waist - 0.008 and face_arm(f) < 0.2)
     jeans.even_edges()
     jeans.relax(8)
-    jeans.swell(lambda p: 0.008)
+    jeans.swell(lambda p: 0.005)
     for side, sign in (("l", 1), ("r", -1)):
         hip, knee, foot = man.head["thigh_" + side], man.head["calf_" + side], man.head["foot_" + side]
         leg = lambda i, p: p.x * sign > 0
-        jeans.fill(hip.lerp(knee, 0.18), knee, 0.090, 0.076, lambda i, p: p.x * sign > 0 and p.z < hip.z - 0.07, sign)
-        jeans.fill(knee, foot, 0.077, 0.073, lambda i, p: p.x * sign > 0 and p.z < knee.z, sign)
+        jeans.fill(hip.lerp(knee, 0.18), knee, 0.077, 0.061, lambda i, p: p.x * sign > 0 and p.z < hip.z - 0.07, sign)
+        jeans.fill(knee, foot, 0.062, 0.054, lambda i, p: p.x * sign > 0 and p.z < knee.z, sign)
     jeans.relax(4, 0.45)
     def worn(p, w):
         base = V((0.022, 0.038, 0.072))
@@ -567,27 +660,6 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     boots.swell(lambda p: 0.012)
     leather = grain(material("boot", (0.05, 0.028, 0.014), 0.55), 40, (0.035, 0.020, 0.010), (0.075, 0.043, 0.022), 0.3, 0.003)
     boots.make("boots", leather)
-
-    belt = Cut(man, lambda p, f: waist - 0.046 < p.z < waist - 0.004 and face_arm(f) < 0.2)
-    belt.even_edges()
-    belt.relax(5)
-    belt.swell(lambda p: 0.0125)
-    strap = belt.make("belt", material("belt", (0.018, 0.010, 0.006), 0.42), 2)
-    bpy.context.view_layer.update()
-    surface = BVHTree.FromObject(strap, bpy.context.evaluated_depsgraph_get())
-    at = on_cloth(0.0, waist - 0.025, 0.004)
-    if at:
-        bm = bmesh.new()
-        bmesh.ops.create_cube(bm, size=1.0)
-        bmesh.ops.scale(bm, vec=(0.040, 0.008, 0.030), verts=bm.verts)
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.0035, segments=2, affect="EDGES")
-        me = bpy.data.meshes.new("buckle")
-        bm.to_mesh(me)
-        bm.free()
-        me.materials.append(brass)
-        o = bpy.data.objects.new("buckle", me)
-        o.location = at
-        bpy.context.scene.collection.objects.link(o)
 
     # ---- the face asks what on earth he is doing here
     eyes = {s: man.centre("joint-%s-eye" % s) for s in ("l", "r")}
@@ -730,9 +802,9 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     brows = []
     for s, sign in (("l", 1), ("r", -1)):
         e = eyes[s]
-        lift = 0.0022 if s == "l" else 0.0
-        line = [(0.010, 0.0282), (0.020, 0.0272), (0.031, 0.0247), (0.044, 0.0214), (0.055, 0.0160)]
-        for _ in range(560):
+        lift = 0.0008 if s == "l" else 0.0
+        line = [(0.009, 0.0205), (0.020, 0.0222), (0.032, 0.0228), (0.044, 0.0212), (0.055, 0.0170)]
+        for _ in range(760):
             t = rnd.random() ** 1.1
             k = t * (len(line) - 1)
             i = min(int(k), len(line) - 2)
@@ -740,7 +812,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
             x = line[i][0] * (1 - f) + line[i + 1][0] * f
             z = line[i][1] * (1 - f) + line[i + 1][1] * f + lift * (1 - t)
             x += rnd.uniform(-0.0015, 0.0015)
-            z += rnd.gauss(0, 0.0019) * (1.0 - 0.55 * t)
+            z += rnd.gauss(0, 0.0023) * (1.0 - 0.55 * t)
             at = V((sign * x, e.y - 0.018, e.z + z))
             near = min(head_ids, key=lambda i: (man.verts[i] - man.express[i] - at).length_squared)
             hit = tree.ray_cast(V((sign * x, e.y - 0.2, e.z + z + man.express[near].z)), V((0, 1, 0)))
@@ -753,40 +825,6 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
             start = hit[0] + n * 0.0001
             brows.append(place([start, start + d * rnd.uniform(0.004, 0.0075)]))
     strands("brows", brows, hair_mat, 0.00014)
-
-    # ---- the pistol he would rather not be holding
-    seen = set(bpy.context.scene.objects)
-    bpy.ops.import_scene.gltf(filepath=pistol_glb)
-    imported = [o for o in bpy.context.scene.objects if o not in seen]
-    bpy.context.view_layer.update()
-    gun = next(o for o in imported if o.name.startswith("Pistol"))
-    parts = [o for o in gun.children_recursive if o.type == "MESH"]
-
-    def middle(name):
-        o = next(o for o in parts if o.name.startswith(name))
-        return sum((o.matrix_world @ V(c) for c in o.bound_box), V()) / 8
-
-    front_sight, rear_sight, handle = middle("SightFront"), middle("SightRearBase"), middle("Grip")
-    src_aim = (front_sight - rear_sight).normalized()
-    src_up = rear_sight - handle
-    points = [o.matrix_world @ v.co for o in parts for v in o.data.vertices]
-    length = max(p.dot(src_aim) for p in points) - min(p.dot(src_aim) for p in points)
-    spin = turn(src_aim, src_up, aim, up)
-    size = 0.185 / length
-    world = Matrix.Translation(grip) @ (spin * size).to_4x4() @ Matrix.Translation(-handle)
-    keep = []
-    for o in parts:
-        m = world @ o.matrix_world
-        o.parent = None
-        o.matrix_world = m
-        keep.append(o)
-        for slot in o.material_slots:
-            p = slot.material.node_tree.nodes.get("Principled BSDF") if slot.material and slot.material.use_nodes else None
-            if p:
-                p.inputs["Emission Strength"].default_value = 0.0
-    for o in imported:
-        if o not in keep:
-            bpy.data.objects.remove(o)
 
     made = [o for o in bpy.context.scene.objects if o not in before]
     pivot = bpy.data.objects.new("hero", None)

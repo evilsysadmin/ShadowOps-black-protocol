@@ -627,7 +627,7 @@ func add_soldier() -> void:
 	if is_instance_valid(pistol_node) and not long_arm():
 		var steel := gun_steel()
 		# The prop's own frame: -Z forward, +Y up.
-		cuboid(pistol_node, Vector3(0, 0.028, -0.37), Vector3(0.024, 0.024, 0.17), steel)
+		cuboid(pistol_node, Vector3(0, 0.028, -0.27), Vector3(0.024, 0.024, 0.37), steel)
 		cuboid(pistol_node, Vector3(0, 0.012, 0.17), Vector3(0.034, 0.055, 0.17), steel)
 		cuboid(pistol_node, Vector3(0, -0.004, 0.26), Vector3(0.040, 0.095, 0.035), steel)
 
@@ -828,8 +828,12 @@ var skin_tried := false
 
 # Built on the first tick, when the figure is fully dressed.
 func _physics_process(_delta: float) -> void:
-	if skin_tried or not merge_parts or not GameSettings.light_graphics or collapsing or stripped:
+	if skin_tried or not merge_parts or collapsing or stripped:
 		return
+	skin_still_parts()
+
+# smooth: follow every drawn frame, for the one figure the camera never leaves.
+func skin_still_parts(smooth := false) -> void:
 	skin_tried = true
 	var hosts := joint_hosts()
 	hosts.append(hips)
@@ -838,7 +842,7 @@ func _physics_process(_delta: float) -> void:
 	skipped.append_array(face_pieces)
 	skipped.append_array(grip_hands)
 	skipped.append_array(idle_hands)
-	figure_skin = FigureSkin.attach(self, hosts, skipped)
+	figure_skin = FigureSkin.attach(self, hosts, skipped, smooth)
 
 func release_skin() -> void:
 	skin_tried = true

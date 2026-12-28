@@ -4024,6 +4024,21 @@ func check_figure_skin() -> void:
 		skin.follow()
 		var at: Transform3D = rig.hips.transform * rig.torso.transform
 		check(skin.get_bone_pose(rig.joint_hosts().find(rig.torso)).is_equal_approx(at) or skin.get_bone_pose(rig.joint_hosts().find(rig.torso)).is_equal_approx(rig.torso.transform), "its bones follow the joints")
+	if skin != null:
+		# Halfway down the forearm it is the forearm's alone; at the elbow both
+		# sides share it, so the two pieces cannot come apart.
+		var hosts: Array[Node3D] = rig.joint_hosts()
+		hosts.append(rig.hips)
+		var figure := preload("res://scripts/figure_skin.gd")
+		var rest: PackedVector3Array = figure.rest_of(rig, hosts)
+		var seams: Array = figure.seams_of(rig, hosts)
+		var elbow := hosts.find(rig.elbows[0])
+		var upper := hosts.find(rig.shoulders[0])
+		var at_elbow: Array = figure.lean(rest[elbow], elbow, rest, seams)
+		var from_above: Array = figure.lean(rest[elbow], upper, rest, seams)
+		var half_way: Array = figure.lean(rest[elbow] + Vector3(0, -0.15, 0), elbow, rest, seams)
+		check(at_elbow[0] == upper and from_above[0] == elbow and is_equal_approx(at_elbow[1], 0.5) and is_equal_approx(from_above[1], 0.5), "an elbow is shared by both halves of the arm")
+		check(half_way[1] == 0.0, "mid forearm follows the forearm alone")
 	rig.begin_collapse()
 	check(rig.figure_skin == null and rig.find_children("*", "Skeleton3D", true, false).is_empty() and drawn.call() == pieces, "a falling figure has its own pieces back")
 	rig.free()
@@ -7319,7 +7334,8 @@ func check_people_culling(culling: SightCulling, camera: Camera3D, hotel: Node3D
 		return
 	var guard := hidden[0] as Node3D
 	var person: SightCulling.Person = culling.folk[guard.get_instance_id()]
-	check(not person.members.is_empty() and (person.members[0] as Node3D).visible, "only the drawing changes")
+	# The pieces a skinned figure stands for are hidden by it, not by the culling.
+	check(person.members.any(func(member: Node3D) -> bool: return member.visible), "only the drawing changes")
 	var home := guard.global_position
 	guard.global_position = camera.global_position - camera.global_basis.z * 4.0
 	culling.update_people(camera, 1 << 30)

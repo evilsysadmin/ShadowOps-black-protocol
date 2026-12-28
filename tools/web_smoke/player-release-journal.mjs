@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'soft-joints',kind:'improvement',text:'Codos, rodillas, hombros y cuello se doblan de verdad en vez de ser piezas sueltas. El cañón de los fusiles ya no flota.'},
  {id:'premium-people',kind:'improvement',text:'Personajes rehechos: cuello y solapas de verdad, pelo hasta la nuca y el agente de calle con camiseta, cinturón y vaqueros.'},
  {id:'gamepad-support',kind:'new',text:'Ya se puede jugar con mando. LB es la segunda capa: disfraz, garrote, cuchillo, linterna o inventario. F1 (LB + Back) lo lista.'},
  {id:'dirty-work-contracts',kind:'new',text:'Contratos nuevos en el tablón: robar, colocar pruebas y secuestrar a alguien vivo. Garrote y cuchillo ya funcionan sobre el objetivo.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'small-jobs-first',kind:'new',text:'Dos encargos pequeños antes del hotel: El cobro y El recado. Si montas alarma, el cliente paga la mitad.'},
  {id:'what-you-carry-out',kind:'improvement',text:'Lo que sacas de un trabajo se queda contigo: también las linternas y el cuchillo de cocina.'},
  {id:'jeans-and-a-tee',kind:'new',text:'Empiezas en vaqueros y camiseta. El traje se compra en la armería cuando ya tienes tres trabajos a la espalda.'},
- {id:'wire-and-blade',kind:'new',text:'Garrote (tecla 1) y puñal (tecla 2) se compran en la armería; de salida solo puedes noquear.'},
 ]);

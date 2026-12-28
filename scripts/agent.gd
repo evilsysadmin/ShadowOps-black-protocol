@@ -468,6 +468,8 @@ func build_model() -> void:
 		model.casual = not Campaign.owns_equipment("suit")
 		model.build(TEE if model.casual else SUIT, JEANS if model.casual else TROUSERS, gear)
 	model.merge_still_parts()
+	if not model.merge_parts:
+		model.skin_still_parts(true)
 	add_contour()
 	# Or the first time he goes down costs a long frame.
 	if field_mode:

@@ -755,6 +755,10 @@ func passes_as_public() -> bool:
 	var dressed := agent_disguised()
 	var worn: Dictionary = player.get("disguise") if dressed else {}
 	var staff := Disguise.is_staff(worn)
+	var cover := str(player.get("face_cover"))
+	# Nobody takes a man in a balaclava for a guest, or for one of their own.
+	if cover == Disguise.BALACLAVA:
+		return false
 	# Once there is trouble only a colleague's uniform still buys anything.
 	if site_on_alert() and (not dressed or staff):
 		return false
@@ -764,6 +768,10 @@ func passes_as_public() -> bool:
 		if gap_to_agent() < Disguise.recognise_range(rank, bool(worn.get("stained", false)), site_on_alert(), staff):
 			doubting = sees_player()
 			return false
+	# A false face does not get past a man who has looked at a lot of them.
+	if gap_to_agent() < Disguise.seen_through_range(rank, cover):
+		doubting = sees_player()
+		return false
 	return true
 
 func agent_disguised() -> bool:

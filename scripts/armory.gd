@@ -16,9 +16,9 @@ var rook_caption: Label
 var rook_reaction := ""
 var rook_elapsed := 0.0
 const ROOK_REACTION_DURATION := 1.6
-const ITEMS := ["light_armor", "utility_rig", "garrote", "knife", "suit", "quiet_kit"]
-const NAMES := {"light_armor": "Light armor", "utility_rig": "Utility rig", "quiet_kit": "Independent movement kit", "garrote": "Garrote", "knife": "Fighting knife", "suit": "Tailored suit"}
-const EFFECTS := {"light_armor": "+15 maximum field health", "utility_rig": "+8 reserve rounds per deployment", "quiet_kit": "+0.25 crouch speed in the field", "garrote": "[1] from behind: silent, a couple of seconds, no blood", "knife": "[2] from behind: silent and at once, stains the uniform", "suit": "Jeans got you this far. Wear the part from now on"}
+const ITEMS := ["light_armor", "utility_rig", "garrote", "knife", "glasses", "moustache", "beard", "wig", "balaclava", "suit", "quiet_kit"]
+const NAMES := {"light_armor": "Light armor", "utility_rig": "Utility rig", "quiet_kit": "Independent movement kit", "garrote": "Garrote", "knife": "Fighting knife", "glasses": "Plain glasses", "moustache": "False moustache", "beard": "False beard", "wig": "Wig", "balaclava": "Balaclava", "suit": "Tailored suit"}
+const EFFECTS := {"light_armor": "+15 maximum field health", "utility_rig": "+8 reserve rounds per deployment", "quiet_kit": "+0.25 crouch speed in the field", "garrote": "[1] from behind: silent, a couple of seconds, no blood", "knife": "[2] from behind: silent and at once, stains the uniform", "suit": "Jeans got you this far. Wear the part from now on", "glasses": "[J] Disguise +1. At 2, witnesses describe the wrong man", "moustache": "[J] Disguise +1. Pairs with the glasses", "beard": "[J] Disguise +2. Witnesses describe somebody else", "wig": "[J] Disguise +2. The more you wear, the closer a veteran must look", "balaclava": "[J] No face for witnesses or cameras, and nobody mistakes you for a guest"}
 var panel: VBoxContainer
 var balance: Label
 var status: Label

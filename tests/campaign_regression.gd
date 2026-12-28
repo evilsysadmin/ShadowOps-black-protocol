@@ -6729,6 +6729,7 @@ func check_embassy_scene() -> void:
 	check_walkable_targets("embassy", "res://data/maps/embassy.json", walk, {"the pay list": [house.LIST_POINT.x, house.LIST_POINT.z + 0.6, 3], "the car": [house.EXIT_POINT.x, house.EXIT_POINT.z]})
 	check_embassy_toast(house)
 	check_waiter_jacket(house)
+	await check_face_cover(house)
 	house.queue_free()
 	await get_tree().process_frame
 	await check_baton_guards()
@@ -6952,6 +6953,95 @@ func check_waiter_jacket(house: Node) -> void:
 	check(not bool(agent.call("disguise_serves")), "not in the cipher room")
 	check(Disguise.recognise_range("rookie", false, false, true) == 0.0 and Disguise.recognise_range("sergeant", false, false, true) > 1.0, "only the senior men know the staff")
 	agent.global_position = was
+
+# A covered face: who is fooled, who can describe him, and what that costs.
+func check_face_cover(house: Node) -> void:
+	var Disguise := preload("res://scripts/disguise.gd")
+	var Reputation := preload("res://scripts/reputation.gd")
+	var agent := house.get_node("Agent") as CharacterBody3D
+	var man := get_tree().get_nodes_in_group("field_security").filter(func(member: Node) -> bool: return house.is_ancestor_of(member))[0] as Node3D
+	var guest := get_tree().get_nodes_in_group("civilians").filter(func(member: Node) -> bool: return house.is_ancestor_of(member))[0] as Node3D
+	agent.set_physics_process(false)
+	man.set_physics_process(false)
+	guest.set_physics_process(false)
+	var was := [agent.global_position, man.global_position, str(man.get("rank")), man.get("seen_him"), man.get("ever_alerted"), man.get("state")]
+	man.set("seen_him", false)
+	man.set("ever_alerted", false)
+	man.set("state", 0)
+	agent.global_position = house.SPAWN
+	agent.set("openly_remaining", 0.0)
+	# Never stepped here: a few ticks to find the floor.
+	agent.set_physics_process(true)
+	for tick in 20:
+		await get_tree().physics_frame
+	agent.set_physics_process(false)
+	agent.set("openly_remaining", 0.0)
+	agent.velocity = Vector3.ZERO
+	man.global_position = agent.global_position + Vector3(0.0, 0.0, 2.5)
+	check(bool(agent.call("in_public_zone")), "he starts where anybody may stand")
+	check(not bool(agent.call("conspicuous")), "doing nothing that draws the eye")
+	check(Disguise.strength("glasses") < Disguise.HIDES and Disguise.hides_face("glasses+moustache") and Disguise.hides_face("beard"), "cheap pieces add up")
+	check(Disguise.seen_through_range("veteran", "glasses+moustache+beard+wig") < Disguise.seen_through_range("veteran", "wig"), "the more he wears the closer a veteran must look")
+	agent.call("wear_face", "glasses")
+	guest.set("saw_face", false)
+	guest.call("recognise")
+	check(bool(guest.call("can_describe")), "glasses alone hide nobody")
+	agent.call("wear_face", "glasses+moustache+beard+wig")
+	var worn: Array = []
+	for mesh in agent.get("model").head.get_children():
+		worn.append_array(agent.get("model").pieces_of(mesh))
+	for piece in ["Falseglasses", "Falsemoustache", "Falsebeard", "Falsewig"]:
+		check(piece in worn, "he wears the " + piece)
+	agent.call("wear_face", "wig")
+	man.set("rank", "rookie")
+	check(bool(man.call("passes_as_public")), "a rookie takes the wig for a guest")
+	man.set("rank", "veteran")
+	check(not bool(man.call("passes_as_public")), "a veteran close up does not")
+	man.global_position = agent.global_position + Vector3(0.0, 0.0, 9.0)
+	check(bool(man.call("passes_as_public")), "from across the room he cannot tell")
+	agent.call("wear_face", "balaclava")
+	man.set("rank", "rookie")
+	check(not bool(man.call("passes_as_public")), "nobody takes a balaclava for a guest")
+	check(agent.get("model").head.has_node("AuthoredBalaclava"), "the face is covered")
+	var under: Array = []
+	for mesh in agent.get("model").head.get_children():
+		under.append_array(agent.get("model").pieces_of(mesh))
+	check(not "Hair" in under and not "Hair4" in under, "with his hair tucked away")
+
+	guest.set("saw_face", false)
+	guest.set("silenced", false)
+	guest.call("recognise")
+	check(bool(guest.get("knows_agent")) and not bool(guest.call("can_describe")), "they know a masked man was here and no more")
+	agent.call("wear_face", "")
+	guest.call("recognise")
+	check(bool(guest.call("can_describe")), "bare faced, he can be described")
+	agent.global_position = guest.global_position + Vector3(0.0, 0.0, 2.0)
+	guest.call("cow", 2.0, false)
+	check(bool(guest.call("can_describe")), "left alone they keep their memory")
+	guest.call("cow", 2.0, true)
+	check(not bool(guest.call("can_describe")), "a gun close up and they saw nothing")
+
+	var kept := [Reputation.heat, Reputation.withheld]
+	Reputation.heat = 0
+	var unseen: Dictionary = Reputation.settle(0, 0, false, 1000)
+	Reputation.heat = 0
+	var seen: Dictionary = Reputation.settle(0, 0, false, 1000, 0, 0, false, 3)
+	check(int(seen["after"]) == int(unseen["after"]) + 2 and Reputation.debrief_line(seen).contains("3 people can describe your face"), "witnesses make a name, up to a point")
+	Reputation.heat = kept[0]
+	Reputation.withheld = kept[1]
+
+	agent.global_position = was[0]
+	man.global_position = was[1]
+	man.set("rank", was[2])
+	man.set("seen_him", was[3])
+	man.set("ever_alerted", was[4])
+	man.set("state", was[5])
+	man.set("doubting", false)
+	guest.set("knows_agent", false)
+	guest.set("saw_face", false)
+	guest.set("silenced", false)
+	man.set_physics_process(true)
+	guest.set_physics_process(true)
 
 # The outdoor walls carry tube signs and lanterns that are real, shootable lamps.
 func check_street_walls(casino: Node) -> void:

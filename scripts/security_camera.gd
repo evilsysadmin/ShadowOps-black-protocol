@@ -138,7 +138,7 @@ func advance(delta: float, visible_target: bool, crouched: bool) -> void:
 		exposure = minf(1.0, exposure + delta / (CROUCHED_EXPOSURE if crouched else STANDING_EXPOSURE))
 	else:
 		exposure = maxf(0.0, exposure - delta * 0.5)
-	if exposure >= Footage.CLIP_EXPOSURE and not clip_made and mission.has_method("record_clip"):
+	if exposure >= Footage.CLIP_EXPOSURE and not clip_made and not preload("res://scripts/disguise.gd").hides_face(str(player.get("face_cover"))) and mission.has_method("record_clip"):
 		clip_made = true
 		mission.call("record_clip", String(name))
 	if exposure >= 1.0 and not triggered:

@@ -82,7 +82,7 @@ static func snapshot(mission: Node) -> Dictionary:
 		"open": mission.get("stage") == mission.Stage.RECOVER,
 		"run": Shuffle.current,
 		"position": player.global_position, "turn": player.rotation.y,
-		"agent": agent, "weapon": weapon, "disguise": copy(player.get("disguise")),
+		"agent": agent, "weapon": weapon, "disguise": copy(player.get("disguise")), "face": player.get("face_cover"),
 		"inventory": Inventory.session.duplicate(true),
 		"down": down, "alerted": alerted, "seen_him": seen, "stood_down": mission.get("stood_down"), "jobs": jobs, "unlocked": unlocked, "used": used, "drops": mission.get("coffee").get("drops_left"), "insider": mission.get("insider").get("done"),
 		"elapsed": mission.get("elapsed_seconds"), "announced": mission.get("alert_announced"),
@@ -116,6 +116,8 @@ static func apply(mission: Node) -> void:
 	combat.call("update_ammo")
 	for field in AGENT_FIELDS:
 		player.set(field, copy(kept["agent"][field]))
+	if str(kept.get("face", "")) != "":
+		player.call("wear_face", str(kept["face"]))
 	if not (kept["disguise"] as Dictionary).is_empty():
 		player.call("wear_uniform", copy(kept["disguise"]))
 	player.global_position = kept["position"]

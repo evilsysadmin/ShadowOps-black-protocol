@@ -112,6 +112,10 @@ var head: Node3D
 var look := "agent"
 # The agent before he can afford to look the part: tee, jeans and old issue boots.
 var casual := false
+# "balaclava", false pieces joined by "+", or nothing; set before build().
+var face_cover := ""
+const UNDER_WOOL := ["Hair", "Beard", "Moustache", "Goatee", "Bun", "Glasses"]
+const WIG_HAIR := Color(0.46, 0.30, 0.12)
 const BOOT_LEATHER := Color(0.135, 0.085, 0.052)
 # Set before build(): a guard without the peaked cap, so a patrol is not four caps.
 var bareheaded := false
@@ -811,6 +815,7 @@ func fitted(part: String, side := "") -> String:
 	return hers if look in WOMEN and load_authored_meshes().has(hers) else part + side
 
 func merge_all() -> void:
+	cover_face()
 	if merge_parts:
 		for host in joint_hosts():
 			merge_authored(host)
@@ -1000,6 +1005,71 @@ func merge_authored(host: Node3D, may_flatten := true) -> void:
 		for mesh: MeshInstance3D in members:
 			host.remove_child(mesh)
 			mesh.free()
+
+# Over whatever head was just put on: the same face, hidden two different ways.
+func cover_face() -> void:
+	if face_cover == "" or head == null or head.has_node("FaceCover"):
+		return
+	var skull := head.get_node_or_null("AuthoredHead") as MeshInstance3D
+	if skull == null:
+		return
+	var marker := Node3D.new()
+	marker.name = "FaceCover"
+	head.add_child(marker)
+	if face_cover == "balaclava":
+		for child in head.get_children():
+			if UNDER_WOOL.any(func(piece: String) -> bool: return str(child.name).begins_with("Authored" + piece)):
+				head.remove_child(child)
+				face_pieces.erase(child)
+				child.free()
+		var mask := MeshInstance3D.new()
+		mask.name = "AuthoredBalaclava"
+		mask.mesh = knitted(skull.mesh, head.get_node_or_null("AuthoredSclera") as MeshInstance3D)
+		var wool := make_material(Color(0.028, 0.030, 0.036))
+		wool.roughness = 0.95
+		mask.material_override = wool
+		head.add_child(mask)
+		return
+	# False pieces over his own face, in the wig's colour when he wears one.
+	var pieces := face_cover.split("+", false)
+	var own := head.get_node_or_null("AuthoredHair") as MeshInstance3D
+	var colour: Material = own.material_override if own != null else make_material(AUTHORED_HAIR)
+	if "wig" in pieces:
+		colour = make_material(WIG_HAIR)
+		if own != null:
+			head.remove_child(own)
+			face_pieces.erase(own)
+			own.free()
+	var meshes := load_authored_meshes()
+	var tag := head_tag(look, persona)
+	var parts := {"wig": "HairC1", "moustache": "Moustache" + tag, "beard": "Beard" + tag, "glasses": "Glasses"}
+	for piece: String in pieces:
+		var part: String = parts.get(piece, "")
+		if not meshes.has(part):
+			continue
+		var surface: String = (meshes[part] as Mesh).surface_get_material(0).resource_name
+		var tints := {surface: colour if surface == "hair" else (meshes[part] as Mesh).surface_get_material(0)}
+		attach_part(part, head, tints, "False" + piece)
+
+# The head again, a few millimetres out, with a slot left open for the eyes.
+static func knitted(source: Mesh, eyes: MeshInstance3D) -> ArrayMesh:
+	var from := source.surface_get_arrays(0)
+	var points: PackedVector3Array = from[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = from[Mesh.ARRAY_NORMAL]
+	var order: PackedInt32Array = from[Mesh.ARRAY_INDEX] if from[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(points.size()))
+	var slot := eyes.mesh.get_aabb().grow(0.006) if eyes != null else AABB()
+	var out := SurfaceTool.new()
+	out.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for first in range(0, order.size(), 3):
+		var middle := (points[order[first]] + points[order[first + 1]] + points[order[first + 2]]) / 3.0
+		# The face looks down -z.
+		if eyes != null and middle.x > slot.position.x and middle.x < slot.end.x and middle.y > slot.position.y and middle.y < slot.end.y + 0.004 and middle.z < slot.end.z + 0.02:
+			continue
+		for corner in 3:
+			var i := order[first + corner]
+			out.set_normal(normals[i])
+			out.add_vertex(points[i] + normals[i] * 0.0045)
+	return out.commit()
 
 func attach_part(part: String, host: Node3D, tints: Dictionary, as_name := "") -> void:
 	var meshes := load_authored_meshes()

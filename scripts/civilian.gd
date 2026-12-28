@@ -6,6 +6,7 @@ const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 const VisualRig = preload("res://scripts/character_visual.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
+const Disguise = preload("res://scripts/disguise.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const AIM_RANGE := 6.0
 # How far off the sights (radians) still counts as being aimed at.
@@ -75,6 +76,14 @@ var heard_shots := 0
 # Whether they have seen the agent as the danger. Otherwise all they know is
 # where the trouble was, and he is just another man.
 var knows_agent := false
+# Whether they got a look at his actual face, and whether a gun under their nose
+# has since persuaded them that they did not.
+var saw_face := false
+var silenced := false
+var cowed := 0.0
+# Seconds under the sights, and how close, before they swear they saw nothing.
+const COW_SECONDS := 1.5
+const COW_RANGE := 4.0
 var danger := Vector3.INF
 # Unarmed and unprotected: a body shot or a limb shot or two puts one down, a head shot at once.
 var health := 2
@@ -161,11 +170,14 @@ func _physics_process(delta: float) -> void:
 		look_clock = LOOK_EVERY
 		witness()
 		spot_body()
+		spot_mask()
 	if mood != Mood.CALM:
 		look_for_agent()
 	flee(delta)
 	wander(delta)
-	advance(delta, held_at_gunpoint())
+	var threatened := held_at_gunpoint()
+	cow(delta, threatened)
+	advance(delta, threatened)
 
 # A gun in hand, sights up and pointed their way. Empty hands, or aiming at
 # something else across the room, frightens nobody.
@@ -184,7 +196,7 @@ func advance(delta: float, threatened: bool) -> void:
 	if mood == Mood.CALM:
 		aim_seen = aim_seen + delta if threatened else 0.0
 		if aim_seen >= AIM_GRACE:
-			knows_agent = true
+			recognise()
 			panic()
 	elif mood == Mood.PANIC:
 		alarm_remaining -= delta
@@ -227,7 +239,38 @@ func look_for_agent() -> void:
 	var to := player.global_position - global_position
 	var ahead := -body.global_transform.basis.z
 	if Vector2(ahead.x, ahead.z).dot(Vector2(to.x, to.z).normalized()) > -0.2 and sees_agent(SEE_RANGE):
-		knows_agent = true
+		recognise()
+
+# Now they know which man it is. What he looks like depends on what he is wearing.
+func recognise() -> void:
+	knows_agent = true
+	if not Disguise.hides_face(str(player.get("face_cover"))):
+		saw_face = true
+
+# A balaclava indoors needs no gun to be alarming.
+func spot_mask() -> void:
+	if mood != Mood.CALM or str(player.get("face_cover")) != Disguise.BALACLAVA:
+		return
+	var to := player.global_position - global_position
+	var ahead := -body.global_transform.basis.z
+	if Vector2(ahead.x, ahead.z).dot(Vector2(to.x, to.z).normalized()) > 0.2 and sees_agent(Disguise.MASK_SEEN):
+		recognise()
+		panic()
+
+# Somebody who can describe him, held up close: in a moment they cannot.
+func cow(delta: float, threatened: bool) -> void:
+	if not saw_face or silenced or not threatened or global_position.distance_to(player.global_position) > COW_RANGE:
+		cowed = 0.0
+		return
+	cowed += delta
+	if cowed >= COW_SECONDS:
+		silenced = true
+		speech.text = "I SAW NOTHING! NOTHING!"
+		scream_clock = SCREAM_EVERY.y * 2.0
+
+# Whether they will be giving somebody a description of him.
+func can_describe() -> bool:
+	return health > 0 and saw_face and not silenced
 
 # A shout in a bubble above their head. No voice: the synthesized cry bleated.
 func scream() -> void:
@@ -514,7 +557,7 @@ func receive_hit_from(amount: int, incoming_world: Vector3) -> void:
 	if health == 0:
 		fall(incoming_world)
 	else:
-		knows_agent = true
+		recognise()
 		panic()
 
 func fall(incoming_world: Vector3) -> void:

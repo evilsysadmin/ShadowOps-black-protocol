@@ -18,6 +18,7 @@ static var withheld := 0
 # The dead he leaves behind, whether or not anybody came: a name of its own.
 const MAX_BLOOD := 20
 const BLOOD_PER_CLEAN_JOB := 2
+const MAX_WITNESS_NOISE := 2
 static var blood := 0
 
 # What a client still pays for work that left bodies.
@@ -74,11 +75,12 @@ static func held_back() -> int:
 # Killing guards who carried no gun is talked about too.
 const MAX_UNARMED_NOISE := 4
 
-static func settle(response: int, dead_civilians: int, alerted: bool, fee: int, unarmed := 0, kills := 0, massacre := false) -> Dictionary:
+static func settle(response: int, dead_civilians: int, alerted: bool, fee: int, unarmed := 0, kills := 0, massacre := false, witnesses := 0) -> Dictionary:
 	ensure()
 	var before := heat
 	# A killing is talked about even when nobody came for it.
-	var noise := response + dead_civilians * 2 + mini(unarmed + kills, MAX_UNARMED_NOISE)
+	# Each one who can describe him is one more person talking.
+	var noise := response + dead_civilians * 2 + mini(unarmed + kills, MAX_UNARMED_NOISE) + mini(witnesses, MAX_WITNESS_NOISE)
 	if kills + dead_civilians > 0:
 		blood = mini(MAX_BLOOD, maxi(blood + kills + dead_civilians, 3 if massacre else 0))
 	elif fee > 0:
@@ -90,7 +92,7 @@ static func settle(response: int, dead_civilians: int, alerted: bool, fee: int, 
 	var cut := roundi(float(fee) * (1.0 - body_factor(kills, massacre) * (1.0 - cut_for(heat))))
 	withheld += cut
 	save()
-	return {"before": before, "after": heat, "cut": cut, "unarmed": unarmed, "kills": kills, "massacre": massacre}
+	return {"before": before, "after": heat, "cut": cut, "unarmed": unarmed, "kills": kills, "massacre": massacre, "witnesses": witnesses}
 
 static func debrief_line(change: Dictionary) -> String:
 	var after := int(change["after"])
@@ -109,4 +111,7 @@ static func debrief_line(change: Dictionary) -> String:
 		line += " — the noise is dying down"
 	if cut > 0:
 		line += " · client held back %d" % cut
+	var described := int(change.get("witnesses", 0))
+	if described > 0:
+		line += " · %d %s describe your face" % [described, "person can" if described == 1 else "people can"]
 	return line

@@ -169,4 +169,4 @@ static func report() -> String:
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
-		"on" if GameSettings.light_graphics else "off"]
+		("on, smooth edges" if GameSettings.smooth_edges else "on") if GameSettings.light_graphics else "off"]

@@ -34,7 +34,7 @@ const SITES := {
 # stand on, so every one of them can be walked to.
 const SPOTS := {
 	"casino": {
-		"copy": [["CHIP LEDGER", "the chip ledger", [14.5, 1.06, -12.0]], ["PHONE BOOK", "the owner's phone book", [-12.0, 1.0, -12.5]], ["GUEST LIST", "the guest list", [-7.0, 1.0, 13.0]]],
+		"copy": [["CHIP LEDGER", "the chip ledger", [14.5, 1.06, -12.0]], ["PHONE BOOK", "the owner's phone book", [-12.0, 1.0, -12.5]], ["GUEST LIST", "the guest list", [-7.0, 1.2, 13.0]]],
 		"wire": [["HIGH TABLE", "the high-stakes table", [-18.2, 1.0, 1.9]], ["BALLROOM", "the ballroom stage", [52.0, 1.3, -6.0]]],
 		"sabotage": [["THE LIMOUSINE", "the owner's limousine", [14.5, 0.9, 22.0]], ["GENERATORS", "the generators", [37.0, 1.2, -29.8]]],
 	},

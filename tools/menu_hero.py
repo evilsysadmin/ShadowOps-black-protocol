@@ -442,6 +442,20 @@ class Cut:
         return o
 
 
+def half_width(points, z, reach=0.012, keep=lambda p: True):
+    return max((abs(p.x) for p in points if abs(p.z - z) < reach and keep(p)), default=0.0)
+
+
+def fit_sides(points, line, low, high):
+    """Draws the flanks of a garment out (or in) to `line(z)` half widths; the
+    front, back and inner legs stay where they were."""
+    widths = [half_width(points, p.z) for p in points]
+    for i, p in enumerate(points):
+        if low < p.z < high and widths[i] > 0.0:
+            share = smooth01(0.45 * widths[i], 0.92 * widths[i], abs(p.x))
+            points[i] = V((p.x * (1.0 + (line(p.z) / widths[i] - 1.0) * share), p.y, p.z))
+
+
 def smooth01(a, b, x):
     k = min(1.0, max(0.0, (x - a) / (b - a)))
     return k * k * (3 - 2 * k)
@@ -602,6 +616,12 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         if p.z > low and abs(p.x) > line:
             jeans.co[i] = V((math.copysign(line + (abs(p.x) - line) * 0.2, p.x), p.y, p.z))
     jeans.relax(3, 0.4)
+    # His sides run straight: belt and jeans are as wide as the tee hanging over
+    # them, and from there the outside of each leg goes in one line to the knee.
+    across = half_width(shirt.co, waist - 0.025, 0.020, lambda p: abs(p.x) < 0.24)
+    knee_out = half_width(jeans.co, low, 0.015)
+    fit_sides(jeans.co, lambda z: across - 0.009 + (knee_out - across + 0.007) * smooth01(waist - 0.06, low, z) if z < waist - 0.06 else across - 0.009, low, waist)
+
     def worn(p, w):
         base = V((0.022, 0.038, 0.072))
         side = "l" if p.x > 0 else "r"
@@ -690,6 +710,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     strap.even_edges()
     strap.relax(8)
     strap.swell(lambda p: 0.0125)
+    fit_sides(strap.co, lambda z: across - 0.006, waist - 0.09, waist)
     belt = grain(material("belt", (0.022, 0.013, 0.008), 0.45), 260, (0.015, 0.009, 0.006), (0.032, 0.019, 0.011), 0.25, 0.001)
     worn_belt = strap.make("belt", belt)
     strap.hems("belt_edge", belt, 0.0035)

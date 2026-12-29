@@ -206,6 +206,10 @@ var damage_overlay: ColorRect
 const GRAZE_SECONDS := 5.0
 var graze_overlay: TextureRect
 var graze_left := 0.0
+# A stun grenade in the face: the view goes white and clears slowly.
+const DAZZLE_SECONDS := 3.4
+var dazzle_overlay: ColorRect
+var dazzle_left := 0.0
 var damage_flash := 0.0
 const ScreenGrade = preload("res://scripts/screen_grade.gd")
 const NightSight = preload("res://scripts/night_sight.gd")
@@ -404,6 +408,14 @@ func _ready() -> void:
 	# Under the gauges, which have to stay readable.
 	hud.move_child(graze_overlay, 0)
 	graze_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dazzle_overlay = ColorRect.new()
+	dazzle_overlay.color = Color(0.96, 0.97, 1.0, 1.0)
+	dazzle_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dazzle_overlay.visible = false
+	hud.add_child(dazzle_overlay)
+	# Under the readouts: it is the world he cannot see.
+	hud.move_child(dazzle_overlay, 0)
+	dazzle_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pause_menu = CanvasLayer.new()
 	pause_menu.set_script(preload("res://scripts/pause_menu.gd"))
 	add_child(pause_menu)
@@ -704,6 +716,7 @@ func _physics_process(delta: float) -> void:
 	damage_flash = move_toward(damage_flash, 0.0, delta * 1.8)
 	damage_overlay.color.a = damage_flash
 	fade_graze(delta)
+	fade_dazzle(delta)
 	var fear := ScreenGrade.distress_for(health, maximum_health) if field_mode and health > 0 else 0.0
 	distress = move_toward(distress, fear, delta * 1.5)
 	screen_grade.set_distress(distress)
@@ -1624,6 +1637,27 @@ func fade_graze(delta: float) -> void:
 	if graze_overlay.visible:
 		var part := graze_left / GRAZE_SECONDS
 		graze_overlay.modulate.a = minf(1.0, part * 1.6) * (0.85 + 0.15 * sin((GRAZE_SECONDS - graze_left) * TAU * 1.4))
+
+# Blinded by a stun grenade: half as long if he had his back to it.
+func dazzle(strength: float, at: Vector3) -> void:
+	if not field_mode or not controls_enabled or health <= 0 or fallen:
+		return
+	var toward := (at - global_position) * Vector3(1, 0, 1)
+	var looking := -camera.global_transform.basis.z * Vector3(1, 0, 1)
+	if looking.normalized().dot(toward.normalized()) < -0.2:
+		strength *= 0.5
+	dazzle_left = maxf(dazzle_left, DAZZLE_SECONDS * strength)
+	daze = maxf(daze, dazzle_left)
+	flinch = FLINCH_TIME
+	hip_left = 0.0
+	play_cue("ringing")
+	fade_dazzle(0.0)
+
+func fade_dazzle(delta: float) -> void:
+	dazzle_left = maxf(0.0, dazzle_left - delta)
+	dazzle_overlay.visible = dazzle_left > 0.0
+	if dazzle_overlay.visible:
+		dazzle_overlay.color.a = minf(1.0, dazzle_left / 1.6) * 0.97
 
 static func graze_vignette() -> GradientTexture2D:
 	var ramp := Gradient.new()

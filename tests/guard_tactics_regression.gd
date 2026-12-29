@@ -22,6 +22,9 @@ var cover_active := false
 var hits := 0
 var blending := false
 var face_cover := ""
+var dazzled := 0.0
+func dazzle(strength, _at) -> void:
+	dazzled = strength
 func blends_in() -> bool:
 	return blending
 func eye_height() -> float:
@@ -702,6 +705,51 @@ func check_arena() -> void:
 		man.call("press_into_cover", 0.05, false, false)
 		check(not bool(rig.get("cover_armed")) and not bool(rig.get("blind_firing")), "and lets go of the cover when he stands")
 		man.free()
+	# SWAT dig a man out: a stun grenade once he has sat in cover a moment, and
+	# nothing while he is on the move.
+	var yard := Vector3(300.0, 0.0, 340.0)
+	box(arena, Vector3(30.0, 0.2, 30.0), yard + Vector3(0, -0.1, 0))
+	var digger := add_guard(arena, "Digger", "regular", yard + Vector3(0, 0.05, 10.0))
+	digger.set_physics_process(false)
+	digger.set("kind", "swat")
+	var mortar := preload("res://scripts/heavy_arms.gd").new()
+	digger.add_child(mortar)
+	mortar.setup(digger, "flash")
+	mortar.rest = 0.0
+	var quarry := arena.get_node("Agent") as CharacterBody3D
+	var was := quarry.global_position
+	quarry.global_position = yard + Vector3(0, 0.05, 0)
+	digger.set("state", Guard.GuardState.COVER)
+	digger.set("threat", quarry.global_position)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for i in 20:
+		mortar.advance(0.2)
+	check(get_tree().get_nodes_in_group("ordnance").is_empty(), "nothing is thrown at a man in the open")
+	quarry.set("cover_active", true)
+	mortar.advance(1.0)
+	check(get_tree().get_nodes_in_group("ordnance").is_empty(), "nor the moment he ducks")
+	mortar.advance(2.0)
+	var thrown := get_tree().get_nodes_in_group("ordnance")
+	check(thrown.size() == 1 and digger.speech.text == "FLASH OUT!", "dug in, he gets a stun grenade and a warning")
+	if thrown.size() == 1:
+		var can: Node = thrown[0]
+		var unhurt := int(quarry.get("hits"))
+		can.set_physics_process(false)
+		can.call("_physics_process", 1.0)
+		check(float(quarry.get("dazzled")) == 0.0, "there is time to move before it goes off")
+		can.call("_physics_process", 1.2)
+		check(float(quarry.get("dazzled")) > 0.7 and int(quarry.get("hits")) == unhurt, "it blinds and does not wound (%.2f)" % float(quarry.get("dazzled")))
+	await get_tree().process_frame
+	digger.set("tactic", Guard.Tactic.HOLD)
+	digger.set("hold_timer", 3.0)
+	digger.call("rush")
+	check(float(digger.get("hold_timer")) == 0.0, "and the assault men come on")
+	quarry.set("cover_active", false)
+	quarry.set("dazzled", 0.0)
+	quarry.global_position = was
+	digger.free()
+
 	check(float(Rank.profile("rookie")["duck_at"]) < float(Rank.profile("veteran")["duck_at"]), "a rookie stays up longer after his shots")
 
 	# After the alarm the whole site is on edge.

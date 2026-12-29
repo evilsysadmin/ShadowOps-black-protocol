@@ -1132,6 +1132,7 @@ func run_regression() -> void:
 	await check_blind_fire()
 	await check_corner_cover()
 	await check_cover_dash()
+	await check_breakable_cover()
 	await check_alarm_cooldown()
 	await check_nav_grid()
 	await check_short_round()
@@ -4722,6 +4723,46 @@ func check_cover_dash() -> void:
 	agent.set("dash_requested", true)
 	agent.call("update_cover")
 	check(bool(agent.get("cover_active")) == (agent.get("cover_body") == bodies[2]) and not bool(agent.call("dashing")), "and Shift there does nothing")
+	hotel.free()
+
+func check_breakable_cover() -> void:
+	var Breakables := preload("res://scripts/breakables.gd")
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	agent.set_physics_process(false)
+	await get_tree().physics_frame
+	var crates: Array = []
+	var cars: Array = []
+	for body in hotel.get_meta("breakables", []):
+		(crates if body.get_meta("breakable")["kind"] == "crate" else cars).append(body)
+	check(crates.size() >= 8 and cars.size() >= 5, "the yard has boxes and cars that break (%d, %d)" % [crates.size(), cars.size()])
+	var stack: StaticBody3D = crates[0]
+	var drawn: Node3D = stack.get_meta("breakable")["layer"]
+	check(drawn.visible and drawn.get_child_count() > 0 and stack.is_in_group("low_cover"), "a whole stack is drawn and is cover")
+	for round in 5:
+		Breakables.hit(hotel, stack, stack.global_position)
+	check(not Breakables.broken(stack) and drawn.visible, "it takes a few rounds")
+	# A miss at a man behind it goes into it.
+	var from := stack.global_position + Vector3(0, 0.1, 1.0)
+	var struck := Breakables.stray(hotel, from, stack.global_position + Vector3(0, 0.1, -1.0), [])
+	check(struck != Vector3.INF and Breakables.broken(stack), "and a stray one finishes it")
+	check(not drawn.visible and stack.collision_layer == 0 and not stack.is_in_group("low_cover"), "then it is gone, to shots and to hiding")
+	await get_tree().physics_frame
+	check(Breakables.stray(hotel, from, stack.global_position + Vector3(0, 0.1, -1.0), []) == Vector3.INF or Breakables.broken(stack), "rounds go through where it stood")
+	var car: StaticBody3D = cars[0]
+	check(not Breakables.hit(hotel, car, car.global_position), "one round leaves the windows in")
+	check(Breakables.hit(hotel, car, car.global_position), "the second takes them")
+	check(car.collision_layer != 0 and car.is_in_group("low_cover"), "the car is still cover")
+	var art: Node3D = car.get_meta("breakable")["art"]
+	check(art.get_node_or_null("BrokenGlass") != null, "and shows broken glass")
+	var other: StaticBody3D = crates[1]
+	preload("res://scripts/blast.gd").detonate(hotel, other.global_position, 4.0, 55, agent)
+	check(Breakables.broken(other), "a grenade takes a stack at once")
 	hotel.free()
 
 func check_corner_cover() -> void:

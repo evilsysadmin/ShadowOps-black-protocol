@@ -20,6 +20,9 @@ const Weather = preload("res://scripts/weather.gd")
 const GroundDressing = preload("res://scripts/ground_dressing.gd")
 const ContainerDressing = preload("res://scripts/container_dressing.gd")
 const CarDressing = preload("res://scripts/car_dressing.gd")
+const Breakables = preload("res://scripts/breakables.gd")
+# Stacks of boxes that come apart under fire.
+const BREAKS := ["crate_stack"]
 const WallDressing = preload("res://scripts/wall_dressing.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
@@ -221,6 +224,8 @@ func place(entry: Dictionary) -> void:
 		for side in sides:
 			if entry.has("tile") and CarDressing.covers(str(entry["tile"])):
 				CarDressing.apply(self, str(entry["tile"]), tiles.get(entry["tile"], []), origin, side, entry.get("shadows", false))
+			elif entry.has("tile") and str(entry["tile"]) in BREAKS:
+				crate(tiles.get(entry["tile"], []), origin, side, entry.get("shadows", false))
 			elif entry.has("tile"):
 				for part in tiles.get(entry["tile"], []):
 					spawn(part, origin + vec(part["at"]), side, entry.get("shadows", false))
@@ -228,6 +233,26 @@ func place(entry: Dictionary) -> void:
 					ContainerDressing.apply(self, str(entry["tile"]), origin, side)
 			else:
 				spawn(entry, origin, side, entry.get("shadows", false))
+
+# A tile that can be broken keeps its drawn parts to itself, so they can all go.
+func crate(parts: Array, origin: Vector3, side: float, shadows: bool) -> void:
+	var layer := Node3D.new()
+	layer.set_meta("one_piece", true)
+	art.add_child(layer)
+	var whole := art
+	art = layer
+	var body: StaticBody3D
+	var size := Vector3.ZERO
+	var tint := Color.WHITE
+	for part: Dictionary in parts:
+		spawn(part, origin + vec(part["at"]), side, shadows)
+		if part.get("group", "") == "low_cover":
+			body = host.get_child(host.get_child_count() - 1) as StaticBody3D
+			size = vec(part["box"])
+			tint = color(part["color"])
+	art = whole
+	if body != null:
+		Breakables.mark(host, body, {"kind": "crate", "layer": layer, "height": size.y, "color": tint})
 
 func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 	var position := Vector3(at.x * side, at.y, at.z)
@@ -614,7 +639,8 @@ func fuse() -> void:
 		var cell := CHUNK * 2.0 if trim or maxf(size.x, size.z) <= CLUTTER else CHUNK
 		# Solid blocks are the building itself: hiding one would open a hole.
 		var spare := not root is StaticBody3D and maxf(size.x, maxf(size.y, size.z)) <= CLUTTER
-		var square := Vector2i((Vector2(root.position.x, root.position.z) / cell).floor())
+		# Something that breaks is merged into itself, however it lies on the squares.
+		var square := Vector2i.ZERO if layer.has_meta("one_piece") else Vector2i((Vector2(root.position.x, root.position.z) / cell).floor())
 		var finish := finish_of(mesh.material_override)
 		var key := [layer, finish if finish != null else mesh.material_override, mesh.cast_shadow, cell, square, spare]
 		if not groups.has(key):

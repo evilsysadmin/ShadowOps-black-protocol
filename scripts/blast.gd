@@ -5,6 +5,7 @@ extends RefCounted
 const Effects = preload("res://scripts/effects.gd")
 const SoundSynth = preload("res://scripts/sound_synth.gd")
 const HitZones = preload("res://scripts/hit_zones.gd")
+const Breakables = preload("res://scripts/breakables.gd")
 
 # Share of the full damage left at the rim.
 const RIM := 0.2
@@ -53,6 +54,7 @@ static func detonate(level: Node3D, at: Vector3, radius: float, damage: int, pla
 		var gap := body.global_position.distance_to(at)
 		if gap <= radius and clear_line(level, source, body.global_position + Vector3(0, 1.0, 0), player):
 			body.call("receive_hit_from", damage_at(gap, radius, PLAYER_ROCKET_DAMAGE if by_player else GUARD_DAMAGE), body.global_position - at)
+	Breakables.blast(level, at, radius)
 	show_blast(level, at, radius)
 
 static func show_blast(level: Node3D, at: Vector3, radius: float) -> void:

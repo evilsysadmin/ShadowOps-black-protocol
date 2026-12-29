@@ -192,6 +192,10 @@ func set_stage(found: Dictionary) -> Node3D:
 		copy.visibility_range_end = 0.0
 		copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		stage.add_child(copy)
+		# Told to emit only once in the tree: a shower that was switched off (a dry
+		# night) complains if it is switched on before that.
+		if copy is CPUParticles3D:
+			(copy as CPUParticles3D).emitting = true
 		var bounds := copy.get_aabb()
 		var size := minf(1.0, cell * 0.8 / maxf(bounds.get_longest_axis_size(), 0.001))
 		var spot := STAGE + Vector3((place % columns + 0.5) * cell - TILE * 0.5, 0.0, (place / columns + 0.5) * cell - TILE * 0.5)
@@ -221,7 +225,6 @@ static func copy_of(source: GeometryInstance3D) -> GeometryInstance3D:
 		# Particles stand still in a paused tree and would not be drawn at all.
 		other.process_mode = Node.PROCESS_MODE_ALWAYS
 		(other as CPUParticles3D).preprocess = (other as CPUParticles3D).lifetime
-		(other as CPUParticles3D).emitting = true
 	return other
 
 # The middle of every square of ground that has something on it.

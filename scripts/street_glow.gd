@@ -36,6 +36,7 @@ render_mode blend_add, unshaded, depth_draw_never, cull_back, shadows_disabled, 
 uniform vec3 tint : source_color;
 uniform float strength = 0.45;
 uniform float drop = 4.0;
+uniform float falling = 1.0;
 varying float fallen;
 varying vec3 local;
 varying vec3 to_eye;
@@ -53,7 +54,7 @@ void fragment() {
 	float column = floor(atan(local.x, local.z) * 22.0);
 	float fall = fract(local.y * 0.55 + TIME * (1.7 + hash(column + 3.0)) + hash(column) * 9.0);
 	float streak = step(0.72, hash(column + 11.0)) * smoothstep(0.86, 1.0, fall);
-	ALBEDO = tint * shaft * (strength + streak * 0.35);
+	ALBEDO = tint * shaft * (strength * mix(0.7, 1.0, falling) + streak * 0.35 * falling);
 	ALPHA = 1.0;
 }
 """
@@ -153,6 +154,7 @@ static func dress(level: Node3D, interiors: Array) -> void:
 			cone.cap_bottom = false
 			var shaft := material(CONE, tint)
 			shaft.set_shader_parameter("drop", cone.height)
+			shaft.set_shader_parameter("falling", preload("res://scripts/weather.gd").falling())
 			hang(light, "Shaft", cone, shaft, Vector3(bulb.x, -cone.height * 0.5, bulb.z), 4.0)
 		var sheet := PlaneMesh.new()
 		sheet.size = Vector2.ONE

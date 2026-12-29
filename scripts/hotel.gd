@@ -33,9 +33,10 @@ func _ready() -> void:
 	env.environment.ambient_light_energy = 0.52
 	SurfaceKit.grade(env.environment, "hotel")
 	add_child(env)
-	RoamingRain.attach(self, street_rain(), map.get("interiors", []))
 	var level := LevelMap.new()
 	level.build(self, map, LevelMap.read(map.get("tiles", "")), "NoirDetails")
+	# After the build, which is when the sky is decided.
+	RoamingRain.attach(self, street_rain(), map.get("interiors", []))
 	build_floor_inlay(get_node("NoirDetails"), map["floor_inlay"])
 	rain_streaks.assign(level.tagged.get("rain", []))
 	# Window rain is moved every rendered frame, not every physics tick.
@@ -51,7 +52,9 @@ static func street_rain() -> CPUParticles3D:
 	# It is carried along with the agent every rendered frame (roaming_rain.gd).
 	rain.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	rain.position = Vector3(0, 8.0, 19.6)
-	rain.amount = 900
+	# Nothing on a dry night, a thin scatter in drizzle.
+	var hard: float = preload("res://scripts/weather.gd").falling()
+	rain.amount = maxi(1, roundi(900.0 * hard))
 	rain.lifetime = 0.62
 	rain.preprocess = 0.62
 	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX

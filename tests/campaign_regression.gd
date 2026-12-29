@@ -419,9 +419,9 @@ func run_regression() -> void:
 	check(agent_script.camera_framing(true, true, 5.6, 5.6).is_equal_approx(Vector2(1.9, 55.0)), "aim framing takes precedence")
 	check(agent_script.camera_framing(false, true, (agent_script.WALK_SPEED + 5.6) * 0.5, 5.6).is_equal_approx(Vector2(2.75, 72.0)), "sprint framing interpolates")
 	check(agent_script.camera_framing(false, false, 5.6, 5.6).is_equal_approx(Vector2(2.65, 70.0)), "movement without sprint stays neutral")
-	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.BACK, 1.0), 0.24), "cover faces obstacle with right shoulder bias")
-	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.BACK, -1.0), -0.24), "cover mirrors left shoulder")
-	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.RIGHT, 1.0), PI * 0.5 + 0.24), "cover orientation follows wall normal")
+	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.BACK, 1.0), -agent_script.COVER_SIDE_ON), "in cover he turns side-on, facing right")
+	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.BACK, -1.0), agent_script.COVER_SIDE_ON), "and mirrors it facing left")
+	check(is_equal_approx(agent_script.cover_visual_yaw(Vector3.RIGHT, 1.0), PI * 0.5 - agent_script.COVER_SIDE_ON), "cover orientation follows wall normal")
 	check(agent_script.camera_framing(false, true, 5.6, 5.6, true).is_equal_approx(Vector2(2.25, 65.0)), "crouch takes precedence over sprint framing")
 	var run_up := Vector2.ZERO
 	var peak := 0.0
@@ -947,6 +947,14 @@ func run_regression() -> void:
 		field_agent.set("cover_requested", true)
 		field_agent.call("update_cover")
 		check(bool(field_agent.get("cover_active")), "reenter low cover")
+		# Taken from a step off, he then shuffles up against it.
+		field_agent.set("controls_enabled", true)
+		check(bool(field_agent.call("cover_contact")), "still in touch")
+		var off := float(field_agent.get("cover_gap"))
+		for i in 30:
+			field_agent.call("_physics_process", 1.0 / 60.0)
+			await get_tree().physics_frame
+		check(bool(field_agent.get("cover_active")) and float(field_agent.get("cover_gap")) < maxf(0.05, off * 0.3), "and closes up to it (%.2f to %.2f)" % [off, float(field_agent.get("cover_gap"))])
 		field_agent.global_position = Vector3(-1.7, 0.05, 6.65)
 		await get_tree().physics_frame
 		await get_tree().physics_frame
@@ -1121,6 +1129,7 @@ func run_regression() -> void:
 	await check_hold_up()
 	await check_shuffle()
 	await check_hip_fire()
+	await check_blind_fire()
 	await check_alarm_cooldown()
 	await check_nav_grid()
 	await check_short_round()
@@ -4588,6 +4597,66 @@ func check_hip_fire() -> void:
 	check(Vector2(toward.x, toward.z).dot(Vector2(ahead.x, ahead.z)) > 0.0 and point.y <= agent.global_position.y + combat.HIP_HEIGHT + 0.01, "forward and at chest height, wherever he looks")
 	agent.call("advance_hip", 1.0)
 	check(not bool(combat.call("hipping")), "and the gun drops again")
+	combat.set("forced_draw", -1.0)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+# Over the top without showing himself: he stays down and the gun goes up.
+func check_blind_fire() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	agent.set_physics_process(false)
+	var crate := StaticBody3D.new()
+	crate.add_to_group("low_cover")
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.0, 1.0, 0.6)
+	shape.shape = box
+	crate.add_child(shape)
+	hotel.add_child(crate)
+	crate.global_position = Vector3(0.0, 40.5, 0.0)
+	agent.global_position = Vector3(0.0, 40.0, 0.3 + agent.COVER_STAND)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var combat: Node = agent.get("combat")
+	combat.set_physics_process(false)
+	var model: Node3D = agent.get("model")
+	agent.set("controls_enabled", true)
+	agent.set("weapon_drawn", true)
+	model.set("drawn", true)
+	model.set("was_drawn", true)
+	model.set("holster_clock", -1.0)
+	check(is_equal_approx(float(agent.call("muzzle_height")), float(agent.call("eye_height"))), "in the open he fires from the eye")
+	agent.call("settle_into_cover", crate, Vector3.BACK)
+	agent.set("crouched", true)
+	check(absf(float(agent.call("cover_height")) - 1.0) < 0.05, "he knows how high the cover stands")
+	combat.set("rounds", 5)
+	combat.set("cooldown", 0.0)
+	combat.set("forced_draw", 0.99)
+	check(bool(agent.call("hip_fire")) and bool(agent.call("blind_firing")), "a click from cover is blind fire")
+	check(float(agent.call("muzzle_height")) > 1.05, "from above the top of it")
+	combat.call("_physics_process", 0.016)
+	check(int(combat.get("rounds")) == 4, "and the round goes")
+	model.set("blind_firing", true)
+	model.set("cover_side", 1.0)
+	model.set("wall_way", Vector3.FORWARD)
+	for step in 30:
+		model.call("animate_pose", 0.05, 0.0, true, false, false, Vector2.ZERO, true)
+	var chest: Node3D = model.get("torso")
+	var hand: Vector3 = model.call("palm", 1)
+	check(float(model.get("cover_blend")) > 0.95 and float(model.get("stance")) > 0.95, "he stays down while the gun goes over")
+	check(hand.y > chest.global_position.y + 0.55, "with the gun hand raised over his head")
+	var barrel: Vector3 = -(model.get("held_prop") as Node3D).global_basis.y.normalized()
+	check(barrel.dot(model.global_basis * Vector3.FORWARD) > 0.95 and absf(barrel.y) < 0.15, "and the barrel level, pointing over the cover (%s)" % barrel)
+	model.set("blind_firing", false)
+	for step in 30:
+		model.call("animate_pose", 0.05, 0.0, true, false, false, Vector2.ZERO, true)
+	check(float(model.get("blind_blend")) < 0.01 and (model.call("palm", 1) as Vector3).y < hand.y - 0.2, "and it comes back down to the chest")
 	combat.set("forced_draw", -1.0)
 	hotel.queue_free()
 	await get_tree().process_frame

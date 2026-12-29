@@ -30,6 +30,13 @@ var idle_phase := 0.0
 var stride := 0.0
 var run_blend := 0.0
 var cover_blend := 0.0
+# The shoulder he has to the cover (+1 faces right, left shoulder to it), and
+# whether the gun is going over the top unsighted.
+var cover_side := 1.0
+# Where the cover is from him, in his own frame.
+var wall_way := Vector3.FORWARD
+var blind_firing := false
+var blind_blend := 0.0
 var brake_blend := 0.0
 var turn_blend := 0.0
 var previous_speed := 0.0
@@ -1899,6 +1906,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# Only confirmed cover requests the braced pose; aim and reload take priority.
 	var cover_target := 1.0 if in_cover and not aiming and not reloading else 0.0
 	cover_blend = lerpf(cover_blend, cover_target, 1.0 - exp(-9.0 * delta))
+	blind_blend = lerpf(blind_blend, 1.0 if blind_firing and in_cover else 0.0, 1.0 - exp(-24.0 * delta))
 	# Speed is actual planar movement, not the held sprint key.
 	var running := clampf((speed - 3.6) / 2.0, 0.0, 1.0) if not crouched and not aiming and not reloading else 0.0
 	run_blend = lerpf(run_blend, running, blend)
@@ -1963,8 +1971,10 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.12, run_blend) * free_upper
 	torso.rotation.y = lerpf(torso.rotation.y, RunCycle.TWIST * cos(phase - 0.1) * gait_weight * free_upper, sprinting)
 	torso.rotation.z = lerpf(torso.rotation.z, RunCycle.SWAY * cos(phase - PI * duty) * gait_weight * free_upper, sprinting)
-	# Stay low and slightly forward without translating into the wall.
-	torso.rotation.x -= 0.08 * brace
+	# Sunk low, the trunk upright and the near shoulder resting on the cover.
+	torso.rotation.x += 0.12 * brace
+	torso.rotation.z += 0.17 * cover_side * brace
+	hips.position.y -= 0.05 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace
 	# Absorb a stop with the knees; bank slightly into a direction change.
 	var transfer := free_upper * (1.0 - stance) * (1.0 - cover_blend)
@@ -1977,6 +1987,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	head.rotation.y = sin(idle_phase * 0.52) * idle_weight * 0.045 - torso.rotation.y * 0.8
 	head.rotation.z = -torso.rotation.z * 0.7
 	head.rotation.x = sin(idle_phase * 0.7) * idle_weight * 0.018 - torso.rotation.x * 0.6 * (1.0 - stance * 0.2)
+	# Behind cover he keeps watch over it, head turned back across the near side.
+	head.rotation.y += 0.95 * cover_side * brace * (1.0 - blind_blend)
+	head.rotation.x -= 0.20 * blind_blend
 	# A small downward glance and torso turn accompany the timed visual gesture.
 	head.rotation.x += reload_act.w * 0.6
 	torso.rotation.y += reload_act.w * 0.45
@@ -2131,6 +2144,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 			shoulders[i].rotation.x = lerpf(shoulders[i].rotation.x, 2.3, surrender_blend)
 			elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.7, surrender_blend)
 	hold_with_support_hand()
+	cover_pose()
 	baton_pose(blend)
 	act_reload()
 	if reloading or not drawn:
@@ -2139,6 +2153,26 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	haul_pose(blend)
 	wire_pose(delta, blend)
 	show_hands()
+
+# Pressed to cover with a gun: held up by the chest in both hands, ready to
+# come round. Firing blind, the gun arm alone reaches up over the top.
+func cover_pose() -> void:
+	if shoulders.size() < 2:
+		return
+	var ready := cover_blend * drawn_blend * (1.0 - reload_pose) * (1.0 - blind_blend)
+	if ready > 0.01:
+		solve_arm(1, shoulders[1].position + Vector3(-0.09, -0.14, -0.22), Vector3(0.4, -1.0, 0.2), ready)
+		solve_arm(0, support_hand_target(), Vector3(-0.7, -0.8, 0.0), ready)
+	if blind_blend > 0.01:
+		var out := (global_basis.orthonormalized() * wall_way).normalized()
+		var reach := torso.global_basis.orthonormalized().inverse() * out
+		var kick := Vector3.UP * 0.04 * shot_pose * shot_force
+		solve_arm(1, shoulders[1].position + Vector3(0.0, 0.40, 0.0) + reach * 0.30 + kick, Vector3(0.8, 0.5, 0.2), blind_blend)
+		# The wrist bends to lay the barrel level over the top.
+		var top := (Vector3.UP - out * out.y).normalized()
+		var level := Basis((-out).cross(-top), -out, -top)
+		var local := elbows[1].global_basis.orthonormalized().inverse() * level
+		held_prop.basis = Basis(held_prop.basis.get_rotation_quaternion().slerp(local.get_rotation_quaternion(), blind_blend))
 
 # Where a hand is in the world.
 func palm(side: int) -> Vector3:

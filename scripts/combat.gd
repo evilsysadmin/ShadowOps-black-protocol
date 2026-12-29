@@ -225,6 +225,7 @@ func request_shot() -> void:
 
 # Firing without the sights up.
 const HIP_STRAY := 0.11          # extra metres of spread for each metre of range
+const BLIND_STRAY := 0.04        # and this much more without even looking
 # How far below the end of its reach a spent round looks for ground.
 const FALL_DEPTH := 4.0
 const DOG_GRAZE := 0.6
@@ -243,6 +244,9 @@ func hip_point(camera: Camera3D, muzzle: Vector3) -> Vector3:
 	flat.y = 0.0
 	flat = flat.normalized()
 	var height := agent.global_position.y + minf(HIP_HEIGHT, float(agent.call("eye_height")))
+	# Over cover the gun is held high and shoots nearly level.
+	if bool(agent.call("blind_firing")):
+		height = agent.global_position.y + maxf(HIP_HEIGHT, float(agent.call("muzzle_height")) - 0.04)
 	var view := camera.global_position
 	view += flat * maxf(0.0, (muzzle - view).dot(flat))
 	view.y = height
@@ -948,7 +952,7 @@ func fire() -> void:
 	var aim_point: Vector3 = hit.get("position", endpoint)
 	var from_hip := hipping()
 	if from_hip:
-		aim_point = hip_point(camera, agent.global_position + Vector3(0, float(agent.call("eye_height")), 0))
+		aim_point = hip_point(camera, agent.global_position + Vector3(0, float(agent.call("muzzle_height")), 0))
 	# A lamp under the crosshair is what he is aiming at, collider or not.
 	var level := agent.get_parent() as Node3D
 	var lamp := {} if from_hip else BreakableLamps.aimed(level, origin, aim_point + camera.project_ray_normal(center) * 0.2)
@@ -963,11 +967,11 @@ func fire() -> void:
 	var carried: Dictionary = carried_target(origin, aim_point + camera.project_ray_normal(center) * 0.3) if lamp.is_empty() and torch.is_empty() and not from_hip else {}
 	if not carried.is_empty():
 		aim_point = carried["point"]
-	var muzzle := agent.global_position + Vector3(0, float(agent.call("eye_height")), 0)
+	var muzzle := agent.global_position + Vector3(0, float(agent.call("muzzle_height")), 0)
 	# The round strays from the sights with range, movement and recoil.
 	var stray := spread_at(muzzle.distance_to(aim_point))
 	if from_hip:
-		stray += muzzle.distance_to(aim_point) * HIP_STRAY * Progress.aim_factor()
+		stray += muzzle.distance_to(aim_point) * (HIP_STRAY + (BLIND_STRAY if bool(agent.call("blind_firing")) else 0.0)) * Progress.aim_factor()
 	var length := muzzle.distance_to(aim_point) + 0.05
 	if stray > 0.001:
 		var forward := (aim_point - muzzle).normalized()

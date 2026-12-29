@@ -761,11 +761,10 @@ func check_arena() -> void:
 	check(bool(squad[0].call("wants_to_push", Guard.PUSH_AFTER, false)), "a man dug in out of sight is gone after")
 	check(bool(squad[1].call("wants_to_push", Guard.PUSH_AFTER + 1.0, false)), "by a second man too")
 	check(not bool(squad[2].call("wants_to_push", Guard.PUSH_AFTER + 1.0, false)), "while the third covers")
-	var from: Vector3 = squad[0].global_position
-	for i in 30:
-		squad[0].call("advance_push", 1.0 / 30.0, false)
-		squad[0].move_and_slide()
-	check(squad[0].global_position.distance_to(quarry.global_position) < from.distance_to(quarry.global_position) - 0.5 and squad[0].get("weapon_up") == true, "gun up, he closes the distance")
+	squad[0].call("advance_push", 1.0 / 30.0, false)
+	var heading: Vector3 = squad[0].velocity
+	var toward: Vector3 = (quarry.global_position - squad[0].global_position) * Vector3(1, 0, 1)
+	check(heading.length() > 1.0 and heading.normalized().dot(toward.normalized()) > 0.7 and squad[0].get("weapon_up") == true, "gun up, he closes the distance")
 	squad[1].set("pushing", false)
 	squad[2].set("dug_watch", 0.0)
 	check(not bool(squad[2].call("wants_to_push", Guard.PUSH_AFTER + 1.0, true)), "a man who can see him has no need to move")

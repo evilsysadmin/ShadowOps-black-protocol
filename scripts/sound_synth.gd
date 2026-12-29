@@ -331,13 +331,21 @@ static func build(key: String) -> PackedFloat32Array:
 			chime(b, 0.14, 784.0, 0.2, 0.2)
 			return finish(b, 0.3)
 		"step0", "step1", "step2":
+			# A rubber sole: a dull heel, then the foot rolling on to the toe. No
+			# bright tick on the front, which is what a hard heel sounds like.
 			var variant := int(key.substr(4))
-			var b := blank(0.14)
-			var tone := 130.0 - 12.0 * float(variant)
-			thump(b, 0.0, 0.12, 0.5, 0.035, tone, tone * 0.55)
-			noise(b, rng, 0.0, 0.07, 0.5, 0.02, 700.0 + 200.0 * float(variant), 150.0)
-			noise(b, rng, 0.0, 0.02, 0.15, 0.004, 9000.0, 2500.0)
-			return finish(b, 0.4)
+			var b := blank(0.17)
+			var tone := 92.0 - 7.0 * float(variant)
+			thump(b, 0.0, 0.10, 0.45, 0.022, tone, tone * 0.6)
+			noise(b, rng, 0.0, 0.06, 0.55, 0.016, 420.0 + 70.0 * float(variant), 60.0)
+			noise(b, rng, 0.040 + 0.006 * float(variant), 0.11, 0.22, 0.034, 1100.0 + 150.0 * float(variant), 220.0)
+			# Muffled twice over: what is left of the top end is grit, not a tap.
+			for pass_ in 2:
+				var held := 0.0
+				for i in b.size():
+					held += (1.0 - exp(-TAU * 1300.0 / RATE)) * (b[i] - held)
+					b[i] = held
+			return finish(b, 0.18)
 	if key == "siren":
 		return siren()
 	if key == "police_siren":

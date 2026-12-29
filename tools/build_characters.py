@@ -322,6 +322,25 @@ def rig_offset(obj):
     return Vector((0.0, 0.0, 0.0))
 
 
+# Where a limb's piece runs into the next one, along its own length: (from, to)
+# heights below its joint, the first fully open and the second left as baked.
+JOINTS = {"UpperArm": ((0.0, -0.11), (-0.29, -0.22)), "TeeSleeve": ((0.0, -0.11),),
+          "Forearm": ((0.0, -0.09),), "Thigh": ((-0.42, -0.33),), "Shin": ((0.0, -0.09),)}
+
+
+def open_up(piece, shade):
+    """Lifts the shade where two pieces cross. The part of one that is buried in
+    the other bakes nearly black, and that bleeds out as a dark pad round every
+    shoulder, elbow and knee."""
+    spans = JOINTS.get(piece.name[:-1].removesuffix("F"))
+    if spans is None:
+        return
+    for v in piece.data.vertices:
+        for full, none in spans:
+            share = min(1.0, max(0.0, (v.co.z - none) / (full - none)))
+            shade[v.index] += (max(shade[v.index], 0.87) - shade[v.index]) * share
+
+
 def bake_occlusion(objects, occluders=None, samples=48, reach=0.055, floor=0.55, split=True):
     """Writes ambient occlusion into each vertex as a grey vertex colour.
 
@@ -380,6 +399,7 @@ def bake_occlusion(objects, occluders=None, samples=48, reach=0.055, floor=0.55,
         for _ in range(4):
             shade = [0.5 * shade[i] + 0.5 * (sum(shade[j] for j in near[i]) / len(near[i]) if near[i] else shade[i])
                      for i in range(len(shade))]
+        open_up(o, shade)
         for v in mesh.vertices:
             level = floor + (1.0 - floor) * min(1.0, shade[v.index] * 1.15)
             layer.data[v.index].color = (level, level, level, 1.0)
@@ -894,7 +914,7 @@ def tailored_jacket(body, name, waist=False, slack_more=0.0, cap_more=0.0):
     parts = [loft(top + rings)]
     for side in (-1, 1):
         # The padded shoulder swallows the head of the sleeve, however the arm swings.
-        cap = (0.047 if women else 0.052) + cap_more
+        cap = (0.044 if women else 0.048) + cap_more
         parts += limb([((0.0, 0.632, 0.008), 0.052), ((side * half * 0.68, high + 0.022, 0.008), 0.048),
                        ((side * (half - 0.006), high - 0.010, 0.002), cap),
                        ((side * (half - 0.030), high - 0.095, 0.004), cap - 0.012)])
@@ -939,6 +959,27 @@ def lapelled_front(jacket, f, narrow):
     back_decal("Vent" + f, [(-0.005, 0.085), (0.005, 0.085), (0.005, -0.070), (-0.005, -0.070)], "lapel", jacket, 0.006, 4)
 
 
+def soften_shoulder(sleeve, torso, sex):
+    """Lights the head of a sleeve as the jacket it sinks into, so the shoulder
+    reads as one piece of cloth and not as a pad laid on top."""
+    mesh, cloth = sleeve.data, torso.data
+    joint = "UpperArm" + sleeve.name[-1]
+    offset = to_blender(human_body.joint_of(joint, sex) - human_body.joint_of("Chest", sex))
+    tree = BVHTree.FromPolygons([v.co.copy() for v in cloth.vertices], [list(p.vertices) for p in cloth.polygons])
+    theirs = [n.vector.copy() for n in cloth.vertex_normals]
+    normals = []
+    for vertex, own in zip(mesh.vertices, [n.vector.copy() for n in mesh.vertex_normals]):
+        near, _, index, distance = tree.find_nearest(vertex.co + offset)
+        share = min(1.0, max(0.0, (vertex.co.z + 0.11) / 0.08)) * min(1.0, max(0.0, (0.035 - distance) / 0.025))
+        if share > 0.0:
+            around = Vector((0.0, 0.0, 0.0))
+            for corner in cloth.polygons[index].vertices:
+                around += theirs[corner] / max((cloth.vertices[corner].co - near).length, 1e-4)
+            own = own.lerp(around.normalized(), share).normalized()
+        normals.append(own)
+    mesh.normals_split_custom_set_from_vertices(normals)
+
+
 def suit_body(body):
     """Jacket, shirt front, limbs and shoes of one sex."""
     f = "F" if body.sex == "women" else ""
@@ -961,6 +1002,7 @@ def suit_body(body):
     neck_bands(body, f, guide, jacket)
     bpy.data.objects.remove(guide)
     for side, tag in ((-1, "L"), (1, "R")):
+        soften_shoulder(bpy.data.objects["UpperArm" + f + tag], jacket, body.sex)
         hoop("Cuff" + f + tag, bpy.data.objects["Forearm" + f + tag], (-0.236, -0.247, -0.259), "shirt", 0.003, 36)
         if not f:
             oxford(tag)
@@ -1003,6 +1045,7 @@ def casual_kit(body):
                          (0.057, -0.066 + inset), (0.024 + inset, -0.046 + inset)]], mat, pelvis, lift, 3))
         made.append(shell("TeeSleeve" + tag, bpy.data.objects["UpperArm" + tag], "jacket",
                           [((0, -0.168, 0), (0, 1, 0))], 0.0035, 0.004))
+        soften_shoulder(made[-1], tee, "men")
     return made
 
 
@@ -1012,7 +1055,7 @@ def joint_balls(f):
         for stem, mat in (("Forearm", "jacket"), ("Shin", "trousers")):
             limb_piece = bpy.data.objects[stem + f + tag]
             cx, cz, rx, rz = girth(limb_piece, -0.012, 0.016)
-            ball = ellipsoid((cx, -0.004, cz), (rx * 0.78, min(rx, rz) * 0.78, rz * 0.78))
+            ball = ellipsoid((cx, -0.004, cz), (rx * 0.68, min(rx, rz) * 0.68, rz * 0.68))
             finish(ball, mat, 180.0)
             merge(stem + f + tag, [limb_piece, ball])
 

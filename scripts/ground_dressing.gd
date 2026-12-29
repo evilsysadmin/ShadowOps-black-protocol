@@ -208,7 +208,7 @@ static func finish(wet: float, ripples: float) -> ShaderMaterial:
 # floors: [Rect2, top, color]; interiors: [x0, z0, x1, z1] roofed areas.
 static func apply(map, floors: Array, interiors: Array, raining: bool) -> void:
 	grass(map, floors, interiors)
-	var water := finish(1.0, 1.0 if raining else 0.0)
+	var water := finish(1.0, preload("res://scripts/weather.gd").falling() if raining else 0.0)
 	var stain := finish(0.0, 0.0)
 	var sheet := PlaneMesh.new()
 	sheet.size = Vector2.ONE

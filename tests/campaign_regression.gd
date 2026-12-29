@@ -962,6 +962,7 @@ func run_regression() -> void:
 		field_agent.call("advance_cover_feedback", 2.0)
 		check(cover_hint.text.is_empty(), "missing-cover feedback expires without leaving stale HUD text")
 	await check_civilians(hotel)
+	check_weather()
 	await check_body_drag(hotel)
 	await check_melee(hotel)
 	check_end_report_layout(hotel)
@@ -7240,6 +7241,25 @@ func check_street_walls(casino: Node) -> void:
 	var shot: Array = entries.filter(func(entry): return entry["light"] == lanterns[0])
 	preload("res://scripts/breakable_lamps.gd").smash(casino, shot[0], lanterns[0].global_position)
 	check(not lanterns[0].is_visible_in_tree(), "a shot lantern goes dark")
+
+# The sky is not the same every night, and everything that falls agrees on it.
+func check_weather() -> void:
+	const Weather = preload("res://scripts/weather.gd")
+	const Hotel = preload("res://scripts/hotel.gd")
+	var seen := {}
+	for i in 200:
+		Weather.roll()
+		seen[Weather.current] = true
+	check(seen.size() == 3, "some nights are dry, some drizzle and some pour")
+	var drops := {}
+	for kind in ["dry", "drizzle", "rain"]:
+		Weather.pinned = kind
+		Weather.roll()
+		var shower: CPUParticles3D = Hotel.street_rain()
+		drops[kind] = shower.amount if shower.emitting else 0
+		shower.free()
+	check(drops["dry"] == 0 and drops["drizzle"] > 0 and drops["drizzle"] < drops["rain"], "a dry night drops nothing and drizzle drops less")
+	Weather.pinned = ""
 
 # Puddles lie flat, in the open and on paving; nothing strewn on the ground collides.
 func check_street_ground(casino: Node) -> void:

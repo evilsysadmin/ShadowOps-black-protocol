@@ -16,6 +16,7 @@ const WATERS := {
 }
 var water_cache := {}
 const StreetGlow = preload("res://scripts/street_glow.gd")
+const Weather = preload("res://scripts/weather.gd")
 const GroundDressing = preload("res://scripts/ground_dressing.gd")
 const ContainerDressing = preload("res://scripts/container_dressing.gd")
 const CarDressing = preload("res://scripts/car_dressing.gd")
@@ -181,6 +182,7 @@ var wall_runs: Array = []
 var sign_spots: Array = []
 
 func build(target: Node3D, map: Dictionary, library: Dictionary, art_layer: String) -> void:
+	Weather.roll()
 	target.set_meta("public_zones", map.get("public", []))
 	target.set_meta("private_zones", map.get("private", []))
 	target.set_meta("service_zones", map.get("service", []))

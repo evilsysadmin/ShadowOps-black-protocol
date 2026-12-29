@@ -26,11 +26,11 @@ func _ready() -> void:
 	env.environment.ambient_light_energy = 0.42
 	SurfaceKit.grade(env.environment, "night_visit")
 	add_child(env)
+	var level := LevelMap.new()
+	level.build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
 	var rain := preload("res://scripts/hotel.gd").street_rain()
 	rain.position = Vector3(-9.0, 8.0, -4.0)
 	RoamingRain.attach(self, rain, map.get("interiors", []))
-	var level := LevelMap.new()
-	level.build(self, map, LevelMap.read(map.get("tiles", "")), "Fittings")
 	# One lamp is left on in the main room; the bedroom has only the street light.
 	for lamp in [[Vector3(3.0, 2.6, 0.0), Color(1.0, 0.72, 0.45), 1.5, 7.0], [Vector3(-5.0, 2.6, 2.0), Color(0.55, 0.68, 0.95), 0.5, 6.0], [Vector3(-9.6, 2.2, -4.5), Color(0.85, 0.5, 0.35), 0.9, 5.0]]:
 		var light := OmniLight3D.new()

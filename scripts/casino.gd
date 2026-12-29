@@ -127,7 +127,6 @@ static func alley_rain() -> CPUParticles3D:
 	var rain := preload("res://scripts/hotel.gd").street_rain()
 	rain.position = Vector3(SPAWN.x, 8.0, SPAWN.z)
 	rain.emission_box_extents = Vector3(15.0, 0.4, 15.0)
-	rain.amount = 900
 	rain.visibility_aabb = AABB(Vector3(-17, -10, -17), Vector3(34, 12, 34))
 	return rain
 

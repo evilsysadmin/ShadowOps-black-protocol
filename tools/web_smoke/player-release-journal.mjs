@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'menu-tougher',kind:'improvement',text:'El tipo de la portada ya no tiene cintura de avispa: más tronco, brazos y cuello, cinturón de cuero y vaqueros rectos.'},
  {id:'swat-flashbang',kind:'new',text:'Atrincherarte ya no basta: SWAT te lanza cegadoras y te flanquea. Muévete al ver el aro blanco o mira hacia otro lado.'},
  {id:'corner-cover',kind:'new',text:'Cobertura en muros: C te pega a la pared; en la esquina, clic derecho asoma para apuntar y clic izquierdo dispara sin asomarte.'},
  {id:'rank-caution',kind:'improvement',text:'Los rivales se cubren según veteranía: el novato se expone; veteranos y policías se atrincheran; SWAT y ejército avanzan.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'torches-find-you-closer',kind:'fix',text:'Las linternas de los guardias ya no te cazan desde el otro extremo: ven hasta 9 m, y agachado te protege a más de 6 m.'},
  {id:'volume-sliders-apply-at-once',kind:'fix',text:'Los volúmenes se aplican y se guardan al mover la barra; ya no hay que pulsar «Save audio».'},
  {id:'disguises-pass-a-glance',kind:'improvement',text:'El disfraz aguanta un vistazo. Si te quedas cerca, el guardia mira dos veces y los veteranos se acercan; a bocajarro te calan.'},
- {id:'smooth-edges-on-light-graphics',kind:'new',text:'Modo intermedio en opciones: con gráficos ligeros activa «Smooth edges» para quitar dientes de sierra sin volver a la calidad completa.'},
 ]);

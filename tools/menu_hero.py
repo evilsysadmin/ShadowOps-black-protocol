@@ -57,11 +57,21 @@ class Body:
         self.verts, self.faces = read_obj(data + "/3dobjs/base.obj")
         macro = data + "/targets/macrodetails/"
         units = data + "/targets/expression/units/caucasian/"
-        for name, amount in (("caucasian-male-young", 1.0), ("universal-male-young-maxmuscle-averageweight", 0.42)):
+        for name, amount in (("caucasian-male-young", 1.0), ("universal-male-young-maxmuscle-averageweight", 0.80)):
             apply_target(self.verts, macro + name + ".target.gz", amount)
         # a harder skull and jaw than the base man's
         for name, amount in (("chin/chin-width-incr", 0.45), ("chin/chin-prominent-incr", 0.35), ("head/head-square", 0.40)):
             apply_target(self.verts, data + "/targets/" + name + ".target.gz", amount)
+        # a tough man, not a slim one: a straight thick waist under broad shoulders,
+        # narrow hips, and arms and neck that have carried things
+        for name, amount in (("torso/measure-waist-circ-incr", 0.75), ("torso/torso-scale-horiz-incr", 0.30), ("torso/torso-scale-depth-incr", 0.25),
+                ("torso/measure-shoulder-dist-incr", 0.55), ("torso/torso-muscle-dorsi-incr", 0.50), ("torso/measure-hips-circ-decr", 0.35),
+                ("hip/hip-scale-horiz-decr", 0.20), ("neck/measure-neck-circ-incr", 0.60)):
+            apply_target(self.verts, data + "/targets/" + name + ".target.gz", amount)
+        for side in ("l", "r"):
+            for name, amount in (("upperarm-muscle-incr", 0.55), ("upperarm-scale-depth-incr", 0.20), ("lowerarm-muscle-incr", 0.70),
+                    ("lowerarm-scale-horiz-incr", 0.30), ("lowerarm-scale-depth-incr", 0.30)):
+                apply_target(self.verts, data + "/targets/arms/%s-%s.target.gz" % (side, name), amount)
         neutral = [v.copy() for v in self.verts]
         # tense rather than pleading: narrowed eyes, lips pressed thin and wide
         for name, amount in (("mouth-upperlip-volume-decr", 0.55), ("mouth-lowerlip-volume-decr", 0.60), ("mouth-upperlip-height-decr", 0.30),
@@ -523,7 +533,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
 
     def in_neckline(p):
         lean = (p.y - neck.y) * 0.45  # lower at the front than at the back
-        return p.z > neck.z + 0.035 + lean or (math.hypot(p.x, p.y - neck.y) < 0.083 and p.z > neck.z - 0.030 + lean * 1.3)
+        return p.z > neck.z + 0.035 + lean or (math.hypot(p.x, p.y - neck.y) < 0.090 and p.z > neck.z - 0.030 + lean * 1.3)
 
     def shirt_keep(p, f):
         side = "l" if p.x > 0 else "r"
@@ -548,7 +558,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         arm = abs(p.x) > 0.21
         # loose enough at the hips to fall over the waistband
         hang = smooth01(waist + 0.10, waist + 0.01, p.z)
-        return 0.0105 + (0.0 if arm else 0.013 * hang)
+        return 0.0105 + (0.0 if arm else 0.017 * hang)
 
     shirt.swell(ease)
     shirt.relax(3, 0.4)
@@ -562,7 +572,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         shirt.co = new
     for side, sign in (("l", 1), ("r", -1)):
         s, e = man.head["upperarm_" + side], man.head["lowerarm_" + side]
-        shirt.fill(s.lerp(e, 0.40), s.lerp(e, 0.66), 0.050, 0.049, lambda i, p: arm_weight(shirt.weights[i]) > 0.55 and p.x * sign > 0)
+        shirt.fill(s.lerp(e, 0.40), s.lerp(e, 0.66), 0.064, 0.060, lambda i, p: arm_weight(shirt.weights[i]) > 0.55 and p.x * sign > 0)
     tee = grain(material("tee", (0.070, 0.082, 0.040), 0.92), 420, (0.058, 0.068, 0.034), (0.082, 0.094, 0.048), 0.35, 0.0015)
     creases(tee, (13, 13, 30), 0.45, 0.016)
     def shoulder(p):
@@ -583,6 +593,15 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         jeans.fill(hip.lerp(knee, 0.18), knee, 0.090, 0.078, lambda i, p: p.x * sign > 0 and p.z < hip.z - 0.07, sign)
         jeans.fill(knee, foot, 0.079, 0.074, lambda i, p: p.x * sign > 0 and p.z < knee.z, sign)
     jeans.relax(9, 0.45)
+    # no flare at the hips: the side of him runs in a straight line from belt to knee
+    top, low = waist - 0.048, man.head["calf_l"].z
+    half = max(abs(p.x) for p in jeans.co if abs(p.z - top) < 0.02) + 0.003
+    wide = max(abs(p.x) for p in jeans.co if abs(p.z - low) < 0.02)
+    for i, p in enumerate(jeans.co):
+        line = half + (wide - half) * min(1.0, max(0.0, (top - p.z) / (top - low)))
+        if p.z > low and abs(p.x) > line:
+            jeans.co[i] = V((math.copysign(line + (abs(p.x) - line) * 0.2, p.x), p.y, p.z))
+    jeans.relax(3, 0.4)
     def worn(p, w):
         base = V((0.022, 0.038, 0.072))
         side = "l" if p.x > 0 else "r"
@@ -653,19 +672,43 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     stitch(band, -0.009)
     for x in (-0.095, 0.095):
         stitch([(x, waist - 0.036), (x, waist - 0.064)], 0.0, ditch, 0.0046)
-    stud(0.004, waist - 0.047, 0.0068, 0.003)
     stitch([(0.016, waist - 0.060), (0.017, waist - 0.150), (0.008, waist - 0.178), (-0.004, waist - 0.186)])
     stitch([(-0.003, waist - 0.060), (-0.003, waist - 0.186)])
     for sign in (1, -1):
-        pocket = [(sign * 0.052, waist - 0.040), (sign * 0.060, waist - 0.092), (sign * 0.086, waist - 0.128), (sign * 0.122, waist - 0.143), (sign * 0.160, waist - 0.146)]
+        pocket = [(sign * 0.052, waist - 0.066), (sign * 0.060, waist - 0.114), (sign * 0.086, waist - 0.150), (sign * 0.122, waist - 0.165), (sign * 0.160, waist - 0.168)]
         # The mouth of the pocket: a dark slot with two rows of thread under it.
         stitch(pocket, -0.006, ditch, 0.0042)
         stitch(pocket)
         stitch(pocket, 0.009)
-        stud(sign * 0.053, waist - 0.047, 0.0046)
-        stud(sign * 0.150, waist - 0.146, 0.0036)
+        stud(sign * 0.053, waist - 0.074, 0.0046)
+        stud(sign * 0.150, waist - 0.168, 0.0036)
     # The little coin pocket inside the right hand one.
-    stitch([(-0.070, waist - 0.052), (-0.074, waist - 0.094), (-0.116, waist - 0.096), (-0.120, waist - 0.054)])
+    stitch([(-0.070, waist - 0.078), (-0.074, waist - 0.118), (-0.116, waist - 0.120), (-0.120, waist - 0.080)])
+
+    # A wide leather belt: it carries the line of the waist straight down.
+    strap = Cut(man, lambda p, f: waist - 0.070 < p.z < waist - 0.028 and face_arm(f) < 0.2)
+    strap.even_edges()
+    strap.relax(8)
+    strap.swell(lambda p: 0.0125)
+    belt = grain(material("belt", (0.022, 0.013, 0.008), 0.45), 260, (0.015, 0.009, 0.006), (0.032, 0.019, 0.011), 0.25, 0.001)
+    worn_belt = strap.make("belt", belt)
+    strap.hems("belt_edge", belt, 0.0035)
+    bpy.context.view_layer.update()
+    over_belt = BVHTree.FromObject(worn_belt, bpy.context.evaluated_depsgraph_get())
+    hit = over_belt.ray_cast(V((0.004, -1.0, waist - 0.048)), V((0, 1, 0)))
+    if hit[0] is not None:
+        steel = material("buckle", (0.32, 0.30, 0.27), 0.32, 1.0)
+        for x, z, w, h in ((0.0, 0.021, 0.062, 0.008), (0.0, -0.021, 0.062, 0.008), (-0.027, 0.0, 0.008, 0.05), (0.027, 0.0, 0.008, 0.05), (0.008, 0.0, 0.040, 0.006)):
+            bm = bmesh.new()
+            bmesh.ops.create_cube(bm, size=1.0)
+            bmesh.ops.scale(bm, vec=(w, 0.006, h), verts=bm.verts)
+            me = bpy.data.meshes.new("buckle")
+            bm.to_mesh(me)
+            bm.free()
+            me.materials.append(steel)
+            o = bpy.data.objects.new("buckle", me)
+            o.location = hit[0] + V((x, -0.005, z))
+            bpy.context.scene.collection.objects.link(o)
 
     boots = Cut(man, lambda p, f: p.z < ankle + 0.11)
     boots.even_edges()

@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'straight-jeans',kind:'improvement',text:'El tipo del menú lleva ahora un vaquero recto y holgado, con bolsillos, costuras y desgaste.'},
  {id:'looser-sprint',kind:'improvement',text:'Carrera menos rígida: el tronco se inclina más, los hombros giran contra las caderas y bota en cada zancada.'},
  {id:'torches-find-you-closer',kind:'fix',text:'Las linternas de los guardias ya no te cazan desde el otro extremo: ven hasta 9 m, y agachado te protege a más de 6 m.'},
  {id:'volume-sliders-apply-at-once',kind:'fix',text:'Los volúmenes se aplican y se guardan al mover la barra; ya no hay que pulsar «Save audio».'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'menu-elbows',kind:'fix',text:'Portada: arreglados los codos del agente, que salían retorcidos como los de un muñeco.'},
  {id:'menu-straight-arms-mad-face',kind:'fix',text:'Portada: brazos menos doblados, la mano del gatillo a la vista y cara de bastante más mala leche.'},
  {id:'choose-your-way-in',kind:'new',text:'En el briefing eliges por dónde entrar: delante, por un lateral o, con el soplo del sitio comprado, por detrás.'},
- {id:'your-face-follows-you',kind:'new',text:'Quien pueda describirte hace que en próximos trabajos los veteranos te reconozcan. Tápate la cara o limpia tu nombre.'},
 ]);

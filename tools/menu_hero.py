@@ -531,7 +531,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
             s, e = man.head["upperarm_" + side], man.head["lowerarm_" + side]
             t = along_upper(p, side)
             return t < 0.66 or (t < 1.0 and (p - s.lerp(e, t)).length > 0.085 and p.z > waist)
-        return p.z > waist - 0.095 and not in_neckline(p)
+        return p.z > waist - 0.040 and not in_neckline(p)
 
     shirt = Cut(man, shirt_keep)
     for i, n in shirt.rim.items():
@@ -540,7 +540,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         if arm_weight(shirt.weights[i]) > 0.45:
             shirt.co[i] = p + (man.head["lowerarm_" + side] - man.head["upperarm_" + side]) * (0.66 - along_upper(p, side))
         elif p.z < waist:
-            shirt.co[i] = V((p.x, p.y, waist - 0.092))
+            shirt.co[i] = V((p.x, p.y, waist - 0.037))
     shirt.even_edges(10)
     shirt.relax(9)
 
@@ -548,7 +548,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         arm = abs(p.x) > 0.21
         # loose enough at the hips to fall over the waistband
         hang = smooth01(waist + 0.10, waist + 0.01, p.z)
-        return 0.0105 + (0.0 if arm else 0.007 * hang)
+        return 0.0105 + (0.0 if arm else 0.013 * hang)
 
     shirt.swell(ease)
     shirt.relax(3, 0.4)
@@ -572,16 +572,17 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
     shirt.make("shirt", tee, soften=shoulder)
     shirt.hems("hem", tee, 0.0042)
 
-    jeans = Cut(man, lambda p, f: ankle + 0.05 < p.z < waist - 0.008 and face_arm(f) < 0.2)
+    jeans = Cut(man, lambda p, f: ankle + 0.015 < p.z < waist - 0.022 and face_arm(f) < 0.2)
     jeans.even_edges()
     jeans.relax(8)
-    jeans.swell(lambda p: 0.005)
+    jeans.swell(lambda p: 0.007)
     for side, sign in (("l", 1), ("r", -1)):
         hip, knee, foot = man.head["thigh_" + side], man.head["calf_" + side], man.head["foot_" + side]
         leg = lambda i, p: p.x * sign > 0
-        jeans.fill(hip.lerp(knee, 0.18), knee, 0.077, 0.061, lambda i, p: p.x * sign > 0 and p.z < hip.z - 0.07, sign)
-        jeans.fill(knee, foot, 0.062, 0.054, lambda i, p: p.x * sign > 0 and p.z < knee.z, sign)
-    jeans.relax(4, 0.45)
+        # A straight cut: the leg barely narrows and falls over the boot.
+        jeans.fill(hip.lerp(knee, 0.18), knee, 0.090, 0.078, lambda i, p: p.x * sign > 0 and p.z < hip.z - 0.07, sign)
+        jeans.fill(knee, foot, 0.079, 0.074, lambda i, p: p.x * sign > 0 and p.z < knee.z, sign)
+    jeans.relax(9, 0.45)
     def worn(p, w):
         base = V((0.022, 0.038, 0.072))
         side = "l" if p.x > 0 else "r"
@@ -589,10 +590,18 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         front_of = smooth01(hip.y + 0.01, hip.y - 0.06, p.y)
         thigh = smooth01(hip.z - 0.10, hip.z - 0.22, p.z) * smooth01(knee.z + 0.04, knee.z + 0.18, p.z)
         cap = max(0.0, 1.0 - abs(p.z - knee.z) / 0.07)
-        return tuple(base.lerp(V((0.095, 0.135, 0.205)), front_of * max(0.75 * thigh, 0.55 * cap)))
+        faded = front_of * max(0.9 * thigh, 0.75 * cap)
+        # Whiskers: the pale creases that fan out from the fork.
+        below = (hip.z - 0.055) - p.z + abs(p.x) * 0.45
+        if 0.0 < below < 0.085 and 0.02 < abs(p.x) < 0.15:
+            faded = max(faded, front_of * 0.7 * max(0.0, math.sin(below * 210.0)) ** 3)
+        # A seam down the outside of each leg wears pale, then dark in the ditch.
+        shade = base.lerp(V((0.105, 0.150, 0.230)), faded)
+        mottle = math.sin(p.z * 37.0 + p.x * 71.0) * math.sin(p.z * 19.0 - p.x * 43.0)
+        return tuple(shade * (1.0 + 0.09 * mottle))
 
-    denim = painted("denim", 0.88, 330, 0.62, 1.35, 0.5, 0.0016)
-    creases(denim, (10, 10, 17), 0.42, 0.022)
+    denim = painted("denim", 0.9, 420, 0.45, 1.6, 0.75, 0.002)
+    creases(denim, (10, 10, 13), 0.34, 0.024)
     legs = jeans.make("jeans", denim, colors=worn)
     jeans.hems("seam", denim, 0.004)
 
@@ -606,7 +615,7 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
         hit = surface.ray_cast(V((x, -1.0, z)), V((0, 1, 0)))
         return None if hit[0] is None else hit[0] + hit[1] * off
 
-    def stitch(path, gap=0.0):
+    def stitch(path, gap=0.0, stuff=None, thick=0.0013):
         points = []
         for (x0, z0), (x1, z1) in zip(path, path[1:]):
             for k in range(8):
@@ -615,13 +624,15 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
                     points.append(at)
         curve = bpy.data.curves.new("stitch", "CURVE")
         curve.dimensions = "3D"
-        curve.bevel_depth = 0.0009
+        curve.bevel_depth = thick
         spline = curve.splines.new("POLY")
         spline.points.add(len(points) - 1)
         for point, at in zip(spline.points, points):
             point.co = (*at, 1)
-        curve.materials.append(thread)
+        curve.materials.append(stuff or thread)
         bpy.context.scene.collection.objects.link(bpy.data.objects.new("stitch", curve))
+
+    ditch = material("ditch", (0.006, 0.010, 0.020), 0.9)
 
     def stud(x, z, radius, off=0.002):
         at = on_cloth(x, z, off)
@@ -636,13 +647,25 @@ def build(root, pistol_glb, yaw=18.0, look_at=V((-0.3, -4.0, 1.5))):
             o.location = at
             bpy.context.scene.collection.objects.link(o)
 
+    # The waistband: two rows of thread across the top, loops and the button.
+    band = [(x, waist - 0.052) for x in (-0.14, -0.09, -0.045, 0.0, 0.045, 0.09, 0.14)]
+    stitch(band)
+    stitch(band, -0.009)
+    for x in (-0.095, 0.095):
+        stitch([(x, waist - 0.036), (x, waist - 0.064)], 0.0, ditch, 0.0046)
+    stud(0.004, waist - 0.047, 0.0068, 0.003)
     stitch([(0.016, waist - 0.060), (0.017, waist - 0.150), (0.008, waist - 0.178), (-0.004, waist - 0.186)])
     stitch([(-0.003, waist - 0.060), (-0.003, waist - 0.186)])
     for sign in (1, -1):
-        pocket = [(sign * 0.060, waist - 0.060), (sign * 0.070, waist - 0.098), (sign * 0.100, waist - 0.120), (sign * 0.150, waist - 0.126)]
+        pocket = [(sign * 0.052, waist - 0.040), (sign * 0.060, waist - 0.092), (sign * 0.086, waist - 0.128), (sign * 0.122, waist - 0.143), (sign * 0.160, waist - 0.146)]
+        # The mouth of the pocket: a dark slot with two rows of thread under it.
+        stitch(pocket, -0.006, ditch, 0.0042)
         stitch(pocket)
-        stitch(pocket, 0.006)
-        stud(sign * 0.062, waist - 0.066, 0.0042)
+        stitch(pocket, 0.009)
+        stud(sign * 0.053, waist - 0.047, 0.0046)
+        stud(sign * 0.150, waist - 0.146, 0.0036)
+    # The little coin pocket inside the right hand one.
+    stitch([(-0.070, waist - 0.052), (-0.074, waist - 0.094), (-0.116, waist - 0.096), (-0.120, waist - 0.054)])
 
     boots = Cut(man, lambda p, f: p.z < ankle + 0.11)
     boots.even_edges()

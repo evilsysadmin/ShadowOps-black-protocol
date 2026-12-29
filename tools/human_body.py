@@ -458,7 +458,7 @@ class Body:
             if tuck is not None:
                 vertices = vertices - self.normals[used] * tuck[used][:, None]
             colour = np.ones((len(used), 3)) if tint is None else tint[used]
-            if name.startswith(("Hair", "Beard", "Moustache", "Goatee")):
+            if name.startswith(("TacHair", "Hair", "Beard", "Moustache", "Goatee")):
                 vertices = smooth_edge(vertices, index.reshape(faces.shape))
             morphs = {n: d[used] for n, d in self.morphs.items()} if moves else {}
             parts[name] = (vertices, index.reshape(faces.shape), material, colour, morphs)
@@ -472,8 +472,14 @@ class Body:
         strands = np.random.default_rng(7).uniform(0.70, 1.12, (len(points), 1)) * np.ones((1, 3))
         if woman:
             return parts  # her hair hangs free of the scalp: the build shapes it
-        scalp = ((y > 0.058) | ((z > 0.075) & (y > -0.015)) | ((z > 0.040) & (y > 0.012))) & ~ears
-        piece("TacHair" + tag, where(scalp), "hair", 0.0032)
+        # A short crop: hair down the temples into sideburns and low on the nape,
+        # or a capped head reads as shaved bare.
+        temples = (np.abs(x) > 0.052) & (z > 0.000) & (z < 0.075) & (y > 0.004)
+        sideburns = (np.abs(x) > 0.060) & (z > 0.006) & (z < 0.040) & (y > -0.040)
+        nape = (z > 0.062) & (y > -0.052 + 5.0 * x * x)
+        ear = ears & (z > 0.052) & (z < 0.105)  # the ear itself, not the whole side of the head
+        scalp = ((y > 0.058) | temples | sideburns | nape | ((z > 0.040) & (y > 0.012))) & ~ear
+        piece("TacHair" + tag, where(scalp, 0.5), "hair", 0.0036, strands)
         vertices, faces, colour = self.haircut(points, normals, middle, skin, strands, 2 if tag == "4" else 1)
         parts["Hair" + tag] = (smooth_edge(vertices, faces), faces, "hair", colour, {})
         front = z < 0.015
@@ -559,6 +565,11 @@ class Body:
                 wide = np.maximum(np.hypot(vertices[:, 0], vertices[:, 2]), 1e-9)
                 fit = np.minimum(1.0, (0.066 if woman else 0.070) / wide)
                 vertices[:, (0, 2)] *= (1.0 + (fit - 1.0) * under)[:, None]
+                if woman:
+                    # The outside of her thigh follows the line of the seat, or the
+                    # hips stand out under the jacket like two saddle bags.
+                    most = 0.049 + 0.022 * smooth01(down, 0.10, 0.30)
+                    vertices[:, 0] = side * np.minimum(side * vertices[:, 0], most)
             elif stem == "Forearm":
                 # All the way to the plain tube at the elbow, a hair inside the arm
                 # above, so the two meet without a ledge.

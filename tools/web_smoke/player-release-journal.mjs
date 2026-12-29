@@ -1,5 +1,7 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'guards-hair-pads',kind:'improvement',text:'Los guardias ya no parecen calvos bajo la gorra, las rodilleras envuelven la rodilla y se corrigen las caderas de las mujeres.'},
+ {id:'vault-over-furniture',kind:'improvement',text:'El salto sobre muebles y barriles se ve como un salto: apoya la mano y recoge las piernas según la altura del obstáculo.'},
  {id:'cover-everywhere',kind:'improvement',text:'Barras, mesas, sofás, barriles y puestos ya sirven de cobertura, y hay piezas nuevas en el bar, el muelle y la embajada.'},
  {id:'menu-hips',kind:'improvement',text:'Portada: el vaquero llega al ancho de la cintura y cae recto; ya no hay escalón bajo el cinturón.'},
  {id:'seamless-knees',kind:'improvement',text:'Piernas de una pieza: rodillas sin escalón y bajos del pantalón del traje bien cortados.'},
@@ -10,6 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'breakable-cover',kind:'new',text:'La cobertura ya no es eterna: las pilas de cajas se deshacen a tiros y los cristales de los coches revientan.'},
  {id:'cover-dash',kind:'new',text:'De cobertura a cobertura: mira otro parapeto y pulsa Shift (o empuja el stick a fondo) para cruzar agachado hasta él.'},
  {id:'menu-tougher',kind:'improvement',text:'El tipo de la portada ya no tiene cintura de avispa: más tronco, brazos y cuello, cinturón de cuero y vaqueros rectos.'},
- {id:'swat-flashbang',kind:'new',text:'Atrincherarte ya no basta: SWAT te lanza cegadoras y te flanquea. Muévete al ver el aro blanco o mira hacia otro lado.'},
- {id:'corner-cover',kind:'new',text:'Cobertura en muros: C te pega a la pared; en la esquina, clic derecho asoma para apuntar y clic izquierdo dispara sin asomarte.'},
 ]);

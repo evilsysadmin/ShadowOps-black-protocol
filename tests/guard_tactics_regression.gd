@@ -745,6 +745,34 @@ func check_arena() -> void:
 	digger.set("hold_timer", 3.0)
 	digger.call("rush")
 	check(float(digger.get("hold_timer")) == 0.0, "and the assault men come on")
+	# Left unseen behind it, they stop waiting and come round, two at a time.
+	var squad: Array = [digger]
+	for i in 2:
+		var mate := add_guard(arena, "Digger%d" % i, "regular", yard + Vector3(2.0 * (i + 1), 0.05, 10.0))
+		mate.set("kind", "swat")
+		mate.set("state", Guard.GuardState.COVER)
+		squad.append(mate)
+	for mate in squad:
+		mate.add_to_group("field_security")
+		mate.set("health", 4)
+		mate.set("tactic", Guard.Tactic.HOLD)
+		mate.set("threat", quarry.global_position)
+	check(not bool(squad[0].call("wants_to_push", 1.0, false)), "not straight away")
+	check(bool(squad[0].call("wants_to_push", Guard.PUSH_AFTER, false)), "a man dug in out of sight is gone after")
+	check(bool(squad[1].call("wants_to_push", Guard.PUSH_AFTER + 1.0, false)), "by a second man too")
+	check(not bool(squad[2].call("wants_to_push", Guard.PUSH_AFTER + 1.0, false)), "while the third covers")
+	var from: Vector3 = squad[0].global_position
+	for i in 30:
+		squad[0].call("advance_push", 1.0 / 30.0, false)
+		squad[0].move_and_slide()
+	check(squad[0].global_position.distance_to(quarry.global_position) < from.distance_to(quarry.global_position) - 0.5 and squad[0].get("weapon_up") == true, "gun up, he closes the distance")
+	squad[1].set("pushing", false)
+	squad[2].set("dug_watch", 0.0)
+	check(not bool(squad[2].call("wants_to_push", Guard.PUSH_AFTER + 1.0, true)), "a man who can see him has no need to move")
+	squad[2].set("kind", "police")
+	check(not bool(squad[2].call("wants_to_push", Guard.PUSH_AFTER + 1.0, false)), "police hold and wait")
+	squad[2].free()
+	squad[1].free()
 	quarry.set("cover_active", false)
 	quarry.set("dazzled", 0.0)
 	quarry.global_position = was

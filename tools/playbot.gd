@@ -408,6 +408,70 @@ func answer_swing(delta: float) -> bool:
 	tap(KEY_E)
 	return true
 
+# Behind something while the rounds are coming in, and away from anything thrown.
+# True while it has the controls; in cover and due a look, fight() takes over.
+var shelter_rules: RefCounted
+var wants := {}
+var sheltered := 0
+var fled := 0
+var hopping := 0
+
+func shelter(delta: float) -> bool:
+	wants = {}
+	if ghost or agent.get("weapon_drawn") != true:
+		return false
+	if shelter_rules == null:
+		shelter_rules = load("res://tools/playbot_cover.gd").new()
+	var covered: bool = agent.get("cover_active") == true
+	var men := guards().filter(func(guard): return int(guard.get("state")) in [2, 5] and guard.get("surrendered") != true)
+	if men.is_empty() or not under_fire():
+		# Quiet for a while: up and on with the job.
+		if covered and (men.is_empty() or clock - hit_at > 6.0):
+			tap(KEY_C)
+		return false
+	wants = shelter_rules.decide(agent, delta, int(agent.get("combat").get("rounds")))
+	if wants.has("flee"):
+		fled += 1
+		if covered:
+			tap(KEY_C)
+		var way: Vector3 = wants["flee"]
+		agent.rotation.y = atan2(-way.x, -way.z)
+		mouse(MOUSE_BUTTON_LEFT, false)
+		mouse(MOUSE_BUTTON_RIGHT, false)
+		hold(KEY_W, true)
+		return true
+	if wants.has("reload"):
+		mouse(MOUSE_BUTTON_LEFT, false)
+		if hopping % 60 == 0:
+			tap(KEY_R)
+		hopping += 1
+		return true
+	if not wants.has("cover"):
+		return false
+	var threat: Node3D = men[0]
+	for man: Node3D in men:
+		if man.global_position.distance_to(agent.global_position) < threat.global_position.distance_to(agent.global_position):
+			threat = man
+	var place: Dictionary = shelter_rules.find_spot(agent, threat.global_position)
+	# Only what is a couple of steps away: further off, shooting back is better.
+	if place.is_empty() or (place["spot"] as Vector3).distance_to(agent.global_position) > 3.5:
+		return false
+	mouse(MOUSE_BUTTON_LEFT, false)
+	mouse(MOUSE_BUTTON_RIGHT, false)
+	var gap: Vector3 = ((place["spot"] as Vector3) - agent.global_position) * Vector3(1, 0, 1)
+	hopping += 1
+	if gap.length() > 0.3:
+		agent.rotation.y = atan2(-gap.x, -gap.z)
+		hold(KEY_W, true)
+		return true
+	var toward: Vector3 = ((place["body"] as Node3D).global_position - agent.global_position) * Vector3(1, 0, 1)
+	agent.rotation.y = atan2(-toward.x, -toward.z)
+	hold(KEY_W, false)
+	if hopping % 20 == 0:
+		sheltered += 1
+		tap(KEY_C)
+	return true
+
 func fight() -> bool:
 	var camera: Camera3D = agent.get("camera")
 	var best: Node3D = null
@@ -449,6 +513,11 @@ func fight() -> bool:
 		return true
 	quarry = best
 	goal_note = "fighting"
+	if agent.get("cover_active") == true and wants.get("aim") == false:
+		mouse(MOUSE_BUTTON_LEFT, false)
+		mouse(MOUSE_BUTTON_RIGHT, false)
+		hold(KEY_W, false)
+		return true
 	hold(KEY_W, false)
 	hold(KEY_SHIFT, false)
 	hold(KEY_E, false)
@@ -696,6 +765,9 @@ func think(delta: float) -> void:
 	patch_up()
 	arm_up()
 	if answer_swing(delta):
+		return
+	if shelter(delta):
+		lure_aim = 0.0
 		return
 	if fight():
 		lure_aim = 0.0
@@ -1283,7 +1355,7 @@ func tail_state() -> Array:
 func report(outcome: String) -> bool:
 	note_alarm()
 	var summary: Dictionary = mission.call("security_summary")
-	print("BOT ", JSON.stringify({"op": op, "run": load("res://scripts/shuffle.gd").current, "ghost": ghost, "outcome": outcome, "seconds": int(clock), "alerted": summary.get("alerted"), "takedowns": takedowns, "shots": agent.get("combat").get("shots_fired"), "downed": mission.call("security_roster").filter(func(g): return int(g.get("health")) <= 0).size(),
+	print("BOT ", JSON.stringify({"op": op, "run": load("res://scripts/shuffle.gd").current, "ghost": ghost, "outcome": outcome, "seconds": int(clock), "alerted": summary.get("alerted"), "takedowns": takedowns, "cover": sheltered, "fled": fled, "shots": agent.get("combat").get("shots_fired"), "downed": mission.call("security_roster").filter(func(g): return int(g.get("health")) <= 0).size(),
 		"guards": mission.call("security_roster").size(), "waited": int(waiting_total), "hides": hides,
 		"doors": opened, "picks": picked, "locked_for_him": blocked_doors, "damage": int(shots_taken), "health": agent.get("health"),
 		"dressed": dressed, "kits": kits_used, "looted": looted, "guns": guns, "weapon": agent.get("combat").get("weapon_id"), "lures": lures, "drags": drags, "waits": waits, "evades": evades, "swings": swings, "caught": caught, "blows": mission.call("security_roster").filter(func(g): return g.get("baton") == true).reduce(func(sum, g): return sum + int(g.get("shots_hit")), 0), "hip_shots": hip_shots, "hip_hits": hip_hits, "aimed": [aimed_hits, aimed_shots], "misses": misses, "hurt": hurt, "holdups": holdups, "questioned": questioned, "alerts": alerts, "raised": raised, "stuck": stuck, "last_goal": goal_note, "end": {"at": spot(agent.global_position), "objective": [mission.get("intel_point").x, mission.get("intel_point").y, mission.get("intel_point").z], "prompt": (mission.get("prompt") as Label).text, "reach": mission.call("can_reach", mission.get("intel_point")), "level": load("res://scripts/progress.gd").lock_rank(), "tail": tail_state()}, "trail": trail}))

@@ -582,14 +582,12 @@ def hoop(name, surface, heights, mat, loose=0.004, segments=36, gap=0.0, roundne
     return obj
 
 
-def weld_elbow(upper, fore, sex="men", band=0.040):
-    """Cuts the two halves of an arm at the elbow and gives both cuts one and the
-    same oval, so the skinning (figure_skin.gd), which shares that ring half and
-    half, draws one unbroken arm instead of two tubes stuck into each other."""
-    side = -1.0 if upper.name.endswith("L") else 1.0
-    out_by = side * (human_body.ELBOWS[sex][0] - human_body.SHOULDERS[sex][0])
-    below = human_body.ELBOWS[sex][1] - human_body.SHOULDERS[sex][1]
-    halves = ((upper, Vector((out_by, below, 0.0)), 1.0), (fore, Vector((0.0, 0.0, 0.0)), -1.0))
+def weld_joint(upper, fore, offset, band=0.040):
+    """Cuts the two halves of a limb at the joint between them and gives both cuts
+    one and the same oval, so the skinning (figure_skin.gd), which shares that ring half and
+    half, draws one unbroken limb instead of two tubes stuck into each other.
+    `offset` is the lower joint as seen from the upper one."""
+    halves = ((upper, Vector(offset), 1.0), (fore, Vector((0.0, 0.0, 0.0)), -1.0))
     ovals = []
     for piece, joint, keep in halves:
         bm = bmesh.new()
@@ -597,7 +595,7 @@ def weld_elbow(upper, fore, sex="men", band=0.040):
         bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
                                plane_co=to_blender(joint), plane_no=to_blender((0.0, keep, 0.0)).normalized(),
                                clear_inner=True)
-        # The arm was cut by skin weight, so on one side its end stops short of the
+        # The limb was cut by skin weight, so on one side its end stops short of the
         # joint: bring that edge down (or up) to the plane, or a notch shows there.
         ragged = [e for e in bm.edges if e.is_boundary and all(abs(v.co.z - joint[1]) < 0.080 for v in e.verts)
                   and any(abs(v.co.z - joint[1]) > 0.0005 for v in e.verts)]
@@ -624,6 +622,27 @@ def weld_elbow(upper, fore, sex="men", band=0.040):
         piece.data.update()
 
 
+def level_hem(piece, height):
+    """Brings the ragged foot of a trouser leg down to one line inside the shoe."""
+    bm = bmesh.new()
+    bm.from_mesh(piece.data)
+    ragged = [e for e in bm.edges if e.is_boundary and all(v.co.z < height + 0.070 for v in e.verts)]
+    for made in bmesh.ops.extrude_edge_only(bm, edges=ragged)["geom"]:
+        if isinstance(made, bmesh.types.BMVert):
+            made.co.z = height
+    bm.to_mesh(piece.data)
+    bm.free()
+
+
+def weld_limbs(arm, fore, thigh, shin, tag, sex="men"):
+    """Elbow and knee of one side."""
+    side = -1.0 if tag == "L" else 1.0
+    out_by = side * (human_body.ELBOWS[sex][0] - human_body.SHOULDERS[sex][0])
+    below = human_body.ELBOWS[sex][1] - human_body.SHOULDERS[sex][1]
+    weld_joint(arm, fore, (out_by, below, 0.0))
+    weld_joint(thigh, shin, (0.0, -UPPER_LEG, 0.0))
+
+
 def fatigues():
     """The body under the kit: MakeHuman's (CC0), dressed by human_body.py."""
     body = human_body.Body()
@@ -637,7 +656,7 @@ def fatigues():
     for variant in range(4):
         eyeballs(str(variant), body.eyes[variant])
     for tag in "LR":
-        weld_elbow(bpy.data.objects["TacArm" + tag], bpy.data.objects["TacSleeve" + tag])
+        weld_limbs(*(bpy.data.objects[stem + tag] for stem in ("TacArm", "TacSleeve", "Cargo", "Greave")), tag)
         for stem in ("TacArm", "TacSleeve"):
             shades[stem + tag] = [(1.0, 1.0, 1.0)] * len(bpy.data.objects[stem + tag].data.vertices)
     # A ball inside each elbow and knee, so a sharp bend does not show the cut ends.
@@ -1131,7 +1150,8 @@ def suit_body(body):
     for name, (vertices, faces, mat, _, _) in body.suit().items():
         from_arrays(name, vertices, faces, mat)
     for tag in "LR":
-        weld_elbow(bpy.data.objects["UpperArm" + f + tag], bpy.data.objects["Forearm" + f + tag], body.sex)
+        weld_limbs(*(bpy.data.objects[stem + f + tag] for stem in ("UpperArm", "Forearm", "Thigh", "Shin")), tag, body.sex)
+        level_hem(bpy.data.objects["Shin" + f + tag], -LOWER_LEG - 0.012)
     joint_balls(f)
     if f:
         # Her jacket stops at the hip, so what is under it shows: one seat, not

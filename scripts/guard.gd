@@ -128,6 +128,11 @@ var threat := Vector3.INF
 var threat_seen := false
 var from_gunfire := false
 var hold_timer := 0.0
+# How long the agent has sat behind something out of this man's sight, and
+# whether he has set off to dig him out.
+var dug_watch := 0.0
+var pushing := false
+var push_left := 0.0
 var cover_age := 0.0
 var cover_cooldown := 0.0
 var cover_wait := 0.0
@@ -162,6 +167,13 @@ var gesture_before_phone := ""
 # He heard a shot, or was shot and lived: something he can tell the police.
 var knows_gunfire := false
 const COVER_LIMIT := 25.0
+# Assault men do not wait out a man who has dug in where they cannot see him:
+# after this long, one or two of them come round after him while the rest cover.
+const PUSH_AFTER := 8.0
+const PUSH_SECONDS := 9.0
+const PUSHERS := 2
+const PUSH_PACE := 1.7
+const PUSH_STOP := 2.5
 # A man who will not go out after him stays behind his cover this much longer.
 const DUG_IN_LIMIT := 45.0
 # How far a man standing in the light is made out: by a guard fighting, hunting
@@ -1958,6 +1970,7 @@ func take_cover(at: Vector3, unseen: bool) -> bool:
 	set_tactic(Tactic.RUN)
 	hold_timer = 0.0
 	cover_age = 0.0
+	pushing = false
 	peeks_done = 0
 	just_moved = false
 	exposed_time = 0.0
@@ -2003,6 +2016,11 @@ func advance_cover(delta: float, visible: bool) -> void:
 		peek_point = Vector3.INF
 		enter_alert(false)
 		state = GuardState.ALERT
+		return
+	if pushing or wants_to_push(delta, visible):
+		advance_push(delta, visible)
+		if is_instance_valid(status):
+			update_status()
 		return
 	match tactic:
 		Tactic.RUN:
@@ -2059,6 +2077,57 @@ func advance_cover(delta: float, visible: bool) -> void:
 		give_up_cover()
 	if is_instance_valid(status):
 		update_status()
+
+func wants_to_push(delta: float, visible: bool) -> bool:
+	if GuardRank.POSTURES.get(kind) != GuardRank.ASSAULT:
+		return false
+	if visible or player.get("cover_active") != true:
+		dug_watch = maxf(0.0, dug_watch - delta * 0.5)
+		return false
+	dug_watch += delta
+	if dug_watch < PUSH_AFTER or tactic != Tactic.HOLD or health <= 1 or keying or not threat.is_finite() or pushers() >= PUSHERS:
+		return false
+	pushing = true
+	push_left = PUSH_SECONDS
+	open_cover = false
+	route.clear()
+	set_tactic(Tactic.RUN)
+	shout("MOVING UP!")
+	return true
+
+func pushers() -> int:
+	var count := 0
+	for mate in get_tree().get_nodes_in_group("field_security"):
+		if mate != self and mate.get("pushing") == true and int(mate.get("state")) == GuardState.COVER and int(mate.get("health")) > 0:
+			count += 1
+	return count
+
+# Out from behind his cover and at the spot the shots come from, gun up: he
+# fires as soon as he has a line, and can be shot on the way.
+func advance_push(delta: float, visible: bool) -> void:
+	push_left -= delta
+	weapon_up = true
+	var arrived := go_to(threat, PUSH_PACE * (0.5 if visible else 1.0), PUSH_STOP)
+	if visible:
+		remember_sighting(player.global_position)
+		threat = player.global_position
+		threat_seen = true
+		face_player()
+		if attack_timer <= 0.0:
+			fire_at_player()
+			attack_timer = COVER_FIRE_INTERVAL
+			warned = false
+		elif attack_timer <= GuardFire.TELEGRAPH:
+			show_aim_line()
+			if not warned:
+				warned = true
+				player.call("play_cue", "warning")
+	if push_left > 0.0 and (visible or not arrived):
+		return
+	pushing = false
+	dug_watch = 0.0
+	if not take_cover(threat, false):
+		give_up_cover()
 
 # Which way the cover he is ducked behind lies, or zero if nothing is in reach.
 func cover_way() -> Vector3:

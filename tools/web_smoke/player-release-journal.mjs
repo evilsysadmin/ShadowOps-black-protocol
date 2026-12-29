@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'assault-push',kind:'new',text:'SWAT y ejército ya no esperan a que salgas: si te atrincheras fuera de su vista, avanzan a por ti mientras el resto cubre.'},
  {id:'breakable-cover',kind:'new',text:'La cobertura ya no es eterna: las pilas de cajas se deshacen a tiros y los cristales de los coches revientan.'},
  {id:'cover-dash',kind:'new',text:'De cobertura a cobertura: mira otro parapeto y pulsa Shift (o empuja el stick a fondo) para cruzar agachado hasta él.'},
  {id:'menu-tougher',kind:'improvement',text:'El tipo de la portada ya no tiene cintura de avispa: más tronco, brazos y cuello, cinturón de cuero y vaqueros rectos.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'changing-weather',kind:'new',text:'El tiempo cambia en cada misión: noches secas, con llovizna o con lluvia, y las farolas acompañan.'},
  {id:'straight-jeans',kind:'improvement',text:'El tipo del menú lleva ahora un vaquero recto y holgado, con bolsillos, costuras y desgaste.'},
  {id:'looser-sprint',kind:'improvement',text:'Carrera menos rígida: el tronco se inclina más, los hombros giran contra las caderas y bota en cada zancada.'},
- {id:'torches-find-you-closer',kind:'fix',text:'Las linternas de los guardias ya no te cazan desde el otro extremo: ven hasta 9 m, y agachado te protege a más de 6 m.'},
 ]);

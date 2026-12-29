@@ -394,6 +394,8 @@ class Body:
                 away = np.maximum(np.hypot(vertices[:, 1], vertices[:, 2]), 1e-9)
                 keep = np.minimum(1.0, 0.054 / away)
                 vertices[:, 1:] *= (1.0 + (keep - 1.0) * top)[:, None]
+                # The top of the sleeve stays inside the shoulder instead of capping it.
+                vertices[:, (0, 2)] *= (1.0 - 0.20 * smooth01(vertices[:, 1], -0.060, 0.030))[:, None]
                 vertices = smooth_edge(vertices, index.reshape(faces.shape))
             parts[name] = (vertices, index.reshape(faces.shape), material, colour, {})
 

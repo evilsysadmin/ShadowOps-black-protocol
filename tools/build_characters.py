@@ -325,7 +325,10 @@ def rig_offset(obj):
 # Where a limb's piece runs into the next one, along its own length: (from, to)
 # heights below its joint, the first fully open and the second left as baked.
 JOINTS = {"UpperArm": ((0.0, -0.11), (-0.29, -0.22)), "TeeSleeve": ((0.0, -0.11),),
-          "Forearm": ((0.0, -0.09),), "Thigh": ((-0.42, -0.33),), "Shin": ((0.0, -0.09),)}
+          "Forearm": ((0.0, -0.09),), "Thigh": ((-0.42, -0.33),), "Shin": ((0.0, -0.09),),
+          # The guards' limbs cross at the same places, under other names.
+          "TacArm": ((0.0, -0.11), (-0.29, -0.22)), "TacSleeve": ((0.0, -0.09),),
+          "Cargo": ((-0.42, -0.33),), "Greave": ((0.0, -0.09),)}
 
 
 def open_up(piece, shade):
@@ -420,7 +423,7 @@ def export(name):
 # for fighting men: a fuller, straight-waisted body, and gear that is shaped from
 # that body so it wraps it instead of standing off it.
 
-def shell(name, source, mat, planes, lift, thickness, drop=None, cuts=()):
+def shell(name, source, mat, planes, lift, thickness, drop=None, cuts=(), ruled=()):
     """A layer of kit peeled off a sculpted surface: cut to an outline by planes
     (point, normal: the side the normal points to is kept), lifted and given depth."""
     bm = bmesh.new()
@@ -442,6 +445,11 @@ def shell(name, source, mat, planes, lift, thickness, drop=None, cuts=()):
                 gone.append(f)
         bmesh.ops.delete(bm, geom=gone, context="FACES")
     bm.normal_update()
+    # Which of the ruled cuts each vertex sits on, to put it back there once it has
+    # been lifted along its own normal: stiff kit keeps a straight hem.
+    edges = [(to_blender(point), to_blender(normal).normalized()) for point, normal in ruled]
+    bm.verts.ensure_lookup_table()
+    on = [[(p, n) for p, n in edges if abs((v.co - p).dot(n)) < 1e-4] for v in bm.verts]
     for v in bm.verts:
         v.co += v.normal * lift
     obj = new_object(name, bm)
@@ -451,6 +459,11 @@ def shell(name, source, mat, planes, lift, thickness, drop=None, cuts=()):
         solid.thickness = thickness
         solid.offset = 1.0
         bpy.ops.object.modifier_apply(modifier=solid.name)
+    if ruled:
+        for index, vertex in enumerate(obj.data.vertices):
+            for point, normal in on[index % len(on)]:
+                vertex.co -= normal * (vertex.co - point).dot(normal)
+        obj.data.update()
     finish(obj, mat)
     return obj
 
@@ -569,6 +582,48 @@ def hoop(name, surface, heights, mat, loose=0.004, segments=36, gap=0.0, roundne
     return obj
 
 
+def weld_elbow(upper, fore, sex="men", band=0.040):
+    """Cuts the two halves of an arm at the elbow and gives both cuts one and the
+    same oval, so the skinning (figure_skin.gd), which shares that ring half and
+    half, draws one unbroken arm instead of two tubes stuck into each other."""
+    side = -1.0 if upper.name.endswith("L") else 1.0
+    out_by = side * (human_body.ELBOWS[sex][0] - human_body.SHOULDERS[sex][0])
+    below = human_body.ELBOWS[sex][1] - human_body.SHOULDERS[sex][1]
+    halves = ((upper, Vector((out_by, below, 0.0)), 1.0), (fore, Vector((0.0, 0.0, 0.0)), -1.0))
+    ovals = []
+    for piece, joint, keep in halves:
+        bm = bmesh.new()
+        bm.from_mesh(piece.data)
+        bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
+                               plane_co=to_blender(joint), plane_no=to_blender((0.0, keep, 0.0)).normalized(),
+                               clear_inner=True)
+        # The arm was cut by skin weight, so on one side its end stops short of the
+        # joint: bring that edge down (or up) to the plane, or a notch shows there.
+        ragged = [e for e in bm.edges if e.is_boundary and all(abs(v.co.z - joint[1]) < 0.080 for v in e.verts)
+                  and any(abs(v.co.z - joint[1]) > 0.0005 for v in e.verts)]
+        for made in bmesh.ops.extrude_edge_only(bm, edges=ragged)["geom"]:
+            if isinstance(made, bmesh.types.BMVert):
+                made.co.z = joint[1]
+        bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0002)
+        bm.to_mesh(piece.data)
+        bm.free()
+        near = [(v.co.x - joint[0], -v.co.y - joint[2]) for v in piece.data.vertices if abs(v.co.z - joint[1]) < 0.012]
+        xs, zs = [n[0] for n in near], [n[1] for n in near]
+        ovals.append(((min(xs) + max(xs)) / 2, (min(zs) + max(zs)) / 2, (max(xs) - min(xs)) / 2, (max(zs) - min(zs)) / 2))
+    cx, cz, rx, rz = [(a + b) / 2 for a, b in zip(*ovals)]
+    for (piece, joint, _), (own_x, own_z, _, _) in zip(halves, ovals):
+        for v in piece.data.vertices:
+            share = max(0.0, 1.0 - abs(v.co.z - joint[1]) / band)
+            if share == 0.0:
+                continue
+            share = share * share * (3.0 - 2.0 * share)
+            x, z = v.co.x - joint[0] - own_x, -v.co.y - joint[2] - own_z
+            out = math.hypot(x / rx, z / rz) or 1.0
+            v.co.x += (joint[0] + cx + x / out - v.co.x) * share
+            v.co.y += (-(joint[2] + cz + z / out) - v.co.y) * share
+        piece.data.update()
+
+
 def fatigues():
     """The body under the kit: MakeHuman's (CC0), dressed by human_body.py."""
     body = human_body.Body()
@@ -581,6 +636,10 @@ def fatigues():
         shades[name] = shade
     for variant in range(4):
         eyeballs(str(variant), body.eyes[variant])
+    for tag in "LR":
+        weld_elbow(bpy.data.objects["TacArm" + tag], bpy.data.objects["TacSleeve" + tag])
+        for stem in ("TacArm", "TacSleeve"):
+            shades[stem + tag] = [(1.0, 1.0, 1.0)] * len(bpy.data.objects[stem + tag].data.vertices)
     # A ball inside each elbow and knee, so a sharp bend does not show the cut ends.
     for tag in "LR":
         for stem, mat in (("TacSleeve", "jacket"), ("Greave", "trousers")):
@@ -591,6 +650,8 @@ def fatigues():
             shades[stem + tag] = list(shades[stem + tag]) + [(1.0, 1.0, 1.0)] * len(ball.data.vertices)
             merge(stem + tag, [limb_piece, ball])
     chest = tailored_jacket(body, "TacChest", waist=True, slack_more=0.002)
+    for tag in "LR":
+        soften_shoulder(bpy.data.objects["TacArm" + tag], chest, "men")
     # A collar standing round the neck.
     neck = bpy.data.objects["Head0"]
     cx, cz, rx, rz = girth(neck, human_body.HIPS + 0.665 - human_body.HEAD)
@@ -649,6 +710,31 @@ def plate_blank(chest):
     return blank
 
 
+def strip(name, plate, mat, front, low, tall, half, steps=20):
+    """A strap sewn across a plate, its two edges ruled straight: peeled off the
+    sculpted chest like the plate itself it came out with a saw for an edge."""
+    tree = BVHTree.FromPolygons([v.co.copy() for v in plate.data.vertices],
+                                [list(p.vertices) for p in plate.data.polygons])
+    bm = bmesh.new()
+    rows = []
+    for step in range(steps + 1):
+        x = -half + 2.0 * half * step / steps
+        row = []
+        for y, stand in ((low, -0.002), (low + tall, -0.002), (low + tall, 0.0045), (low, 0.0045)):
+            hit = tree.ray_cast(Vector((x, -front * 1.0, y)), Vector((0.0, front, 0.0)))[0]
+            row.append(bm.verts.new(to_blender((x, y, -hit.y + front * stand))))
+        rows.append(row)
+    for a, b in zip(rows, rows[1:]):
+        for side in range(4):
+            bm.faces.new((a[side], a[(side + 1) % 4], b[(side + 1) % 4], b[side]))
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    obj = new_object(name, bm)
+    finish(obj, mat)
+    return obj
+
+
 def plate_carrier(chest):
     # Front and back plates take their curve from the chest, corners cut at the top.
     blank = plate_blank(chest)
@@ -659,13 +745,10 @@ def plate_carrier(chest):
                    ((-0.158, 0, 0), (1, 0, 0)), ((0.158, 0, 0), (-1, 0, 0)),
                    ((0, 0, front * 0.045), (0, 0, front)),
                    ((0.158, 0.430, 0), (-1, -0.9, 0)), ((-0.158, 0.430, 0), (1, -0.9, 0))]
-        plates.append(shell("CarrierPlate%d" % (front + 1), blank, "armor", outline, 0.010, 0.022))
+        plates.append(shell("CarrierPlate%d" % (front + 1), blank, "armor", outline, 0.010, 0.022, ruled=outline[:1]))
         # Rows of webbing, what every pouch hangs from.
         for low in (0.232, 0.282, 0.332):
-            webbing.append(shell("Webbing", blank, "pouch",
-                                [((0, low, 0), (0, 1, 0)), ((0, low + 0.018, 0), (0, -1, 0)),
-                                 ((-0.128, 0, 0), (1, 0, 0)), ((0.128, 0, 0), (-1, 0, 0)),
-                                 ((0, 0, front * 0.060), (0, 0, front))], 0.032, 0.005))
+            webbing.append(strip("Webbing", plates[-1], "pouch", front, low, 0.018, 0.128))
     bpy.data.objects.remove(blank)
     merge("CarrierWebbing", webbing)
     cummerbund = shell("CarrierBand", chest, "armor",
@@ -1047,6 +1130,8 @@ def suit_body(body):
     f = "F" if body.sex == "women" else ""
     for name, (vertices, faces, mat, _, _) in body.suit().items():
         from_arrays(name, vertices, faces, mat)
+    for tag in "LR":
+        weld_elbow(bpy.data.objects["UpperArm" + f + tag], bpy.data.objects["Forearm" + f + tag], body.sex)
     joint_balls(f)
     if f:
         # Her jacket stops at the hip, so what is under it shows: one seat, not

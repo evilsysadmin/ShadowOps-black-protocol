@@ -3,6 +3,7 @@ const Progress = preload("res://scripts/progress.gd")
 const HelpPanel = preload("res://scripts/help_panel.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 
+const NavGrid = preload("res://scripts/nav_grid.gd")
 const WALK_SPEED := 2.3
 const RUN_SPEED := 5.6
 const ACCELERATION := 16.0
@@ -152,6 +153,20 @@ const PEEK_SPEED := 3.2
 const BLIND_REACH := 0.75
 const TUCK_SPEED := 4.6
 const TUCK_SECONDS := 0.8
+# From cover, looking at another piece and asking to run crosses to it, bent low.
+const DASH_REACH := 11.0
+const DASH_NEAR := 2.0
+const DASH_SPEED := 4.6
+# He will go round things to get there, but not on a tour.
+const DASH_DETOUR := 1.7
+const DASH_LOOK := [0.0, 6.0, -6.0, 12.0, -12.0]
+var dash_requested := false
+var dash_route: Array[Vector3] = []
+var dash_body: StaticBody3D
+var dash_normal := Vector3.ZERO
+var dash_left := 0.0
+var dash_seen := false
+var dash_check := 0.0
 const BACK_OFF_SECONDS := 0.18
 # A blow to the body: for a moment he is slower and his sights wander.
 const DAZE_SECONDS := 1.8
@@ -547,6 +562,8 @@ static func stance_text(is_crouched: bool, is_running: bool, in_cover: bool) -> 
 
 func refresh_stance(is_running: bool) -> void:
 	stance_label.text = stance_text(crouched, is_running, cover_active)
+	if dashing():
+		stance_label.text = "DASHING · low, not silent"
 	if wounded():
 		stance_label.text += " · " + wound_text()
 	var tint := FieldHud.AMBER if is_running else (FieldHud.ACCENT if crouched or cover_active else FieldHud.MUTED)
@@ -567,6 +584,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			combat.request_reload()
 		elif field_mode and event.physical_keycode == KEY_C and TouchControls.engaged():
 			cover_requested = true
+		elif field_mode and event.physical_keycode == KEY_SHIFT and TouchControls.engaged():
+			dash_requested = true
 		elif field_mode and event.physical_keycode == KEY_V and TouchControls.engaged():
 			sneak_latched = not sneak_latched
 		elif event.physical_keycode == KEY_Q:
@@ -749,7 +768,7 @@ func _physics_process(delta: float) -> void:
 	if sneak_latched and Input.is_physical_key_pressed(KEY_SHIFT):
 		sneak_latched = false
 	var captured := TouchControls.engaged()
-	update_stance(controls_enabled and (tuck_left > 0.0 or cover_active and not aiming and not cover_tall or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
+	update_stance(controls_enabled and (tuck_left > 0.0 or dashing() or cover_active and not aiming and not cover_tall or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
 	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not crouched and can_sprint()
 	if field_mode and is_instance_valid(stance_label):
 		refresh_stance(sprint and Vector2(velocity.x, velocity.z).length() > WALK_SPEED * Progress.pace() + 0.2)
@@ -768,6 +787,10 @@ func _physics_process(delta: float) -> void:
 	var tuck := advance_tuck(direction, delta)
 	if tuck != Vector3.ZERO:
 		direction = tuck.normalized()
+	var dash := advance_dash(direction, delta)
+	if dash != Vector3.ZERO:
+		direction = dash.normalized()
+		tuck = dash
 	advance_peek()
 	if cover_active:
 		direction = direction.slide(cover_normal)
@@ -1001,10 +1024,11 @@ func update_cover() -> void:
 	if not field_mode or not controls_enabled:
 		leave_cover()
 		cover_requested = false
+		dash_requested = false
 		return
 	if cover_requested:
 		cover_requested = false
-		if cover_active or tuck_left > 0.0:
+		if cover_active or tuck_left > 0.0 or dashing():
 			leave_cover()
 		else:
 			var origin := global_position + Vector3(0, 0.75, 0)
@@ -1028,15 +1052,108 @@ func update_cover() -> void:
 						tuck_left = TUCK_SECONDS
 			if not cover_active and tuck_left <= 0.0:
 				show_cover_feedback()
+	if dash_requested:
+		dash_requested = false
+		# Asked to run from cover, looking at more of it.
+		if cover_active and not aiming and not start_dash() and not dash_target().is_empty():
+			show_cover_feedback("NO WAY ACROSS")
 	if cover_active:
 		if peek_side == 0.0 and not cover_contact():
 			leave_cover()
 		elif cover_feedback_remaining <= 0.0:
-			var hint := "IN COVER | RMB lean out · LMB blind fire · C exit" if cover_tall else "IN COVER | RMB aim · LMB blind fire · Space over · C exit"
-			cover_label.text = "IN COVER" if TouchControls.active else hint
+			# Looking for somewhere to go is a few rays: not worth casting every frame.
+			dash_check -= get_physics_process_delta_time()
+			if dash_check <= 0.0:
+				dash_check = 0.15
+				dash_seen = not dash_target().is_empty()
+			var hint := "IN COVER | RMB lean out · LMB blind fire · " if cover_tall else "IN COVER | RMB aim · LMB blind fire · Space over · "
+			hint += "Shift dash across · C exit" if dash_seen else "C exit"
+			var short := "IN COVER · run to dash" if dash_seen else "IN COVER"
+			cover_label.text = short if TouchControls.active else hint
 			cover_label.modulate = Color.WHITE
 	elif cover_feedback_remaining <= 0.0:
 		cover_label.text = ""
+
+# Cover worth crossing to, where he is looking: {body, normal, spot}, or empty.
+func dash_target() -> Dictionary:
+	if not cover_active or not is_inside_tree():
+		return {}
+	var origin := global_position + Vector3(0, 0.75, 0)
+	var ahead := -global_transform.basis.z
+	var space := get_world_3d().direct_space_state
+	for turn: float in DASH_LOOK:
+		var way := ahead.rotated(Vector3.UP, deg_to_rad(turn))
+		var query := PhysicsRayQueryParameters3D.create(origin, origin + way * DASH_REACH)
+		# He can see over what is low, not through what is tall.
+		query.exclude = [get_rid()]
+		if not cover_tall and is_instance_valid(cover_body):
+			query.exclude = [get_rid(), cover_body.get_rid()]
+		var hit := space.intersect_ray(query)
+		var obstacle := hit.get("collider") as StaticBody3D
+		if not is_instance_valid(obstacle) or obstacle == cover_body:
+			continue
+		var at: Vector3 = hit["position"]
+		var normal: Vector3 = hit["normal"]
+		normal.y = 0.0
+		if origin.distance_to(at) < DASH_NEAR or normal.length_squared() < 0.5 or normal.normalized().dot(-way) < 0.2:
+			continue
+		if not obstacle.is_in_group("low_cover") and ray_hit(origin + Vector3(0, TALL_AT - 0.75, 0), way * DASH_REACH).is_empty():
+			continue
+		normal = normal.normalized()
+		return {"body": obstacle, "normal": normal, "spot": Vector3(at.x, global_position.y, at.z) + normal * COVER_STAND}
+	return {}
+
+func dashing() -> bool:
+	return not dash_route.is_empty()
+
+# Sets off for the cover he is looking at. False if there is none to go to.
+func start_dash() -> bool:
+	var target := dash_target()
+	if target.is_empty():
+		return false
+	var spot: Vector3 = target["spot"]
+	var path: Array[Vector3] = NavGrid.for_level(get_parent()).way(global_position, spot)
+	if path.is_empty():
+		return false
+	if path.back().distance_to(spot) < 0.8:
+		path[path.size() - 1] = spot
+	else:
+		path.append(spot)
+	var length := 0.0
+	var from := global_position
+	for point in path:
+		length += from.distance_to(point)
+		from = point
+	if length > global_position.distance_to(spot) * DASH_DETOUR + 1.5:
+		return false
+	leave_cover()
+	dash_route = path
+	dash_body = target["body"]
+	dash_normal = target["normal"]
+	dash_left = length / (DASH_SPEED * 0.5) + 0.6
+	return true
+
+# Velocity for this frame of the crossing. Pulling back or raising the gun calls
+# it off where he is.
+func advance_dash(wanted: Vector3, delta: float) -> Vector3:
+	if dash_route.is_empty():
+		return Vector3.ZERO
+	var gap := (dash_route[0] - global_position) * Vector3(1, 0, 1)
+	while gap.length() < 0.2 and dash_route.size() > 1:
+		dash_route.remove_at(0)
+		gap = (dash_route[0] - global_position) * Vector3(1, 0, 1)
+	dash_left -= delta
+	if aiming or dash_left <= 0.0 or not is_instance_valid(dash_body) or (wanted.length_squared() > 0.25 and wanted.normalized().dot(gap.normalized()) < -0.5):
+		dash_route.clear()
+		return Vector3.ZERO
+	if gap.length() < 0.12 or (dash_route.size() == 1 and gap.length() < COVER_CLOSE and is_on_wall()):
+		dash_route.clear()
+		settle_into_cover(dash_body, dash_normal)
+		if not cover_contact():
+			leave_cover()
+		return Vector3.ZERO
+	var pace := DASH_SPEED * mobility() * Progress.pace() * (DAZE_PACE if daze > 0.0 else 1.0)
+	return gap.normalized() * minf(pace, gap.length() / delta)
 
 func show_cover_feedback(text := "NO COVER NEARBY") -> void:
 	cover_feedback_remaining = COVER_FEEDBACK_SECONDS
@@ -1220,6 +1337,9 @@ func leave_cover() -> void:
 	end_peek()
 	cover_tall = false
 	tuck_left = 0.0
+	dash_route.clear()
+	dash_seen = false
+	dash_check = 0.0
 	back_off = 0.0
 	cover_active = false
 	cover_body = null
@@ -1842,8 +1962,9 @@ func dog_near(at: Vector3) -> bool:
 func advance_sprint_noise(delta: float, speed: float) -> void:
 	openly_remaining = maxf(0.0, openly_remaining - delta)
 	sprint_noise_remaining = maxf(0.0, sprint_noise_remaining - delta)
-	if not field_mode or not controls_enabled or crouched or speed <= WALK_SPEED * Progress.pace() + 0.4 or sprint_noise_remaining > 0.0:
+	if not field_mode or not controls_enabled or (crouched and not dashing()) or speed <= WALK_SPEED * Progress.pace() + 0.4 or sprint_noise_remaining > 0.0:
 		return
 	sprint_noise_remaining = SPRINT_NOISE_EVERY
-	Earshot.emit(get_parent(), global_position, Earshot.SPRINT * (1.0 - Inventory.noise_cut()) * Progress.noise_factor())
+	# Bent low he is quieter than at a run, but not silent.
+	Earshot.emit(get_parent(), global_position, Earshot.SPRINT * (0.5 if dashing() else 1.0) * (1.0 - Inventory.noise_cut()) * Progress.noise_factor())
 	Effects.dust(get_parent(), global_position)

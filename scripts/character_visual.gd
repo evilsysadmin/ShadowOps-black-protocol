@@ -1958,10 +1958,11 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# The trunk folds into each landing and opens in the air with the hips.
 	torso.rotation.x -= 0.020 * wave * gait_weight * run_blend * free_upper * (1.0 - brace) * (1.0 - sprinting)
 	# The pelvis turns against the shoulders; a rigid trunk reads as a machine.
-	hips.rotation.y = -cos(phase) * gait_weight * 0.07 * run_blend * free_upper
+	hips.rotation.y = -cos(phase) * gait_weight * lerpf(0.07 * run_blend, RunCycle.HIP_TWIST, sprinting) * free_upper
 	# Shoulders counter the legs: the side opposite the leading foot comes forward.
 	torso.rotation.y = cos(phase) * gait_weight * lerpf(0.07, 0.12, run_blend) * free_upper
 	torso.rotation.y = lerpf(torso.rotation.y, RunCycle.TWIST * cos(phase - 0.1) * gait_weight * free_upper, sprinting)
+	torso.rotation.z = lerpf(torso.rotation.z, RunCycle.SWAY * cos(phase - PI * duty) * gait_weight * free_upper, sprinting)
 	# Stay low and slightly forward without translating into the wall.
 	torso.rotation.x -= 0.08 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace

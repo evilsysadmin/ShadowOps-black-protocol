@@ -1179,6 +1179,24 @@
 		]
 	],
 	"place": [
+		{"tile": "crate_stack", "at": [16, 0, -36]},
+		{"tile": "barrel_trio", "at": [50, 0, -37]},
+		{"tile": "pallet_stack", "at": [29.5, 0, -3]},
+		{"tile": "crate_stack", "at": [63, 0, -34]},
+		{"tile": "barrel_trio", "at": [-58, 0, 18]},
+		{"tile": "pallet_stack", "at": [-39.5, 0, 9]},
+		{"tile": "crate_stack", "at": [-36, 0, -2.5]},
+		{"tile": "barrel_trio", "at": [27.5, 0, 5]},
+		{"tile": "pallet_stack", "at": [27.5, 0, 15.5]},
+		{"tile": "crate_stack", "at": [-40, 0, -11]},
+		{"tile": "barrel_trio", "at": [-1.5, 0, 21.5]},
+		{"tile": "pallet_stack", "at": [-58.5, 0, 25]},
+		{"tile": "crate_stack", "at": [-49.5, 0, 22]},
+		{"tile": "barrel_trio", "at": [-49.5, 0, 2]},
+		{"tile": "pallet_stack", "at": [-28, 0, -21]},
+		{"tile": "crate_stack", "at": [20.5, 0, -21]},
+		{"tile": "barrel_trio", "at": [-26, 0, -9.5]},
+		{"tile": "pallet_stack", "at": [28.5, 0, -30]},
 		{
 			"box": [
 				8.0,

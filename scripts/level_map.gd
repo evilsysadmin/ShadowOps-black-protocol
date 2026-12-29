@@ -29,6 +29,14 @@ const Kinds = preload("res://scripts/material_kinds.gd")
 const SHAPES := ["box", "wall", "lamp", "sign", "neon", "cylinder", "leaf", "foliage", "lathe", "loft", "soft", "drape", "canvas"]
 const SIGN_COLOR := Color(0.90, 0.77, 0.54)
 const DOOR_HEIGHT := 3.0
+# What counts as waist-high cover: how far off the floor it may start, how high
+# it reaches, how wide it is, and when a thin run is a boundary instead.
+const COVER_FOOT := 0.35
+const COVER_LOW := 0.76
+const COVER_HIGH := 1.55
+const COVER_WIDE := 0.9
+const COVER_RUN := 3.5
+const COVER_DEEP := 0.45
 # Small boxes sharing a material are fused per square of floor this wide: fewer
 # draw calls, while each result stays local enough for the per-mesh light limit.
 const CHUNK := 6.0
@@ -263,6 +271,8 @@ func spawn(part: Dictionary, at: Vector3, side: float, shadows: bool) -> void:
 		return
 	if part.has("box"):
 		node = box(part, position, parent)
+		if waist_high(part, position, node):
+			node.add_to_group("low_cover")
 	elif part.has("lathe"):
 		node = lathe(part, position, parent)
 	elif part.has("loft"):
@@ -403,6 +413,20 @@ func prop(part: Dictionary) -> MeshInstance3D:
 		leaves.albedo_texture = null
 		mesh.material_override = leaves
 	return mesh
+
+# Solid furniture that stops a round at the waist is something to get behind,
+# whether or not the tile says so: counters, desks, sofas, drums, stalls. Long
+# thin runs are sills, fences and quay edges, and nobody is meant to go over them.
+static func waist_high(part: Dictionary, position: Vector3, node: Node3D) -> bool:
+	if not node is StaticBody3D or part.has("tilt_x") or node.is_in_group("low_cover"):
+		return false
+	var size := vec(part["box"])
+	var bottom := position.y - size.y * 0.5
+	var top := position.y + size.y * 0.5
+	var long := maxf(size.x, size.z)
+	if bottom > COVER_FOOT or top < COVER_LOW or top > COVER_HIGH or long < COVER_WIDE:
+		return false
+	return long <= COVER_RUN or minf(size.x, size.z) >= COVER_DEEP
 
 # Art is render-only. Other boxes collide unless "solid" is false.
 func box(part: Dictionary, position: Vector3, parent: Node3D) -> Node3D:

@@ -1309,13 +1309,17 @@ func cover_height() -> float:
 	if not cover_active or not is_inside_tree():
 		return 0.0
 	var highest := 0.0
-	for depth in [0.12, 0.5, 0.9, 1.3]:
+	for depth in [0.04, 0.12, 0.5, 0.9, 1.3]:
 		var across := global_position - cover_normal * (COVER_STAND + float(depth))
 		var query := PhysicsRayQueryParameters3D.create(across + Vector3(0, 2.4, 0), across + Vector3(0, 0.05, 0))
 		query.exclude = [get_rid()]
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		if hit.get("collider") == cover_body:
-			highest = maxf(highest, (hit["position"] as Vector3).y - global_position.y)
+		if hit.is_empty():
+			continue
+		var top := (hit["position"] as Vector3).y - global_position.y
+		# A counter top or a lid is its own piece, resting on what he chose.
+		if hit["collider"] == cover_body or (hit["collider"] is StaticBody3D and top <= BLIND_OVER):
+			highest = maxf(highest, top)
 	return highest
 
 # Firing over the top without showing himself.

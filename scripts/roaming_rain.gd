@@ -13,6 +13,10 @@ static func attach(level: Node, shower: CPUParticles3D, boxes: Array) -> Node:
 	for box in boxes:
 		roaming.interiors.append(Rect2(Vector2(box[0], box[1]), Vector2(box[2] - box[0], box[3] - box[1])).abs())
 	level.add_child(shower)
+	# A dry night drops nothing. Switched off here, once it is in the tree: a
+	# shower told anything about emitting before that complains.
+	if preload("res://scripts/weather.gd").falling() <= 0.0:
+		shower.emitting = false
 	level.add_child(roaming)
 	return roaming
 

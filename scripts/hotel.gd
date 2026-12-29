@@ -54,7 +54,6 @@ static func street_rain() -> CPUParticles3D:
 	rain.position = Vector3(0, 8.0, 19.6)
 	# Nothing on a dry night, a thin scatter in drizzle.
 	var hard: float = preload("res://scripts/weather.gd").falling()
-	rain.emitting = hard > 0.0
 	rain.amount = maxi(1, roundi(900.0 * hard))
 	rain.lifetime = 0.62
 	rain.preprocess = 0.62

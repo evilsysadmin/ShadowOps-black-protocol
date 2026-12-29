@@ -7246,6 +7246,8 @@ func check_street_walls(casino: Node) -> void:
 func check_weather() -> void:
 	const Weather = preload("res://scripts/weather.gd")
 	const Hotel = preload("res://scripts/hotel.gd")
+	var held: String = Weather.pinned
+	Weather.pinned = ""
 	var seen := {}
 	for i in 200:
 		Weather.roll()
@@ -7255,11 +7257,14 @@ func check_weather() -> void:
 	for kind in ["dry", "drizzle", "rain"]:
 		Weather.pinned = kind
 		Weather.roll()
+		var yard := Node3D.new()
+		add_child(yard)
 		var shower: CPUParticles3D = Hotel.street_rain()
+		preload("res://scripts/roaming_rain.gd").attach(yard, shower, [])
 		drops[kind] = shower.amount if shower.emitting else 0
-		shower.free()
+		yard.free()
 	check(drops["dry"] == 0 and drops["drizzle"] > 0 and drops["drizzle"] < drops["rain"], "a dry night drops nothing and drizzle drops less")
-	Weather.pinned = ""
+	Weather.pinned = held
 
 # Puddles lie flat, in the open and on paving; nothing strewn on the ground collides.
 func check_street_ground(casino: Node) -> void:

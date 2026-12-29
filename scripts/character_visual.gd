@@ -39,6 +39,12 @@ var blind_firing := false
 # Carries a gun in cover without the draw gesture (guards).
 var cover_armed := false
 var blind_blend := 0.0
+# Blind fire round the end of a wall instead of over the top, and which way the
+# end is. While leaning out to aim, which side he leans to.
+var blind_round := false
+var edge_way := Vector3.RIGHT
+var peek_lean := 0.0
+var lean_blend := 0.0
 var brake_blend := 0.0
 var turn_blend := 0.0
 var previous_speed := 0.0
@@ -1976,6 +1982,9 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	# Sunk low, the trunk upright and the near shoulder resting on the cover.
 	torso.rotation.x += 0.12 * brace
 	torso.rotation.z += 0.17 * cover_side * brace
+	# Leaning out past a corner: the trunk tips toward the open side.
+	lean_blend = lerpf(lean_blend, peek_lean, 1.0 - exp(-10.0 * delta))
+	torso.rotation.z -= 0.22 * lean_blend * aim_blend
 	hips.position.y -= 0.05 * brace
 	torso.rotation.y *= 1.0 - 0.55 * brace
 	# Absorb a stop with the knees; bank slightly into a direction change.
@@ -2169,7 +2178,14 @@ func cover_pose() -> void:
 		var out := (global_basis.orthonormalized() * wall_way).normalized()
 		var reach := torso.global_basis.orthonormalized().inverse() * out
 		var kick := Vector3.UP * 0.04 * shot_pose * shot_force
-		solve_arm(1, shoulders[1].position + Vector3(0.0, 0.40, 0.0) + reach * 0.30 + kick, Vector3(0.8, 0.5, 0.2), blind_blend)
+		var goal := shoulders[1].position + Vector3(0.0, 0.40, 0.0) + reach * 0.30
+		if blind_round:
+			# Out past the corner at chest height, the rest of him behind it.
+			var end := torso.global_basis.orthonormalized().inverse() * (global_basis.orthonormalized() * edge_way).normalized()
+			goal = shoulders[1].position + end * 0.50 + reach * 0.20
+			# The free hand stays in by his chest instead of leading round the corner.
+			solve_arm(0, shoulders[0].position + Vector3(0.12, -0.20, -0.12), Vector3(-0.6, -1.0, 0.2), blind_blend)
+		solve_arm(1, goal + kick, Vector3(0.8, 0.5, 0.2), blind_blend)
 		# The wrist bends to lay the barrel level over the top.
 		var top := (Vector3.UP - out * out.y).normalized()
 		var level := Basis((-out).cross(-top), -out, -top)

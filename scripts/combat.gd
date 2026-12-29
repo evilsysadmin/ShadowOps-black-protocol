@@ -247,6 +247,10 @@ func hip_point(camera: Camera3D, muzzle: Vector3) -> Vector3:
 	# Over cover the gun is held high and shoots nearly level.
 	if bool(agent.call("blind_firing")):
 		height = agent.global_position.y + maxf(HIP_HEIGHT, float(agent.call("muzzle_height")) - 0.04)
+	# Reaching round a corner, the camera is behind the wall: sight from the gun.
+	if bool(agent.call("blind_firing")) and bool(agent.get("cover_tall")):
+		var level := Vector3(muzzle.x, height, muzzle.z)
+		return hip_probe(level, flat).get("position", level + flat * HIP_REACH)
 	var view := camera.global_position
 	view += flat * maxf(0.0, (muzzle - view).dot(flat))
 	view.y = height
@@ -952,7 +956,7 @@ func fire() -> void:
 	var aim_point: Vector3 = hit.get("position", endpoint)
 	var from_hip := hipping()
 	if from_hip:
-		aim_point = hip_point(camera, agent.global_position + Vector3(0, float(agent.call("muzzle_height")), 0))
+		aim_point = hip_point(camera, agent.call("muzzle_point"))
 	# A lamp under the crosshair is what he is aiming at, collider or not.
 	var level := agent.get_parent() as Node3D
 	var lamp := {} if from_hip else BreakableLamps.aimed(level, origin, aim_point + camera.project_ray_normal(center) * 0.2)
@@ -967,7 +971,7 @@ func fire() -> void:
 	var carried: Dictionary = carried_target(origin, aim_point + camera.project_ray_normal(center) * 0.3) if lamp.is_empty() and torch.is_empty() and not from_hip else {}
 	if not carried.is_empty():
 		aim_point = carried["point"]
-	var muzzle := agent.global_position + Vector3(0, float(agent.call("muzzle_height")), 0)
+	var muzzle: Vector3 = agent.call("muzzle_point")
 	# The round strays from the sights with range, movement and recoil.
 	var stray := spread_at(muzzle.distance_to(aim_point))
 	if from_hip:

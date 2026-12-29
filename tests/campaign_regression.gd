@@ -1129,6 +1129,7 @@ func run_regression() -> void:
 	await check_hold_up()
 	await check_shuffle()
 	await check_hip_fire()
+	check_furniture_cover()
 	await check_blind_fire()
 	await check_corner_cover()
 	await check_cover_dash()
@@ -4604,6 +4605,28 @@ func check_hip_fire() -> void:
 	hotel.queue_free()
 	await get_tree().process_frame
 
+# Furniture at the waist is cover without the tile saying so; a sill, a fence, a
+# wall or a stool is not.
+func check_furniture_cover() -> void:
+	var LevelMap: Script = load("res://scripts/level_map.gd")
+	var room := Node3D.new()
+	add_child(room)
+	LevelMap.new().build(room, {"place": [
+		{"box": [0.8, 1.1, 4.6], "at": [0, 0.55, 0], "color": "wood"},
+		{"box": [2.2, 0.78, 1.0], "at": [4, 0.39, 0], "color": "wood", "hidden": true},
+		{"box": [0.2, 1.1, 20.0], "at": [8, 0.55, 0], "color": "wood"},
+		{"box": [3.0, 3.2, 0.3], "at": [12, 1.6, 0], "color": "wood"},
+		{"box": [0.5, 0.8, 0.5], "at": [16, 0.4, 0], "color": "wood"},
+		{"box": [1.6, 0.9, 0.6], "at": [20, 0.45, 0], "color": "wood", "art": true},
+		{"box": [1.6, 0.1, 0.6], "at": [24, 1.4, 0], "color": "wood"},
+	]}, {"palette": {"wood": [0.3, 0.2, 0.1]}}, "Art")
+	var cover: Array[float] = []
+	for child in room.get_children():
+		if child.is_in_group("low_cover"):
+			cover.append((child as Node3D).position.x)
+	check(cover == [0.0, 4.0], "a counter and a desk are cover, a fence, a wall, a stool and a shelf are not")
+	room.free()
+
 # Over the top without showing himself: he stays down and the gun goes up.
 func check_blind_fire() -> void:
 	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
@@ -4638,6 +4661,19 @@ func check_blind_fire() -> void:
 	agent.call("settle_into_cover", crate, Vector3.BACK)
 	agent.set("crouched", true)
 	check(absf(float(agent.call("cover_height")) - 1.0) < 0.05, "he knows how high the cover stands")
+	var lid := StaticBody3D.new()
+	var lid_shape := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(2.1, 0.08, 0.7)
+	lid_shape.shape = slab
+	lid.add_child(lid_shape)
+	hotel.add_child(lid)
+	lid.global_position = Vector3(0.0, 41.04, 0.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(absf(float(agent.call("cover_height")) - 1.08) < 0.05, "a counter top resting on it counts")
+	lid.free()
+	await get_tree().physics_frame
 	combat.set("rounds", 5)
 	combat.set("cooldown", 0.0)
 	combat.set("forced_draw", 0.99)

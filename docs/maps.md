@@ -47,6 +47,13 @@ validates every file in `data/maps`.
 
 Exporting the game needs `*.json` in the preset's include filter.
 
+## Cover
+
+A solid box at waist height (top 0.76 to 1.55 m, 0.9 m or wider) is cover
+without saying so. Long thin runs (over 3.5 m and under 0.45 m thick: sills,
+fences, quay edges) are not, so nobody is sent over them. `"group": "low_cover"`
+still marks anything else.
+
 ## Optional jobs
 
 `side_objectives` lists extra jobs for a level. Each has a checklist `label`,

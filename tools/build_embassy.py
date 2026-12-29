@@ -626,6 +626,14 @@ library = {"palette": palette, "tiles": tiles}
 
 
 # ---------------------------------------------------------------- audit
+# Something to get behind where the guards' rounds cross open ground: hedges in
+# the grounds, a statue or a sideboard indoors.
+for x, z in ((-8.5, 33.5), (8.5, 33.5), (-30.0, 51.0), (-40.0, 28.5), (42.5, 26.0), (-42.5, -40.0), (-30.0, -55.5), (16.5, -58.0)):
+    put("clipped_hedge", x, z)
+for name, x, z in (("statue", 19.0, -33.0), ("sideboard_nx", -18.0, -21.0), ("statue", -17.5, -32.0), ("sideboard_px", -9.5, -29.0)):
+    put(name, x, z)
+
+
 def solids():
     """Footprints of everything a body cannot walk through, from the data itself."""
     found = []

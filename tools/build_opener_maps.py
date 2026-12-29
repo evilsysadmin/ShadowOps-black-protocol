@@ -123,6 +123,8 @@ def back_room():
               tile("sedan", -8.0, 12.0), tile("sedan_d", 6.0, 12.0), tile("lamp_post", -3.5, 9.0),
               tile("lamp_post", 3.5, 16.0), tile("dumpster", 13.6, -3.0), tile("crate_stack", 11.0, -1.0),
               tile("barrel_trio", 14.0, -14.0), tile("pallet", 11.0, -16.0), tile("dumpster", -13.6, -6.0)]
+    # Casks and crates to get behind where there was only chairs and open floor.
+    place += [tile("barrel_trio", -4.0, 4.5), tile("barrel_trio", -0.5, -4.0), tile("crate_stack", 6.5, -10.0)]
     place += [block(-5.0, 0.91, -12.0, [0.34, 0.07, 0.44], "wine"),
               block(-5.0, 0.955, -12.0, [0.3, 0.01, 0.4], "paper")]
     for x, z, energy in [(-5.0, 1.0, 1.6), (3.0, 1.0, 1.4), (-4.0, -11.0, 1.3), (6.0, -9.0, 0.9)]:

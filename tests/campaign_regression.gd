@@ -1131,6 +1131,7 @@ func run_regression() -> void:
 	await check_hip_fire()
 	await check_blind_fire()
 	await check_corner_cover()
+	await check_cover_dash()
 	await check_alarm_cooldown()
 	await check_nav_grid()
 	await check_short_round()
@@ -4663,6 +4664,66 @@ func check_blind_fire() -> void:
 	await get_tree().process_frame
 
 # Behind a wall he stands, leans out past its end to aim and reaches round it blind.
+func check_cover_dash() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	agent.set_physics_process(false)
+	# A yard of its own: a low crate, a wall across from it, open ground between.
+	var yard := Node3D.new()
+	hotel.add_child(yard)
+	var at := Vector3(300.0, 0.0, 300.0)
+	var bodies: Array[StaticBody3D] = []
+	for piece: Array in [[Vector3(24.0, 0.4, 24.0), Vector3(0.0, -0.2, 0.0)], [Vector3(2.0, 1.1, 0.6), Vector3(0.0, 0.55, 0.0)], [Vector3(3.0, 2.8, 0.6), Vector3(0.0, 1.4, -7.0)]]:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = piece[0]
+		shape.shape = box
+		body.add_child(shape)
+		yard.add_child(body)
+		body.global_position = at + piece[1]
+		bodies.append(body)
+	bodies[1].add_to_group("low_cover")
+	agent.global_position = at + Vector3(0.0, 0.05, 0.75)
+	agent.rotation.y = 0.0
+	agent.set("field_mode", true)
+	agent.set("controls_enabled", true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var navigator: RefCounted = preload("res://scripts/nav_grid.gd").new()
+	navigator.call("build", yard)
+	hotel.set_meta("nav_grid", navigator)
+	agent.set("cover_requested", true)
+	agent.call("update_cover")
+	check(bool(agent.get("cover_active")) and agent.get("cover_body") == bodies[1], "behind the crate")
+	check((agent.call("dash_target") as Dictionary).get("body") == bodies[2], "looking over it, he sees the wall across the yard")
+	agent.set("dash_requested", true)
+	agent.call("update_cover")
+	check(bool(agent.call("dashing")) and not bool(agent.get("cover_active")), "Shift sends him across")
+	agent.set_physics_process(true)
+	var low_all_the_way := true
+	for frame in 240:
+		await get_tree().physics_frame
+		if bool(agent.call("dashing")):
+			low_all_the_way = low_all_the_way and (frame < 2 or bool(agent.get("crouched")))
+		else:
+			break
+	agent.set_physics_process(false)
+	check(low_all_the_way, "he crosses bent low")
+	check(bool(agent.get("cover_active")) and agent.get("cover_body") == bodies[2], "and ends in cover against the wall (%s)" % agent.global_position)
+	# Nothing where he looks: C just leaves cover.
+	agent.rotation.y = PI * 0.5
+	check((agent.call("dash_target") as Dictionary).is_empty(), "open ground is not somewhere to go")
+	agent.set("dash_requested", true)
+	agent.call("update_cover")
+	check(bool(agent.get("cover_active")) == (agent.get("cover_body") == bodies[2]) and not bool(agent.call("dashing")), "and Shift there does nothing")
+	hotel.free()
+
 func check_corner_cover() -> void:
 	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
 	add_child(hotel)

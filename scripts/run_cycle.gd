@@ -14,11 +14,14 @@ const SWING_KNEE := [28.0, 70.0, 108.0, 116.0, 96.0, 62.0, 32.0, 22.0]
 const SWING_ANKLE := [-0.34, -0.30, -0.08]
 
 # Lean of the trunk and its turn against the hips, radians.
-const LEAN := 0.22
-const LEAN_PULSE := 0.025
-const TWIST := 0.24
+const LEAN := 0.31
+const LEAN_PULSE := 0.055
+const TWIST := 0.34
+# The hips turn against the shoulders, and the trunk sways over each landing.
+const HIP_TWIST := 0.11
+const SWAY := 0.055
 # Rise and fall of the hips: lowest over the planted foot, highest in the air.
-const SINK := 0.038
+const SINK := 0.048
 # Upper arm from vertical in the world, and the elbow that goes with it.
 const ARM_MIDDLE := -0.12
 const ARM_SWING := 0.95

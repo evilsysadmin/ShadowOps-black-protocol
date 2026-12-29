@@ -7,7 +7,7 @@ const Typography = preload("res://scripts/typography.gd")
 
 const FIELD := [
 	["WASD", "Move"], ["Shift", "Sprint (loud)"], ["Ctrl / V", "Sneak (hold / toggle)"], ["Space", "Jump / over cover"], ["Shift in cover", "Dash to the cover you look at"],
-	["C", "Cover"], ["Q", "Swap shoulder"], ["E", "Use / knock out / counter / drag"], ["1 / 2", "Garrote / knife, once you have one"], ["G", "Search body"],
+	["C", "Cover"], ["Q", "Swap shoulder"], ["E", "Use / knock out / counter / drag"], ["1 / 2", "Garrote / knife, once you have one"], ["Y", "RF jammer, once you have one"], ["G", "Search body"],
 	["RMB", "Aim"], ["LMB", "Fire (loud)"], ["LMB without aiming", "Hip fire: quick and wild"], ["RMB on a lone guard", "Hold him up"], ["R", "Reload (quicker before dry)"], ["X", "Change weapon"],
 	["H", "Holster / draw"], ["L", "Torch"], ["Hold F", "Aim lure, release"], ["B", "Use dressing"],
 	["I", "Inventory"], ["Z", "Put on looted gear"], ["M", "Tactical map"], ["O", "Optional jobs"],
@@ -19,7 +19,7 @@ const PAD := [
 	["LB", "Cover (tap)"], ["R3", "Swap shoulder"], ["A", "Use / knock out / drag"], ["RB", "Search body"],
 	["LT", "Aim"], ["RT", "Fire (loud)"], ["X", "Reload"], ["◄", "Change weapon"], ["►", "Holster / draw"],
 	["▲ hold", "Aim lure, release"], ["▼", "Use dressing"], ["Back", "Tactical map"], ["Start", "Pause"],
-	["LB + A", "Disguise / balaclava"], ["LB + B / X", "Garrote / knife"], ["LB + Y", "Torch"],
+	["LB + A", "Disguise / balaclava"], ["LB + B / X", "Garrote / knife"], ["LB + R3", "RF jammer"], ["LB + Y", "Torch"],
 	["LB + ▲", "Binoculars"], ["LB + ▼", "Put on looted gear"], ["LB + ◄", "Inventory"], ["LB + ►", "Optional jobs"],
 ]
 const SAFEHOUSE := [["WASD", "Move"], ["Mouse", "Look"], ["E", "Interact"], ["Esc", "Pause"]]

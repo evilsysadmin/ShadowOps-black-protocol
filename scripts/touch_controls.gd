@@ -275,6 +275,8 @@ func layout() -> void:
 			["shoulder", "SIDE"], ["dressing", "BANDAGE"], ["gear", "GEAR"], ["jobs", "JOBS"], ["glasses", "GLASSES"]]
 		if player.has_method("face_choices") and player.call("face_choices").size() > 1:
 			extra.append(["face", "DISGUISE"])
+		if Campaign.owns_equipment("rf_jammer"):
+			extra.append(["jam", "JAMMER"])
 		for i in extra.size():
 			var at := Vector2(area.x * 0.5 - 250.0 + 135.0 * (i % 4), 100.0 + 74.0 * floorf(i / 4.0))
 			buttons[extra[i][0]] = {"rect": Rect2(at, Vector2(125.0, 64.0)), "label": extra[i][1]}
@@ -415,10 +417,10 @@ func press(id: String) -> void:
 			fire()
 		"aim":
 			set_aim(not toggled.has("aim"))
-		"holster", "torch", "weapon", "shoulder", "dressing", "gear", "jobs", "glasses", "face":
+		"holster", "torch", "weapon", "shoulder", "dressing", "gear", "jobs", "glasses", "face", "jam":
 			more = false
 			tap_key({"holster": KEY_H, "torch": KEY_L, "weapon": KEY_X, "shoulder": KEY_Q,
-				"dressing": KEY_B, "gear": KEY_Z, "jobs": KEY_O, "glasses": KEY_P, "face": KEY_J}[id])
+				"dressing": KEY_B, "gear": KEY_Z, "jobs": KEY_O, "glasses": KEY_P, "face": KEY_J, "jam": KEY_Y}[id])
 
 # With the gun up the trigger follows the thumb, so an automatic keeps firing.
 func fire() -> void:

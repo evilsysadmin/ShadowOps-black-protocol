@@ -1130,6 +1130,7 @@ func run_regression() -> void:
 	await check_shuffle()
 	await check_hip_fire()
 	await check_blind_fire()
+	await check_corner_cover()
 	await check_alarm_cooldown()
 	await check_nav_grid()
 	await check_short_round()
@@ -4657,6 +4658,75 @@ func check_blind_fire() -> void:
 	for step in 30:
 		model.call("animate_pose", 0.05, 0.0, true, false, false, Vector2.ZERO, true)
 	check(float(model.get("blind_blend")) < 0.01 and (model.call("palm", 1) as Vector3).y < hand.y - 0.2, "and it comes back down to the chest")
+	combat.set("forced_draw", -1.0)
+	hotel.queue_free()
+	await get_tree().process_frame
+
+# Behind a wall he stands, leans out past its end to aim and reaches round it blind.
+func check_corner_cover() -> void:
+	var hotel: Node3D = preload("res://scenes/hotel.tscn").instantiate()
+	add_child(hotel)
+	var mission: Node = hotel.get_node("Mission")
+	mission.set_physics_process(false)
+	for member in mission.call("security_roster"):
+		member.set_physics_process(false)
+	var agent: CharacterBody3D = hotel.get_node("Agent")
+	agent.set_physics_process(false)
+	# A floor and a wall high above the level, the wall ending at x = 1.
+	for piece: Array in [[Vector3(12.0, 0.4, 8.0), Vector3(0.0, 39.8, 0.0)], [Vector3(4.0, 3.0, 0.4), Vector3(-1.0, 41.5, 0.0)]]:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = piece[0]
+		shape.shape = box
+		body.add_child(shape)
+		hotel.add_child(body)
+		body.global_position = piece[1]
+	agent.global_position = Vector3(0.4, 40.02, 1.0)
+	agent.rotation.y = 0.0
+	agent.set("field_mode", true)
+	agent.set("controls_enabled", true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	agent.set("cover_requested", true)
+	agent.call("update_cover")
+	check(bool(agent.get("cover_active")) and bool(agent.get("cover_tall")), "C takes cover against a wall")
+	check(float(agent.call("edge_reach", 1.0, agent.PEEK_REACH)) < 0.75, "he knows where the corner is (%.2f)" % float(agent.call("edge_reach", 1.0, agent.PEEK_REACH)))
+	check(float(agent.call("edge_reach", -1.0, agent.PEEK_REACH)) == INF, "and that the other end is out of reach")
+	check(float(agent.call("corner_side", agent.PEEK_REACH)) == 1.0, "so he leans out to the right")
+	var combat: Node = agent.get("combat")
+	combat.set_physics_process(false)
+	var model: Node3D = agent.get("model")
+	agent.set("weapon_drawn", true)
+	model.set("drawn", true)
+	model.set("was_drawn", true)
+	model.set("holster_clock", -1.0)
+	combat.set("rounds", 5)
+	combat.set("cooldown", 0.0)
+	combat.set("forced_draw", 0.99)
+	check(bool(agent.call("hip_fire")) and bool(agent.call("blind_firing")), "a click from the corner is blind fire")
+	var muzzle: Vector3 = agent.call("muzzle_point")
+	check(muzzle.x > 1.05, "the gun is past the end of the wall (%.2f)" % muzzle.x)
+	var point: Vector3 = combat.call("hip_point", agent.get("camera"), muzzle)
+	check(point.z < -1.0, "and fires on beyond it, not into it (%s)" % point)
+	agent.call("advance_hip", 1.0)
+	var home := agent.global_position
+	agent.set("aiming", true)
+	for i in 40:
+		agent.call("advance_peek")
+		var out: Vector3 = (agent.get("peek_goal") - agent.global_position) * Vector3(1, 0, 1)
+		agent.velocity = out * minf(12.0, agent.PEEK_SPEED / maxf(out.length(), 0.001))
+		agent.move_and_slide()
+		await get_tree().physics_frame
+	check(float(agent.get("peek_side")) == 1.0 and agent.global_position.x > 1.0, "aiming steps him out past the corner (%.2f)" % agent.global_position.x)
+	agent.set("aiming", false)
+	for i in 40:
+		agent.call("advance_peek")
+		var back: Vector3 = (agent.get("peek_home") - agent.global_position) * Vector3(1, 0, 1)
+		agent.velocity = back * minf(12.0, agent.PEEK_SPEED / maxf(back.length(), 0.001)) if float(agent.get("peek_side")) != 0.0 else Vector3.ZERO
+		agent.move_and_slide()
+		await get_tree().physics_frame
+	check(float(agent.get("peek_side")) == 0.0 and agent.global_position.distance_to(home) < 0.15 and bool(agent.call("cover_contact")), "letting go takes him back behind it")
 	combat.set("forced_draw", -1.0)
 	hotel.queue_free()
 	await get_tree().process_frame

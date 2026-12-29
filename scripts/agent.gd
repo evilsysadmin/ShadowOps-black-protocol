@@ -124,6 +124,13 @@ var cover_active := false
 # Which way along the cover he faces: +1 to the right as seen from behind.
 var cover_side := 1.0
 var cover_gap := 0.0
+var cover_tall := false
+# +1 or -1 while he is leaning out past a corner, to the right or left of the wall.
+var peek_side := 0.0
+var peek_home := Vector3.ZERO
+var peek_goal := Vector3.ZERO
+var shoulder_before := 1.0
+var blind_side := 1.0
 var cover_requested := false
 var cover_normal := Vector3.ZERO
 var cover_body: StaticBody3D
@@ -137,6 +144,12 @@ const COVER_SIDE_ON := 1.25
 # Blind fire goes over anything up to this height, the gun held this far above it.
 const BLIND_OVER := 1.45
 const BLIND_CLEAR := 0.16
+# A wall: he stands to it, leans out past its end to aim and reaches round it blind.
+const PEEK_REACH := 1.1
+const TALL_AT := 1.55
+const PEEK_OUT := 0.34
+const PEEK_SPEED := 3.2
+const BLIND_REACH := 0.75
 const TUCK_SPEED := 4.6
 const TUCK_SECONDS := 0.8
 const BACK_OFF_SECONDS := 0.18
@@ -723,7 +736,7 @@ func _physics_process(delta: float) -> void:
 	if sneak_latched and Input.is_physical_key_pressed(KEY_SHIFT):
 		sneak_latched = false
 	var captured := TouchControls.engaged()
-	update_stance(controls_enabled and (tuck_left > 0.0 or cover_active and not aiming or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
+	update_stance(controls_enabled and (tuck_left > 0.0 or cover_active and not aiming and not cover_tall or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
 	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not crouched and can_sprint()
 	if field_mode and is_instance_valid(stance_label):
 		refresh_stance(sprint and Vector2(velocity.x, velocity.z).length() > WALK_SPEED * Progress.pace() + 0.2)
@@ -736,14 +749,22 @@ func _physics_process(delta: float) -> void:
 	speed *= mobility() * Progress.pace() * (DAZE_PACE if daze > 0.0 else 1.0)
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
 	if cover_active:
-		back_off = back_off + delta if direction.length_squared() > 0.25 and direction.normalized().dot(cover_normal) > 0.7 else 0.0
+		back_off = back_off + delta if peek_side == 0.0 and direction.length_squared() > 0.25 and direction.normalized().dot(cover_normal) > 0.7 else 0.0
 		if back_off >= BACK_OFF_SECONDS:
 			leave_cover()
 	var tuck := advance_tuck(direction, delta)
 	if tuck != Vector3.ZERO:
 		direction = tuck.normalized()
+	advance_peek()
 	if cover_active:
 		direction = direction.slide(cover_normal)
+		# At the end of a wall he stops; he does not wander out past it.
+		if cover_tall and peek_side == 0.0:
+			var way := direction.dot(cover_right())
+			if absf(way) > 0.1 and not wall_behind(cover_right() * signf(way) * 0.2):
+				direction = Vector3.ZERO
+				velocity.x = 0.0
+				velocity.z = 0.0
 		var lateral_velocity := Vector3(velocity.x, 0, velocity.z).slide(cover_normal)
 		velocity.x = lateral_velocity.x
 		velocity.z = lateral_velocity.z
@@ -754,6 +775,11 @@ func _physics_process(delta: float) -> void:
 	if tuck != Vector3.ZERO:
 		velocity.x = tuck.x
 		velocity.z = tuck.z
+	elif peek_side != 0.0:
+		var out := ((peek_goal if aiming else peek_home) - global_position) * Vector3(1, 0, 1)
+		var step := out * minf(12.0, PEEK_SPEED / maxf(out.length(), 0.001))
+		velocity.x = step.x
+		velocity.z = step.z
 	elif cover_active and back_off <= 0.0 and cover_gap > 0.02:
 		# Taken from a step off, he closes up until his shoulder is on it.
 		var close := -cover_normal * minf(2.4, cover_gap * 9.0)
@@ -787,7 +813,7 @@ func _physics_process(delta: float) -> void:
 			Effects.dust(get_parent(), global_position)
 			landing_dip = LANDING_DIP * clampf(air_time / 0.6, 0.4, 1.0)
 		air_time = 0.0
-	if cover_active and not cover_contact():
+	if cover_active and peek_side == 0.0 and not cover_contact():
 		leave_cover()
 	if dragging and haul_at != Vector3.INF:
 		var behind := global_transform.basis.inverse() * (haul_at - global_position)
@@ -801,6 +827,8 @@ func _physics_process(delta: float) -> void:
 		var along := direction.dot((-cover_normal).rotated(Vector3.UP, -PI * 0.5))
 		if absf(along) > 0.3:
 			cover_side = signf(along)
+		if blind_firing() and cover_tall:
+			cover_side = blind_side
 		model.cover_side = cover_side
 		model.wall_way = model.global_basis.orthonormalized().inverse() * -cover_normal
 		model.rotation.y = lerp_angle(model.rotation.y, cover_visual_yaw(local_wall, cover_side), 1.0 - exp(-10.0 * delta))
@@ -836,8 +864,12 @@ func _physics_process(delta: float) -> void:
 	var local_motion := model.global_transform.basis.inverse() * planar_motion
 	var reloading := is_instance_valid(combat) and bool(combat.call("changing_magazine")) and controls_enabled
 	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
-	# Blind fire keeps him down: only the gun arm goes over the top.
+	# Blind fire keeps him down: only the gun arm goes over the top, or round the end.
 	model.blind_firing = blind_firing()
+	model.blind_round = model.blind_firing and cover_tall
+	if model.blind_round:
+		model.edge_way = model.global_basis.orthonormalized().inverse() * (cover_right() * blind_side)
+	model.peek_lean = signf(peek_goal.direction_to(peek_home).dot(-global_basis.x)) if peek_side != 0.0 else 0.0
 	model.animate_pose(delta, actual_speed, crouched, aiming or (hip_left > 0.0 and not model.blind_firing), reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
 	advance_footsteps(actual_speed)
 	place_view(global_position)
@@ -968,7 +1000,8 @@ func update_cover() -> void:
 			query.exclude = [get_rid()]
 			var hit := get_world_3d().direct_space_state.intersect_ray(query)
 			var obstacle := hit.get("collider") as StaticBody3D
-			if is_instance_valid(obstacle) and obstacle.is_in_group("low_cover"):
+			var tall := is_instance_valid(obstacle) and not ray_hit(origin + Vector3(0, TALL_AT - 0.75, 0), forward * COVER_REACH).is_empty()
+			if is_instance_valid(obstacle) and (tall or obstacle.is_in_group("low_cover")):
 				var normal: Vector3 = hit.get("normal", Vector3.ZERO)
 				normal.y = 0.0
 				if normal.length_squared() > 0.5:
@@ -983,16 +1016,18 @@ func update_cover() -> void:
 			if not cover_active and tuck_left <= 0.0:
 				show_cover_feedback()
 	if cover_active:
-		if not cover_contact():
+		if peek_side == 0.0 and not cover_contact():
 			leave_cover()
-		else:
-			cover_label.text = "IN COVER" if TouchControls.active else "IN COVER | RMB aim · LMB blind fire · Space over · C exit"
+		elif cover_feedback_remaining <= 0.0:
+			var hint := "IN COVER | RMB lean out · LMB blind fire · C exit" if cover_tall else "IN COVER | RMB aim · LMB blind fire · Space over · C exit"
+			cover_label.text = "IN COVER" if TouchControls.active else hint
+			cover_label.modulate = Color.WHITE
 	elif cover_feedback_remaining <= 0.0:
 		cover_label.text = ""
 
-func show_cover_feedback() -> void:
+func show_cover_feedback(text := "NO COVER NEARBY") -> void:
 	cover_feedback_remaining = COVER_FEEDBACK_SECONDS
-	cover_label.text = "NO COVER NEARBY"
+	cover_label.text = text
 	cover_label.modulate = Color(1.0, 0.78, 0.40)
 
 func advance_cover_feedback(delta: float) -> void:
@@ -1010,8 +1045,12 @@ func cover_contact() -> bool:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin - cover_normal * 1.05)
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	# A long wall is built of several pieces; low cover is the one thing he chose.
+	if cover_tall and hit.get("collider") is StaticBody3D:
+		cover_body = hit["collider"]
 	if hit.get("collider") != cover_body:
 		return false
+	cover_tall = not ray_hit(global_position + Vector3(0, TALL_AT, 0), -cover_normal * 1.05).is_empty()
 	cover_gap = maxf(0.0, origin.distance_to(hit["position"]) - COVER_STAND)
 	return true
 
@@ -1022,6 +1061,67 @@ func settle_into_cover(obstacle: StaticBody3D, normal: Vector3) -> void:
 	cover_gap = 0.0
 	cover_active = true
 	back_off = 0.0
+	peek_side = 0.0
+	cover_tall = not ray_hit(global_position + Vector3(0, TALL_AT, 0), -normal * (COVER_CLOSE + 0.4)).is_empty()
+
+func ray_hit(from: Vector3, way: Vector3) -> Dictionary:
+	if not is_inside_tree():
+		return {}
+	var query := PhysicsRayQueryParameters3D.create(from, from + way)
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+# Right of the cover as he faces it.
+func cover_right() -> Vector3:
+	return (-cover_normal).rotated(Vector3.UP, -PI * 0.5)
+
+# Is there still wall in front of a spot this far along from him?
+func wall_behind(offset: Vector3) -> bool:
+	return not ray_hit(global_position + offset + Vector3(0, 1.0, 0), -cover_normal * (COVER_STAND + cover_gap + 0.35)).is_empty()
+
+# How far along the wall its end is on this side, if it is within reach and
+# there is room to step past it; INF otherwise.
+func edge_reach(side: float, reach: float) -> float:
+	var along := cover_right() * side
+	for step in range(1, int(reach / 0.05) + 1):
+		var distance := float(step) * 0.05
+		if not wall_behind(along * distance):
+			var room := ray_hit(global_position + Vector3(0, 1.0, 0), along * (distance + PEEK_OUT + body_capsule.radius))
+			return distance if room.is_empty() else INF
+	return INF
+
+# The side with a corner in reach, the way he faces first; 0 if neither.
+func corner_side(reach: float) -> float:
+	for side: float in [cover_side, -cover_side]:
+		if edge_reach(side, reach) < INF:
+			return side
+	return 0.0
+
+# Aiming from behind a wall steps him out past its corner; letting go takes him back.
+func advance_peek() -> void:
+	if not cover_active or not cover_tall:
+		return
+	if peek_side == 0.0:
+		if not aiming:
+			return
+		var side := corner_side(PEEK_REACH)
+		if side == 0.0:
+			show_cover_feedback("MOVE TO THE CORNER")
+			return
+		peek_side = side
+		cover_side = side
+		peek_home = global_position
+		peek_goal = global_position + cover_right() * side * (edge_reach(side, PEEK_REACH) + PEEK_OUT)
+		shoulder_before = shoulder
+		# The camera looks over the shoulder on the open side.
+		shoulder = 1.0 if (cover_right() * side).dot(global_basis.x) >= 0.0 else -1.0
+	elif not aiming and ((peek_home - global_position) * Vector3(1, 0, 1)).length() < 0.08:
+		end_peek()
+
+func end_peek() -> void:
+	if peek_side != 0.0:
+		shoulder = shoulder_before
+	peek_side = 0.0
 
 # One step of the slide into cover: the ground velocity it wants, or zero once
 # he has arrived, given up, or been pulled the other way.
@@ -1088,14 +1188,24 @@ func cover_height() -> float:
 func blind_firing() -> bool:
 	if not cover_active or aiming or hip_left <= 0.0:
 		return false
+	if cover_tall:
+		return peek_side == 0.0 and edge_reach(blind_side, BLIND_REACH) < INF
 	var height := cover_height()
 	return height > 0.0 and height <= BLIND_OVER
 
-# Where his rounds leave from.
+# The point his rounds leave from: the hand, when it is round the corner.
+func muzzle_point() -> Vector3:
+	if cover_tall and blind_firing():
+		return global_position + cover_right() * blind_side * (edge_reach(blind_side, BLIND_REACH) + 0.14) + Vector3(0, muzzle_height(), 0)
+	return global_position + Vector3(0, muzzle_height(), 0)
+
+# How high his rounds leave from.
 func muzzle_height() -> float:
-	return maxf(eye_height(), cover_height() + BLIND_CLEAR) if blind_firing() else eye_height()
+	return maxf(eye_height(), cover_height() + BLIND_CLEAR) if blind_firing() and not cover_tall else eye_height()
 
 func leave_cover() -> void:
+	end_peek()
+	cover_tall = false
 	tuck_left = 0.0
 	back_off = 0.0
 	cover_active = false
@@ -1221,6 +1331,12 @@ func hip_fire() -> bool:
 		return false
 	if str(combat.get("weapon_id")) == Weapons.UNARMED or bool(combat.call("heavy_held")) or not model.gun_ready():
 		return false
+	if cover_active and cover_tall and not aiming and peek_side == 0.0:
+		var side := corner_side(BLIND_REACH)
+		if side == 0.0:
+			show_cover_feedback("MOVE TO THE CORNER")
+			return false
+		blind_side = side
 	hip_left = HIP_SECONDS
 	combat.call("request_shot")
 	return true

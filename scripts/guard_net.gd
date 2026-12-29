@@ -209,6 +209,13 @@ func speak_next() -> void:
 	text = line.substr(split + 2)
 	remaining = duration_of(text)
 
+# The patrol on air, if it is one of them: what a direction finder points at.
+func speaker_node() -> Node3D:
+	for id in names:
+		if names[id] == speaker:
+			return instance_from_id(id) as Node3D
+	return null
+
 # A downed guard does not finish their sentence.
 func silence(who: String) -> void:
 	queue = queue.filter(func(line: String) -> bool: return not line.begins_with(who + ":"))

@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'rf-jammer',kind:'new',text:'Inhibidor de RF en la armería ([Y]): 20 s sin radio ni móvil. Y el escáner del refugio dice dónde está quien habla.'},
  {id:'seamless-elbows',kind:'improvement',text:'Brazos de una pieza: codos y hombros sin cortes ni parches oscuros, y chalecos de los guardias con bordes limpios.'},
  {id:'kit-detail',kind:'new',text:'Guardias mejor acabados: pasamontañas con borde limpio, galones sobre el chaleco, gorra ajustada y correajes con hebillas.'},
  {id:'assault-push',kind:'new',text:'SWAT y ejército ya no esperan a que salgas: si te atrincheras fuera de su vista, avanzan a por ti mientras el resto cubre.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'rank-caution',kind:'improvement',text:'Los rivales se cubren según veteranía: el novato se expone; veteranos y policías se atrincheran; SWAT y ejército avanzan.'},
  {id:'cover-blind-fire',kind:'new',text:'En cobertura te pegas de lado al parapeto y, con clic sin apuntar, disparas a ciegas por encima sin levantarte.'},
  {id:'joints-less-padded',kind:'improvement',text:'Codos, hombros y antebrazos de los personajes se ven más continuos, con menos escalones y sombras raras.'},
- {id:'changing-weather',kind:'new',text:'El tiempo cambia en cada misión: noches secas, con llovizna o con lluvia, y las farolas acompañan.'},
 ]);

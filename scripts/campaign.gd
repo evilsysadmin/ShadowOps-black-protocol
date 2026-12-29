@@ -38,9 +38,9 @@ var weapon_equipped := ""
 # Ammunition grades and accessories bought, and the ones currently fitted (one per slot).
 var gear_owned: Array[String] = []
 var gear_fitted: Array[String] = []
-const EQUIPMENT_COSTS := {"light_armor": 80, "utility_rig": 70, "quiet_kit": 65, "garrote": 40, "knife": 35, "suit": 120, "glasses": 15, "moustache": 10, "beard": 25, "wig": 40, "balaclava": 30}
+const EQUIPMENT_COSTS := {"light_armor": 80, "utility_rig": 70, "quiet_kit": 65, "garrote": 40, "knife": 35, "suit": 120, "glasses": 15, "moustache": 10, "beard": 25, "wig": 40, "balaclava": 30, "rf_jammer": 90}
 # Carried on every job once bought; they take no equipment slot.
-const HAND_TOOLS := ["garrote", "knife", "glasses", "moustache", "beard", "wig", "balaclava"]
+const HAND_TOOLS := ["garrote", "knife", "glasses", "moustache", "beard", "wig", "balaclava", "rf_jammer"]
 # Jobs behind him before a tailor believes he can pay: a name, not just money.
 const SUIT_NAME := 3
 const INTEL_STANDARD_COST := 60

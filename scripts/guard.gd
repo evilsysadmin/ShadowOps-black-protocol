@@ -2376,6 +2376,10 @@ func advance_phone(delta: float, visible: bool) -> void:
 		return
 	phoning = 0.0
 	body.gesture = gesture_before_phone
+	if signal_jammed():
+		say("NO SIGNAL!", 2.0)
+		update_status()
+		return
 	var police: Node = mission.get("police") if is_instance_valid(mission) else null
 	if police != null:
 		police.call("phoned")
@@ -2384,6 +2388,9 @@ func advance_phone(delta: float, visible: bool) -> void:
 
 # --- Radio ----------------------------------------------------------------
 
+func signal_jammed() -> bool:
+	return is_instance_valid(mission) and mission.has_method("jammed") and bool(mission.call("jammed"))
+
 func advance_radio(delta: float) -> void:
 	if radioed or not is_instance_valid(mission):
 		return
@@ -2391,6 +2398,11 @@ func advance_radio(delta: float) -> void:
 		radio_remaining -= delta
 		if radio_remaining <= 0.0:
 			keying = false
+			if not baton and signal_jammed():
+				# Nothing but noise: he tries again once the air clears.
+				radio_clock = float(mission.get("jam_left")) + 1.0
+				say("...STATIC?!", 2.0)
+				return
 			radioed = true
 			radio_clock = -1.0
 			shots_at_call = shots_heard

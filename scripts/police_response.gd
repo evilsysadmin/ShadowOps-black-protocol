@@ -181,6 +181,9 @@ func _physics_process(delta: float) -> void:
 func dial() -> void:
 	var alarm: Node = mission.get("alarm")
 	var automatic: bool = is_instance_valid(alarm) and alarm.call("armed")
+	# A wired line does not care about a jammer; a telephone does.
+	if not automatic and mission.has_method("jammed") and bool(mission.call("jammed")):
+		return
 	state = Call.DIALLING
 	countdown = DELAY if automatic else PHONE_DELAY
 	banner.show()

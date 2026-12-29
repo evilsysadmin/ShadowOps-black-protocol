@@ -76,6 +76,10 @@ const RadioCheck = preload("res://scripts/radio_check.gd")
 const NavGrid = preload("res://scripts/nav_grid.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
 var guard_net := GuardNet.new()
+# The RF jammer: one go a job, and while it lasts nothing of theirs gets out on air.
+const JAM_SECONDS := 20.0
+var jam_left := 0.0
+var jam_used := false
 var radio_checks := RadioCheck.new()
 # How long the gun has been on a man, and whether somebody has talked.
 const HOLD_UP_TIME := 0.6
@@ -401,15 +405,46 @@ func build_guard_net(hud: CanvasLayer) -> void:
 		net_label.offset_top = -340
 	net_label.hide()
 
+func use_jammer() -> void:
+	if not Campaign.owns_equipment("rf_jammer"):
+		return
+	if jam_used:
+		show_radio("AGENT / The jammer is flat. One go a job.")
+		return
+	jam_used = true
+	jam_left = JAM_SECONDS
+	show_radio("AGENT / Jammer on. Their radios and phones are dead for a while.")
+	player.call("play_cue", "squelch")
+
+func jammed() -> bool:
+	return jam_left > 0.0
+
+# Where somebody is, as a direction finder would put it: from where he looks.
+func bearing_to(spot: Vector3) -> String:
+	var view := player.get_viewport().get_camera_3d()
+	var offset := spot - player.global_position
+	var local := (view.global_transform.basis if view != null else player.global_transform.basis).inverse() * offset
+	var angle := rad_to_deg(atan2(local.x, -local.z))
+	var side := "ahead" if absf(angle) <= 45.0 else ("behind you" if absf(angle) >= 135.0 else ("to your right" if angle > 0.0 else "to your left"))
+	return "%d m %s" % [roundi(Vector2(offset.x, offset.z).length()), side]
+
 func advance_guard_net(delta: float) -> void:
 	if not bool(player.get("controls_enabled")):
 		return
+	jam_left = maxf(0.0, jam_left - delta)
 	guard_net.advance(delta, get_parent())
+	if jammed():
+		net_label.text = "RF JAMMER · %d s\nTheir radios and phones are dead." % ceili(jam_left)
+		net_label.show()
+		net_heard = guard_net.exchanges_started
+		return
 	# Their private channel stays private unless the hideout has a scanner.
 	if guard_net.text.is_empty() or not Hideout.hears_guard_net():
 		net_label.hide()
 		return
-	net_label.text = "INTERCEPT · GUARD NET\n%s / %s" % [guard_net.speaker, guard_net.text]
+	var talker := guard_net.speaker_node()
+	var heading := "INTERCEPT · GUARD NET" if talker == null else "INTERCEPT · " + bearing_to(talker.global_position)
+	net_label.text = "%s\n%s / %s" % [heading, guard_net.speaker, guard_net.text]
 	net_label.show()
 	if guard_net.exchanges_started > net_heard:
 		net_heard = guard_net.exchanges_started
@@ -639,6 +674,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		melee_requested = "garrote" if event.physical_keycode == KEY_1 else "knife"
 	elif event.physical_keycode == KEY_E and pointer_captured():
 		interact_requested = true
+	elif event.physical_keycode == KEY_Y and pointer_captured() and (stage == Stage.RECOVER or stage == Stage.EXTRACT):
+		use_jammer()
 	elif event.physical_keycode == KEY_G and pointer_captured():
 		search_requested = true
 	elif loot_body != null and pointer_captured() and event.physical_keycode == KEY_T:

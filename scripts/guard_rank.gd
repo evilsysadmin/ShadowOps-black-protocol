@@ -12,24 +12,44 @@ const ORDER := ["rookie", "regular", "veteran", "sergeant"]
 # approach: goes to look at unseen gunfire after the hold. search: how long a hunt lasts.
 # flanks: after the first move, shifts to cover on the other side of the threat.
 # rally: shouts orders that bring squadmates onto the same threat.
+# The older the hand, the less of himself he shows: a rookie pops out and goes to
+# look, a veteran digs in and calls it in. POSTURES overrides that by trade.
+# approach also decides who stays dug in once his looks are spent.
 # blind: wild shots over the cover at where the agent was last, per hold (rookies panic, veterans suppress).
+# hugs: sits side-on against his cover; a rookie just crouches facing it.
+# duck_at: the shot clock at which he drops back after a burst; lower leaves him up longer.
 const RANKS := {
 	"rookie": {"tag": "ROOKIE", "notice": 0.8, "sight": 0.9, "aim": 0.85, "precise": 8.0, "reach": 18.0, "pace": 1.0, "interval": 0.9, "react": 1.0, "freeze": 0.3,
-		"hold": 2.2, "radio_delay": 0.3, "peeks": 3, "burst": 2, "cover_range": 5.0, "bounds": false,
-		"advances": false, "flanks": false, "approach": false, "search": 0.7, "rally": false, "blind": 1},
+		"hold": 1.6, "radio_delay": 0.3, "peeks": 4, "burst": 2, "cover_range": 5.0, "bounds": false,
+		"advances": false, "flanks": false, "approach": true, "search": 0.7, "rally": false, "blind": 2, "hugs": false, "duck_at": 0.0},
 	"regular": {"tag": "", "notice": 1.0, "sight": 1.0, "aim": 1.0, "precise": 10.0, "reach": 22.0, "pace": 1.0, "interval": 0.9, "react": 0.7, "freeze": 0.12,
-		"hold": 1.9, "radio_delay": 0.8, "peeks": 3, "burst": 2, "cover_range": 6.0, "bounds": false,
-		"advances": false, "flanks": false, "approach": true, "search": 1.0, "rally": false, "blind": 0},
+		"hold": 2.2, "radio_delay": 0.8, "peeks": 2, "burst": 2, "cover_range": 6.0, "bounds": false,
+		"advances": false, "flanks": false, "approach": true, "search": 1.0, "rally": false, "blind": 0, "hugs": true, "duck_at": 0.45},
 	"veteran": {"tag": "VET", "notice": 1.15, "sight": 1.08, "aim": 1.05, "precise": 12.0, "reach": 28.0, "pace": 1.0, "interval": 1.0, "react": 0.5, "freeze": 0.05,
-		"hold": 1.8, "radio_delay": 0.6, "peeks": 3, "burst": 2, "cover_range": 7.0, "bounds": true,
-		"advances": true, "flanks": true, "approach": true, "search": 1.3, "rally": false, "blind": 2},
+		"hold": 3.2, "radio_delay": 0.6, "peeks": 1, "burst": 2, "cover_range": 7.0, "bounds": false,
+		"advances": false, "flanks": false, "approach": false, "search": 1.3, "rally": false, "blind": 2, "hugs": true, "duck_at": 0.45},
 	"sergeant": {"tag": "SGT", "notice": 1.15, "sight": 1.08, "aim": 1.05, "precise": 12.0, "reach": 28.0, "pace": 1.0, "interval": 1.0, "react": 0.45, "freeze": 0.0,
-		"hold": 1.6, "radio_delay": 0.4, "peeks": 3, "burst": 2, "cover_range": 7.0, "bounds": true,
-		"advances": true, "flanks": true, "approach": true, "search": 1.3, "rally": true, "blind": 3},
+		"hold": 3.0, "radio_delay": 0.4, "peeks": 1, "burst": 2, "cover_range": 7.0, "bounds": false,
+		"advances": false, "flanks": false, "approach": false, "search": 1.3, "rally": true, "blind": 3, "hugs": true, "duck_at": 0.45},
 }
 
 static func profile(rank: String) -> Dictionary:
 	return RANKS.get(rank, RANKS["regular"])
+
+# What the trade asks of a man, whatever his rank: police hold and wait for
+# SWAT; the people sent to finish it come forward.
+const ASSAULT := {"hold": 1.7, "peeks": 4, "bounds": true, "advances": true, "flanks": true, "approach": true, "hugs": true, "duck_at": 0.45}
+const POSTURES := {
+	"police": {"hold": 3.0, "peeks": 1, "bounds": false, "advances": false, "flanks": false, "approach": false, "hugs": true, "duck_at": 0.45, "radio_delay": 0.4},
+	"swat": ASSAULT, "soldier": ASSAULT, "gunner": ASSAULT, "juggernaut": ASSAULT,
+}
+
+static func posture(own: Dictionary, kind: String) -> Dictionary:
+	if not POSTURES.has(kind):
+		return own
+	var taken := own.duplicate()
+	taken.merge(POSTURES[kind], true)
+	return taken
 
 # How far each man strays either way from the figures of his rank. Narrow enough
 # on aim that the best rookie still shoots worse than the worst veteran.

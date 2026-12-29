@@ -44,7 +44,7 @@ const KINDS := {
 	# Armoured and slow: a tough fight, answered by going round or by a takedown from behind.
 	"police": {"health": 3, "speed": 1.7, "damage": 18, "uniform": Color(0.075, 0.11, 0.24), "trousers": Color(0.045, 0.055, 0.10), "build": 1.02, "tag": "POLICE", "reach": 26.0},
 	# What comes when the police are not enough: plates, an automatic and longer bursts.
-	"swat": {"armored": true, "health": 4, "speed": 1.8, "damage": 18, "uniform": Color(0.045, 0.048, 0.055), "trousers": Color(0.035, 0.037, 0.042), "build": 1.05, "tag": "SWAT", "weapon": "compact_smg", "burst": 2},
+	"swat": {"armored": true, "health": 4, "speed": 1.8, "damage": 18, "uniform": Color(0.045, 0.048, 0.055), "trousers": Color(0.035, 0.037, 0.042), "build": 1.05, "tag": "SWAT", "weapon": "compact_smg", "burst": 2, "arms": "flash"},
 	"soldier": {"armored": true, "health": 5, "speed": 1.8, "damage": 22, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.05, "tag": "ARMY", "weapon": "compact_smg", "burst": 2, "arms": "grenade"},
 	# The army's heavier hands (see heavy_arms.gd).
 	"gunner": {"armored": true, "health": 6, "speed": 1.3, "damage": 12, "uniform": Color(0.17, 0.21, 0.11), "trousers": Color(0.13, 0.15, 0.09), "build": 1.10, "tag": "MG", "weapon": "field_mg", "arms": "volley", "rounds": 7},
@@ -2183,10 +2183,12 @@ func end_hold() -> void:
 	# Between shots a veteran changes place: round to the side, so the shooter has
 	# two angles to deal with, or up to nearer cover. Never to a spot he cannot
 	# shoot from, and never twice running.
-	if not just_moved and peeks_done > 0:
-		if bool(profile["flanks"]) and peeks_done == 1 and move_up(INF, true):
+	# A man who has dug in gets gone round at once.
+	var pinned: bool = player.get("cover_active") == true
+	if not just_moved and (peeks_done > 0 or pinned):
+		if bool(profile["flanks"]) and (peeks_done == 1 or peeks_done == 0 and pinned) and move_up(INF, true):
 			return
-		if bool(profile["bounds"]) and move_up(global_position.distance_to(threat), false):
+		if bool(profile["bounds"]) and peeks_done > 0 and move_up(global_position.distance_to(threat), false):
 			return
 	if peek_point.is_finite():
 		just_moved = false
@@ -2202,6 +2204,11 @@ func end_hold() -> void:
 	# Safe but blind here: find somewhere he can fight from.
 	if just_moved or not move_up(INF, false):
 		give_up_cover()
+
+# A stun grenade has gone off: the assault men stop waiting.
+func rush() -> void:
+	if health > 0 and state == GuardState.COVER and tactic == Tactic.HOLD and GuardRank.POSTURES.get(kind) == GuardRank.ASSAULT:
+		hold_timer = 0.0
 
 # Move to another piece of cover with a shot from it. False if there is none.
 func move_up(closer_than: float, flank: bool) -> bool:

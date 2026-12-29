@@ -77,3 +77,37 @@ static func show_blast(level: Node3D, at: Vector3, radius: float) -> void:
 	level.add_child(boom)
 	boom.finished.connect(boom.queue_free)
 	boom.play()
+
+# A stun grenade: no wounds. Whoever has it in sight is blinded, and the men
+# coming for him take their chance.
+static func dazzle(level: Node3D, at: Vector3, radius: float, player: CharacterBody3D) -> void:
+	if level == null or not level.is_inside_tree():
+		return
+	var source := at + Vector3(0, 0.45, 0)
+	if is_instance_valid(player):
+		var eyes := player.global_position + Vector3(0, float(player.call("eye_height")), 0)
+		var distance := player.global_position.distance_to(at)
+		if distance <= radius and clear_line(level, source, eyes, player):
+			player.call("dazzle", lerpf(1.0, 0.5, clampf(distance / radius, 0.0, 1.0)), at)
+	for member in level.get_tree().get_nodes_in_group("field_security"):
+		if level.is_ancestor_of(member) and member.has_method("rush"):
+			member.call("rush")
+	var heart := at + Vector3(0, 0.35, 0)
+	Effects.burst(level, heart, Color(0.95, 0.97, 1.0, 1.0), 28, 7.0, 0.3, 0.12, -2.0, Vector3.UP, 180.0, true, 0.2)
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(0.92, 0.95, 1.0)
+	flash.light_energy = 16.0
+	flash.omni_range = radius * 2.4
+	flash.position = level.to_local(heart + Vector3(0, 0.6, 0))
+	level.add_child(flash)
+	var fade := flash.create_tween()
+	fade.tween_property(flash, "light_energy", 0.0, 0.3)
+	fade.tween_callback(flash.queue_free)
+	var bang := AudioStreamPlayer3D.new()
+	bang.stream = SoundSynth.stream("explosion")
+	bang.pitch_scale = 1.8
+	bang.unit_size = 20.0
+	bang.position = level.to_local(heart)
+	level.add_child(bang)
+	bang.finished.connect(bang.queue_free)
+	bang.play()

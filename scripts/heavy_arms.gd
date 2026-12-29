@@ -30,10 +30,19 @@ const GRENADE_DAMAGE := 55
 # Grenades in the air or cooking at once, across the whole squad.
 const GRENADES_AT_ONCE := 2
 const VOLLEY_GAP := 0.11
+# A stun grenade is for digging a man out: it comes once he has sat behind
+# something this long, and the whole squad shares the wait for the next.
+const FLASH_DUG_IN := 2.5
+const FLASH_REST := 14.0
+const FLASH_SQUAD_GAP := 9.0
+const FLASH_NEAR := 5.0
+const FLASH_FAR := 22.0
+const FLASH_RADIUS := 5.0
 # A spray is far less exact than an aimed round.
 const VOLLEY_AIM := 0.45
 
-var weapon := ""  # "volley", "snipe", "rocket" or "grenade"
+var weapon := ""  # "volley", "snipe", "rocket", "grenade" or "flash"
+var dug := 0.0
 var guard: CharacterBody3D
 var charge := 0.0
 var rest := 2.5
@@ -105,6 +114,8 @@ func advance(delta: float) -> bool:
 			return rocket(delta)
 		"grenade":
 			lob()
+		"flash":
+			flush(delta)
 	return false
 
 # The rest of a burst after its first round.
@@ -219,10 +230,8 @@ func lob() -> bool:
 	if get_tree().get_nodes_in_group("ordnance").size() >= GRENADES_AT_ONCE:
 		return false
 	var from := guard.global_position + Vector3(0, 1.7, 0)
-	# Not into the ceiling or the wall in front of him.
 	var level := guard.get_parent() as Node3D
-	var over := from.lerp(target, 0.5) + Vector3(0, Ordnance.ARC, 0)
-	if not Blast.clear_line(level, from, over, player()) or not Blast.clear_line(level, over, target + Vector3(0, 0.8, 0), player()):
+	if not arc_clear(from, target):
 		rest = 1.0
 		return false
 	if friends_near(target, GRENADE_RADIUS):
@@ -232,4 +241,37 @@ func lob() -> bool:
 	guard.call("shout", "FRAG OUT!")
 	var spot := target + Vector3(randf_range(-1.2, 1.2), 0.0, randf_range(-1.2, 1.2))
 	Ordnance.send(level, Ordnance.Kind.GRENADE, from, spot, GRENADE_RADIUS, GRENADE_DAMAGE, player(), guard)
+	return true
+
+# Not into the ceiling or the wall in front of him.
+func arc_clear(from: Vector3, target: Vector3) -> bool:
+	var level := guard.get_parent() as Node3D
+	var over := from.lerp(target, 0.5) + Vector3(0, Ordnance.ARC, 0)
+	return Blast.clear_line(level, from, over, player()) and Blast.clear_line(level, over, target + Vector3(0, 0.8, 0), player())
+
+# A stun grenade at a man who has dug in, so he has to move or take it.
+func flush(delta: float) -> bool:
+	var state := int(guard.get("state"))
+	if not state in [2, 3, 5] or player().get("cover_active") != true:
+		dug = maxf(0.0, dug - delta * 2.0)
+		return false
+	dug += delta
+	if dug < FLASH_DUG_IN or rest > 0.0:
+		return false
+	var level := guard.get_parent() as Node3D
+	if Engine.get_physics_frames() < int(level.get_meta("flash_after", 0)):
+		return false
+	var target: Vector3 = guard.get("threat") if state == 5 else guard.get("last_seen_position")
+	if not target.is_finite():
+		return false
+	var gap := guard.global_position.distance_to(target)
+	var from := guard.global_position + Vector3(0, 1.7, 0)
+	if gap < FLASH_NEAR or gap > FLASH_FAR or get_tree().get_nodes_in_group("ordnance").size() >= GRENADES_AT_ONCE or not arc_clear(from, target):
+		return false
+	rest = FLASH_REST
+	dug = 0.0
+	level.set_meta("flash_after", Engine.get_physics_frames() + int(FLASH_SQUAD_GAP * Engine.physics_ticks_per_second))
+	guard.call("shout", "FLASH OUT!")
+	var spot := target + Vector3(randf_range(-0.6, 0.6), 0.0, randf_range(-0.6, 0.6))
+	Ordnance.send(level, Ordnance.Kind.FLASH, from, spot, FLASH_RADIUS, 0, player(), guard)
 	return true

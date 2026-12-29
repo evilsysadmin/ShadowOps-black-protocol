@@ -8,11 +8,13 @@ const Effects = preload("res://scripts/effects.gd")
 const Earshot = preload("res://scripts/noise.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
 
-enum Kind { GRENADE, ROCKET }
+enum Kind { GRENADE, ROCKET, FLASH }
 
 const FLIGHT := 0.95
 const ARC := 2.4
 const FUSE := 1.5
+# A stun grenade cooks for less.
+const FLASH_FUSE := 1.0
 const ROCKET_SPEED := 17.0
 const BLAST_NOISE := 34.0
 
@@ -48,7 +50,7 @@ func _ready() -> void:
 	metal.emission = Color(1.0, 0.25, 0.1)
 	metal.emission_energy_multiplier = 1.6 if kind == Kind.ROCKET else 0.6
 	shell = MeshInstance3D.new()
-	if kind == Kind.GRENADE:
+	if kind != Kind.ROCKET:
 		var ball := SphereMesh.new()
 		ball.radius = 0.09
 		ball.height = 0.18
@@ -70,7 +72,9 @@ func _ready() -> void:
 	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	paint.disable_fog = true
-	paint.albedo_color = Color(1.0, 0.14, 0.08, 0.6)
+	# Red means get off it; white means look away or get behind something.
+	var warning := Color(0.55, 0.75, 1.0) if kind == Kind.FLASH else Color(1.0, 0.14, 0.08)
+	paint.albedo_color = Color(warning, 0.6)
 	var ring := TorusMesh.new()
 	ring.inner_radius = radius - 0.12
 	ring.outer_radius = radius
@@ -91,7 +95,7 @@ func _ready() -> void:
 	wash.radial_segments = 40
 	wash.rings = 1
 	var faint := paint.duplicate() as StandardMaterial3D
-	faint.albedo_color = Color(1.0, 0.14, 0.08, 0.09)
+	faint.albedo_color = Color(warning, 0.09)
 	var inside := MeshInstance3D.new()
 	inside.mesh = wash
 	inside.material_override = faint
@@ -110,10 +114,10 @@ func _physics_process(delta: float) -> void:
 	age += delta
 	var paint := mark.material_override as StandardMaterial3D
 	paint.albedo_color.a = 0.35 + 0.45 * absf(sin(age * 11.0))
-	if kind == Kind.GRENADE:
+	if kind != Kind.ROCKET:
 		var share := clampf(age / FLIGHT, 0.0, 1.0)
 		shell.global_position = from.lerp(to, share) + Vector3(0, ARC * 4.0 * share * (1.0 - share), 0)
-		if age >= FLIGHT + FUSE:
+		if age >= FLIGHT + (FLASH_FUSE if kind == Kind.FLASH else FUSE):
 			explode(to)
 		return
 	var here := shell.global_position
@@ -136,6 +140,10 @@ func _physics_process(delta: float) -> void:
 
 func explode(at: Vector3) -> void:
 	set_physics_process(false)
+	if kind == Kind.FLASH:
+		Blast.dazzle(get_parent() as Node3D, at, radius, player)
+		queue_free()
+		return
 	var by_player := is_instance_valid(shooter) and shooter == player
 	Blast.detonate(get_parent() as Node3D, at, radius, damage, player, by_player)
 	if by_player:

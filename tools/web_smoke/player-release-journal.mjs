@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'torches-find-you-closer',kind:'fix',text:'Las linternas de los guardias ya no te cazan desde el otro extremo: ven hasta 9 m, y agachado te protege a más de 6 m.'},
  {id:'volume-sliders-apply-at-once',kind:'fix',text:'Los volúmenes se aplican y se guardan al mover la barra; ya no hay que pulsar «Save audio».'},
  {id:'disguises-pass-a-glance',kind:'improvement',text:'El disfraz aguanta un vistazo. Si te quedas cerca, el guardia mira dos veces y los veteranos se acercan; a bocajarro te calan.'},
  {id:'smooth-edges-on-light-graphics',kind:'new',text:'Modo intermedio en opciones: con gráficos ligeros activa «Smooth edges» para quitar dientes de sierra sin volver a la calidad completa.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'choose-your-way-in',kind:'new',text:'En el briefing eliges por dónde entrar: delante, por un lateral o, con el soplo del sitio comprado, por detrás.'},
  {id:'your-face-follows-you',kind:'new',text:'Quien pueda describirte hace que en próximos trabajos los veteranos te reconozcan. Tápate la cara o limpia tu nombre.'},
  {id:'menu-two-hand-grip',kind:'fix',text:'Portada: el agente sujeta la pistola con las dos manos como es debido y tiene la cara más dura.'},
- {id:'guests-men-and-women',kind:'improvement',text:'Los invitados ya no van todos con el mismo abrigo: hay hombres y mujeres, con chaqueta. Arreglado el flequillo del personal.'},
 ]);

@@ -490,6 +490,18 @@ func check_torch(arena: Node3D, agent: CharacterBody3D) -> void:
 	check(not bool(bearer.call("sees_player")), "a crouched man seven metres off is not seen in the dark")
 	bearer.torch.lit = true
 	check(bool(bearer.call("sees_player")) and bool(bearer.call("torch_on_agent")), "the torch beam finds him")
+	check(not bool(bearer.call("torch_flushes")), "at seven metres it does not flush him out of his crouch")
+	agent.global_position = Vector3(10.0, 0.05, -1.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(bool(bearer.call("torch_flushes")), "five metres down the beam he is caught")
+	agent.global_position = Vector3(10.0, 0.05, -7.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(not bool(bearer.call("sees_player")), "eleven metres off in the dark the beam is too thin to find him")
+	agent.global_position = Vector3(10.0, 0.05, -3.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 	bearer.body.torch_out = true
 	for i in range(40):
 		bearer.body.animate_pose(1.0 / 60.0, 0.0, false, false)

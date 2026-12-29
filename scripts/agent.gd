@@ -4,6 +4,7 @@ const HelpPanel = preload("res://scripts/help_panel.gd")
 const SceneGroups = preload("res://scripts/scene_groups.gd")
 
 const NavGrid = preload("res://scripts/nav_grid.gd")
+const Breakables = preload("res://scripts/breakables.gd")
 const WALK_SPEED := 2.3
 const RUN_SPEED := 5.6
 const ACCELERATION := 16.0
@@ -1059,7 +1060,10 @@ func update_cover() -> void:
 			show_cover_feedback("NO WAY ACROSS")
 	if cover_active:
 		if peek_side == 0.0 and not cover_contact():
+			var gone := Breakables.broken(cover_body)
 			leave_cover()
+			if gone:
+				show_cover_feedback("COVER GONE")
 		elif cover_feedback_remaining <= 0.0:
 			# Looking for somewhere to go is a few rays: not worth casting every frame.
 			dash_check -= get_physics_process_delta_time()

@@ -58,6 +58,7 @@ const OperationCatalog = preload("res://scripts/operation_catalog.gd")
 const GuardRank = preload("res://scripts/guard_rank.gd")
 const Difficulty = preload("res://scripts/difficulty.gd")
 const HeavyArms = preload("res://scripts/heavy_arms.gd")
+const Breakables = preload("res://scripts/breakables.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const GuardVoice = preload("res://scripts/guard_voice.gd")
 const GuardCover = preload("res://scripts/guard_cover.gd")
@@ -739,6 +740,14 @@ func fire_at_player(draw := -1.0) -> bool:
 	shots_missed += 1
 	var direction := (to - from).normalized()
 	var side := direction.cross(Vector3.UP).normalized() * (0.7 if roll >= 0.5 else -0.7)
+	# Missing a man in cover puts the round into the cover.
+	if player.get("cover_active") == true and level is Node3D:
+		var skip: Array[RID] = [get_rid(), (player as CollisionObject3D).get_rid()]
+		var at := Breakables.stray(level, from, player.global_position + Vector3(0, 0.6, 0) + side * 0.35, skip)
+		if at != Vector3.INF:
+			Effects.tracer(level, from, at)
+			player.call("play_cue", "whiz")
+			return false
 	var past := to + side + direction * 1.5
 	Effects.tracer(level, from, past)
 	Effects.sparks(level, past, -direction)

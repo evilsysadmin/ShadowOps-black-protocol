@@ -4,6 +4,7 @@ extends RefCounted
 
 const MeshData = preload("res://scripts/mesh_data.gd")
 const Kinds = preload("res://scripts/material_kinds.gd")
+const Breakables = preload("res://scripts/breakables.gd")
 const FOLDER := "res://assets/vehicles/"
 const MODELS := {
 	"sedan": "saloon", "sedan_b": "hatch", "sedan_c": "saloon", "sedan_d": "suv", "sedan_e": "hatch",
@@ -59,11 +60,14 @@ static func finish(name: String, colour: Color, roughness: float, metallic: floa
 
 static func apply(map, tile: String, parts: Array, at: Vector3, side: float, shadows: bool) -> void:
 	var paint := "carpaint"
+	var body: StaticBody3D
 	for part: Dictionary in parts:
 		# The hidden box is what stops bullets; it also says what colour the car is.
 		if part.get("hidden", false):
 			paint = str(part["color"])
 			map.spawn(part, at + map.vec(part["at"]), side, shadows)
+			if part.get("group", "") == "low_cover":
+				body = map.host.get_child(map.host.get_child_count() - 1) as StaticBody3D
 	for piece: Array in pieces(MODELS[tile]):
 		var root := Node3D.new()
 		map.attach(root, Vector3(at.x * side, at.y, at.z), map.art)
@@ -77,3 +81,5 @@ static func apply(map, tile: String, parts: Array, at: Vector3, side: float, sha
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mesh)
 		map.fusable.append(mesh)
+		if piece[0] == "glass" and body != null:
+			Breakables.mark(map.host, body, {"kind": "car", "glass": piece[1], "art": map.art, "position": Vector3(at.x * side, at.y, at.z)})

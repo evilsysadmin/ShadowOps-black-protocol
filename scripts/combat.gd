@@ -6,6 +6,7 @@ const FieldHud = preload("res://scripts/field_hud_style.gd")
 const Earshot = preload("res://scripts/noise.gd")
 const Effects = preload("res://scripts/effects.gd")
 const BreakableLamps = preload("res://scripts/breakable_lamps.gd")
+const Breakables = preload("res://scripts/breakables.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const Gear = preload("res://scripts/gear.gd")
 const Inventory = preload("res://scripts/inventory.gd")
@@ -1056,6 +1057,7 @@ func fire() -> void:
 		else:
 			var solid := target is StaticBody3D and not target.has_meta("no_marks")
 			Impacts.surface(agent.get_parent(), position_hit, impact.get("normal", Vector3.UP), solid)
+			Breakables.hit(agent.get_parent() as Node3D, target, position_hit)
 			agent.call("play_cue", "impact", clampf(1.0 - muzzle.distance_to(position_hit) / 40.0, 0.25, 0.8))
 	# Nothing in the way and within reach: the glass goes.
 	if not lamp.is_empty() and muzzle.distance_to(lamp["point"]) <= reach and (impact.is_empty() or muzzle.distance_to(impact.get("position")) >= muzzle.distance_to(lamp["point"]) - 0.2):

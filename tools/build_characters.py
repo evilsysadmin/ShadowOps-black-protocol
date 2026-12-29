@@ -682,8 +682,14 @@ def fatigues():
         at = reach(thigh, (side * 0.5, -0.215, 0.0), (-side, 0, 0))
         box("CargoPocket" + tag, (at[0] + side * 0.008, -0.215, at[2]), (0.030, 0.140, 0.100), "trousers", 0.012)
         box("CargoFlap" + tag, (at[0] + side * 0.014, -0.150, at[2]), (0.030, 0.030, 0.108), "trousers", 0.009)
-        knee = reach(shin, (0.0, -0.014, -0.5), (0, 0, 1))
-        sculpt([ellipsoid((knee[0], -0.014, knee[2] - 0.006), (0.050, 0.064, 0.024))], "KneeCap" + tag, "pouch", 0.004, 2, 260)
+        # A pad moulded round the front of the knee, with a hard cap on it.
+        knee = reach(shin, (0.0, -0.030, -0.5), (0, 0, 1))
+        front = knee[2]
+        shell("KneeCap" + tag, shin, "pouch",
+              [((0, -0.096, 0), (0, 1, 0)), ((0, -0.004, 0), (0, -1, 0)), ((0, 0, front + 0.052), (0, 0, -1))],
+              0.006, 0.007)
+        boss = sculpt([ellipsoid((knee[0], -0.040, front - 0.010), (0.034, 0.040, 0.012))], "boss", "pouch", 0.003, 1, 180)
+        merge("KneeCap" + tag, [bpy.data.objects["KneeCap" + tag], boss])
         hoop("KneeStrap" + tag, shin, (-0.038, -0.058), "leather", 0.004, 28)
         # Tall lace-up boot: shaft on the shin, foot and a thick sole.
         boot = [loft([(0.090, 0.058, 0.060, 0.004), (0.010, 0.056, 0.058, 0.004), (-0.050, 0.058, 0.064, 0.0)]),
@@ -1158,7 +1164,7 @@ def suit_body(body):
         # a band of anatomy with a hole at the fork.
         bpy.data.objects.remove(bpy.data.objects["PelvisF"])
         seat = [(height, wide, (back - front) / 2, (back + front) / 2) for height, wide, front, back in (
-            (0.060, 0.108, -0.092, 0.070), (-0.020, 0.122, -0.100, 0.082), (-0.070, 0.140, -0.096, 0.078),
+            (0.060, 0.108, -0.092, 0.070), (-0.020, 0.128, -0.100, 0.082), (-0.070, 0.148, -0.096, 0.078),
             (-0.125, 0.085, -0.074, 0.054))]
         sculpt([loft(seat)], "PelvisF", "trousers", 0.006, 4, 700)
     jacket = tailored_jacket(body, "Chest" + f)

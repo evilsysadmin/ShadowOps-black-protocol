@@ -102,10 +102,15 @@ var sway_part := 0.0
 var kick_at := Vector3.ZERO
 # Climbing through a window: a set path, with no say from the keys until over.
 const VAULT_RISE := 0.95
+# Legs drawn up clear this much of the obstacle by themselves.
+const VAULT_TUCK := 0.38
+const VAULT_LOWEST := 0.35
 var vault_elapsed := -1.0
 var vault_length := 1.0
 var vault_from := Vector3.ZERO
 var vault_to := Vector3.ZERO
+# How high he has to lift himself for what is in the way.
+var vault_rise := 0.0
 # H puts the weapon away or brings it out; raising the sights always brings it out.
 var weapon_drawn := false
 var aiming := false
@@ -167,6 +172,8 @@ var dash_body: StaticBody3D
 var dash_normal := Vector3.ZERO
 var dash_left := 0.0
 var dash_seen := false
+# Whether there is anywhere to come down over what he is behind.
+var over_seen := false
 var dash_check := 0.0
 const BACK_OFF_SECONDS := 0.18
 # A blow to the body: for a moment he is slower and his sights wander.
@@ -1070,7 +1077,10 @@ func update_cover() -> void:
 			if dash_check <= 0.0:
 				dash_check = 0.15
 				dash_seen = not dash_target().is_empty()
-			var hint := "IN COVER | RMB lean out · LMB blind fire · " if cover_tall else "IN COVER | RMB aim · LMB blind fire · Space over · "
+				over_seen = not cover_tall and over_spot() != Vector3.INF
+			var hint := "IN COVER | RMB lean out · LMB blind fire · " if cover_tall else "IN COVER | RMB aim · LMB blind fire · "
+			if over_seen:
+				hint += "Space over · "
 			hint += "Shift dash across · C exit" if dash_seen else "C exit"
 			var short := "IN COVER · run to dash" if dash_seen else "IN COVER"
 			cover_label.text = short if TouchControls.active else hint
@@ -1504,21 +1514,47 @@ func vault(to: Vector3, seconds: float) -> bool:
 	vault_to = to
 	vault_length = maxf(seconds, 0.1)
 	vault_elapsed = 0.0
+	measure_vault()
 	velocity = Vector3.ZERO
 	aiming = false
 	act_openly(seconds)
 	play_cue("step1", 0.6)
 	return true
 
+# Finds how high the thing in the way stands and where a hand goes on it: the
+# near edge of whatever is highest between here and there.
+func measure_vault() -> void:
+	var tops: Array[Vector3] = []
+	var highest := 0.0
+	var space := get_world_3d().direct_space_state
+	for step in range(1, 12):
+		var at := vault_from.lerp(vault_to, step / 12.0)
+		var query := PhysicsRayQueryParameters3D.create(Vector3(at.x, vault_from.y + 1.45, at.z), Vector3(at.x, vault_from.y + 0.1, at.z))
+		query.exclude = [get_rid()]
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			tops.append(hit["position"])
+			highest = maxf(highest, (hit["position"] as Vector3).y - vault_from.y)
+	vault_rise = clampf(highest - VAULT_TUCK, VAULT_LOWEST, VAULT_RISE)
+	model.vault_hand = Vector3.INF
+	for top in tops:
+		if top.y - vault_from.y >= highest - 0.08:
+			var along := (vault_to - vault_from).normalized()
+			# The left hand, a little out to its own side of the line he takes.
+			model.vault_hand = top + along * 0.08 - along.cross(Vector3.UP).normalized() * 0.24
+			break
+
 func advance_vault(delta: float) -> void:
 	if not vaulting():
 		return
 	vault_elapsed += delta
 	var along := clampf(vault_elapsed / vault_length, 0.0, 1.0)
-	global_position = vault_from.lerp(vault_to, smoothstep(0.0, 1.0, along)) + Vector3(0, sin(PI * along) * VAULT_RISE, 0)
+	# Up quickly and held there while he is over it.
+	global_position = vault_from.lerp(vault_to, smoothstep(0.0, 1.0, along)) + Vector3(0, pow(maxf(0.0, sin(PI * along)), 0.6) * vault_rise, 0)
 	var heading := transform.basis.inverse() * (vault_to - vault_from)
 	model.rotation.y = lerp_angle(model.rotation.y, atan2(-heading.x, -heading.z), 1.0 - exp(-14.0 * delta))
 	act_openly(0.3)
+	model.vault_phase = along if along < 1.0 else -1.0
 	model.animate_pose(delta, 0.0, true, false, false, Vector2.ZERO, false, Vector2.ZERO, 0.0)
 	place_view(global_position)
 	if along >= 1.0:

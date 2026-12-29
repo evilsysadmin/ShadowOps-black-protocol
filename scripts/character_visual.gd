@@ -84,6 +84,9 @@ const DRAW_SECONDS := 0.36
 # Where the grip disappears into the jacket, in torso space.
 const HOLSTER_AT := Vector3(-0.15, 0.38, -0.115)
 var shot_pose := 0.0
+# Going over something: how far along (-1 when not) and where the hand rests.
+var vault_phase := -1.0
+var vault_hand := Vector3.INF
 var reload_pose := 0.0
 var reload_visual_progress := 0.0
 var impact_pose := 0.0
@@ -2001,6 +2004,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	var drop := (0.075 - 0.025 * run_blend) * gait_weight * (1.0 - stance)
 	hips.position.y = lerpf(HIP_HEIGHT - drop, CROUCH_HIP_HEIGHT, stance) + bob + sin(idle_phase) * idle_weight * 0.004
 	# Weight shifts over the supporting foot; stays in collider envelope.
+	hips.rotation.z = 0.0
 	hips.position.x = -cos(phase - PI * duty) * gait_weight * lerpf(0.026, 0.012, airborne) * free_upper * (1.0 - stance * 0.55)
 	var lean := (lerpf(0.035, 0.20, clampf((speed - 1.5) / 4.0, 0.0, 1.0)) + 0.05 * run_blend) * gait_weight
 	lean = lerpf(lean, (RunCycle.LEAN + RunCycle.LEAN_PULSE * wave) * gait_weight, sprinting)
@@ -2191,6 +2195,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 			elbows[i].rotation.x = lerpf(elbows[i].rotation.x, 0.7, surrender_blend)
 	hold_with_support_hand()
 	cover_pose()
+	vault_pose()
 	baton_pose(blend)
 	act_reload()
 	if reloading or not drawn:
@@ -2226,6 +2231,33 @@ func cover_pose() -> void:
 		var level := Basis((-out).cross(-top), -out, -top)
 		var local := elbows[1].global_basis.orthonormalized().inverse() * level
 		held_prop.basis = Basis(held_prop.basis.get_rotation_quaternion().slerp(local.get_rotation_quaternion(), blind_blend))
+
+# Over the top on one hand: hips tipped toward it, both legs drawn up and swung
+# out the other side, the free arm out for balance.
+func vault_pose() -> void:
+	if vault_phase < 0.0 or shoulders.size() < 2 or thighs.size() < 2:
+		return
+	var up := smoothstep(0.0, 0.25, vault_phase) * (1.0 - smoothstep(0.72, 1.0, vault_phase))
+	hips.rotation.z = 0.55 * up
+	hips.position.y = lerpf(hips.position.y, HIP_HEIGHT * 0.84, up)
+	torso.rotation.x = lerpf(torso.rotation.x, -0.78, up)
+	torso.rotation.z = lerpf(torso.rotation.z, 0.12, up)
+	head.rotation.x = lerpf(head.rotation.x, 0.62, up)
+	head.rotation.z = lerpf(head.rotation.z, -0.55, up)
+	for i in 2:
+		# The far leg trails the near one a touch.
+		thighs[i].rotation.x = lerpf(thighs[i].rotation.x, 1.75 if i == 1 else 1.45, up)
+		thighs[i].rotation.z = lerpf(thighs[i].rotation.z, 0.48 if i == 1 else 0.30, up)
+		knees[i].rotation.x = lerpf(knees[i].rotation.x, -1.90 if i == 1 else -2.15, up)
+		ankles[i].rotation.x = lerpf(ankles[i].rotation.x, 0.25, up)
+	shoulders[1].rotation.x = lerpf(shoulders[1].rotation.x, 0.55, up)
+	shoulders[1].rotation.z = lerpf(shoulders[1].rotation.z, 0.55, up)
+	elbows[1].rotation.x = lerpf(elbows[1].rotation.x, 0.45, up)
+	if vault_hand.is_finite():
+		# Planted until he is past it, and let go as he drops.
+		var held := smoothstep(0.0, 0.18, vault_phase) * (1.0 - smoothstep(0.58, 0.80, vault_phase))
+		if held > 0.01:
+			solve_arm(0, torso.global_transform.affine_inverse() * vault_hand, Vector3(-1.0, 0.2, 0.4), held)
 
 # Where a hand is in the world.
 func palm(side: int) -> Vector3:

@@ -34,7 +34,7 @@ COLORS = {
     "scarf": (0.36, 0.12, 0.09), "stitch": (0.20, 0.25, 0.34),
     "armor": (0.10, 0.11, 0.09), "pouch": (0.12, 0.13, 0.10), "helmet": (0.11, 0.13, 0.09),
     "mask": (0.05, 0.052, 0.055), "glove": (0.055, 0.050, 0.045), "lens": (0.04, 0.07, 0.09),
-    "brass": (0.55, 0.42, 0.16), "ghillie": (0.25, 0.23, 0.12), "olive": (0.19, 0.23, 0.11),
+    "brass": (0.55, 0.42, 0.16), "band": (0.62, 0.10, 0.09), "ghillie": (0.25, 0.23, 0.12), "olive": (0.19, 0.23, 0.11),
     "warhead": (0.30, 0.22, 0.10), "sclera": (0.55, 0.50, 0.47), "iris": (0.10, 0.07, 0.05),
 }
 
@@ -420,7 +420,7 @@ def export(name):
 # for fighting men: a fuller, straight-waisted body, and gear that is shaped from
 # that body so it wraps it instead of standing off it.
 
-def shell(name, source, mat, planes, lift, thickness, drop=None):
+def shell(name, source, mat, planes, lift, thickness, drop=None, cuts=()):
     """A layer of kit peeled off a sculpted surface: cut to an outline by planes
     (point, normal: the side the normal points to is kept), lifted and given depth."""
     bm = bmesh.new()
@@ -429,6 +429,11 @@ def shell(name, source, mat, planes, lift, thickness, drop=None):
         geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=to_blender(point),
                                plane_no=to_blender(normal).normalized(), clear_inner=True)
+    # Cut along an opening's sides first, or whole faces go and its edge is a saw.
+    for point, normal in cuts:
+        geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=to_blender(point),
+                               plane_no=to_blender(normal).normalized())
     if drop is not None:
         gone = []
         for f in bm.faces:
@@ -671,12 +676,25 @@ def plate_carrier(chest):
                             [((side * 0.070, 0, 0), (side, 0, 0)), ((side * 0.132, 0, 0), (-side, 0, 0)),
                              ((0, 0.485, 0), (0, 1, 0))], 0.012, 0.012))
     carrier = merge("Carrier", plates + [cummerbund] + straps)
+    # Rank: a stripe lying across each shoulder strap; a sergeant wears two.
+    for index, low in enumerate((0.548, 0.522)):
+        merge("RankBar%d" % (index + 1), [shell("r", chest, "brass",
+              [((side * 0.078, 0, 0), (side, 0, 0)), ((side * 0.124, 0, 0), (-side, 0, 0)),
+               ((0, low, 0), (0, 1, 0)), ((0, low + 0.016, 0), (0, -1, 0))], 0.0255, 0.004) for side in (-1, 1)])
     pouches = []
     for x in (-0.095, 0.0, 0.095):
         z = surface_z(carrier, x, 0.255)
         pouches.append(box("p", (x, 0.245, z - 0.020), (0.082, 0.128, 0.046), "pouch", 0.012))
         pouches.append(box("f", (x, 0.306, z - 0.026), (0.086, 0.030, 0.052), "pouch", 0.008))
         pouches.append(box("m", (x, 0.330, z - 0.018), (0.050, 0.030, 0.022), "leather", 0.004))
+        # A snap on each flap and the pull tab under it.
+        pouches.append(box("k", (x, 0.300, z - 0.053), (0.016, 0.012, 0.006), "metal", 0.002))
+        pouches.append(box("t", (x, 0.213, z - 0.045), (0.018, 0.044, 0.006), "leather", 0.002))
+    # Buckles on the shoulder straps and a zip down the middle of the plate.
+    for side in (-1, 1):
+        at = surface_z(carrier, side * 0.101, 0.470)
+        pouches.append(box("u", (side * 0.101, 0.470, at - 0.006), (0.040, 0.022, 0.010), "leather", 0.003))
+        pouches.append(box("u2", (side * 0.101, 0.470, at - 0.012), (0.018, 0.012, 0.006), "metal", 0.002))
     z = surface_z(carrier, 0.0, 0.43)
     pouches.append(box("a", (0.0, 0.420, z - 0.014), (0.170, 0.085, 0.030), "pouch", 0.012))
     for side in (-1, 1):
@@ -742,7 +760,15 @@ def headgear(face):
     # Balaclavas: each head's own shape, with a slot left for the eyes.
     slot = lambda x, y, z: abs(x) < 0.058 and 0.004 < y < 0.044 and z < -0.045
     for variant in range(4):
-        shell("Balaclava%d" % variant, bpy.data.objects["Head%d" % variant], "mask", [((0, -0.200, 0), (0, 1, 0))], 0.0042, 0.0, drop=slot)
+        mask = shell("Balaclava%d" % variant, bpy.data.objects["Head%d" % variant], "mask", [((0, -0.200, 0), (0, 1, 0))], 0.0042, 0.0, drop=slot,
+              cuts=[((-0.058, 0, 0), (1, 0, 0)), ((0.058, 0, 0), (1, 0, 0)), ((0, 0.004, 0), (0, 1, 0)), ((0, 0.044, 0), (0, 1, 0))])
+        drape(mask)
+        # A rolled hem round the eyes, so it reads as something he pulled on.
+        hem = shell("h", bpy.data.objects["Head%d" % variant], "armor",
+                    [((-0.063, 0, 0), (1, 0, 0)), ((0.063, 0, 0), (-1, 0, 0)), ((0, -0.001, 0), (0, 1, 0)), ((0, 0.049, 0), (0, -1, 0)), ((0, 0, -0.045), (0, 0, -1))],
+                    0.0052, 0.003, drop=slot,
+                    cuts=[((-0.058, 0, 0), (1, 0, 0)), ((0.058, 0, 0), (1, 0, 0)), ((0, 0.004, 0), (0, 1, 0)), ((0, 0.044, 0), (0, 1, 0))])
+        merge("Balaclava%d" % variant, [mask, hem])
     # Goggles: a dark wrap-round lens in a frame, with the strap under the helmet.
     wrap = bmesh.new()
     bmesh.ops.create_icosphere(wrap, subdivisions=4, radius=1.0)
@@ -757,15 +783,51 @@ def headgear(face):
     band("GoggleStrap", [(0.032, 0.110, 0.122, 0.008), (0.010, 0.109, 0.121, 0.008)], "leather", 40, gap=2.0)
 
 
+def drape(mask):
+    """Cloth stretches over a face: below the eyes it bridges from nose to chin
+    instead of dipping into every hollow, or it reads as paint."""
+    low, high, step = -0.110, -0.004, 0.006
+    rows = int((high - low) / step) + 1
+    front = [None] * rows
+    for v in mask.data.vertices:
+        x, y, z = v.co.x, v.co.z, -v.co.y
+        row = int(round((y - low) / step))
+        if 0 <= row < rows and abs(x) < 0.014 and z < -0.03:
+            front[row] = z if front[row] is None else min(front[row], z)
+    seen = [i for i, z in enumerate(front) if z is not None]
+    for a, b in zip(seen, seen[1:]):
+        for i in range(a + 1, b):
+            front[i] = front[a] + (front[b] - front[a]) * (i - a) / (b - a)
+    known = [(i, z) for i, z in enumerate(front) if z is not None]
+    hull = []
+    for i, z in known:
+        while len(hull) > 1 and (hull[-1][1] - hull[-2][1]) * (i - hull[-2][0]) >= (z - hull[-2][1]) * (hull[-1][0] - hull[-2][0]):
+            hull.pop()
+        hull.append((i, z))
+    taut = {}
+    for (a, za), (b, zb) in zip(hull, hull[1:]):
+        for i, z in known:
+            if a <= i <= b:
+                taut[i] = za + (zb - za) * (i - a) / (b - a) - z
+    for v in mask.data.vertices:
+        x, y, z = v.co.x, v.co.z, -v.co.y
+        row = int(round((y - low) / step))
+        if row in taut and z < -0.03:
+            v.co.y -= taut[row] * max(0.0, 1.0 - (abs(x) / 0.050) ** 2)
+    mask.data.update()
+
+
 def patrol_cap(face):
     """A soft peaked cap peeled off the skull, so it sits on the head instead of hovering."""
-    crown = shell("TacCap", face, "cap", [((0, 0.062, 0), (0, 1, 0.20))], 0.0075, 0.006,
-                  drop=lambda x, y, z: y < 0.035)
-    peak = sculpt([ellipsoid((0, 0.079, -0.112), (0.062, 0.006, 0.050))], "TacBrim", "leather", 0.0028, 1, 300)
+    crown = shell("TacCap", face, "cap", [((0, 0.052, 0), (0, 1, 0.20))], 0.0075, 0.006,
+                  drop=lambda x, y, z: y < 0.030)
+    peak = sculpt([ellipsoid((0, 0.077, -0.112), (0.064, 0.009, 0.050))], "TacBrim", "cap", 0.0028, 1, 300)
     for v in peak.data.vertices:
         gx, gz = v.co.x, -v.co.y
         v.co.z -= max(0.0, -gz - 0.10) * 0.30 + gx * gx * 2.2
     peak.data.update()
+    # A sergeant's band, peeled off the same skull as the cap so it lies on it.
+    shell("CapBand", face, "band", [((0, 0.054, 0), (0, 1, 0.20)), ((0, 0.072, 0), (0, -1, -0.20))], 0.0140, 0.004)
     front = surface_z(crown, 0.0, 0.108)
     box("TacCapBadge", (0.0, 0.108, front - 0.002), (0.022, 0.024, 0.005), "metal", 0.004, tilt=-0.35)
 

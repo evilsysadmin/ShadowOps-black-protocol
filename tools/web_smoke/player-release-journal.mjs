@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'rank-caution',kind:'improvement',text:'Los rivales se cubren según veteranía: el novato se expone; veteranos y policías se atrincheran; SWAT y ejército avanzan.'},
  {id:'cover-blind-fire',kind:'new',text:'En cobertura te pegas de lado al parapeto y, con clic sin apuntar, disparas a ciegas por encima sin levantarte.'},
  {id:'joints-less-padded',kind:'improvement',text:'Codos, hombros y antebrazos de los personajes se ven más continuos, con menos escalones y sombras raras.'},
  {id:'changing-weather',kind:'new',text:'El tiempo cambia en cada misión: noches secas, con llovizna o con lluvia, y las farolas acompañan.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'smooth-edges-on-light-graphics',kind:'new',text:'Modo intermedio en opciones: con gráficos ligeros activa «Smooth edges» para quitar dientes de sierra sin volver a la calidad completa.'},
  {id:'investigating-guards-stand-still',kind:'fix',text:'Un guardia que va a mirar un ruido ya no da vueltas: observa el sitio y echa vistazos a los lados. El señuelo te deja su espalda.'},
  {id:'knockout-in-the-dark',kind:'fix',text:'A oscuras ya se puede noquear por la espalda: el guardia "veía" tu sombra al pegarte a él y se giraba.'},
- {id:'knockout-at-his-back',kind:'fix',text:'Pegado a la espalda de un guardia ya sale "Knock out": antes te veía aunque estuviera mirando al otro lado.'},
 ]);

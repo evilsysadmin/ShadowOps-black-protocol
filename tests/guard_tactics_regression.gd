@@ -89,8 +89,17 @@ func check_ranks() -> void:
 	check(float(rookie["notice"]) < float(regular["notice"]) and float(regular["notice"]) < float(veteran["notice"]), "seniority sharpens the eye")
 	check(float(rookie["react"]) > float(regular["react"]) and float(regular["react"]) > float(veteran["react"]), "seniority speeds the reaction")
 	check(float(rookie["interval"]) == 0.9 and float(regular["interval"]) == 0.9 and float(veteran["interval"]) == 1.0, "juniors keep the trigger busy standing their ground")
-	check(float(rookie["hold"]) > float(regular["hold"]) and float(regular["hold"]) > float(veteran["hold"]), "seniority shortens the hiding")
-	check(not bool(rookie["approach"]) and bool(veteran["approach"]) and bool(sergeant["rally"]) and not bool(veteran["rally"]), "only veterans go to look and only sergeants rally")
+	check(float(rookie["hold"]) < float(regular["hold"]) and float(regular["hold"]) < float(veteran["hold"]), "seniority lengthens the hiding")
+	check(int(rookie["peeks"]) > int(regular["peeks"]) and int(regular["peeks"]) > int(veteran["peeks"]), "and fewer looks out from behind it")
+	check(bool(rookie["approach"]) and not bool(veteran["approach"]) and not bool(sergeant["approach"]) and bool(sergeant["rally"]) and not bool(veteran["rally"]), "rookies go to look, old hands stay put and only sergeants rally")
+	var cop := Rank.posture(rookie, "police")
+	check(not bool(cop["approach"]) and not bool(cop["advances"]) and int(cop["peeks"]) == 1, "even a green policeman holds and leaves it to SWAT")
+	for kind: String in ["swat", "soldier", "gunner", "juggernaut"]:
+		var assault := Rank.posture(veteran, kind)
+		check(bool(assault["approach"]) and bool(assault["advances"]) and bool(assault["flanks"]) and bool(assault["bounds"]), "%s come forward" % kind)
+	check(Rank.posture(veteran, "patrol") == veteran, "plain security keep to their rank")
+	for voice: String in ["police", "regular", "veteran", "sergeant"]:
+		check(Voice.line(voice, "dug_in", 7, 0) != "", "%s says why he is staying put" % voice)
 
 func check_voice() -> void:
 	for rank in Rank.ORDER:
@@ -604,7 +613,7 @@ func check_arena() -> void:
 		var now := Vector2(start.x - agent.global_position.x, start.z - agent.global_position.z).normalized()
 		var then := Vector2(around["cover"].x - agent.global_position.x, around["cover"].z - agent.global_position.z).normalized()
 		check(absf(now.cross(then)) >= Cover.FLANK_ANGLE, "a flank is a different angle on the threat")
-	check(bool(Rank.profile("veteran")["flanks"]) and not bool(Rank.profile("regular")["flanks"]), "only veterans and sergeants flank")
+	check(not bool(Rank.profile("veteran")["flanks"]) and bool(Rank.posture(Rank.profile("veteran"), "swat")["flanks"]), "security do not flank; SWAT do")
 	wing.free()
 	# Under fire a guard looks across the room, so he does not crouch in plain view of someone 15 m off.
 	var watcher := add_guard(arena, "Watcher", "regular", Vector3(10.0, 0.05, 6.0))
@@ -667,6 +676,34 @@ func check_arena() -> void:
 	check(int(calm.get("blind_shots")) == 0, "a regular keeps his head down")
 	calm.free()
 
+	# Old hands sit side-on to low cover; a rookie only turns to it to stick
+	# the gun over the top.
+	var sill := Vector3(300.0, 0.0, 300.0)
+	box(arena, Vector3(2.0, 1.0, 0.4), sill + Vector3(0, 0.5, 0))
+	for rank: String in ["veteran", "rookie"]:
+		var man := add_guard(arena, "Sill" + rank, rank, sill + Vector3(0, 0.05, 0.75))
+		man.set_physics_process(false)
+		man.set("facing", Vector3.FORWARD)
+		man.rotation.y = 0.0
+		man.set("threat", sill + Vector3(0, 0, -8.0))
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var rig: Node3D = man.get("body")
+		check((man.call("cover_way") as Vector3).dot(Vector3.FORWARD) > 0.95, "he feels the cover in front of him")
+		for i in 40:
+			man.call("press_into_cover", 0.05, true, false)
+		var veteran := rank == "veteran"
+		check(bool(rig.get("cover_armed")) == veteran and (absf(rig.rotation.y) > 1.0) == veteran, "%s sits %s" % [rank, "side-on" if veteran else "facing it"])
+		man.set("blind_left", 1)
+		man.set("blind_clock", 0.1)
+		man.call("press_into_cover", 0.05, true, false)
+		check(bool(rig.get("cover_armed")) and bool(rig.get("blind_firing")), "%s lifts the gun over before firing blind" % rank)
+		man.set("blind_left", 0)
+		man.call("press_into_cover", 0.05, false, false)
+		check(not bool(rig.get("cover_armed")) and not bool(rig.get("blind_firing")), "and lets go of the cover when he stands")
+		man.free()
+	check(float(Rank.profile("rookie")["duck_at"]) < float(Rank.profile("veteran")["duck_at"]), "a rookie stays up longer after his shots")
+
 	# After the alarm the whole site is on edge.
 	var edgy := add_guard(arena, "Edgy", "regular", start)
 	check(is_equal_approx(float(edgy.call("on_edge")), 1.0), "before any alarm guards are at normal sharpness")
@@ -727,7 +764,7 @@ func check_arena() -> void:
 	check(int(mission.get("calls")) == 0 and not doomed.radioed, "a guard put down mid-call never gets backup out")
 	doomed.free()
 
-	# Gunfire he only hears: no running to it. A rookie waits; a veteran goes to look.
+	# Gunfire he only hears: no running to it. A rookie goes to look; a veteran stays put.
 	agent.global_position = Vector3(0, 0.05, -6.0)
 	var rookie := add_guard(arena, "Rookie", "rookie", Vector3(-3.2, 0.05, 5.0))
 	var veteran := add_guard(arena, "Veteran", "veteran", Vector3(3.2, 0.05, 5.0))
@@ -736,16 +773,16 @@ func check_arena() -> void:
 	check(int(rookie.get("state")) == Guard.GuardState.COVER and int(veteran.get("state")) == Guard.GuardState.COVER, "gunfire sends them to cover, not toward it")
 	check(not rookie.ever_alerted and not veteran.ever_alerted, "a shot heard is not a sighting")
 	check(rookie.speech.text != "" and veteran.speech.text != "" and rookie.speech.text != veteran.speech.text, "each reacts in his own words")
-	drive(veteran, 10.0, func() -> bool: return int(veteran.get("state")) == Guard.GuardState.SEARCH)
-	drive(rookie, 10.0)
-	check(int(veteran.get("state")) == Guard.GuardState.SEARCH or veteran.peeks_done > 0, "a veteran leans out or goes to look")
-	check(int(rookie.get("state")) == Guard.GuardState.COVER, "a rookie keeps his head down and waits")
-	drive(rookie, 4.0, func() -> bool: return rookie.ducked)
-	var box := rookie.hitbox.shape as CapsuleShape3D
-	check(rookie.ducked and box.height < 1.4, "ducked behind cover he is a smaller target, not a standing one")
-	check(rookie.call("zone_at", rookie.global_position + Vector3(0, 1.15, 0)) == preload("res://scripts/hit_zones.gd").Zone.HEAD, "a round at the top of a ducked man is a head shot")
-	drive(rookie, 14.0, func() -> bool: return int(rookie.get("state")) != Guard.GuardState.COVER)
-	check(int(rookie.get("state")) != Guard.GuardState.COVER, "but not for ever")
+	drive(rookie, 10.0, func() -> bool: return int(rookie.get("state")) == Guard.GuardState.SEARCH or rookie.peeks_done > 0)
+	drive(veteran, 10.0)
+	check(int(rookie.get("state")) == Guard.GuardState.SEARCH or rookie.peeks_done > 0, "a rookie leans out or goes to look")
+	check(int(veteran.get("state")) == Guard.GuardState.COVER and veteran.peeks_done == 0, "a veteran keeps his head down and waits")
+	drive(veteran, 4.0, func() -> bool: return veteran.ducked)
+	var box := veteran.hitbox.shape as CapsuleShape3D
+	check(veteran.ducked and box.height < 1.4, "ducked behind cover he is a smaller target, not a standing one")
+	check(veteran.call("zone_at", veteran.global_position + Vector3(0, 1.15, 0)) == preload("res://scripts/hit_zones.gd").Zone.HEAD, "a round at the top of a ducked man is a head shot")
+	drive(veteran, 30.0, func() -> bool: return int(veteran.get("state")) != Guard.GuardState.COVER)
+	check(int(veteran.get("state")) != Guard.GuardState.COVER, "but not for ever")
 
 	# A uniform gets the agent past them, but not under a senior man's nose.
 	var stranger := arena.get_node("Agent") as CharacterBody3D

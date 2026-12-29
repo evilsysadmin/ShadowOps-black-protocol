@@ -161,6 +161,8 @@ var gesture_before_phone := ""
 # He heard a shot, or was shot and lived: something he can tell the police.
 var knows_gunfire := false
 const COVER_LIMIT := 25.0
+# A man who will not go out after him stays behind his cover this much longer.
+const DUG_IN_LIMIT := 45.0
 # How far a man standing in the light is made out: by a guard fighting, hunting
 # or going about his round. In shadow the second set applies.
 const SIGHT_FIGHT := 30.0
@@ -192,6 +194,11 @@ const UNSEEN_PATIENCE := 12.0
 const COVER_FIRE_INTERVAL := 1.25
 # Caught in the open behind his cover: this long before he moves.
 const EXPOSED_LIMIT := 1.2
+# How close the cover has to be to lean on, and the arm goes up this long before
+# a blind shot.
+const PRESS_REACH := 1.1
+const PRESS_TURN := 1.25
+const BLIND_LIFT := 0.3
 const PEEK_LOOK := 0.7
 const COVER_WIDEN := 1.6
 var state: GuardState = GuardState.PATROL
@@ -332,6 +339,7 @@ func _ready() -> void:
 		var dice := RandomNumberGenerator.new()
 		dice.randomize()
 		profile = GuardRank.individual(rank, dice)
+	profile = GuardRank.posture(profile, kind)
 	# Issued army kit and plate carry the full distance; a beat guard's pistol does not.
 	var armed := spec.has("weapon") or kind == "heavy"
 	gun_reach = float(spec.get("reach", GuardFire.REACH if armed else float(profile["reach"])))
@@ -425,6 +433,8 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		speech.visible = false
 		body.choking = true
+		body.rotation.y = 0.0
+		body.cover_armed = false
 		body.animate_pose(delta, 0.0, false, false)
 		return
 	body.choking = false
@@ -490,9 +500,12 @@ func _physics_process(delta: float) -> void:
 	body.scan = move_toward(body.scan, scan_target(), delta * 3.0)
 	var ducking := state == GuardState.COVER and tactic == Tactic.HOLD and not weapon_up and not open_cover
 	set_ducked(ducking)
+	press_into_cover(delta, ducking, visible)
 	body.baton_swing = 0.0 if swing < 0.0 else 1.0 - swing / swing_time
 	body.baton_out = baton and phoning <= 0.0 and not disarmed and state in [GuardState.ALERT, GuardState.SEARCH]
-	body.animate_pose(delta, actual_speed, ducking, not baton and startled <= 0.0 and not disarmed and ((state == GuardState.ALERT and visible) or weapon_up or blind_raise > 0.0 or wary() or lining_up))
+	# Leaning on cover the gun stays by his chest; only a blind shot moves it.
+	var aiming := not baton and startled <= 0.0 and not disarmed and ((state == GuardState.ALERT and visible) or weapon_up or lining_up or not body.cover_armed and (blind_raise > 0.0 or wary()))
+	body.animate_pose(delta, actual_speed, ducking, aiming, false, Vector2.UP, body.cover_armed)
 	update_status()
 
 # Everything a guard does while not hiding: patrol, notice, search, shoot.
@@ -2024,7 +2037,7 @@ func advance_cover(delta: float, visible: bool) -> void:
 					if not warned:
 						warned = true
 						player.call("play_cue", "warning")
-				if burst_left <= 0 and attack_timer <= 0.45:
+				if burst_left <= 0 and attack_timer <= float(profile["duck_at"]):
 					set_tactic(Tactic.RUN)
 			else:
 				var there := go_to(peek_point, PEEK_PACE, 0.06)
@@ -2033,10 +2046,51 @@ func advance_cover(delta: float, visible: bool) -> void:
 				# A moment to look; nothing there to shoot at, back behind the cover.
 				if (there and tactic_time > PEEK_LOOK) or tactic_time > 4.0:
 					set_tactic(Tactic.RUN)
-	if cover_age > COVER_LIMIT and not keying:
+	if cover_age > (COVER_LIMIT if bool(profile["approach"]) else DUG_IN_LIMIT) and not keying:
 		give_up_cover()
 	if is_instance_valid(status):
 		update_status()
+
+# Which way the cover he is ducked behind lies, or zero if nothing is in reach.
+func cover_way() -> Vector3:
+	var toward := (threat - global_position) * Vector3(1, 0, 1)
+	if toward.length_squared() < 0.01:
+		return Vector3.ZERO
+	var hit := feel(toward.normalized(), 0.6)
+	if hit.is_empty() or hit["collider"] is CharacterBody3D:
+		return Vector3.ZERO
+	var way: Vector3 = -(hit["normal"] as Vector3) * Vector3(1, 0, 1)
+	return way.normalized() if way.length_squared() > 0.25 else Vector3.ZERO
+
+func feel(way: Vector3, height: float) -> Dictionary:
+	var from := global_position + Vector3(0, height, 0)
+	var query := PhysicsRayQueryParameters3D.create(from, from + way * PRESS_REACH)
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+# Ducked behind something he sits side-on to it, facing the end he will lean
+# out of. A rookie only turns to it to stick the gun over the top.
+func press_into_cover(delta: float, ducking: bool, visible: bool) -> void:
+	var way := Vector3.ZERO
+	if ducking and not baton and not disarmed and is_inside_tree() and threat != Vector3.INF:
+		way = cover_way()
+	var coming := blind_left > 0 and blind_clock < BLIND_LIFT and not keying and not visible
+	var over := way != Vector3.ZERO and (blind_raise > 0.0 or coming) and feel(way, 1.45).is_empty()
+	var pressed := way != Vector3.ZERO and (bool(profile["hugs"]) or over)
+	var side := 0.0
+	var yaw := 0.0
+	if pressed:
+		if bool(profile["hugs"]):
+			var right := way.rotated(Vector3.UP, -PI * 0.5)
+			var lean := (peek_point - global_position).dot(right) if peek_point.is_finite() else 0.0
+			side = signf(lean) if absf(lean) > 0.2 else (1.0 if absi(name.hash()) % 2 == 0 else -1.0)
+		yaw = wrapf(atan2(-way.x, -way.z) - rotation.y - side * PRESS_TURN, -PI, PI)
+	body.rotation.y = lerp_angle(body.rotation.y, yaw, 1.0 - exp(-10.0 * delta))
+	body.cover_armed = pressed
+	body.cover_side = side
+	if pressed:
+		body.wall_way = body.global_basis.orthonormalized().inverse() * way
+	body.blind_firing = pressed and over
 
 # A shot over the cover at the last known spot. The streak stops at whatever it
 # hits first, it can only miss, and the sound carries.
@@ -2051,7 +2105,8 @@ func blind_fire(delta: float) -> void:
 	blind_clock = blind_rng.randf_range(1.4, 2.4)
 	blind_raise = 0.5
 	var level := get_parent()
-	var from := muzzle_point()
+	# From the hand held over the top, if that is where the gun is.
+	var from: Vector3 = body.call("palm", 1) + facing * 0.2 if body.blind_firing else muzzle_point()
 	var aim := threat + Vector3(blind_rng.randf_range(-1.8, 1.8), 1.0 + blind_rng.randf_range(-0.3, 0.5), blind_rng.randf_range(-1.8, 1.8))
 	var query := PhysicsRayQueryParameters3D.create(from, aim)
 	query.exclude = [get_rid()]
@@ -2111,14 +2166,19 @@ func end_hold() -> void:
 		return
 	if from_gunfire and not bool(profile["approach"]):
 		# A rookie does not go and look: he waits for somebody senior, for a while.
-		if cover_age < UNSEEN_PATIENCE:
+		if cover_age < UNSEEN_PATIENCE * 2.0:
 			hold_timer = 2.0
-			speak("peek")
+			speak("dug_in")
 		else:
 			give_up_cover()
 		return
 	if peeks_done >= int(profile["peeks"]):
-		give_up_cover()
+		# He has had his look. Going after him is somebody else's job.
+		if not bool(profile["approach"]) and cover_age < DUG_IN_LIMIT:
+			hold_timer = 3.0
+			speak("dug_in")
+		else:
+			give_up_cover()
 		return
 	# Between shots a veteran changes place: round to the side, so the shooter has
 	# two angles to deal with, or up to nearer cover. Never to a spot he cannot

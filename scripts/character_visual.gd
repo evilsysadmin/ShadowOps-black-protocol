@@ -36,6 +36,8 @@ var cover_side := 1.0
 # Where the cover is from him, in his own frame.
 var wall_way := Vector3.FORWARD
 var blind_firing := false
+# Carries a gun in cover without the draw gesture (guards).
+var cover_armed := false
 var blind_blend := 0.0
 var brake_blend := 0.0
 var turn_blend := 0.0
@@ -1926,7 +1928,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 	var reload_act := reload_acting(reload_visual_progress) * reload_pose
 	held_prop.rotation = Vector3(0.0, 0.0, reload_act.w)
 	advance_holster(delta, aiming or reloading or collapsing)
-	held_prop.visible = gun_in_hand() or aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0
+	held_prop.visible = gun_in_hand() or aim_blend > 0.15 or reload_pose > 0.15 or shot_pose > 0.0 or (cover_armed and cover_blend > 0.15)
 	if pistol_node != null:
 		pistol_node.scale = gun_bulk() * (1.0 if long_arm() else lerpf(1.0, AIM_GUN_SCALE, maxf(maxf(aim_blend, reload_pose), drawn_blend * 0.6)))
 	# One phase turn is two steps. Cadence follows actual travel, so a planted
@@ -2159,7 +2161,7 @@ func animate_pose(delta: float, speed: float, crouched: bool, aiming: bool, relo
 func cover_pose() -> void:
 	if shoulders.size() < 2:
 		return
-	var ready := cover_blend * drawn_blend * (1.0 - reload_pose) * (1.0 - blind_blend)
+	var ready := cover_blend * maxf(drawn_blend, 1.0 if cover_armed else 0.0) * (1.0 - reload_pose) * (1.0 - blind_blend)
 	if ready > 0.01:
 		solve_arm(1, shoulders[1].position + Vector3(-0.09, -0.14, -0.22), Vector3(0.4, -1.0, 0.2), ready)
 		solve_arm(0, support_hand_target(), Vector3(-0.7, -0.8, 0.0), ready)

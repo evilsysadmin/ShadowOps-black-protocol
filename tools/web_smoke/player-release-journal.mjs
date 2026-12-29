@@ -1,5 +1,6 @@
 // Reviewed, player-facing Spanish text; stable IDs; newest first.
 export const PLAYER_RELEASE_JOURNAL=Object.freeze([
+ {id:'cover-blind-fire',kind:'new',text:'En cobertura te pegas de lado al parapeto y, con clic sin apuntar, disparas a ciegas por encima sin levantarte.'},
  {id:'joints-less-padded',kind:'improvement',text:'Codos, hombros y antebrazos de los personajes se ven más continuos, con menos escalones y sombras raras.'},
  {id:'changing-weather',kind:'new',text:'El tiempo cambia en cada misión: noches secas, con llovizna o con lluvia, y las farolas acompañan.'},
  {id:'straight-jeans',kind:'improvement',text:'El tipo del menú lleva ahora un vaquero recto y holgado, con bolsillos, costuras y desgaste.'},
@@ -11,5 +12,4 @@ export const PLAYER_RELEASE_JOURNAL=Object.freeze([
  {id:'investigating-guards-stand-still',kind:'fix',text:'Un guardia que va a mirar un ruido ya no da vueltas: observa el sitio y echa vistazos a los lados. El señuelo te deja su espalda.'},
  {id:'knockout-in-the-dark',kind:'fix',text:'A oscuras ya se puede noquear por la espalda: el guardia "veía" tu sombra al pegarte a él y se giraba.'},
  {id:'knockout-at-his-back',kind:'fix',text:'Pegado a la espalda de un guardia ya sale "Knock out": antes te veía aunque estuviera mirando al otro lado.'},
- {id:'menu-elbows',kind:'fix',text:'Portada: arreglados los codos del agente, que salían retorcidos como los de un muñeco.'},
 ]);

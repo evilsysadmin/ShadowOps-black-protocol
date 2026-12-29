@@ -121,14 +121,22 @@ var crouched := false
 var sneak_latched := false
 var stance_label: Label
 var cover_active := false
+# Which way along the cover he faces: +1 to the right as seen from behind.
+var cover_side := 1.0
+var cover_gap := 0.0
 var cover_requested := false
 var cover_normal := Vector3.ZERO
 var cover_body: StaticBody3D
 # C reaches a few steps out and slides him in; pulling back walks him out; Space
 # takes him over the top.
 const COVER_REACH := 2.4
+const COVER_STAND := 0.42
 const COVER_CLOSE := 1.0
-const COVER_STAND := 0.6
+# How far round from facing the wall he turns: nearly side-on, a shoulder to it.
+const COVER_SIDE_ON := 1.25
+# Blind fire goes over anything up to this height, the gun held this far above it.
+const BLIND_OVER := 1.45
+const BLIND_CLEAR := 0.16
 const TUCK_SPEED := 4.6
 const TUCK_SECONDS := 0.8
 const BACK_OFF_SECONDS := 0.18
@@ -715,7 +723,7 @@ func _physics_process(delta: float) -> void:
 	if sneak_latched and Input.is_physical_key_pressed(KEY_SHIFT):
 		sneak_latched = false
 	var captured := TouchControls.engaged()
-	update_stance(controls_enabled and (cover_active and not aiming or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
+	update_stance(controls_enabled and (tuck_left > 0.0 or cover_active and not aiming or ((captured and Input.is_physical_key_pressed(KEY_CTRL)) or sneak_latched)), delta)
 	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not crouched and can_sprint()
 	if field_mode and is_instance_valid(stance_label):
 		refresh_stance(sprint and Vector2(velocity.x, velocity.z).length() > WALK_SPEED * Progress.pace() + 0.2)
@@ -746,6 +754,11 @@ func _physics_process(delta: float) -> void:
 	if tuck != Vector3.ZERO:
 		velocity.x = tuck.x
 		velocity.z = tuck.z
+	elif cover_active and back_off <= 0.0 and cover_gap > 0.02:
+		# Taken from a step off, he closes up until his shoulder is on it.
+		var close := -cover_normal * minf(2.4, cover_gap * 9.0)
+		velocity.x += close.x
+		velocity.z += close.z
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 		air_time += delta
@@ -780,11 +793,17 @@ func _physics_process(delta: float) -> void:
 		var behind := global_transform.basis.inverse() * (haul_at - global_position)
 		if Vector2(behind.x, behind.z).length() > 0.05:
 			model.rotation.y = lerp_angle(model.rotation.y, atan2(-behind.x, -behind.z), 1.0 - exp(-10.0 * delta))
-	elif aiming or hip_left > 0.0:
+	elif aiming or (hip_left > 0.0 and not blind_firing()):
 		model.rotation.y = lerp_angle(model.rotation.y, 0.0, 1.0 - exp(-(32.0 if hip_left > 0.0 else 22.0) * delta))
 	elif cover_active:
 		var local_wall := transform.basis.inverse() * cover_normal
-		model.rotation.y = lerp_angle(model.rotation.y, cover_visual_yaw(local_wall, shoulder), 1.0 - exp(-10.0 * delta))
+		# He faces the way he is edging along, and stays that way when he stops.
+		var along := direction.dot((-cover_normal).rotated(Vector3.UP, -PI * 0.5))
+		if absf(along) > 0.3:
+			cover_side = signf(along)
+		model.cover_side = cover_side
+		model.wall_way = model.global_basis.orthonormalized().inverse() * -cover_normal
+		model.rotation.y = lerp_angle(model.rotation.y, cover_visual_yaw(local_wall, cover_side), 1.0 - exp(-10.0 * delta))
 	elif direction.length_squared() > 0.01:
 		var local_direction := transform.basis.inverse() * direction
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-local_direction.x, -local_direction.z), 1.0 - exp(-18.0 * delta))
@@ -817,7 +836,9 @@ func _physics_process(delta: float) -> void:
 	var local_motion := model.global_transform.basis.inverse() * planar_motion
 	var reloading := is_instance_valid(combat) and bool(combat.call("changing_magazine")) and controls_enabled
 	var reload_progress := float(combat.call("reload_progress")) if reloading else 0.0
-	model.animate_pose(delta, actual_speed, crouched, aiming or hip_left > 0.0, reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
+	# Blind fire keeps him down: only the gun arm goes over the top.
+	model.blind_firing = blind_firing()
+	model.animate_pose(delta, actual_speed, crouched, aiming or (hip_left > 0.0 and not model.blind_firing), reloading, Vector2(local_motion.x, local_motion.z), cover_active, Vector2(planar_motion.x, planar_motion.z), reload_progress)
 	advance_footsteps(actual_speed)
 	place_view(global_position)
 
@@ -841,7 +862,7 @@ static func cover_visual_yaw(local_normal: Vector3, side: float) -> float:
 	var normal := Vector2(local_normal.x, local_normal.z)
 	if normal.length_squared() < 0.001:
 		return 0.0
-	return atan2(normal.x, normal.y) + signf(side) * 0.24
+	return atan2(normal.x, normal.y) - signf(side) * COVER_SIDE_ON
 
 # The camera opens up slightly only during actual sprint movement.
 # Aim always wins, and a blocked sprint does not widen the camera.
@@ -965,7 +986,7 @@ func update_cover() -> void:
 		if not cover_contact():
 			leave_cover()
 		else:
-			cover_label.text = "IN COVER" if TouchControls.active else "IN COVER | Space over · C exit · RMB aim"
+			cover_label.text = "IN COVER" if TouchControls.active else "IN COVER | RMB aim · LMB blind fire · Space over · C exit"
 	elif cover_feedback_remaining <= 0.0:
 		cover_label.text = ""
 
@@ -989,11 +1010,16 @@ func cover_contact() -> bool:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin - cover_normal * 1.05)
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	return hit.get("collider") == cover_body
+	if hit.get("collider") != cover_body:
+		return false
+	cover_gap = maxf(0.0, origin.distance_to(hit["position"]) - COVER_STAND)
+	return true
 
 func settle_into_cover(obstacle: StaticBody3D, normal: Vector3) -> void:
+	cover_side = shoulder
 	cover_body = obstacle
 	cover_normal = normal
+	cover_gap = 0.0
 	cover_active = true
 	back_off = 0.0
 
@@ -1007,7 +1033,7 @@ func advance_tuck(wanted: Vector3, delta: float) -> Vector3:
 		return Vector3.ZERO
 	tuck_left -= delta
 	var gap := (tuck_to - global_position) * Vector3(1, 0, 1)
-	if gap.length() < 0.15 or tuck_left <= 0.0:
+	if gap.length() < 0.07 or tuck_left <= 0.0:
 		tuck_left = 0.0
 		settle_into_cover(tuck_body, tuck_normal)
 		if not cover_contact():
@@ -1042,6 +1068,32 @@ func over_spot() -> Vector3:
 		if space.intersect_shape(room, 1).is_empty():
 			return Vector3(spot.x, (ground["position"] as Vector3).y + 0.02, spot.z)
 	return Vector3.INF
+
+# How high the thing he is behind stands above his feet: the tallest of it
+# straight across from him, since a car rises behind its near panel.
+func cover_height() -> float:
+	if not cover_active or not is_inside_tree():
+		return 0.0
+	var highest := 0.0
+	for depth in [0.12, 0.5, 0.9, 1.3]:
+		var across := global_position - cover_normal * (COVER_STAND + float(depth))
+		var query := PhysicsRayQueryParameters3D.create(across + Vector3(0, 2.4, 0), across + Vector3(0, 0.05, 0))
+		query.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.get("collider") == cover_body:
+			highest = maxf(highest, (hit["position"] as Vector3).y - global_position.y)
+	return highest
+
+# Firing over the top without showing himself.
+func blind_firing() -> bool:
+	if not cover_active or aiming or hip_left <= 0.0:
+		return false
+	var height := cover_height()
+	return height > 0.0 and height <= BLIND_OVER
+
+# Where his rounds leave from.
+func muzzle_height() -> float:
+	return maxf(eye_height(), cover_height() + BLIND_CLEAR) if blind_firing() else eye_height()
 
 func leave_cover() -> void:
 	tuck_left = 0.0

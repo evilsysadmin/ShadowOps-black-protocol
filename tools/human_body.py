@@ -558,12 +558,15 @@ class Body:
                 fit = np.minimum(1.0, (0.066 if woman else 0.070) / wide)
                 vertices[:, (0, 2)] *= (1.0 + (fit - 1.0) * under)[:, None]
             elif stem == "Forearm":
-                vertices = straighten(vertices, 0.038 if woman else 0.045, 0.029 if woman else 0.035, 0.262,
-                                      0.85 * smooth01(down, -0.03, 0.04), (side * 0.004, -0.012))
+                # All the way to the plain tube at the elbow, a hair inside the arm
+                # above, so the two meet without a ledge.
+                vertices = straighten(vertices, 0.034 if woman else 0.042, 0.025 if woman else 0.030, 0.262,
+                                      np.maximum(0.85 * smooth01(down, -0.03, 0.04), 1.0 - smooth01(down, 0.02, 0.09)),
+                                      (side * 0.004, -0.012))
             elif stem == "UpperArm":
                 out_by = ELBOWS[self.sex][0] - SHOULDERS[self.sex][0]
                 # From the joint down: the bare deltoid would stand out of the jacket as a knob.
-                vertices = straighten(vertices, 0.044 if woman else 0.050, 0.037 if woman else 0.046, 0.29,
+                vertices = straighten(vertices, 0.044 if woman else 0.050, 0.035 if woman else 0.043, 0.29,
                                       smooth01(down, -0.010, 0.030), (side * out_by, 0.0))
             elif stem == "Pelvis" or name.startswith("Pelvis"):
                 if woman:
@@ -587,7 +590,7 @@ class Body:
                 vertices = smooth_edge(vertices, index.reshape(faces.shape))
             elif name.startswith("Forearm"):
                 # Its top slips inside the upper arm.
-                vertices[:, (0, 2)] *= (1.0 - 0.07 * smooth01(vertices[:, 1], -0.075, -0.005))[:, None]
+                vertices[:, (0, 2)] *= (1.0 - 0.04 * smooth01(vertices[:, 1], -0.045, 0.000))[:, None]
                 vertices = smooth_edge(vertices, index.reshape(faces.shape))
             elif name.startswith("Thigh"):
                 vertices = smooth_edge(vertices, index.reshape(faces.shape))

@@ -407,29 +407,33 @@ func add_rank(held: String) -> void:
 	var brass := make_material(Color(0.78, 0.60, 0.22))
 	brass.metallic = 0.55
 	brass.roughness = 0.4
-	for side in [-1.0, 1.0]:
-		var bars := 2 if held == "sergeant" else 1
-		for bar in bars:
-			cuboid(kit, Vector3(side * 0.205, 0.585, 0.045 - 0.060 * float(bar)), Vector3(0.085, 0.022, 0.042), brass)
-	# All the brass is one draw.
-	var bars_cut: Array = kit.get_children().map(func(piece: MeshInstance3D) -> Array: return [piece.mesh, piece.transform])
+	# Stripes that lie on the shoulder straps, all the brass in one draw.
+	var meshes := load_authored_meshes()
+	var stripes: Array = []
+	for part: String in (["RankBar1", "RankBar2"] if held == "sergeant" else ["RankBar1"]):
+		var cut: Mesh = meshes[part]
+		stripes.append([cut, Transform3D.IDENTITY])
 	var boards := MeshInstance3D.new()
-	boards.mesh = MeshData.from_arrays(MeshData.merged(bars_cut))
+	boards.mesh = MeshData.from_arrays(MeshData.merged(stripes))
 	boards.material_override = brass
-	for piece in kit.get_children():
-		piece.free()
 	kit.add_child(boards)
 	if held == "sergeant" and not bareheaded:
 		var band := make_material(Color(0.62, 0.10, 0.09))
-		var ring := CylinderMesh.new()
-		ring.top_radius = 0.110
-		ring.bottom_radius = 0.112
-		ring.height = 0.022
-		ring.radial_segments = 20
 		var around := MeshInstance3D.new()
-		around.mesh = ring
+		around.name = "RankBand"
+		if role == "patrol":
+			around.mesh = meshes["CapBand"]
+		else:
+			var ring := CylinderMesh.new()
+			ring.top_radius = 0.110
+			ring.bottom_radius = 0.112
+			ring.height = 0.022
+			ring.radial_segments = 20
+			ring.cap_top = false
+			ring.cap_bottom = false
+			around.mesh = ring
+			around.position = Vector3(0, 0.104, -0.006)
 		around.material_override = band
-		around.position = Vector3(0, 0.104, -0.006)
 		head.add_child(around)
 
 # Pieces of a fighter's kit and the joint each hangs from; a trailing "*" means one per side.
@@ -505,7 +509,7 @@ func dress_fighter(style: Dictionary, cloth: StandardMaterial3D, pants: Standard
 	glass.roughness = 0.06
 	tints["lens"] = glass
 	# Dark, but not so black that the face under it is lost.
-	tints["mask"] = make_material(Color(0.085, 0.088, 0.096) if role == "swat" else Color(0.135, 0.140, 0.105))
+	tints["mask"] = make_material(Color(0.115, 0.12, 0.135) if role == "swat" else Color(0.17, 0.18, 0.125))
 	# Patrol and police work bare-handed.
 	if not role in HELMETED:
 		tints["glove"] = tints["skin"]
@@ -1090,15 +1094,46 @@ static func knitted(source: Mesh, eyes: MeshInstance3D) -> ArrayMesh:
 	var out := SurfaceTool.new()
 	out.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for first in range(0, order.size(), 3):
-		var middle := (points[order[first]] + points[order[first + 1]] + points[order[first + 2]]) / 3.0
-		# The face looks down -z.
-		if eyes != null and middle.x > slot.position.x and middle.x < slot.end.x and middle.y > slot.position.y and middle.y < slot.end.y + 0.004 and middle.z < slot.end.z + 0.02:
-			continue
+		var face: Array = []
 		for corner in 3:
 			var i := order[first + corner]
-			out.set_normal(normals[i])
-			out.add_vertex(points[i] + normals[i] * 0.0045)
+			face.append([points[i], normals[i]])
+		# The face looks down -z. A triangle over the slot is cut to its edges.
+		var middle: Vector3 = (face[0][0] + face[1][0] + face[2][0]) / 3.0
+		var keep: Array = [face]
+		if eyes != null and middle.z < slot.end.z + 0.02:
+			keep = outside(face, slot.position.x, slot.end.x, slot.position.y, slot.end.y + 0.004)
+		for shape: Array in keep:
+			for k in range(1, shape.size() - 1):
+				for corner: Array in [shape[0], shape[k], shape[k + 1]]:
+					out.set_normal(corner[1])
+					out.add_vertex((corner[0] as Vector3) + (corner[1] as Vector3) * 0.0045)
 	return out.commit()
+
+# A polygon of [point, normal] less a rectangle seen from the front, as polygons.
+static func outside(face: Array, left: float, right: float, low: float, high: float) -> Array:
+	var across := halves(face, 0, left)
+	var rest := halves(across[1], 0, right)
+	var middle := halves(rest[0], 1, low)
+	var above := halves(middle[1], 1, high)
+	return [across[0], rest[1], middle[0], above[1]].filter(func(shape: Array) -> bool: return shape.size() > 2)
+
+# The parts of a polygon below and above a value on one axis.
+static func halves(shape: Array, axis: int, at: float) -> Array:
+	var under: Array = []
+	var over: Array = []
+	for i in shape.size():
+		var a: Array = shape[i]
+		var b: Array = shape[(i + 1) % shape.size()]
+		var from: float = (a[0] as Vector3)[axis] - at
+		var to: float = (b[0] as Vector3)[axis] - at
+		(under if from <= 0.0 else over).append(a)
+		if from * to < 0.0:
+			var share := from / (from - to)
+			var cut := [(a[0] as Vector3).lerp(b[0], share), (a[1] as Vector3).lerp(b[1], share).normalized()]
+			under.append(cut)
+			over.append(cut)
+	return [under, over]
 
 func attach_part(part: String, host: Node3D, tints: Dictionary, as_name := "") -> void:
 	var meshes := load_authored_meshes()
